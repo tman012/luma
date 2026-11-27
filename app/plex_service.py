@@ -993,13 +993,19 @@ class PlexService:
 
     _ownership_index: Optional[Dict[str, Any]] = None
     _ownership_index_ts: float = 0
+    _ownership_index_started: float = 0     # when the build that made the held index began
     _episodes_cache: Dict[int, tuple] = {}   # show_rating_key → (ts, episodes)
     _EPISODES_TTL = 60
     _EPISODES_CACHE_MAX = 200
     _OWNERSHIP_TTL: int = 300  # 5 minutes
+    _OWNERSHIP_RETRY_S: int = 30   # after a failed background refresh, the next one waits this long
+    # One build at a time. A walk of every section takes 10-20 s, so two callers must never run it twice.
+    _ownership_build_lock = threading.Lock()
+    _ownership_refreshing: bool = False
+    _ownership_refresh_after: float = 0
 
     def build_ownership_index(self, force: bool = False) -> Dict[str, Any]:
-        """Build an in-memory ownership index from Plex HTTP API.
+        """The Plex ownership index (is this title in the library), from the Plex HTTP API.
 
         Returns dict with keys:
             movies: {title_lower|year: {rating_key, title, year, library_name}, ...}
@@ -1008,11 +1014,49 @@ class PlexService:
             tv_by_title: {title_lower: [{...}], ...}
             tv_by_tmdb: {tmdb_id: {...}, ...}
             tv_by_tvdb: {tvdb_id: {...}, ...}
+
+        A request never waits on a rebuild once an index exists. Past its 5-minute age the held index is returned
+        at once and a single background refresh replaces it (a rebuild walks every section, 10-20 s, longer than
+        Home's own budget, so the first Home load after an idle spell used to lose its rails to it).
+        Only the very first build (nothing held yet) and force=True (a caller that just changed the library)
+        wait for a build, and concurrent callers share one build instead of each walking Plex.
         """
         now = time.time()
-        if not force and self._ownership_index and (now - self._ownership_index_ts) < self._OWNERSHIP_TTL:
-            return self._ownership_index
+        held = self._ownership_index
+        if not force and held:
+            if (now - self._ownership_index_ts) >= self._OWNERSHIP_TTL:
+                self._refresh_ownership_index_async()
+            return held
+        return self._build_ownership_index_shared(newer_than=now if force else 0.0)
 
+    def _build_ownership_index_shared(self, newer_than: float) -> Dict[str, Any]:
+        """Build under the one build lock. A build that began at or after newer_than (finished while this call
+        waited for the lock) is returned as is; newer_than=0 takes any held index."""
+        with self._ownership_build_lock:
+            held = self._ownership_index
+            if held and self._ownership_index_started >= newer_than:
+                return held
+            return self._build_ownership_index_now()
+
+    def _refresh_ownership_index_async(self) -> None:
+        """One background refresh of a stale index (none while one runs, none soon after a failure)."""
+        if self._ownership_refreshing or time.time() < self._ownership_refresh_after:
+            return
+        self._ownership_refreshing = True
+        asked = time.time()
+
+        def run() -> None:
+            try:
+                self._build_ownership_index_shared(newer_than=asked)
+            except Exception as e:    # noqa: BLE001 - the stale index keeps serving; try again after a pause
+                self._ownership_refresh_after = time.time() + self._OWNERSHIP_RETRY_S
+                logger.warning('Ownership index refresh failed (%s); serving the held one', type(e).__name__)
+            finally:
+                self._ownership_refreshing = False
+
+        threading.Thread(target=run, name='ownership-refresh', daemon=True).start()
+
+    def _build_ownership_index_now(self) -> Dict[str, Any]:
         logger.info('Building ownership index from Plex HTTP API...')
         start = time.time()
 
@@ -1128,6 +1172,7 @@ class PlexService:
         }
         self._ownership_index = index
         self._ownership_index_ts = time.time()
+        self._ownership_index_started = start
         elapsed = time.time() - start
         logger.info('Ownership index built in %.2fs: %d movies, %d TV shows',
                      elapsed, len(movies), len(tv))

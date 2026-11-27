@@ -34,3 +34,44 @@ export function runHomeGate<T>(deps: GateDeps<T>): { promise: Promise<GateResult
   }, () => { if (!settled && !data) settle({ data: null, reason: 'error' }); });
   return { promise, cancel: () => { settled = true; window.clearTimeout(timer); } };
 }
+
+/** Home's first load, tried again before it is ever called a failure. A load that times out or errors is usually the
+ *  server's first answer after an idle spell (a cold Plex index), so the next try, a moment later, succeeds. Each try
+ *  is its own gate (deps(attempt) gives its cap); nothing shows between tries, the caller keeps its loading screen.
+ *  Only the last try's timeout or error is the result. */
+export const HOME_ATTEMPTS = 3;
+export const HOME_RETRY_BACKOFF_MS = [700, 1500];
+
+export function runHomeGateRetrying<T>(
+  deps: (attempt: number) => GateDeps<T>,
+  opts: { attempts?: number; backoffMs?: number[] } = {},
+): { promise: Promise<GateResult<T>>; cancel: () => void } {
+  const attempts = Math.max(1, opts.attempts ?? HOME_ATTEMPTS);
+  const backoff = opts.backoffMs ?? HOME_RETRY_BACKOFF_MS;
+  let cancelled = false;
+  let current: { cancel: () => void } | null = null;
+  let wake: (() => void) | null = null;
+  let waitTimer = 0;
+  const promise = (async (): Promise<GateResult<T>> => {
+    let last: GateResult<T> = { data: null, reason: 'error' };
+    for (let n = 0; n < attempts; n++) {
+      if (cancelled) return last;
+      const gate = runHomeGate(deps(n));
+      current = gate;
+      last = await gate.promise;
+      if (cancelled || last.reason === 'ready') return last;
+      if (n < attempts - 1) {
+        await new Promise<void>(done => {
+          wake = done;
+          waitTimer = window.setTimeout(done, backoff[Math.min(n, backoff.length - 1)] ?? 0);
+        });
+        wake = null;
+      }
+    }
+    return last;
+  })();
+  return {
+    promise,
+    cancel: () => { cancelled = true; current?.cancel(); window.clearTimeout(waitTimer); wake?.(); },
+  };
+}

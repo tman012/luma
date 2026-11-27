@@ -306,6 +306,34 @@ def refresh_ownership_index():
         logger.error(f"Failed to refresh ownership index: {e}")
 
 
+_ownership_warm_started = False
+OWNERSHIP_WARM_INTERVAL_S = 600
+
+
+def start_ownership_warm(interval_s: int = OWNERSHIP_WARM_INTERVAL_S) -> bool:
+    """LUMA_MINIMAL builds (no CacheUpdateScheduler): build the Plex ownership index at startup, then refresh it
+    every interval_s. Home's rails ask it who owns what; without a warm index the first Home load after an
+    idle spell waits 10-20 s for a rebuild, past Home's own budget. Reads Plex only; once per process."""
+    global _ownership_warm_started
+    if _ownership_warm_started:
+        return False
+    _ownership_warm_started = True
+
+    def loop():
+        first = True
+        while True:
+            try:
+                from app.plex_service import plex_service
+                plex_service.build_ownership_index(force=not first)
+            except Exception as e:    # noqa: BLE001 - Plex may be down; try again next round
+                logger.warning('Ownership index warm-up failed (%s)', type(e).__name__)
+            first = False
+            time.sleep(interval_s)
+
+    threading.Thread(target=loop, name='ownership-warm', daemon=True).start()
+    return True
+
+
 class CacheUpdateScheduler:
     """Manages background cache updates"""
 

@@ -89,14 +89,56 @@ describe('Home', () => {
     expect(document.documentElement.style.overflow).toBe('');
   });
 
-  it('shows Retry when Home fails, then loads', async () => {
+  it('shows Retry only after every try failed, then loads', async () => {
     const fetchMock = vi.fn(async () => { throw new Error('offline'); });
     vi.stubGlobal('fetch', fetchMock);
     render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
-    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 8000 });
+    const homeCalls = () => fetchMock.mock.calls.filter(c => String((c as unknown[])[0]).includes('/api/home'));
+    expect(homeCalls()).toHaveLength(3);                       // 3 tries before the error state
     fetchMock.mockImplementation(async () => json(HOME));
     await act(async () => { fireEvent.click(retry); });
     await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy());
+  }, 15000);
+
+  it('a first load that fails once is tried again without ever showing the error', async () => {
+    let n = 0;
+    const fetchMock = vi.fn(async (u: unknown) => {
+      if (!String(u).includes('/api/home')) return json({});
+      if (++n === 1) throw new Error('first request lost');
+      return json(HOME);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const seen: string[] = [];
+    const obs = new MutationObserver(() => {
+      if (screen.queryByTestId('home-down')) seen.push('down');
+      if (screen.queryByRole('button', { name: 'Retry' })) seen.push('retry');
+    });
+    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    obs.observe(document.body, { childList: true, subtree: true });
+    expect(screen.getByTestId('startup-loading')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy(), { timeout: 4000 });
+    obs.disconnect();
+    expect(seen).toEqual([]);
+    expect(n).toBe(2);
+  }, 10000);
+
+  it('a first load that times out once is tried again without ever showing the error', async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn((u: unknown) => {
+      if (!String(u).includes('/api/home')) return Promise.resolve(json({}));
+      return ++n === 1 ? new Promise<Response>(() => {}) : Promise.resolve(json(HOME));
+    }));
+    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(7900); });
+    expect(screen.getByTestId('startup-loading')).toBeTruthy();
+    expect(screen.queryByTestId('home-down')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });     // try 1 times out at 8 s, try 2 starts 0.7 s later
+    expect(screen.getByTestId('home-rails')).toBeTruthy();
+    expect(screen.queryByTestId('home-down')).toBeNull();
+    expect(n).toBe(2);
+    vi.useRealTimers();
   });
 
   it('tapping a poster or Continue card opens the detail popup', async () => {
@@ -141,14 +183,15 @@ describe('Home', () => {
     expect(box.textContent).toBe("Can't reach PlexRetry");
   });
 
-  it("gives up on the startup loading screen after 7 s", async () => {
+  it("gives up on the startup loading screen only after every try timed out (3 x 8 s plus the pauses)", async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
     expect(screen.getByTestId('startup-loading')).toBeTruthy();
-    await act(async () => { vi.advanceTimersByTime(6900); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(26100); });
     expect(screen.queryByTestId('home-down')).toBeNull();
-    await act(async () => { vi.advanceTimersByTime(200); });
+    expect(screen.getByTestId('startup-loading')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
     expect(screen.getByTestId('home-down')).toBeTruthy();
     vi.useRealTimers();
   });
@@ -270,12 +313,12 @@ describe('Home', () => {
     });
   });
 
-  it('v251: past the timeout a late answer is dropped, never popped in', async () => {
+  it('v251: after the last try times out a late answer is dropped, never popped in', async () => {
     vi.useFakeTimers();
     const d = deferred<Response>();
     vi.stubGlobal('fetch', vi.fn(() => d.promise));
     render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
-    await act(async () => { vi.advanceTimersByTime(7100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(26300); });
     expect(screen.getByTestId('home-down')).toBeTruthy();
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
     await act(async () => { d.resolve(json(HOME)); });

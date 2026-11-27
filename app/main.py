@@ -773,6 +773,13 @@ def start_services(app_instance):
                 start_daily_missing_thread()
             except Exception as e:
                 logger.error(f"Failed to start What you're missing: {type(e).__name__}")
+            # The Plex ownership index stays warm (built at startup, refreshed every 10 minutes): Home's rails never
+            # wait on a 10-20 s rebuild (reads Plex only, nothing is written).
+            try:
+                from app.cache_updater import start_ownership_warm
+                start_ownership_warm()
+            except Exception as e:
+                logger.error(f"Failed to start the ownership index warm-up: {type(e).__name__}")
             # v263: Home's Trakt rails warm up after the same startup delay (reads Trakt, TMDb and OMDb, writes
             # only home_trakt_rails.json in the data dir; instance.DATA_DIR_ONLY)
             try:

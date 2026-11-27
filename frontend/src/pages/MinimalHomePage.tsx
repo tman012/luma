@@ -8,8 +8,8 @@ import { FONT, NAVY_BG } from '@/components/start/StartUI';
 import { assetUrl } from '@/urlHelpers';
 import { HomeRails, WYM_RAIL_ID, cardArt, cardIds, cardLogoOf, railCss } from '@/components/home/Rails';
 import { StartupLoading } from '@/components/start/StartupLoading';
-import { releaseSplash, splashActive, splashRemainingMs } from '@/startup/splash';
-import { runHomeGate } from '@/startup/homeGate';
+import { releaseSplash, splashActive } from '@/startup/splash';
+import { runHomeGateRetrying } from '@/startup/homeGate';
 import { RailGate } from '@/startup/railGate';
 import { decodeAll, firstScreenImages } from '@/startup/decode';
 import { img } from '@/components/home/homeApi';
@@ -83,15 +83,19 @@ export function MinimalHomePage() {
     // before Home shows, so they don't fill in after the swap. Later (a Retry, a resize) the first load holds at most
     // POSTER_HOLD_MS for them. On startup Home renders under the splash (held at opacity 0) and the splash waits for
     // every rail's art, below the fold included (startup/railGate), up to its hard cap; a rail not ready by the handoff
-    // stays collapsed and fades in on its own. Past the cap a first load gives way to Retry and a late answer is dropped.
+    // stays collapsed and fades in on its own. Only after every try has timed out or failed does a first load give way
+    // to Retry (a late answer from a try that was given up is dropped).
     const splash = !keep && splashActive();
-    const gate = runHomeGate({
+    // A load that times out or errors is tried again (startup/homeGate: 3 tries, a short pause between) before Home
+    // says it can't reach Plex; the loading screen stays up meanwhile. Each try gets the full cap: the splash's own
+    // 7 s hard cap hands the page over to the same loading screen, it no longer ends the load.
+    const gate = runHomeGateRetrying(() => ({
       load: fetchHome,
       urls: d => (splash ? [] : firstPosterUrls(d, window.innerWidth)),
       decode: decodeAll,
-      capMs: splash ? Math.min(SKELETON_TIMEOUT_MS, splashRemainingMs()) : SKELETON_TIMEOUT_MS,
+      capMs: SKELETON_TIMEOUT_MS,
       holdMs: POSTER_HOLD_MS,
-    });
+    }));
     void gate.promise.then(r => {
       if (!alive) return;
       if (r.reason === 'ready') { shown.current = true; setData(r.data); }
@@ -253,8 +257,8 @@ export function MinimalHomePage() {
   );
 }
 
-/** v251: the server's 6 s rail budget (app/home_rails.HOME_DEADLINE_S) plus 1 s to reach the phone. */
-export const SKELETON_TIMEOUT_MS = 7000;
+/** The server's 6 s rail budget (app/home_rails.HOME_DEADLINE_S) plus 2 s to reach the phone, per try. */
+export const SKELETON_TIMEOUT_MS = 8000;
 
 /** v251: after /api/home answers, the skeleton waits at most this long for the first posters to decode. */
 export const POSTER_HOLD_MS = 1500;
