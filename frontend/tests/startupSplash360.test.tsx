@@ -373,15 +373,17 @@ describe('Home with the startup splash', () => {
     expect(screen.getByTestId('home-rails')).toBeTruthy();
   });
 
-  it('startup timers follow the splash cap: Home gives up at the cap, not a second 7 s later', async () => {
+  it('the splash cap no longer ends Home\'s load: Home keeps the loading screen and tries again, the error comes after the last try', async () => {
     vi.useFakeTimers();
     t = 2000;                                                  // the app booted 2 s into the page load
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     mount();
     expect(splashRemainingMs()).toBe(5000);
-    await act(async () => { t = 6900; await vi.advanceTimersByTimeAsync(4900); });
+    await act(async () => { t = 7000; await vi.advanceTimersByTimeAsync(7600); });   // past the splash cap, inside the first try
     expect(screen.queryByTestId('home-down')).toBeNull();
-    await act(async () => { t = 7000; await vi.advanceTimersByTimeAsync(200); });
+    await act(async () => { t = 20000; await vi.advanceTimersByTimeAsync(18000); });  // 25.6 s in: the third try is still running
+    expect(screen.queryByTestId('home-down')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });             // 26.6 s: every try has timed out
     expect(screen.getByTestId('home-down')).toBeTruthy();       // whatever loaded: the existing Retry state
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(spl.phase).toBe('done');
@@ -417,7 +419,7 @@ describe('Home with the startup splash', () => {
   it('a Home that errors still hands the splash off (never a hang)', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('down'))));
     mount();
-    await waitFor(() => expect(spl.phase).toBe('done'));
+    await waitFor(() => expect(spl.phase).toBe('done'), { timeout: 6000 });   // after the retries (0.7 s and 1.5 s pauses)
     expect(screen.getByTestId('home-down')).toBeTruthy();
   });
 });
