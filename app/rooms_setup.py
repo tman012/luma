@@ -555,12 +555,34 @@ def _needs_adb(platform: str, host: str) -> bool:
     return bool(host) and (platform or '').lower() in ADB_PLATFORMS
 
 
-def _pair_response(ok: bool, state: str, hint: str, detail: str = ''):
+def _pair_response(ok: bool, state: str, hint: str, detail: str = '', stage: str = ''):
     """Always a JSON body (live :5002 logged connect as 200 with 0 bytes once — keep Content-Type JSON)."""
     body = {'ok': bool(ok), 'state': state or 'failed', 'hint': hint or 'unknown'}
     if detail:
         body['detail'] = detail
+    if stage:
+        body['stage'] = stage
     return jsonify(body)
+
+
+# Hints that name the install, not the TV; passed through unchanged on either stage.
+_INSTALL_HINTS = frozenset({'adb_missing', 'adb_disabled'})
+
+
+def _pairing_input(body: Dict[str, Any]) -> Tuple[Optional[int], str, bool]:
+    """(pair_port, code, given) from the body. The code may be grouped ("482 913"). given is False when neither
+    field was sent (legacy connect-only path); a half-filled or malformed pair returns pair_port None."""
+    raw_code, raw_port = body.get('pair_code'), body.get('pair_port')
+    if raw_code in (None, '') and raw_port in (None, ''):
+        return None, '', False
+    code = re.sub(r'[\s-]', '', str(raw_code or ''))
+    try:
+        pport = int(str(raw_port).strip()) if not isinstance(raw_port, bool) else 0
+    except (TypeError, ValueError):
+        pport = 0
+    if not (1 <= pport <= 65535) or not re.fullmatch(r'\d{6}', code):
+        return None, code, True
+    return pport, code, True
 
 
 def _persist_paired_device(room: Dict[str, Any], room_id: str, p: Dict[str, Any], port: int,
@@ -643,20 +665,23 @@ def rooms_connect(room_id):
 
     # adb_disabled is enforced inside wait_for_authorization (real path). Tests inject wait_fn.
 
-    code = str(body.get('pair_code') or '').strip()
-    pport = None
-    if code:
-        try:
-            pport = int(body.get('pair_port') or 0)
-        except (TypeError, ValueError):
-            pport = 0
-        if not (1 <= pport <= 65535) or not re.fullmatch(r'\d{6}', code):
-            return _pair_response(False, 'failed', 'pair_failed'), 400
+    pport, code, pairing = _pairing_input(body)
+    if pairing:
+        if pport is None:
+            return _pair_response(False, 'failed', 'pair_failed', 'Enter the pairing port and 6-digit code', 'pair'), 400
         pr = (_cfg.get('pair_fn') or adb_utils.adb_pair)(host, pport, code)
         if not pr.get('ok'):
-            return _pair_response(False, 'failed', pr.get('hint', 'pair_failed'), pr.get('detail', ''))
+            hint = pr.get('hint') if pr.get('hint') in _INSTALL_HINTS else 'pair_failed'
+            logger.info('Rooms: pair %s -> adb pair failed hint=%s', room_id, pr.get('hint'))
+            return _pair_response(False, 'failed', hint, pr.get('detail', ''), 'pair')
 
     res = (_cfg.get('wait_fn') or adb_utils.wait_for_authorization)(host, int(port), timeout=PAIR_WAIT_S)
+    if pairing and not res.get('ok'):
+        # Paired, but `adb connect ip:connectPort` did not reach an authorized device.
+        hint = res.get('hint') if res.get('hint') in _INSTALL_HINTS | {'unauthorized'} else 'connect_failed'
+        state = 'unauthorized' if hint == 'unauthorized' else 'failed'
+        logger.info('Rooms: pair %s -> connect failed hint=%s', room_id, res.get('hint'))
+        return _pair_response(False, state, hint, res.get('detail', ''), 'connect')
     if res.get('ok'):
         _persist_paired_device(room, room_id, p, int(port), pair_port=pport)
     else:
