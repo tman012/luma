@@ -1,5 +1,5 @@
 /** v224 Settings > Rooms (Taylor's Option A, room first; docs: /workspace/design/rooms/option-A-*).
- * v299: Add Room wizard — Name → Network debugging → IP Pair → smart home (HA | Harmony).
+ * v299: Add Room wizard — Name → Wireless debugging → Pair (adb pair, then connect) → smart home (HA | Harmony).
  * Pair is part of Add: empty room on create; devices only after Pair success (v272). Cancel/Back
  * before Pair deletes the empty room; after Pair, Back/close never DELETE.
  * Settings premium pass (Designer rooms-v2): centered "Rooms" with bubbly tiles (icon bubble +
@@ -17,6 +17,7 @@ import {
   pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL,
   type FoundPlayer, type HaEntity, type Room, type RoomPatch, type RoomsView, type Wake,
 } from './roomsApi';
+import { parsePairForm, withPastedHost, type PairFieldErrors, type PairFields } from './adbPairForm';
 import { Badge, StatusDot } from './PlayIn';
 import { Bubble, Glyph, IconPicker, roomIconOf } from './roomIcons';
 
@@ -68,7 +69,8 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
   const [iconFor, setIconFor] = useState<string | null>(null);
   const [editSave, setEditSave] = useState<{ dirty: boolean; save: () => void }>({ dirty: false, save: () => {} });
   const onSaveState = useCallback((dirty: boolean, save: () => void) => setEditSave({ dirty, save }), []);
-  const load = useCallback(() => void loadRooms().then(r => { if (r.ok) { setData(r.data); setFailed(false); } else setFailed(true); }), []);
+  const reload = useCallback(() => loadRooms().then(r => { if (r.ok) { setData(r.data); setFailed(false); } else setFailed(true); }), []);
+  const load = useCallback(() => { void reload(); }, [reload]);
   useEffect(load, [load]);
   const take = (r: Awaited<ReturnType<typeof loadRooms>>, then?: () => void) => {
     if (r.ok) { setData(r.data); setError(''); then?.(); } else setError(Object.values(r.errors)[0] || "Couldn't save");
@@ -97,20 +99,22 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
   if (view.k === 'wiz-name') {
     flow = {
       title: 'Add room', back: toList, body: (
-        <WizNameStep error={error} onNext={name => {
-          void createRoom(name).then(r => {
-            if (!r.ok) { setError(Object.values(r.errors)[0] || "Couldn't save"); return; }
-            setData(r.data); setError('');
-            const created = r.data.rooms.find(x => x.name === name) || r.data.rooms[r.data.rooms.length - 1];
-            if (created) setView({ k: 'wiz-adb', id: created.id });
-            else toList();
-          });
+        <WizNameStep error={error} onNext={async name => {
+          setError('');
+          const r = await createRoom(name);
+          if (!r.ok) { setError(Object.values(r.errors)[0] || "Couldn't save"); return false; }
+          setData(r.data);
+          const key = name.split(/\s+/).join(' ').toLocaleLowerCase();
+          const created = r.data.rooms.find(x => x.name.toLocaleLowerCase() === key) || r.data.rooms[r.data.rooms.length - 1];
+          if (created) setView({ k: 'wiz-adb', id: created.id });
+          else toList();
+          return true;
         }} />),
     };
   } else if (view.k === 'wiz-adb' && room(view.id)) {
     const id = view.id;
     flow = {
-      title: 'Network debugging', back: () => {
+      title: 'Wireless debugging', back: () => {
         const r = room(id);
         if (r && !r.player) abandonEmpty(id);
         else toList();
@@ -124,7 +128,7 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
         <WizPlayerStep roomId={id} error={error} playerName={room(id)?.player?.name || ''}
           onPairing={() => setError('')}
           onFail={hint => setError(pairFailLabel(hint))}
-          onPaired={async () => { setError(''); await load(); }}
+          onPaired={async () => { setError(''); await reload(); }}
           onContinue={() => { setError(''); setView({ k: 'wiz-smarthome', id }); }} />),
     };
   } else if (view.k === 'wiz-smarthome' && room(view.id)) {
@@ -441,11 +445,14 @@ function ConfirmRemove({ name, onCancel, onRemove }: { name: string; onCancel: (
 
 /** Wizard step 1 — one empty field only: no prefill, placeholder, suggestions or icon picker.
  * Continue stays disabled until a name is typed. New rooms get the home icon (change it with the pencil). */
-export function WizNameStep({ error, onNext }: { error?: string; onNext: (name: string) => void }) {
+export function WizNameStep({ error, onNext }: { error?: string; onNext: (name: string) => Promise<boolean> | void }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const ok = !busy && !!name.trim() && name.trim().length <= 40;
-  const go = () => { setBusy(true); onNext(name.trim()); };
+  const go = () => {
+    setBusy(true);
+    void Promise.resolve(onNext(name.trim())).then(done => { if (done === false) setBusy(false); }, () => setBusy(false));
+  };
   useEffect(() => { if (error) setBusy(false); }, [error]);
   return (
     <Center testid="room-name-step">
@@ -460,7 +467,7 @@ export function WizNameStep({ error, onNext }: { error?: string; onNext: (name: 
   );
 }
 
-/** Wizard step 2 — the only screen with instructional copy (AmEng). */
+/** Wizard step 2 — the only screen with instructional copy (AmEng); step labels quote the TV's menu names. */
 function WizAdbHowto({ onContinue }: { onContinue: () => void }) {
   const B = ({ children }: { children: ReactNode }) => <b style={{ fontWeight: 650, color: '#fff' }}>{children}</b>;
   const steps: ReactNode[] = [
@@ -468,7 +475,8 @@ function WizAdbHowto({ onContinue }: { onContinue: () => void }) {
     <>Go to <B>Device Preferences</B> › <B>About</B></>,
     <>Select <B>Build</B> 7 times</>,
     <>Open <B>Developer options</B></>,
-    <>Turn on <B>Network debugging</B></>,
+    <>Turn on <B>Wireless debugging</B></>,
+    <>Select <B>Pair device with pairing code</B></>,
   ];
   return (
     <Center testid="wiz-adb-howto">
@@ -477,7 +485,7 @@ function WizAdbHowto({ onContinue }: { onContinue: () => void }) {
           <path d="M8.5 8L4.5 12l4 4M15.5 8l4 4-4 4M13.2 6.5l-2.4 11" />
         </svg>
       </Bubble>
-      <h3 style={stepTitle}>Turn on Network debugging</h3>
+      <h3 style={stepTitle}>Turn on Wireless debugging</h3>
       <ol data-testid="wiz-adb-steps" style={{ listStyle: 'none', margin: 0, padding: '0 16px', width: '100%', boxSizing: 'border-box', textAlign: 'left',
         borderRadius: 20, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
         {steps.map((s, i) => (
@@ -519,38 +527,65 @@ function TvArt({ state }: { state: 'idle' | 'wait' | 'ok' }) {
   );
 }
 
-/** Wizard step 3 — IP-only Pair; the primary button is Pair. Devices persist only on Pair success. */
+const PAIR_FIELDS: { key: keyof PairFields; label: string; testid: string; inputMode: 'decimal' | 'numeric'; invalid: string }[] = [
+  { key: 'ip', label: 'IP address', testid: 'room-ip', inputMode: 'decimal', invalid: 'Enter an IP address' },
+  { key: 'pairPort', label: 'Pairing port', testid: 'room-pair-port', inputMode: 'numeric', invalid: 'Enter the pairing port' },
+  { key: 'code', label: 'Pairing code', testid: 'room-pair-code', inputMode: 'numeric', invalid: 'Enter the 6-digit pairing code' },
+  { key: 'connectPort', label: 'Connect port', testid: 'room-connect-port', inputMode: 'numeric', invalid: 'Enter the connect port' },
+];
+
+/** Wizard step 3 — Pair: `adb pair ip:pairingPort code`, then `adb connect ip:connectPort` (server).
+ * The primary button is Pair. Devices persist only on Pair success. */
 function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired, onContinue }: {
   roomId: string; error: string; playerName: string;
   onPairing: () => void; onFail: (hint?: string) => void; onPaired: () => Promise<void>; onContinue: () => void;
 }) {
-  const [ip, setIp] = useState('');
+  const [fields, setFields] = useState<PairFields>({ ip: '', pairPort: '', code: '', connectPort: '' });
+  const [invalid, setInvalid] = useState<PairFieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [paired, setPaired] = useState(false);
-  const ipOk = IP_RE.test(ip.trim());
+  const filled = !!fields.ip.trim() && !!fields.code.trim() && !!fields.connectPort.trim()
+    && (!!fields.pairPort.trim() || /:\d+\s*$/.test(fields.ip));
   useEffect(() => { if (error) setBusy(false); }, [error]);
-  const pair = () => {
-    setBusy(true); setPaired(false); onPairing();
-    void pairRoom(roomId, { host: ip.trim() }).then(async x => {
-      if (!x.ok) { setBusy(false); onFail(x.hint); return; }
-      setBusy(false); setPaired(true);
-      await onPaired();
-    });
+  const pair = async () => {
+    if (busy) return;
+    const parsed = parsePairForm(fields);
+    if (!parsed.ok) { setInvalid(parsed.errors); return; }
+    const { host, pairPort, code, connectPort } = parsed.value;
+    setInvalid({}); setBusy(true); setPaired(false); onPairing();
+    const x = await pairRoom(roomId, { host }, connectPort, { pair_port: pairPort, pair_code: code });
+    if (!x.ok) { setBusy(false); onFail(x.hint); return; }
+    setBusy(false); setPaired(true);
+    await onPaired();
   };
+  const firstInvalid = PAIR_FIELDS.find(f => invalid[f.key]);
+  const parsedNow = parsePairForm(fields);
+  const host = parsedNow.ok ? parsedNow.value.host : fields.ip.trim();
   return (
     <Center testid="wiz-player-step">
       <TvArt state={paired ? 'ok' : busy ? 'wait' : 'idle'} />
-      <h3 style={stepTitle}>{paired ? (playerName || ip.trim()) : busy ? 'Allow on your TV' : 'Pair with your TV'}</h3>
+      <h3 style={stepTitle}>{paired ? (playerName || host) : 'Pair with your TV'}</h3>
       {paired ? <Chip text="Paired" tone="ok" testid="wiz-pair-ok" />
-        : busy ? <Chip text="Waiting for TV" tone="wait" testid="wiz-pair-busy" />
-        : <input aria-label="IP address" data-testid="room-ip" className="tve-in" value={ip} inputMode="decimal" autoFocus
-            autoComplete="off" spellCheck={false}
-            onChange={e => setIp(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && ipOk) pair(); }}
-            style={{ ...bigInput, fontVariantNumeric: 'tabular-nums', letterSpacing: 0.5 }} />}
-      {error && !busy && !paired && <ErrorChip text={error} testid="wiz-pair-fail" />}
+        : busy ? <Chip text="Pairing…" tone="wait" testid="wiz-pair-busy" />
+        : (
+          <div style={group} data-testid="room-pair-fields">
+            {PAIR_FIELDS.map((f, i) => (
+              <SRow key={f.key} label={f.label} first={i === 0}>
+                <input aria-label={f.label} data-testid={f.testid} className="tve-in" value={fields[f.key]} inputMode={f.inputMode}
+                  autoFocus={i === 0} autoComplete="off" spellCheck={false} aria-invalid={invalid[f.key] ? true : undefined}
+                  onChange={e => { const v = e.target.value; setFields(s => withPastedHost(s, f.key, v)); setInvalid(s => ({ ...s, [f.key]: undefined })); }}
+                  onKeyDown={e => { if (e.key === 'Enter' && filled) void pair(); }}
+                  style={{ ...inlineInput, width: 150, fontVariantNumeric: 'tabular-nums',
+                    ...(invalid[f.key] ? { border: `1px solid ${RED}`, color: '#fff' } : {}) }} />
+              </SRow>
+            ))}
+          </div>
+        )}
+      {!busy && !paired && firstInvalid && <ErrorChip text={firstInvalid.invalid} testid="wiz-pair-invalid" />}
+      {error && !busy && !paired && !firstInvalid && <ErrorChip text={error} testid="wiz-pair-fail" />}
       {paired
         ? <button type="button" data-testid="wiz-player-continue" onClick={onContinue} className="lp-focus tve-primary" style={bigBtn(true)}>Continue</button>
-        : <button type="button" data-testid="room-pair" disabled={busy || !ipOk} onClick={pair} className="lp-focus tve-primary" style={bigBtn(!busy && ipOk)}>
+        : <button type="button" data-testid="room-pair" disabled={busy || !filled} onClick={() => void pair()} className="lp-focus tve-primary" style={bigBtn(!busy && filled)}>
             {busy ? 'Pairing…' : 'Pair'}
           </button>}
     </Center>

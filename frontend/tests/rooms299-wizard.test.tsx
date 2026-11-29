@@ -1,5 +1,5 @@
 /** v299 Rooms Add wizard: empty name, no chips, Pair-before-persist, Cancel deletes empty room,
- * Pair→Back→Back keeps paired room, HA/Harmony branches, helper text only on Network debugging. */
+ * Pair→Back→Back keeps paired room, HA/Harmony branches, helper text only on Wireless debugging. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RoomsSettings } from '@/components/rooms/RoomsSettings';
@@ -78,6 +78,13 @@ function stub(rooms: Room[], calls: Call[], opts?: { pairOk?: boolean; pairHint?
 }
 
 const writes = (calls: Call[]) => calls.filter(c => c.method !== 'GET');
+/** v371: the Pair step asks for what the TV's Wireless debugging screens show. */
+function fillPair(ip = '192.168.1.50') {
+  fireEvent.change(screen.getByTestId('room-ip'), { target: { value: ip } });
+  fireEvent.change(screen.getByTestId('room-pair-port'), { target: { value: '37123' } });
+  fireEvent.change(screen.getByTestId('room-pair-code'), { target: { value: '482913' } });
+  fireEvent.change(screen.getByTestId('room-connect-port'), { target: { value: '41555' } });
+}
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function startWizard(name = 'Family Room') {
@@ -103,7 +110,7 @@ describe('v299 Rooms Add wizard', () => {
     expect((post.body as { devices?: unknown }).devices).toBeUndefined();
   });
 
-  it('premium pass: Network debugging is a hero, a full-width inset group and one 240px Continue; Pair is the primary', async () => {
+  it('premium pass: Wireless debugging is a hero, a full-width inset group and one 240px Continue; Pair is the primary', async () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard();
     const step = screen.getByTestId('wiz-adb-howto');
@@ -122,19 +129,24 @@ describe('v299 Rooms Add wizard', () => {
     fireEvent.click(cont);
     const pair = await screen.findByTestId('wiz-player-step');
     const btns = [...pair.querySelectorAll('button')];
-    expect(btns).toHaveLength(1);                                // the primary button is Pair, under the IP field
+    expect(btns).toHaveLength(1);                                // the primary button is Pair, under the fields
     expect(btns[0].textContent).toBe('Pair');
     expect(btns[0].style.minWidth).toBe('240px');
-    const input = pair.querySelector('input')!;
-    expect(input.compareDocumentPosition(btns[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const inputs = [...pair.querySelectorAll('input')];
+    expect(inputs.map(i => i.getAttribute('aria-label'))).toEqual(['IP address', 'Pairing port', 'Pairing code', 'Connect port']);
+    expect(inputs[3].compareDocumentPosition(btns[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('helper instructional copy only on Network debugging', async () => {
+  it('helper instructional copy only on Wireless debugging', async () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard();
-    expect(screen.getByTestId('wiz-adb-steps').textContent).toContain('Network debugging');
-    expect(screen.getByTestId('wiz-adb-steps').textContent).toContain('Select Build 7 times');
-    expect(screen.getByTestId('wiz-adb-steps').querySelectorAll('li')).toHaveLength(5);
+    const steps = screen.getByTestId('wiz-adb-steps').textContent || '';
+    expect(steps).toContain('Turn on Wireless debugging');
+    expect(steps).toContain('Select Pair device with pairing code');
+    expect(steps).toContain('Select Build 7 times');
+    expect(steps.toLowerCase()).not.toContain('network debugging');
+    expect(screen.getByRole('heading', { name: 'Turn on Wireless debugging' })).toBeTruthy();
+    expect(screen.getByTestId('wiz-adb-steps').querySelectorAll('li')).toHaveLength(6);
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
     await waitFor(() => expect(screen.getByTestId('wiz-player-step')).toBeTruthy());
     const playerText = (screen.getByTestId('wiz-player-step').textContent || '').toLowerCase();
@@ -147,18 +159,18 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls, { pairOk: false, pairHint: 'wrong_port' });
     await startWizard();
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.108' } });
+    fillPair('192.168.1.108');
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-fail').textContent).toBe("Couldn't reach ADB on that port"));
     expect(screen.queryByTestId('wiz-pair-ok')).toBeNull();
     expect(screen.queryByTestId('wiz-player-continue')).toBeNull();          // the button is back to Pair
     expect(screen.getByTestId('room-pair').textContent).toBe('Pair');
     const connect = writes(calls).find(c => String(c.url).endsWith('/connect'))!;
-    expect(connect.body).toEqual({ player: { host: '192.168.1.108' } });
+    expect(connect.body).toEqual({ player: { host: '192.168.1.108' }, port: 41555, pair_port: 37123, pair_code: '482913' });
     // room still empty in view — reload list would show no player; continue disabled proves no success
   });
 
-  it('Pair success enables Continue; busy shows Allow prompt', async () => {
+  it('Pair success enables Continue; busy shows Pairing', async () => {
     const calls: Call[] = [];
     let resolvePair: (v: unknown) => void;
     const pairPromise = new Promise(r => { resolvePair = r; });
@@ -200,10 +212,10 @@ describe('v299 Rooms Add wizard', () => {
     fireEvent.click(screen.getByTestId('room-next'));
     await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.50' } });
+    fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
-    expect(screen.getByTestId('wiz-pair-busy').textContent).toBe('Waiting for TV');
-    expect(screen.getByRole('heading', { name: 'Allow on your TV' })).toBeTruthy();
+    expect(screen.getByTestId('wiz-pair-busy').textContent).toBe('Pairing…');
+    expect(screen.getByRole('heading', { name: 'Pair with your TV' })).toBeTruthy();
     expect(screen.getByTestId('room-pair').textContent).toBe('Pairing…');
     expect((screen.getByTestId('room-pair') as HTMLButtonElement).disabled).toBe(true);
     resolvePair!(null);
@@ -224,10 +236,10 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard('Family Room');
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.50' } });
+    fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-ok')).toBeTruthy());
-    // Back from player → Network debugging howto
+    // Back from player → Wireless debugging howto
     fireEvent.click(screen.getByLabelText('Back'));
     await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
     // Back from howto — must navigate without DELETE (player present)
@@ -241,7 +253,7 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard();
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.50' } });
+    fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-ok')).toBeTruthy());
     fireEvent.click(screen.getByTestId('wiz-player-continue'));
@@ -256,7 +268,7 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls, { haSet: false });
     await startWizard();
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.50' } });
+    fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-ok')).toBeTruthy());
     fireEvent.click(screen.getByTestId('wiz-player-continue'));
@@ -283,7 +295,7 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard();
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
-    fireEvent.change(screen.getByTestId('room-ip'), { target: { value: '192.168.1.50' } });
+    fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-ok')).toBeTruthy());
     fireEvent.click(screen.getByTestId('wiz-player-continue'));

@@ -90,8 +90,8 @@ export const PROD_MATCHED_UPPERCASE = ["components/home/Rails.tsx: textTransform
 const prodShelf = (h: string) => /^components\/search\/SearchShelf\.tsx:\d+: "TV Show" \(Show\)$/.test(h);
 /** v265 PM ruling: prod 1b4ea74's RoomsSheet and FullScreenRemote, copy and styles verbatim; only those two files
  * and only these strings ('Nothing Playing', 'Friends & Family', 'OK / Select', 'Play / Pause', the rocker labels' uppercase). */
-/** Premium pass: the Network debugging steps quote the TV's own menu names (Android TV Settings). */
-const tvMenuTerms = (h: string) => /^components\/rooms\/RoomsSettings\.tsx:\d+: "(?:Device Preferences|Turn on Network debugging)" \(\w+\)$/.test(h);
+/** Premium pass: the Wireless debugging steps quote the TV's own menu names (Android TV Settings). */
+const tvMenuTerms = (h: string) => /^components\/rooms\/RoomsSettings\.tsx:\d+: "(?:Device Preferences|Turn on Wireless debugging)" \(\w+\)$/.test(h);
 /** v319 Taylor (11:00 PM): Connectors section headers are proper names. */
 const connectorGroups = (h: string) => /^components\/home\/ConnectorsSettings\.tsx:\d+: "(?:Media Server|Download Client|Smart Home)" \(\w+\)$/.test(h);
 /** v325 Taylor copy ruling: the episode status 'Downloaded' reads 'In Library' (her capitalization); TV status maps only. */

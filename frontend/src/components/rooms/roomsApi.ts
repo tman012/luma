@@ -44,17 +44,18 @@ export type RoomPatch = Partial<{ name: string; wake: Wake; host: string; port: 
 export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, json('PUT', patch), okView);
 
 /** v265/v272 Pair: prod's ADB flow. Optional player = Add device (persists only on success). */
-export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string };
+export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect' };
 /** UI strings for connect hints (Taylor saw only "Pairing failed" — surface the real cause). */
 export const PAIR_FAIL: Record<string, string> = {
   wrong_port: "Couldn't reach ADB on that port",
   unreachable: "Couldn't reach that player",
-  unauthorized: 'Allow network debugging on the TV',
+  unauthorized: 'Allow debugging on the TV',
   timeout: 'Pairing timed out',
   adb_disabled: 'ADB is disabled on this install',
   adb_missing: 'ADB is not available',
   pair_failed: 'Pairing failed',
-  needs_pairing: 'Allow network debugging on the TV',
+  connect_failed: "Couldn't connect",
+  needs_pairing: 'Allow debugging on the TV',
   refused: "Couldn't reach ADB on that port",
   unknown: 'Pairing failed',
 };
@@ -65,15 +66,18 @@ export function pairFailLabel(hint?: string): string {
   return 'Pairing failed';
 }
 
-export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?: number | string): Promise<PairResult> {
+export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?: number | string,
+  pairing?: { pair_port: number; pair_code: string }): Promise<PairResult> {
   try {
     const body: Record<string, unknown> = {};
     if (player) body.player = player;
     if (port != null && port !== '') body.port = port;
+    if (pairing) { body.pair_port = pairing.pair_port; body.pair_code = pairing.pair_code; }
     const res = await apiFetch(`${ROOMS_URL}/${encodeURIComponent(id)}/connect`, json('POST', body));
     const d = await res.json().catch(() => ({}));
     const state = d.state === 'connected' || d.state === 'unauthorized' ? d.state : 'failed';
-    return { ok: res.ok && !!d.ok, state, hint: d.hint, detail: d.detail };
+    const stage = d.stage === 'pair' || d.stage === 'connect' ? d.stage : undefined;
+    return { ok: res.ok && !!d.ok, state, hint: d.hint, detail: d.detail, stage };
   } catch {
     return { ok: false, state: 'failed', hint: 'unknown' };
   }
