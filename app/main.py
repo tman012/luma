@@ -14215,17 +14215,101 @@ def _plezy_foreground(run_adb, target):
     return False
 
 
+def _plezy_start_intent(run_adb, target, uri, force_stop_first=False):
+    """Launch a plezy://play link so it loads even if Plezy is already in front.
+
+    ``am start`` without -S / CLEAR_TOP only brings the existing task forward
+    and leaves the previous item playing. ``-S`` force-stops Plezy first;
+    NEW_TASK + CLEAR_TOP loads the new link in a fresh task.
+    """
+    import time as _t
+    from app.adb_utils import shell_command
+
+    if force_stop_first:
+        run_adb(["adb", "-s", target, "shell",
+                 shell_command("am", "force-stop", PLEZY_PACKAGE)], timeout=5)
+        _t.sleep(0.3)
+    return run_adb(
+        ["adb", "-s", target, "shell",
+         shell_command(
+             "am", "start", "-S",
+             "--activity-new-task", "--activity-clear-top",
+             "-a", "android.intent.action.VIEW",
+             "-d", uri,
+             PLEZY_PACKAGE,
+         )],
+        timeout=15,
+    )
+
+
+def _plezy_launch_output(result):
+    return ((result.get("stdout") or "") + (result.get("stderr") or "")).strip().replace("\n", " | ")
+
+
+def _playqueue_rating_keys(play_queue_id):
+    """Rating keys in a Plex playQueue, or an empty set. Never logs the token."""
+    if not play_queue_id:
+        return set()
+    plex_url = (settings.get("plex.url") or "").rstrip("/")
+    plex_token = settings.get("plex.token") or ""
+    keys = set()
+    if not plex_url or not plex_token:
+        return keys
+    import requests as _req
+    for own in (1, 0):
+        try:
+            resp = _req.get(
+                f"{plex_url}/playQueues/{play_queue_id}",
+                params={"own": own, "window": 50},
+                headers={"X-Plex-Token": plex_token, "Accept": "application/xml"},
+                timeout=8,
+            )
+            if resp.status_code != 200:
+                continue
+            root = _safe_xml.fromstring(resp.content)
+            for v in root.findall("Video"):
+                rk = v.get("ratingKey")
+                if rk:
+                    keys.add(str(rk))
+            if keys:
+                return keys
+        except Exception as e:
+            logger.debug("playQueue keys lookup: %s", e)
+    return keys
+
+
+def _plex_session_matches(session, rating_key, play_queue_id=None, source_rating_key=None):
+    """True when *session* is the item (or an item from the show/season/queue) we asked to play."""
+    if not session or session.get("state") not in ("playing", "buffering", "paused"):
+        return False
+    rk = str(session.get("ratingKey") or "")
+    want = str(rating_key or "")
+    source = str(source_rating_key or "")
+    if want and rk == want:
+        return True
+    if source and source in (
+        rk,
+        str(session.get("parentRatingKey") or ""),
+        str(session.get("grandparentRatingKey") or ""),
+    ):
+        return True
+    if play_queue_id:
+        if rk in _playqueue_rating_keys(play_queue_id):
+            return True
+    return False
+
+
 def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, room_name,
                          play_queue_id=None, source_rating_key=None):
     """Play on a room TV in Plezy via an ADB VIEW intent with a plezy://play link.
 
     Returns None when the TV doesn't have Plezy (the caller then uses Plex).
     Plezy resumes from the Plex watch state itself; a shuffle (play_queue_id)
-    sends the show/season with mode=shuffle. Success: a PMS session on the TV
-    for the item, or Plezy in the foreground after the link.
+    sends the show/season with mode=shuffle. Success requires a PMS session on
+    the TV that belongs to the requested item, season, show, or play queue —
+    bringing an already-running Plezy task to the front is not enough.
     """
     import time as _t
-    from app.adb_utils import shell_command
 
     report_rk = source_rating_key or rating_key
     run_adb(["adb", "connect", target], timeout=5)
@@ -14256,60 +14340,73 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
     link_rk = str(source_rating_key or rating_key) if shuffle else str(rating_key)
     uri = _plezy_link(machine_id, link_rk, shuffle=shuffle)
     before = _plex_session_on(device_ip)
+    before_rk = str((before or {}).get("ratingKey") or "")
 
-    # Stop the Plex app so nothing keeps playing there; a Plezy link replaces
-    # whatever Plezy itself is playing.
+    # Stop the Plex app so nothing keeps playing there.
     run_adb(["adb", "-s", target, "shell", "am", "force-stop", "com.plexapp.android"], timeout=5)
     _t.sleep(0.3)
-    result = run_adb(['adb', '-s', target, 'shell',
-                      shell_command('am', 'start', '-a', 'android.intent.action.VIEW', '-d', uri, PLEZY_PACKAGE)],
-                     timeout=15)
-    out = ((result.get('stdout') or '') + (result.get('stderr') or '')).strip().replace('\n', ' | ')
+    result = _plezy_start_intent(run_adb, target, uri)
+    out = _plezy_launch_output(result)
     logger.info("Plezy link on %s: ok=%s %s (%s)", target, result.get('ok'), out[:200], uri)
-    if not result.get('ok') or 'Error:' in out:
-        return jsonify({
-            'success': False,
-            'message': f'Plezy playback failed in {room_name}',
-            'rating_key': report_rk,
-            'method': 'plezy',
-            'error': out[:300],
-        }), 409
+    brought_forward = "current task has been brought to the front" in out.lower()
+    if (not result.get("ok") or "Error:" in out or brought_forward):
+        if brought_forward or (result.get("ok") and "Error:" not in out):
+            logger.info("Plezy did not take the new link on %s — force-stop and relaunch", target)
+            result = _plezy_start_intent(run_adb, target, uri, force_stop_first=True)
+            out = _plezy_launch_output(result)
+            logger.info("Plezy relaunch on %s: ok=%s %s", target, result.get("ok"), out[:200])
+        if not result.get("ok") or "Error:" in out:
+            return jsonify({
+                "success": False,
+                "message": f"Plezy playback failed in {room_name}",
+                "rating_key": report_rk,
+                "method": "plezy",
+                "error": out[:300],
+            }), 409
 
     session = None
     for _ in range(35):
         _t.sleep(1)
         seen = _plex_session_on(device_ip)
-        if not seen or seen.get('state') not in ('playing', 'buffering', 'paused'):
+        if not _plex_session_matches(
+            seen, rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
+        ):
             continue
-        if shuffle:
-            if not before or str(seen.get('ratingKey')) != str(before.get('ratingKey')):
-                session = seen
-                break
-        elif str(seen.get('ratingKey')) == str(rating_key):
-            session = seen
-            break
+        # A pre-existing session for a *different* queue must not count; if the
+        # same episode is still playing after the launch, keep waiting unless
+        # it is actually the requested item and we have no prior session.
+        if before_rk and str(seen.get("ratingKey") or "") == before_rk and not _plex_session_matches(
+            before, rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
+        ):
+            continue
+        if before_rk and str(seen.get("ratingKey") or "") == before_rk:
+            # Already playing something in the requested season/show — wait
+            # for a change so we know the new link landed. If it never
+            # changes, this is not a confirmed new play.
+            continue
+        session = seen
+        break
 
-    verified = 'session' if session else ('foreground' if _plezy_foreground(run_adb, target) else None)
-    if not verified:
+    if not session:
         logger.error("Plezy: nothing started rk=%s pq=%s on %s", link_rk, play_queue_id, device_ip)
         return jsonify({
-            'success': False,
-            'message': f'Plezy playback failed in {room_name}',
-            'rating_key': report_rk,
-            'play_queue_id': play_queue_id,
-            'method': 'plezy',
+            "success": False,
+            "message": f"Plezy playback failed in {room_name}",
+            "rating_key": report_rk,
+            "play_queue_id": play_queue_id,
+            "method": "plezy",
         }), 409
 
-    logger.info("Plezy OK (%s) rk=%s pq=%s on %s session=%s", verified, link_rk, play_queue_id, device_ip, session)
+    logger.info("Plezy OK (session) rk=%s pq=%s on %s session=%s", link_rk, play_queue_id, device_ip, session)
     return jsonify({
-        'success': True,
-        'message': f'{"Shuffling" if shuffle else "Playing"} in {room_name}',
-        'rating_key': report_rk,
-        'play_queue_id': play_queue_id,
-        'method': 'plezy',
-        'verified': verified,
-        'start_rating_key': (session or {}).get('ratingKey') or link_rk,
-        'start_title': (session or {}).get('title'),
+        "success": True,
+        "message": f"{'Shuffling' if shuffle else 'Playing'} in {room_name}",
+        "rating_key": report_rk,
+        "play_queue_id": play_queue_id,
+        "method": "plezy",
+        "verified": "session",
+        "start_rating_key": session.get("ratingKey") or link_rk,
+        "start_title": session.get("title"),
     })
 
 
@@ -14343,7 +14440,10 @@ def _plex_session_on(device_ip):
             return {
                 'title': v.get('title'),
                 'grandparentTitle': v.get('grandparentTitle'),
+                'parentTitle': v.get('parentTitle'),
                 'ratingKey': v.get('ratingKey'),
+                'parentRatingKey': v.get('parentRatingKey'),
+                'grandparentRatingKey': v.get('grandparentRatingKey'),
                 'state': p.get('state'),
                 'viewOffset': int(v.get('viewOffset') or 0),
             }

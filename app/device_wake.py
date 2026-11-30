@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 # Platforms that use ADB for wake/display management
 _ADB_PLATFORMS = {'android_tv', 'chromecast_gtv', ''}  # '' = legacy/unset
 
+# Display states that mean the panel is already on (screensaver included).
+_DISPLAY_ON = {'Awake', 'Dreaming'}
+
 
 def ensure_device_ready(device: dict, room: dict,
                         timeout: int = 10) -> dict:
@@ -72,7 +75,7 @@ def _ha_wake_sequence(device: dict, room: dict,
         return {"ok": True, "detail": "Device already awake", "steps": steps}
 
     # 2. Fire HA entity immediately — this is the fast part
-    ha_fired = _step_ha_power(device, state, steps)
+    ha_fired = _step_ha_power(device, state, steps, room=room)
 
     # 3. WoL — helps ADB come online faster once Android boots
     mac = device.get('macAddress', '')
@@ -100,6 +103,11 @@ def _ha_wake_sequence(device: dict, room: dict,
     return _adb_wake_sequence(device, room, host, port, platform, timeout, steps)
 
 
+def _has_harmony(room: dict, device: dict) -> bool:
+    return bool(room.get('useHarmonyHub') and device.get('harmonyActivity')
+                and room.get('harmonyHubIp'))
+
+
 def _adb_wake_sequence(device: dict, room: dict,
                        host: str, port: int, platform: str,
                        timeout: int, steps: list[str]) -> dict:
@@ -111,17 +119,21 @@ def _adb_wake_sequence(device: dict, room: dict,
     must get the chance to start the activity. After a switch the player's
     screen state is read again, so KEYCODE_POWER (a toggle) is only sent when
     the player is really still off.
+
+    v373: rooms without Harmony can power the TV on through a per-room
+    Android TV Remote / TV media_player in Home Assistant when the TV is off
+    or ADB is offline or stale. Stale "already connected" / offline ADB
+    sessions are disconnected and re-connected before playback.
     """
 
     # 1. Wake-on-LAN (skip when Harmony handles power — it controls the whole chain)
-    has_harmony = bool(room.get('useHarmonyHub') and device.get('harmonyActivity')
-                       and room.get('harmonyHubIp'))
+    has_harmony = _has_harmony(room, device)
     mac = device.get('macAddress', '')
     if mac and is_valid_mac(mac) and not has_harmony:
         _step_wol(mac, steps)
 
-    # 2. Initial ADB connect
-    _step_adb_connect(host, port, steps)
+    # 2. Initial ADB connect (refreshes stale offline transports)
+    adb_state = _step_adb_connect(host, port, steps)
 
     # 3. Check display state
     state = _step_check_display(host, port, steps)
@@ -133,23 +145,40 @@ def _adb_wake_sequence(device: dict, room: dict,
             return {"ok": True, "detail": "Device awake (confirmed by Harmony poll)", "steps": steps}
         if switched:
             # Harmony may have woken (or power-cycled) the player: reconnect and re-read
-            _step_adb_connect(host, port, steps)
+            adb_state = _step_adb_connect(host, port, steps)
             state = _step_check_display(host, port, steps)
         if state == 'Awake':
             return {"ok": True, "detail": "Device already awake", "steps": steps}
         if not switched:
-            _step_adb_connect(host, port, steps)
+            adb_state = _step_adb_connect(host, port, steps)
     else:
         if state == 'Awake':
             return {"ok": True, "detail": "Device already awake", "steps": steps}
-        # 5. Reconnect ADB
-        _step_adb_connect(host, port, steps)
+        # When the TV is off or ADB is offline/stale, power it through HA
+        # first (generic per room that has an Android TV Remote or TV
+        # media_player). Then force a fresh ADB session and wait.
+        needs_ha = state not in _DISPLAY_ON or adb_state == 'offline' or adb_state == ''
+        if needs_ha:
+            ha_fired = _step_ha_power(device, state, steps, room=room)
+            if ha_fired:
+                _step_adb_connect(host, port, steps, force_fresh=True)
+                ha_timeout = max(timeout, 60)
+                awake = _step_poll_awake(host, port, ha_timeout, steps, reconnect=True)
+                if awake:
+                    return {"ok": True, "detail": "Device awake (HA power)", "steps": steps}
+                # Fall through to ADB keyevents; poll already used the HA window.
+                state = _step_check_display(host, port, steps)
+            else:
+                # 5. Reconnect ADB
+                adb_state = _step_adb_connect(host, port, steps)
+        else:
+            adb_state = _step_adb_connect(host, port, steps)
 
     # 6. ADB wakeup keyevent (POWER only when the fresh state says the player is off)
     _step_adb_wake(host, port, platform, state, steps)
 
     # 7. Poll until awake
-    awake = _step_poll_awake(host, port, timeout, steps)
+    awake = _step_poll_awake(host, port, timeout, steps, reconnect=True)
 
     return {
         "ok": awake,
@@ -172,16 +201,65 @@ def _step_wol(mac: str, steps: list[str]) -> None:
         steps.append(f"wol: failed — {e}")
 
 
-def _step_adb_connect(host: str, port: int, steps: list[str],
-                      connect_timeout: int = 5) -> None:
+def _adb_serial_state(host: str, port: int) -> str:
+    """Return this target's `adb devices` state, or '' if it is not listed."""
+    target = f"{host}:{port}"
     try:
-        target = f"{host}:{port}"
+        result = run_adb(["adb", "devices"], timeout=5)
+    except Exception:
+        return ""
+    for line in (result.get("stdout") or "").splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == target:
+            return parts[1]
+    return ""
+
+
+def _step_adb_connect(host: str, port: int, steps: list[str],
+                      connect_timeout: int = 5, force_fresh: bool = False) -> str:
+    """Connect ADB, refreshing stale offline transports.
+
+    ``adb connect`` reports "already connected" for an offline transport and
+    leaves it that way. When the target is offline, missing after a stale
+    connect, or *force_fresh* is set, we disconnect first and connect again.
+    """
+    target = f"{host}:{port}"
+    state = _adb_serial_state(host, port)
+    stale = force_fresh or state == 'offline'
+
+    def _connect():
         result = run_adb(["adb", "connect", target], timeout=connect_timeout)
-        detail = result["stdout"].strip() or result["stderr"].strip() or "OK"
+        detail = (result.get("stdout") or "").strip() or (result.get("stderr") or "").strip() or "OK"
+        return result, detail
+
+    try:
+        if stale:
+            try:
+                run_adb(["adb", "disconnect", target], timeout=3)
+                steps.append(f"adb_disconnect: was {state or 'missing'}")
+            except Exception as e:
+                steps.append(f"adb_disconnect: failed — {e}")
+            time.sleep(0.2)
+
+        _, detail = _connect()
         steps.append(f"adb_connect: {detail}")
+        new_state = _adb_serial_state(host, port)
+
+        already = "already connected" in detail.lower()
+        if new_state == "offline" or (already and new_state != "device"):
+            try:
+                run_adb(["adb", "disconnect", target], timeout=3)
+            except Exception:
+                pass
+            time.sleep(0.2)
+            _, detail = _connect()
+            new_state = _adb_serial_state(host, port)
+            steps.append(f"adb_reconnect: {detail} state={new_state or 'missing'}")
+        return new_state
     except Exception as e:
         logger.warning("ADB connect failed for %s:%s: %s", host, port, e)
         steps.append(f"adb_connect: failed — {e}")
+        return _adb_serial_state(host, port)
 
 
 def _step_check_display(host: str, port: int, steps: list[str]) -> str:
@@ -251,8 +329,40 @@ def _harmony_switch(room: dict, device: dict, steps: list[str]) -> tuple:
     return False, False
 
 
+def _ha_creds():
+    """Return (url, token) from Settings, or ('', ''). Never logs the token."""
+    try:
+        from app.settings_manager import SettingsManager
+        _settings = SettingsManager()
+        return (
+            (_settings.get('homeassistant.url', '') or '').strip(),
+            (_settings.get('homeassistant.access_token', '') or '').strip(),
+        )
+    except Exception as e:
+        logger.warning("HA settings unavailable: %s", e)
+        return '', ''
+
+
+def _resolve_ha_tv_entity(device: dict, room: dict) -> str:
+    """Configured haPowerEntity, or a unique Android TV Remote for this room."""
+    explicit = (device.get('haPowerEntity') or '').strip()
+    ha_url, ha_token = _ha_creds()
+    try:
+        from app.ha_service import resolve_android_tv_power_entity
+        found = resolve_android_tv_power_entity(
+            ha_url,
+            ha_token,
+            room_name=(room or {}).get('name') or '',
+            explicit_entity=explicit,
+        )
+        return (found or '').strip()
+    except Exception as e:
+        logger.warning("HA TV entity resolve failed: %s", e)
+        return explicit
+
+
 def _step_ha_power(device: dict, display_state: str,
-                   steps: list[str]) -> bool:
+                   steps: list[str], room: dict | None = None) -> bool:
     """Fire the HA power entity when display is not confirmed awake.
 
     Fires when *display_state* is ``Asleep``, ``Doze``, or ``unknown``
@@ -260,9 +370,12 @@ def _step_ha_power(device: dict, display_state: str,
     Skips only when ``Awake`` — but the caller already returns early
     for ``Awake``, so this is just a safety guard.
 
+    The entity comes from ``device.haPowerEntity`` or a unique Android
+    TV Remote / TV media_player resolved for the room name.
+
     Returns True if the entity was fired, False if skipped.
     """
-    entity_id = device.get('haPowerEntity', '')
+    entity_id = _resolve_ha_tv_entity(device, room or {})
     if not entity_id:
         steps.append("ha_power: skipped — no entity configured")
         return False
@@ -271,17 +384,14 @@ def _step_ha_power(device: dict, display_state: str,
         steps.append("ha_power: skipped — display already Awake")
         return False
 
-    from app.settings_manager import SettingsManager
-    _settings = SettingsManager()
-    ha_url = _settings.get('homeassistant.url', '')
-    ha_token = _settings.get('homeassistant.access_token', '')
+    ha_url, ha_token = _ha_creds()
     if not ha_url or not ha_token:
         steps.append("ha_power: skipped — HA not configured in settings")
         return False
 
     from app.ha_service import fire_entity
     result = fire_entity(ha_url, ha_token, entity_id)
-    steps.append(f"ha_power: {result.get('detail', 'unknown')}")
+    steps.append(f"ha_power: {result.get('detail', 'unknown')} ({entity_id})")
     return result.get('ok', False)
 
 
@@ -329,7 +439,6 @@ def _step_poll_awake(host: str, port: int, timeout: int,
     get_wake_state is called with a short per-probe timeout (2s) so an
     offline device doesn't burn the entire window on one stuck probe.
     """
-    target = f"{host}:{port}"
     start = time.monotonic()
     iteration = 0
     while time.monotonic() - start < timeout:
@@ -337,7 +446,8 @@ def _step_poll_awake(host: str, port: int, timeout: int,
         # Retry ADB connect every other iteration (~every 2s) once reconnect is on
         if reconnect and iteration % 2 == 0:
             try:
-                run_adb(["adb", "connect", target], timeout=2)
+                stale = _adb_serial_state(host, port) != 'device'
+                _step_adb_connect(host, port, steps, connect_timeout=2, force_fresh=stale)
             except Exception:
                 pass
         state = get_wake_state(host, port, timeout=2)

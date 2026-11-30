@@ -3,10 +3,11 @@ from app import main
 
 
 class FakeAdb:
-    def __init__(self, installed=True, focus=''):
+    def __init__(self, installed=True, focus='', start_replies=None):
         self.installed = installed
         self.focus = focus
         self.calls = []
+        self.start_replies = list(start_replies or [])
 
     def __call__(self, argv, timeout=None):
         self.calls.append(argv)
@@ -17,6 +18,8 @@ class FakeAdb:
             return {'ok': True, 'stdout': 'package:/data/app/x/base.apk\n' if self.installed else ''}
         if 'dumpsys window' in line:
             return {'ok': True, 'stdout': self.focus}
+        if self.start_replies and (line.startswith('am start') or (argv and str(argv[-1]).startswith('am start'))):
+            return self.start_replies.pop(0)
         return {'ok': True, 'stdout': 'Starting: Intent { }\n'}
 
     def starts(self):
@@ -46,12 +49,15 @@ def test_movie_plays_in_plezy_and_confirms_session(monkeypatch):
     starts = adb.starts()
     assert len(starts) == 1
     assert "'plezy://play?server=abc123&id=501'" in starts[0] and starts[0].endswith('com.edde746.plezy')
+    assert 'am start -S' in starts[0]
+    assert '--activity-new-task' in starts[0] and '--activity-clear-top' in starts[0]
     assert any('force-stop' in ' '.join(a) and 'com.plexapp.android' in a for a in adb.calls)
 
 
 def test_shuffle_sends_show_with_mode_shuffle(monkeypatch):
     adb = FakeAdb()
-    r = _run(monkeypatch, adb, [None, {'ratingKey': '9001', 'state': 'playing'}], rk='9001',
+    r = _run(monkeypatch, adb, [None, {'ratingKey': '9001', 'state': 'playing',
+                                       'parentRatingKey': '77', 'title': 'Ep'}], rk='9001',
              play_queue_id=55, source_rating_key='77')
     j = r.get_json()
     assert j['success'] and j['message'] == 'Shuffling in Family Room'
@@ -64,10 +70,10 @@ def test_not_installed_falls_back_to_plex(monkeypatch):
     assert adb.starts() == []
 
 
-def test_foreground_counts_when_no_session(monkeypatch):
+def test_foreground_without_session_is_not_enough(monkeypatch):
     adb = FakeAdb(focus='  mCurrentFocus=Window{1 u0 com.edde746.plezy/com.edde746.plezy.PlezyActivity}')
-    j = _run(monkeypatch, adb, [None]).get_json()
-    assert j['success'] and j['verified'] == 'foreground'
+    resp, code = _run(monkeypatch, adb, [None])
+    assert code == 409 and resp.get_json()['success'] is False
 
 
 def test_nothing_started_is_an_error(monkeypatch):
@@ -81,3 +87,39 @@ def test_player_app_setting(monkeypatch):
     assert main._plezy_wanted() is False
     monkeypatch.setattr(main.settings, 'get', lambda k, d=None: None)
     assert main._plezy_wanted() is True
+
+def test_shuffle_rejects_a_session_from_another_season(monkeypatch):
+    adb = FakeAdb()
+    resp, code = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '90629', 'state': 'playing', 'parentRatingKey': '90623',
+                'grandparentRatingKey': '90531', 'title': 'A Blue Christmas with You!'}],
+        rk='90671', play_queue_id=23943, source_rating_key='90655',
+    )
+    assert code == 409
+    assert resp.get_json()['success'] is False
+
+
+def test_shuffle_accepts_an_episode_from_the_requested_season(monkeypatch):
+    adb = FakeAdb()
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '90671', 'state': 'playing', 'parentRatingKey': '90655',
+                'grandparentRatingKey': '90531', 'title': "Tickety's Big Musical Morning!"}],
+        rk='90671', play_queue_id=23943, source_rating_key='90655',
+    ).get_json()
+    assert j['success'] and j['verified'] == 'session'
+    assert j['start_title'] == "Tickety's Big Musical Morning!"
+    assert j['start_rating_key'] == '90671'
+
+
+def test_already_running_plezy_is_forcibly_relaunched(monkeypatch):
+    adb = FakeAdb(start_replies=[
+        {'ok': True, 'stdout': 'Warning: Activity not started, its current task has been brought to the front\n'},
+        {'ok': True, 'stdout': 'Starting: Intent { }\n'},
+    ])
+    j = _run(monkeypatch, adb, [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Dune'}]).get_json()
+    assert j['success'] and j['verified'] == 'session'
+    assert len(adb.starts()) == 2
+    assert any('force-stop' in ' '.join(a) and 'com.edde746.plezy' in ' '.join(a) for a in adb.calls)
+
