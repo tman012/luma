@@ -14269,15 +14269,16 @@ def _plezy_launch_output(result):
     return ((result.get("stdout") or "") + (result.get("stderr") or "")).strip().replace("\n", " | ")
 
 
-def _playqueue_rating_keys(play_queue_id):
-    """Rating keys in a Plex playQueue, or an empty set. Never logs the token."""
+def _playqueue_lineage(play_queue_id):
+    """Rating keys and the show key from a Plex playQueue. Never logs the token."""
+    keys = set()
+    show = ""
     if not play_queue_id:
-        return set()
+        return keys, show
     plex_url = (settings.get("plex.url") or "").rstrip("/")
     plex_token = settings.get("plex.token") or ""
-    keys = set()
     if not plex_url or not plex_token:
-        return keys
+        return keys, show
     import requests as _req
     for own in (1, 0):
         try:
@@ -14294,31 +14295,80 @@ def _playqueue_rating_keys(play_queue_id):
                 rk = v.get("ratingKey")
                 if rk:
                     keys.add(str(rk))
-            if keys:
-                return keys
+                show = show or str(v.get("grandparentRatingKey") or "")
+            if keys or show:
+                return keys, show
         except Exception as e:
             logger.debug("playQueue keys lookup: %s", e)
-    return keys
+    return keys, show
+
+
+def _playqueue_rating_keys(play_queue_id):
+    """Rating keys in a Plex playQueue, or an empty set. Never logs the token."""
+    return _playqueue_lineage(play_queue_id)[0]
+
+
+def _metadata_show_rating_key(rating_key):
+    """The show rating key for a show, season, or episode, or '' if unknown."""
+    if not rating_key:
+        return ""
+    try:
+        meta = plex_service.get_metadata(int(rating_key)) or {}
+    except Exception as e:
+        logger.debug("show key lookup: %s", e)
+        return ""
+    typ = str(meta.get("type") or meta.get("librarySectionType") or "").lower()
+    rk = str(meta.get("ratingKey") or rating_key)
+    parent = str(meta.get("parentRatingKey") or "")
+    grand = str(meta.get("grandparentRatingKey") or "")
+    if typ == "show" or (not typ and not parent and not grand):
+        return rk
+    if typ == "season" or (parent and not grand):
+        return parent
+    return grand or parent or rk
+
+
+def _requested_show_rating_key(rating_key=None, play_queue_id=None, source_rating_key=None):
+    """Show rating key of a shuffle request, from the play queue or item metadata."""
+    show = _playqueue_lineage(play_queue_id)[1]
+    if show:
+        return show
+    return _metadata_show_rating_key(source_rating_key or rating_key)
 
 
 def _plex_session_matches(session, rating_key, play_queue_id=None, source_rating_key=None):
-    """True when *session* is the item (or an item from the show/season/queue) we asked to play."""
+    """True when *session* is the requested item, or — for a shuffle — any
+    episode of the same show. Plezy's mode=shuffle on a season key shuffles
+    the whole show, so a different season of that show is still a success.
+    """
     if not session or session.get("state") not in ("playing", "buffering", "paused"):
         return False
     rk = str(session.get("ratingKey") or "")
     want = str(rating_key or "")
     source = str(source_rating_key or "")
+    parent = str(session.get("parentRatingKey") or "")
+    grand = str(session.get("grandparentRatingKey") or "")
     if want and rk == want:
         return True
-    if source and source in (
-        rk,
-        str(session.get("parentRatingKey") or ""),
-        str(session.get("grandparentRatingKey") or ""),
-    ):
+    if source and source in (rk, parent, grand):
         return True
-    if play_queue_id:
-        if rk in _playqueue_rating_keys(play_queue_id):
+    shuffle = bool(play_queue_id or source_rating_key)
+    if shuffle:
+        keys, queue_show = _playqueue_lineage(play_queue_id)
+        if rk and rk in keys:
             return True
+        show = queue_show or _requested_show_rating_key(
+            rating_key=rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
+        )
+        sess_show = grand or (parent if source and source == grand else "")
+        # Episode sessions carry the show as grandparentRatingKey. A show-level
+        # session would use ratingKey. Season-level would use parentRatingKey.
+        if show and show in (rk, parent, grand):
+            return True
+        if show and sess_show and show == sess_show:
+            return True
+    elif play_queue_id and rk in _playqueue_rating_keys(play_queue_id):
+        return True
     return False
 
 
@@ -14328,9 +14378,10 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
 
     Returns None when the TV doesn't have Plezy (the caller then uses Plex).
     Plezy resumes from the Plex watch state itself; a shuffle (play_queue_id)
-    sends the show/season with mode=shuffle. Success requires a PMS session on
-    the TV that belongs to the requested item, season, show, or play queue —
-    bringing an already-running Plezy task to the front is not enough.
+    sends the show/season with mode=shuffle. Plezy shuffles the whole show even
+    when the id is a season, so success is a PMS session of that show (not a
+    strict season match). Bringing an already-running task to the front is not
+    enough.
     """
     import time as _t
 

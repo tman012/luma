@@ -56,6 +56,7 @@ def test_movie_plays_in_plezy_and_confirms_session(monkeypatch):
 
 
 def test_shuffle_sends_show_with_mode_shuffle(monkeypatch):
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: ({'9001'}, '77'))
     adb = FakeAdb()
     r = _run(monkeypatch, adb, [None, {'ratingKey': '9001', 'state': 'playing',
                                        'parentRatingKey': '77', 'title': 'Ep'}], rk='9001',
@@ -89,12 +90,30 @@ def test_player_app_setting(monkeypatch):
     monkeypatch.setattr(main.settings, 'get', lambda k, d=None: None)
     assert main._plezy_wanted() is True
 
-def test_shuffle_rejects_a_session_from_another_season(monkeypatch):
+def test_shuffle_accepts_another_season_of_the_same_show(monkeypatch):
+    monkeypatch.setattr(main, '_requested_show_rating_key', lambda *a, **k: '90531')
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: (set(), '90531'))
     adb = FakeAdb()
-    resp, code = _run(
+    j = _run(
         monkeypatch, adb,
         [None, {'ratingKey': '90629', 'state': 'playing', 'parentRatingKey': '90623',
                 'grandparentRatingKey': '90531', 'title': 'A Blue Christmas with You!'}],
+        rk='90671', play_queue_id=23943, source_rating_key='90655',
+    ).get_json()
+    assert j['success'] and j['verified'] == 'session'
+    assert j['start_title'] == 'A Blue Christmas with You!'
+    assert j['start_rating_key'] == '90629'
+
+
+def test_shuffle_rejects_a_session_from_another_show(monkeypatch):
+    monkeypatch.setattr(main, '_requested_show_rating_key', lambda *a, **k: '90531')
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: (set(), '90531'))
+    adb = FakeAdb()
+    resp, code = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '33852', 'state': 'playing', 'parentRatingKey': '33844',
+                'grandparentRatingKey': '33843', 'title': "What's for Dinner?",
+                'grandparentTitle': 'Severance'}],
         rk='90671', play_queue_id=23943, source_rating_key='90655',
     )
     assert code == 409
@@ -102,6 +121,8 @@ def test_shuffle_rejects_a_session_from_another_season(monkeypatch):
 
 
 def test_shuffle_accepts_an_episode_from_the_requested_season(monkeypatch):
+    monkeypatch.setattr(main, '_requested_show_rating_key', lambda *a, **k: '90531')
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: ({'90671'}, '90531'))
     adb = FakeAdb()
     j = _run(
         monkeypatch, adb,
