@@ -14215,12 +14215,33 @@ def _plezy_foreground(run_adb, target):
     return False
 
 
-def _plezy_start_intent(run_adb, target, uri, force_stop_first=False):
+# FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TOP. Older Android TV `am`
+# rejects the long options --activity-new-task / --activity-clear-top
+# (IllegalArgumentException: Unknown option) and never starts Plezy.
+_PLEZY_START_FLAGS = "0x14000000"
+
+
+def _plezy_start_command(uri, with_activity_flags=True):
+    from app.adb_utils import shell_command
+    args = ["am", "start", "-S"]
+    if with_activity_flags:
+        args += ["-f", _PLEZY_START_FLAGS]
+    args += ["-a", "android.intent.action.VIEW", "-d", uri, PLEZY_PACKAGE]
+    return shell_command(*args)
+
+
+def _plezy_unknown_am_option(out):
+    low = (out or "").lower()
+    return "unknown option" in low or "illegalargumentexception" in low
+
+
+def _plezy_start_intent(run_adb, target, uri, force_stop_first=False, with_activity_flags=True):
     """Launch a plezy://play link so it loads even if Plezy is already in front.
 
-    ``am start`` without -S / CLEAR_TOP only brings the existing task forward
-    and leaves the previous item playing. ``-S`` force-stops Plezy first;
-    NEW_TASK + CLEAR_TOP loads the new link in a fresh task.
+    ``am start`` without -S only brings the existing task forward and leaves
+    the previous item playing. ``-S`` force-stops Plezy first. Activity flags
+    are passed as ``-f 0x14000000`` (NEW_TASK|CLEAR_TOP), not the long options
+    that older Android TV builds reject.
     """
     import time as _t
     from app.adb_utils import shell_command
@@ -14229,17 +14250,19 @@ def _plezy_start_intent(run_adb, target, uri, force_stop_first=False):
         run_adb(["adb", "-s", target, "shell",
                  shell_command("am", "force-stop", PLEZY_PACKAGE)], timeout=5)
         _t.sleep(0.3)
-    return run_adb(
-        ["adb", "-s", target, "shell",
-         shell_command(
-             "am", "start", "-S",
-             "--activity-new-task", "--activity-clear-top",
-             "-a", "android.intent.action.VIEW",
-             "-d", uri,
-             PLEZY_PACKAGE,
-         )],
-        timeout=15,
-    )
+    def _run(with_flags):
+        args = ["am", "start", "-S"]
+        if with_flags:
+            args += ["-f", _PLEZY_START_FLAGS]
+        args += ["-a", "android.intent.action.VIEW", "-d", uri, PLEZY_PACKAGE]
+        return run_adb(["adb", "-s", target, "shell", shell_command(*args)], timeout=15)
+
+    result = _run(with_activity_flags)
+    out = _plezy_launch_output(result)
+    if with_activity_flags and _plezy_unknown_am_option(out):
+        logger.info("Plezy am start flags not supported on %s — retrying without -f", target)
+        result = _run(False)
+    return result
 
 
 def _plezy_launch_output(result):

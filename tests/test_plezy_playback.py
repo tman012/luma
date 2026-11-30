@@ -50,7 +50,8 @@ def test_movie_plays_in_plezy_and_confirms_session(monkeypatch):
     assert len(starts) == 1
     assert "'plezy://play?server=abc123&id=501'" in starts[0] and starts[0].endswith('com.edde746.plezy')
     assert 'am start -S' in starts[0]
-    assert '--activity-new-task' in starts[0] and '--activity-clear-top' in starts[0]
+    assert '-f 0x14000000' in starts[0]
+    assert '--activity-new-task' not in starts[0] and '--activity-clear-top' not in starts[0]
     assert any('force-stop' in ' '.join(a) and 'com.plexapp.android' in a for a in adb.calls)
 
 
@@ -122,4 +123,18 @@ def test_already_running_plezy_is_forcibly_relaunched(monkeypatch):
     assert j['success'] and j['verified'] == 'session'
     assert len(adb.starts()) == 2
     assert any('force-stop' in ' '.join(a) and 'com.edde746.plezy' in ' '.join(a) for a in adb.calls)
+
+
+def test_am_start_falls_back_when_activity_flags_unknown(monkeypatch):
+    adb = FakeAdb(start_replies=[
+        {'ok': False, 'stdout': '', 'stderr': "Exception occurred while executing 'start':\njava.lang.IllegalArgumentException: Unknown option: --activity-new-task\n"},
+        {'ok': True, 'stdout': 'Starting: Intent { }\n'},
+    ])
+    j = _run(monkeypatch, adb, [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Dune'}]).get_json()
+    assert j['success'] and j['verified'] == 'session'
+    assert len(adb.starts()) == 2
+    assert '-f 0x14000000' in adb.starts()[0]
+    assert '-f 0x14000000' not in adb.starts()[1]
+    assert 'am start -S' in adb.starts()[1]
+    assert "'plezy://play?server=abc123&id=501'" in adb.starts()[1]
 
