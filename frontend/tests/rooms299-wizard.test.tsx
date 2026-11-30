@@ -23,7 +23,7 @@ function stub(rooms: Room[], calls: Call[], opts?: { pairOk?: boolean; pairHint?
       return new Response(JSON.stringify({ url: haSet ? 'http://ha.local:8123' : '', access_token: { set: haSet, last4: haSet ? '1234' : '' } }), { status: 200 });
     }
     if (u.endsWith('/players')) return new Response(JSON.stringify({ players: [] }), { status: 200 });
-    if (u.endsWith('/options/ha')) return new Response(JSON.stringify({ entities: [{ id: 'media_player.living_room_tv', name: 'Living Room TV' }, { id: 'switch.tv_power', name: 'TV power' }] }));
+    if (u.endsWith('/options/ha')) return new Response(JSON.stringify({ entities: [{ id: 'scene.movie_night', name: 'Movie Night' }, { id: 'scene.tv_on', name: 'TV on' }] }));
     if (u.includes('/options/harmony')) return new Response(JSON.stringify({ ok: true, activities: ['Watch TV', 'SHIELD TV'], devices: ['AV Receiver', 'NVIDIA Shield'] }));
     if (method === 'POST' && u.endsWith('/connect')) {
       if (!pairOk) return new Response(JSON.stringify({ ok: false, state: 'failed', hint: opts?.pairHint || 'wrong_port' }), { status: 200 });
@@ -129,8 +129,8 @@ describe('v299 Rooms Add wizard', () => {
     fireEvent.click(cont);
     const pair = await screen.findByTestId('wiz-player-step');
     const btns = [...pair.querySelectorAll('button')];
-    expect(btns).toHaveLength(1);                                // the primary button is Pair, under the fields
-    expect(btns[0].textContent).toBe('Pair');
+    expect(btns).toHaveLength(1);                                // the primary button is under the fields
+    expect(btns[0].textContent).toBe('Connect');                 // pairing fields blank: connect-only
     expect(btns[0].style.minWidth).toBe('240px');
     const inputs = [...pair.querySelectorAll('input')];
     expect(inputs.map(i => i.getAttribute('aria-label'))).toEqual(['IP address', 'Pairing port', 'Pairing code', 'Connect port']);
@@ -141,12 +141,11 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard();
     const steps = screen.getByTestId('wiz-adb-steps').textContent || '';
-    expect(steps).toContain('Turn on Wireless debugging');
-    expect(steps).toContain('Select Pair device with pairing code');
-    expect(steps).toContain('Select Build 7 times');
+    expect(steps).toContain('Turn on Wireless debugging or USB debugging');
     expect(steps.toLowerCase()).not.toContain('network debugging');
-    expect(screen.getByRole('heading', { name: 'Turn on Wireless debugging' })).toBeTruthy();
-    expect(screen.getByTestId('wiz-adb-steps').querySelectorAll('li')).toHaveLength(6);
+    expect(steps).not.toContain('Pair device with pairing code');
+    expect(screen.getByRole('heading', { name: 'Turn on Wireless debugging or USB debugging' })).toBeTruthy();
+    expect(screen.getByTestId('wiz-adb-steps').querySelectorAll('li')).toHaveLength(3);
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
     await waitFor(() => expect(screen.getByTestId('wiz-player-step')).toBeTruthy());
     const playerText = (screen.getByTestId('wiz-player-step').textContent || '').toLowerCase();
@@ -284,11 +283,11 @@ describe('v299 Rooms Add wizard', () => {
     await waitFor(() => expect(screen.getByTestId('room-ha-entity').querySelectorAll('option').length).toBe(3));
     expect(screen.getByTestId('room-ha-entity').tagName).toBe('SELECT');          // a picker, not raw text
     expect((screen.getByTestId('wiz-ha-done') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByTestId('room-ha-entity'), { target: { value: 'switch.tv_power' } });
+    fireEvent.change(screen.getByTestId('room-ha-entity'), { target: { value: 'scene.tv_on' } });
     fireEvent.click(screen.getByTestId('wiz-ha-done'));
     await waitFor(() => expect(writes(calls).some(c => c.method === 'PUT' && (c.body as { wake?: string }).wake === 'homeassistant')).toBe(true));
     const put = writes(calls).find(c => c.method === 'PUT' && (c.body as { wake?: string }).wake === 'homeassistant')!;
-    expect(put.body).toMatchObject({ wake: 'homeassistant', ha_power_entity: 'switch.tv_power' });
+    expect(put.body).toMatchObject({ wake: 'homeassistant', ha_power_entity: 'scene.tv_on' });
   });
 
   it('Harmony branch saves v288 fields', async () => {

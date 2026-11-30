@@ -472,11 +472,8 @@ function WizAdbHowto({ onContinue }: { onContinue: () => void }) {
   const B = ({ children }: { children: ReactNode }) => <b style={{ fontWeight: 650, color: '#fff' }}>{children}</b>;
   const steps: ReactNode[] = [
     <>Open <B>Settings</B> on the TV</>,
-    <>Go to <B>Device Preferences</B> › <B>About</B></>,
-    <>Select <B>Build</B> 7 times</>,
     <>Open <B>Developer options</B></>,
-    <>Turn on <B>Wireless debugging</B></>,
-    <>Select <B>Pair device with pairing code</B></>,
+    <>Turn on <B>Wireless debugging</B> or <B>USB debugging</B></>,
   ];
   return (
     <Center testid="wiz-adb-howto">
@@ -485,7 +482,7 @@ function WizAdbHowto({ onContinue }: { onContinue: () => void }) {
           <path d="M8.5 8L4.5 12l4 4M15.5 8l4 4-4 4M13.2 6.5l-2.4 11" />
         </svg>
       </Bubble>
-      <h3 style={stepTitle}>Turn on Wireless debugging</h3>
+      <h3 style={stepTitle}>Turn on Wireless debugging or USB debugging</h3>
       <ol data-testid="wiz-adb-steps" style={{ listStyle: 'none', margin: 0, padding: '0 16px', width: '100%', boxSizing: 'border-box', textAlign: 'left',
         borderRadius: 20, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
         {steps.map((s, i) => (
@@ -544,8 +541,9 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
   const [invalid, setInvalid] = useState<PairFieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [paired, setPaired] = useState(false);
-  const filled = !!fields.ip.trim() && !!fields.code.trim() && !!fields.connectPort.trim()
-    && (!!fields.pairPort.trim() || /:\d+\s*$/.test(fields.ip));
+  const pairBlank = !fields.pairPort.trim() && !fields.code.trim();
+  const filled = !!fields.ip.trim() && (pairBlank
+    || (!!fields.code.trim() && (!!fields.pairPort.trim() || /:\d+\s*$/.test(fields.ip)) && !!fields.connectPort.trim()));
   useEffect(() => { if (error) setBusy(false); }, [error]);
   const pair = async () => {
     if (busy) return;
@@ -553,7 +551,8 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
     if (!parsed.ok) { setInvalid(parsed.errors); return; }
     const { host, pairPort, code, connectPort } = parsed.value;
     setInvalid({}); setBusy(true); setPaired(false); onPairing();
-    const x = await pairRoom(roomId, { host }, connectPort, { pair_port: pairPort, pair_code: code });
+    const pairing = pairPort != null && code ? { pair_port: pairPort, pair_code: code } : undefined;
+    const x = await pairRoom(roomId, { host }, connectPort, pairing);
     if (!x.ok) { setBusy(false); onFail(x.hint); return; }
     setBusy(false); setPaired(true);
     await onPaired();
@@ -586,7 +585,7 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
       {paired
         ? <button type="button" data-testid="wiz-player-continue" onClick={onContinue} className="lp-focus tve-primary" style={bigBtn(true)}>Continue</button>
         : <button type="button" data-testid="room-pair" disabled={busy || !filled} onClick={() => void pair()} className="lp-focus tve-primary" style={bigBtn(!busy && filled)}>
-            {busy ? 'Pairing…' : 'Pair'}
+            {busy ? (pairBlank ? 'Connecting…' : 'Pairing…') : (pairBlank ? 'Connect' : 'Pair')}
           </button>}
     </Center>
   );
@@ -684,7 +683,7 @@ export function Picker({ label: l, testid, value, options, onChange, empty = '' 
   );
 }
 
-/** Wizard 5a — one TV entity picker (HA). Asks for the URL and access token first when the
+/** Wizard 5a — one Home Assistant scene picker. Asks for the URL and access token first when the
  * Home Assistant connector isn't set up yet. */
 function WizHaStep({ error, onError, onDone }: { error: string; onError: (e: string) => void; onDone: (entity: string) => void }) {
   const [ready, setReady] = useState(false);
@@ -733,8 +732,8 @@ function WizHaStep({ error, onError, onDone }: { error: string; onError: (e: str
         </div>
       ) : (
         <div style={group}>
-          <SRow label="TV" first>
-            <Picker label="TV" testid="room-ha-entity" value={entity} onChange={setEntity}
+          <SRow label="Scene" first>
+            <Picker label="Scene" testid="room-ha-entity" value={entity} onChange={setEntity}
               options={(entities || []).map(e => ({ value: e.id, label: e.name }))} />
           </SRow>
         </div>
@@ -1034,8 +1033,8 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
           </div>
           {power === 'homeassistant' && (
             <div style={group} data-testid="room-wake-fields">
-              <SRow label="TV" first>
-                <Picker label="TV" testid="room-ha-entity" value={haEntity} onChange={setHaEntity} options={haList.map(e => ({ value: e.id, label: e.name }))} />
+              <SRow label="Scene" first>
+                <Picker label="Scene" testid="room-ha-entity" value={haEntity} onChange={setHaEntity} options={haList.map(e => ({ value: e.id, label: e.name }))} />
               </SRow>
             </div>
           )}
