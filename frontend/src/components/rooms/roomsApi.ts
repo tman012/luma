@@ -49,14 +49,14 @@ export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'f
 export const PAIR_FAIL: Record<string, string> = {
   wrong_port: "Couldn't reach ADB on that port",
   unreachable: "Couldn't reach that player",
-  unauthorized: 'Allow debugging on the TV',
+  unauthorized: 'Accept the prompt on the TV and try again',
   timeout: 'Pairing timed out',
   adb_disabled: 'ADB is disabled on this install',
   adb_missing: 'ADB is not available',
   pair_failed: 'Pairing failed',
   connect_failed: "Couldn't connect",
-  needs_pairing: 'Allow debugging on the TV',
-  refused: "Couldn't reach ADB on that port",
+  needs_pairing: 'Accept the prompt on the TV and try again',
+  refused: 'Accept the prompt on the TV and try again',
   unknown: 'Pairing failed',
 };
 export function pairFailLabel(hint?: string): string {

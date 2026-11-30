@@ -42,6 +42,22 @@ describe('adbPairForm parsing', () => {
       .toEqual({ ok: false, errors: { ip: true, pairPort: true, code: true, connectPort: true } });
   });
 
+  it('blank pairing port and code is connect-only, defaulting the connect port to 5555', () => {
+    expect(parsePairForm({ ip: '192.168.1.20', pairPort: '', code: '', connectPort: '' }))
+      .toEqual({ ok: true, value: { host: '192.168.1.20', connectPort: 5555 } });
+    expect(parsePairForm({ ip: '192.168.1.20:5555', pairPort: '', code: '', connectPort: '' }))
+      .toEqual({ ok: true, value: { host: '192.168.1.20', connectPort: 5555 } });
+    expect(parsePairForm({ ip: '192.168.1.20', pairPort: '', code: '', connectPort: '5555' }))
+      .toEqual({ ok: true, value: { host: '192.168.1.20', connectPort: 5555 } });
+  });
+
+  it('a half-filled pairing form is still invalid', () => {
+    expect(parsePairForm({ ip: '192.168.1.20', pairPort: '37123', code: '', connectPort: '5555' }))
+      .toEqual({ ok: false, errors: { code: true } });
+    expect(parsePairForm({ ip: '192.168.1.20', pairPort: '', code: '482913', connectPort: '5555' }))
+      .toEqual({ ok: false, errors: { pairPort: true } });
+  });
+
   it('a port after the IP fills an empty pairing port; a typed pairing port wins', () => {
     const r = parsePairForm({ ip: '192.168.1.20:37123', pairPort: '', code: '482913', connectPort: '41555' });
     expect(r.ok && r.value.pairPort).toBe(37123);
@@ -58,7 +74,8 @@ describe('adbPairForm parsing', () => {
   it('failure labels name the stage', () => {
     expect(pairFailLabel('pair_failed')).toBe('Pairing failed');
     expect(pairFailLabel('connect_failed')).toBe("Couldn't connect");
-    expect(pairFailLabel('unauthorized')).toBe('Allow debugging on the TV');
+    expect(pairFailLabel('unauthorized')).toBe('Accept the prompt on the TV and try again');
+    expect(pairFailLabel('refused')).toBe('Accept the prompt on the TV and try again');
   });
 });
 
@@ -136,6 +153,18 @@ describe('v371 Add Room Pair submit flow', () => {
     expect(screen.getByTestId('room-row').textContent).toContain('Living Room TV');
   });
 
+  it('IP only (no pairing code or port) connects on port 5555 and does not send pair fields', async () => {
+    const calls: Call[] = []; stub(calls, []);
+    await toPairStep();
+    expect(pairBtn().textContent).toBe('Connect');
+    expect(pairBtn().disabled).toBe(true);
+    type('room-ip', '192.168.1.20');
+    expect(pairBtn().disabled).toBe(false);
+    fireEvent.click(pairBtn());
+    await waitFor(() => expect(connects(calls)).toHaveLength(1));
+    expect(connects(calls)[0].body).toEqual({ player: { host: '192.168.1.20' }, port: 5555 });
+  });
+
   it('ip:port pasted into the IP field supplies the pairing port', async () => {
     const calls: Call[] = []; stub(calls, []);
     await toPairStep();
@@ -168,7 +197,7 @@ describe('v371 Add Room Pair submit flow', () => {
   it.each([
     [{ ok: false, state: 'failed', hint: 'pair_failed', stage: 'pair' }, 'Pairing failed'],
     [{ ok: false, state: 'failed', hint: 'connect_failed', stage: 'connect' }, "Couldn't connect"],
-    [{ ok: false, state: 'unauthorized', hint: 'unauthorized', stage: 'connect' }, 'Allow debugging on the TV'],
+    [{ ok: false, state: 'unauthorized', hint: 'unauthorized', stage: 'connect' }, 'Accept the prompt on the TV and try again'],
   ])('failure %j shows %s, keeps the fields and adds no TV; a retry can succeed', async (reply, label) => {
     const calls: Call[] = []; stub(calls, [reply]);
     await toPairStep();

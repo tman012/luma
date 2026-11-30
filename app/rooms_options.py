@@ -1,6 +1,6 @@
 """Settings premium pass: owner-only pickers for Settings > Rooms (no raw text entry).
 
-GET /api/rooms/options/ha               {entities: [{id, name}]}  TV-power candidates from Home Assistant
+GET /api/rooms/options/ha               {entities: [{id, name}]}  Home Assistant scenes (scene.* only)
 GET /api/rooms/options/harmony?hub=IP   {ok, activities, devices}  labels from a hub already saved on a room (else 400)
 GET /api/rooms/<id>/mac                 {mac}                      the room TV's MAC from the ARP table
 
@@ -19,7 +19,7 @@ bp = Blueprint('rooms_options', __name__)
 _cfg: Dict[str, Any] = rooms_setup._cfg   # shared: settings, signed_in_owner (+ test hooks)
 
 
-POWER_DOMAINS = ('media_player', 'switch', 'remote')
+POWER_DOMAINS = ('scene',)
 
 
 def _ha_states() -> List[Dict[str, Any]]:
@@ -36,7 +36,7 @@ def _ha_states() -> List[Dict[str, Any]]:
 
 
 def ha_power_entities() -> List[Dict[str, str]]:
-    """TV-power candidates from Home Assistant (media_player first, then switch and remote)."""
+    """Home Assistant scenes for a room's Power picker (scene.* only)."""
     out = []
     for st in _ha_states() or []:
         eid = st.get('entity_id') if isinstance(st, dict) else None

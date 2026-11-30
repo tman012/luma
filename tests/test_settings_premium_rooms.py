@@ -75,18 +75,19 @@ def test_picker_routes_are_allowlisted_in_minimal():
         assert minimal.path_allowed(p, 'GET'), p
 
 
-def test_ha_entities_lists_tv_power_candidates(rs, monkeypatch):  # noqa: F811
+def test_ha_entities_lists_scenes_only(rs, monkeypatch):  # noqa: F811
     c, _, _ = rs
     states = [{'entity_id': 'light.lamp', 'attributes': {'friendly_name': 'Lamp'}},
               {'entity_id': 'switch.tv_plug', 'attributes': {'friendly_name': 'TV plug'}},
               {'entity_id': 'media_player.living_room_tv', 'attributes': {'friendly_name': 'Living Room TV'}},
+              {'entity_id': 'scene.movie_night', 'attributes': {'friendly_name': 'Movie Night'}},
+              {'entity_id': 'scene.tv_on', 'attributes': {}},
               {'entity_id': 'remote.harmony', 'attributes': {}}, 'junk', {'entity_id': 5}]
     monkeypatch.setitem(rooms_setup._cfg, 'ha_states_fn', lambda: copy.deepcopy(states))
     r = _req(c, 'get', '/api/rooms/options/ha')
     assert r.status_code == 200
-    assert r.get_json() == {'entities': [{'id': 'media_player.living_room_tv', 'name': 'Living Room TV'},
-                                         {'id': 'switch.tv_plug', 'name': 'TV plug'},
-                                         {'id': 'remote.harmony', 'name': 'remote.harmony'}]}
+    assert r.get_json() == {'entities': [{'id': 'scene.movie_night', 'name': 'Movie Night'},
+                                         {'id': 'scene.tv_on', 'name': 'scene.tv_on'}]}
 
 
 def test_ha_entities_empty_without_a_connector(rs):  # noqa: F811
