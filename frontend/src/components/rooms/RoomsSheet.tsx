@@ -46,6 +46,8 @@ const APP_COLORS: Record<string, { badge: string; dot: string; bar: string }> = 
   'Disney+': { badge: 'bg-blue-800 text-white', dot: 'bg-blue-600', bar: 'bg-blue-600' },
   TiViMate: { badge: 'bg-purple-600 text-white', dot: 'bg-purple-500', bar: 'bg-purple-500' },
   'Live TV': { badge: 'bg-sky-600 text-white', dot: 'bg-sky-500', bar: 'bg-sky-500' },
+  TiviGlass: { badge: 'bg-sky-600 text-white', dot: 'bg-sky-500', bar: 'bg-sky-500' },
+  Plezy: { badge: 'bg-amber-600 text-white', dot: 'bg-amber-500', bar: 'bg-amber-500' },
   Spotify: { badge: 'bg-green-600 text-white', dot: 'bg-green-500', bar: 'bg-green-500' },
   Hulu: { badge: 'bg-green-700 text-white', dot: 'bg-green-600', bar: 'bg-green-600' },
 };

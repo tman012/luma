@@ -12,6 +12,9 @@ describe('v290 liveTvArt helpers', () => {
       appName: 'TiViMate', title: 'Watching Live TV', thumb: null, art: null,
     }, false)).toBe(true);
     expect(isLiveTvNoArt({
+      appName: 'TiviGlass', title: 'TiviGlass', thumb: null, art: null,
+    }, false)).toBe(true);
+    expect(isLiveTvNoArt({
       appName: 'TiViMate', title: 'CNN HD', thumb: null, art: null,
     }, false)).toBe(true);
     expect(isLiveTvNoArt({
@@ -39,6 +42,9 @@ describe('v290 liveTvArt helpers', () => {
     expect(liveTvDisplayTitle({ appName: 'TiViMate', title: 'Playing in TiViMate' })).toBe('Live TV');
     expect(liveTvDisplayTitle({ appName: 'TiViMate', title: null })).toBe('Live TV');
     expect(liveTvDisplayTitle({ appName: 'TiViMate', title: 'ESPN' })).toBe('ESPN');
+    expect(liveTvDisplayTitle({ appName: 'TiviGlass', title: null })).toBe('TiviGlass');
+    expect(liveTvDisplayTitle({ appName: 'TiviGlass', title: 'Playing in TiviGlass' })).toBe('TiviGlass');
+    expect(liveTvDisplayTitle({ appName: 'TiviGlass', title: 'ESPN' })).toBe('ESPN');
   });
 });
 

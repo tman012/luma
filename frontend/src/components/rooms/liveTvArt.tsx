@@ -15,7 +15,7 @@ export function isLiveTvNoArt(
   const media = (a.mediaType || '').toLowerCase();
   if (media === 'live' || media === 'livetv' || media === 'live_tv') return true;
   const name = (a.appName || '').trim();
-  if (/^tivimate$/i.test(name) || /^live tv$/i.test(name)) return true;
+  if (/^tivimate$/i.test(name) || /^tiviglass$/i.test(name) || /^live tv$/i.test(name)) return true;
   const title = (a.title || '').trim();
   if (/^watching live tv$/i.test(title)) return true;
   return false;
@@ -24,9 +24,11 @@ export function isLiveTvNoArt(
 /** AmEng "Live TV", or a real channel name when the activity title is one. */
 export function liveTvDisplayTitle(a: LiveProbe): string {
   const t = (a.title || '').trim();
-  if (!t) return 'Live TV';
-  if (/^watching live tv$/i.test(t)) return 'Live TV';
-  if (/^playing in\b/i.test(t)) return 'Live TV';
+  const name = (a.appName || '').trim();
+  if (!t || /^watching live tv$/i.test(t) || /^playing in\b/i.test(t)) {
+    if (/^tiviglass$/i.test(name)) return 'TiviGlass';
+    return 'Live TV';
+  }
   return t;
 }
 

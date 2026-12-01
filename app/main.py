@@ -15263,6 +15263,7 @@ def _query_adb_activity(device: dict) -> dict | None:
             'tv.twitch.android.app': 'Twitch',
             'com.spotify.tv.android': 'Spotify',
             'ar.tvplayer.tv': 'TiViMate',
+                    'com.tiviglass.iptv': 'TiviGlass',
         }
         _skip_packages = {
             'com.google.android.tvlauncher',
@@ -15288,94 +15289,41 @@ def _query_adb_activity(device: dict) -> dict | None:
         # force-stop + relaunch).  ADB activity is only queried for rooms
         # that have no matched Plex session, so there's no duplication.
 
-        # Get media session info
+        # Get media session info, then dumpsys audio only if the session is not live.
+        # The Media Session "Audio playback (lastly played comes first)" list is
+        # recency, not proof of current playback — that caused idle Plezy to show
+        # as playing.
         media_result = subprocess.run(
             ['adb', '-s', f'{device_ip}:{adb_port}', 'shell', 'dumpsys', 'media_session'],
             capture_output=True, text=True, timeout=5,
         )
-
-        state = 'stopped'
-        title = None
-        position = 0
-        duration = 0
-        is_active = False
-
-        if media_result.returncode == 0:
-            lines = media_result.stdout.split('\n')
-            for i, line in enumerate(lines):
-                if 'package=' not in line or i == 0:
-                    continue
-                pkg_match = _re.search(r'package=([a-z0-9\.]+)', line)
-                session_pkg = pkg_match.group(1) if pkg_match else None
-                if not session_pkg:
-                    continue
-
-                # Check active=true
-                session_active = False
-                for j in range(i, min(len(lines), i + 15)):
-                    if 'active=true' in lines[j]:
-                        session_active = True
-                        break
-
-                if not session_active or session_pkg in _skip_packages:
-                    continue
-
-                app_name = _app_names.get(session_pkg, session_pkg)
-                if app_name != current_app and session_pkg != current_package:
-                    continue  # only care about the foreground app
-
-                for k in range(i, min(len(lines), i + 30)):
-                    if 'state=PlaybackState' in lines[k]:
-                        sm = _re.search(r'state=(\d+)', lines[k])
-                        if sm:
-                            sc = int(sm.group(1))
-                            if sc == 3:
-                                state = 'playing'
-                                is_active = True
-                            elif sc == 2:
-                                state = 'paused'
-                                is_active = True
-                        pm = _re.search(r'position=(\d+)', lines[k])
-                        if pm:
-                            position = int(pm.group(1))
-                        bm = _re.search(r'buffered position=(\d+)', lines[k])
-                        if bm and int(bm.group(1)) > 0:
-                            duration = int(bm.group(1))
-
-                    if 'metadata:' in lines[k] and 'description=' in lines[k]:
-                        dm = _re.search(r'description=([^,]+)', lines[k])
-                        if dm:
-                            t = dm.group(1).strip()
-                            if t and t != 'null':
-                                title = t
-                break  # first active match
-
-            # Fallback: audio playback section (e.g. TiViMate)
-            if not is_active and current_package:
-                audio_section = False
-                for line in lines:
-                    if 'Audio playback' in line:
-                        audio_section = True
-                    if audio_section and f'packages={current_package}' in line:
-                        is_active = True
-                        state = 'playing'
-                        if current_package == 'ar.tvplayer.tv':
-                            title = 'Watching Live TV'
-                        elif not title:
-                            title = f'Playing in {current_app}'
-                        break
-
-        if not is_active:
+        media_out = media_result.stdout if media_result.returncode == 0 else ''
+        from app.now_playing_adb import IPTV_PACKAGES, now_playing_from_dumps
+        np = now_playing_from_dumps(current_package, media_out, '')
+        if not np:
+            audio_result = subprocess.run(
+                ['adb', '-s', f'{device_ip}:{adb_port}', 'shell', 'dumpsys', 'audio'],
+                capture_output=True, text=True, timeout=5,
+            )
+            audio_out = audio_result.stdout if audio_result.returncode == 0 else ''
+            np = now_playing_from_dumps(current_package, media_out, audio_out)
+        if not np:
             return None
 
-        # Artwork lookup per app
+        current_app = np['appName']
+        title = np.get('title')
+        state = np['state']
+        position = np.get('position') or 0
+        duration = np.get('duration') or 0
+
+        # Artwork lookup per app — never for a generic/app-name title or IPTV
+        # (TiviGlass does not expose a program name; do not look up "TiviGlass").
         thumb = None
         art = None
-        if current_package == 'com.google.android.youtube.tv' and is_active and title:
+        generic = {current_app, f'Playing in {current_app}', 'Live TV', 'Watching Live TV'}
+        if current_package == 'com.google.android.youtube.tv' and title and title not in generic:
             thumb = _get_youtube_thumbnail(title, device_ip, adb_port)
-        elif is_active and title and title not in (f'Playing in {current_app}',):
-            # For Plex, Kodi, and other media apps detected via ADB —
-            # look up artwork from Plex library / TMDb by title
+        elif title and title not in generic and current_package not in IPTV_PACKAGES:
             artwork = _lookup_kodi_artwork(title)
             thumb = artwork.get('thumb')
             art = artwork.get('art')
@@ -15389,6 +15337,7 @@ def _query_adb_activity(device: dict) -> dict | None:
         return {
             'appName': current_app,
             'title': title,
+            'subtitle': np.get('subtitle'),
             'state': state,
             'position': position,
             'duration': duration,
@@ -15495,6 +15444,10 @@ def plex_active_sessions():
                         continue
                     if dev.get('host'):
                         room_ips.add(dev['host'])
+                    if dev.get('machineId'):
+                        room_machine_ids.add(dev['machineId'])
+                    if dev.get('plex_machine_id'):
+                        room_machine_ids.add(dev['plex_machine_id'])
                     for svc in (dev.get('services') or []):
                         if isinstance(svc, dict) and svc.get('plex_machine_id'):
                             room_machine_ids.add(svc['plex_machine_id'])
@@ -20305,182 +20258,98 @@ def adb_shield_activity():
                     'tv.twitch.android.app': 'Twitch',
                     'com.spotify.tv.android': 'Spotify',
                     'ar.tvplayer.tv': 'TiViMate',
+                    'com.tiviglass.iptv': 'TiviGlass',
                     'com.google.android.tvlauncher': 'Home Screen',
                     'com.nvidia.shield.apps': 'Shield',
                 }
                 current_app = app_names.get(current_package, current_package)
 
-        # Parse media session
+        from app.now_playing_adb import friendly_app_name, now_playing_from_dumps
+
+        current_app = friendly_app_name(current_package) if current_package else current_app
+        media_out = media_result.stdout if media_result.returncode == 0 else ''
+        np = now_playing_from_dumps(current_package, media_out, '')
+        if not np and current_package and current_package not in (
+            'com.google.android.tvlauncher',
+            'com.nvidia.shield.apps',
+            'com.google.android.apps.tv.launcherx',
+        ):
+            audio_result = subprocess.run(
+                ['adb', '-s', target, 'shell', 'dumpsys', 'audio'],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            audio_out = audio_result.stdout if audio_result.returncode == 0 else ''
+            np = now_playing_from_dumps(current_package, media_out, audio_out)
+
         media_info = {
-            'is_active': False,
-            'state': 'stopped',
-            'title': None,
-            'artist': None,
+            'is_active': bool(np),
+            'state': (np or {}).get('state') or 'stopped',
+            'title': (np or {}).get('title'),
+            'artist': (np or {}).get('subtitle'),
             'album': None,
-            'duration': 0,
-            'position': 0,
+            'duration': (np or {}).get('duration') or 0,
+            'position': (np or {}).get('position') or 0,
             'package': current_package,
-            'app_name': current_app
+            'app_name': current_app,
+            'progress_percent': 0,
+            'artwork_url': None,
+            'backdrop_url': None,
         }
-
-        if media_result.returncode == 0:
-            lines = media_result.stdout.split('\n')
-
-            # Find active sessions
-            current_session = None
-            for i, line in enumerate(lines):
-                # Look for session header with package name
-                if 'package=' in line and i > 0:
-                    # Check if this session is active
-                    is_active = False
-                    session_pkg = None
-
-                    pkg_match = re.search(r'package=([a-z0-9\.]+)', line)
-                    if pkg_match:
-                        session_pkg = pkg_match.group(1)
-
-                    # Look ahead for active=true
-                    for j in range(i, min(len(lines), i+15)):
-                        if 'active=true' in lines[j]:
-                            is_active = True
-                            break
-
-                    if is_active and session_pkg and session_pkg != 'com.google.android.tvlauncher':
-                        current_session = session_pkg
-                        media_info['package'] = session_pkg
-                        media_info['app_name'] = {
-                            'com.plexapp.android': 'Plex',
-                            'com.edde746.plezy': 'Plezy',
-                            'com.google.android.youtube.tv': 'YouTube',
-                            'com.netflix.ninja': 'Netflix',
-                            'com.amazon.avod.thirdpartyclient': 'Prime Video',
-                            'com.hulu.plus': 'Hulu',
-                            'com.disney.disneyplus': 'Disney+',
-                            'com.spotify.tv.android': 'Spotify',
-                        }.get(session_pkg, session_pkg)
-
-                        # Now look for state and metadata in the lines after this
-                        for k in range(i, min(len(lines), i+30)):
-                            # Parse playback state
-                            if 'state=PlaybackState' in lines[k]:
-                                state_match = re.search(r'state=(\d+)', lines[k])
-                                if state_match:
-                                    state_code = int(state_match.group(1))
-                                    if state_code == 3:
-                                        media_info['state'] = 'playing'
-                                        media_info['is_active'] = True
-                                    elif state_code == 2:
-                                        media_info['state'] = 'paused'
-                                        media_info['is_active'] = True
-
-                                # Parse position
-                                pos_match = re.search(r'position=(\d+)', lines[k])
-                                if pos_match:
-                                    media_info['position'] = int(pos_match.group(1))
-
-                                # Parse duration (buffered position in YouTube)
-                                buf_match = re.search(r'buffered position=(\d+)', lines[k])
-                                if buf_match and int(buf_match.group(1)) > 0:
-                                    media_info['duration'] = int(buf_match.group(1))
-
-                            # Parse metadata description (YouTube uses this for title)
-                            if 'metadata:' in lines[k] and 'description=' in lines[k]:
-                                desc_match = re.search(r'description=([^,]+)', lines[k])
-                                if desc_match:
-                                    title = desc_match.group(1).strip()
-                                    if title and title != 'null':
-                                        media_info['title'] = title
-
-                        break  # Found active session, stop looking
-
-            # If no active session found, check Audio playback section for apps like TiViMate
-            if not media_info['is_active'] and current_package:
-                audio_playback_section = False
-                for line in lines:
-                    if 'Audio playback' in line:
-                        audio_playback_section = True
-                    if audio_playback_section and f'packages={current_package}' in line:
-                        # This app is actively playing audio
-                        media_info['is_active'] = True
-                        media_info['state'] = 'playing'
-                        # Set a generic title for apps without media sessions
-                        if current_package == 'ar.tvplayer.tv':
-                            media_info['title'] = 'Watching Live TV'
-                        else:
-                            media_info['title'] = f'Playing in {current_app}'
-                        break
-
-        # Calculate progress percentage
         if media_info['duration'] > 0:
             media_info['progress_percent'] = (media_info['position'] / media_info['duration']) * 100
-        else:
-            media_info['progress_percent'] = 0
 
-        # Try to get metadata from Plex sessions API if Plex is playing
-        media_info['artwork_url'] = None
-        media_info['backdrop_url'] = None
-        if media_info['package'] in ('com.plexapp.android', 'com.edde746.plezy') and media_info['is_active']:
+        # Plex metadata only for a live Plezy/Plex session on this device, never a different room's session.
+        if np and current_package in ('com.plexapp.android', 'com.edde746.plezy'):
             try:
                 plex_url = settings.get('plex.url')
                 plex_token = settings.get('plex.token')
                 if plex_token:
-                    # Get active Plex sessions
                     sessions_url = f"{plex_url}/status/sessions"
                     headers = {'Accept': 'application/json', 'X-Plex-Token': plex_token}
                     plex_response = requests.get(sessions_url, headers=headers, timeout=3, allow_redirects=False)
                     if plex_response.status_code == 200:
                         sessions_data = plex_response.json()
                         metadata_list = sessions_data.get('MediaContainer', {}).get('Metadata', [])
-
-                        # Find the active session (there should usually be one for this device)
                         for session in metadata_list:
                             player = session.get('Player', {})
                             state = player.get('state', '')
-
-                            # Check if this session is playing/paused
-                            if state in ['playing', 'paused']:
-                                # Update state from Plex (more accurate)
-                                media_info['state'] = state
-                                media_info['is_active'] = True
-
-                                # Get title based on media type
-                                media_type = session.get('type', '')
-                                if media_type == 'episode':
-                                    show_title = session.get('grandparentTitle', '')
-                                    episode_title = session.get('title', '')
-                                    season = session.get('parentIndex', '')
-                                    episode = session.get('index', '')
-                                    media_info['title'] = f"{show_title} - S{season}E{episode}"
-                                    media_info['subtitle'] = episode_title
-                                elif media_type == 'movie':
-                                    title = session.get('title', '')
-                                    year = session.get('year', '')
-                                    media_info['title'] = f"{title} ({year})" if year else title
-                                else:
-                                    media_info['title'] = session.get('title', 'Unknown')
-
-                                # Get duration and position
-                                media_info['duration'] = session.get('duration', 0) // 1000  # Convert ms to seconds
-                                view_offset = session.get('viewOffset', 0)
-                                media_info['position'] = view_offset // 1000  # Convert ms to seconds
-
-                                # Calculate progress
-                                if media_info['duration'] > 0:
-                                    media_info['progress_percent'] = (media_info['position'] / media_info['duration']) * 100
-
-                                # Get artwork URLs
-                                thumb = session.get('thumb', '')
-                                art = session.get('art', '') or session.get('grandparentArt', '')
-                                # Through the image proxy: the token never reaches the browser.
-                                if thumb:
-                                    media_info['artwork_url'] = f"/api/img/plex?url={urllib.parse.quote(thumb, safe='/')}"
-                                if art:
-                                    media_info['backdrop_url'] = f"/api/img/plex?url={urllib.parse.quote(art, safe='/')}"
-
-                                # Get player info
-                                media_info['player_name'] = player.get('title', 'Unknown')
-
-                                break  # Found active session
+                            if state not in ['playing', 'paused']:
+                                continue
+                            player_addr = player.get('address', '') or ''
+                            if device_ip and player_addr and player_addr != device_ip:
+                                continue
+                            media_info['state'] = state
+                            media_info['is_active'] = True
+                            media_type = session.get('type', '')
+                            if media_type == 'episode':
+                                show_title = session.get('grandparentTitle', '')
+                                episode_title = session.get('title', '')
+                                season = session.get('parentIndex', '')
+                                episode = session.get('index', '')
+                                media_info['title'] = f"{show_title} - S{season}E{episode}"
+                                media_info['subtitle'] = episode_title
+                                media_info['artist'] = episode_title
+                            elif media_type == 'movie':
+                                title = session.get('title', '')
+                                year = session.get('year', '')
+                                media_info['title'] = f"{title} ({year})" if year else title
+                            else:
+                                media_info['title'] = session.get('title', media_info.get('title') or 'Plezy')
+                            media_info['duration'] = session.get('duration', 0) // 1000
+                            view_offset = session.get('viewOffset', 0)
+                            media_info['position'] = view_offset // 1000
+                            if media_info['duration'] > 0:
+                                media_info['progress_percent'] = (media_info['position'] / media_info['duration']) * 100
+                            thumb = session.get('thumb', '')
+                            art = session.get('art', '') or session.get('grandparentArt', '')
+                            if thumb:
+                                media_info['artwork_url'] = f"/api/img/plex?url={urllib.parse.quote(thumb, safe='/')}"
+                            if art:
+                                media_info['backdrop_url'] = f"/api/img/plex?url={urllib.parse.quote(art, safe='/')}"
+                            media_info['player_name'] = player.get('title', 'Unknown')
+                            break
             except Exception as e:
                 logger.debug(f"Could not fetch Plex metadata from sessions API: {e}")
 
