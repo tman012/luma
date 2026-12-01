@@ -683,6 +683,29 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         payload, status = handle_watch_game(body, room)
         return jsonify(payload), status
 
+    @app.route("/api/bot/watch-channel", methods=["POST"])
+    def bot_watch_channel():
+        """Tune a Live TV channel in a room via tv-guide + Game Day (sports-hub).
+
+        Body: channel?, room, channel_index?, channel_label?, confirm_ambiguous?,
+        dry_run?. dry_run=true never POSTs Watch on TV.
+        """
+        err = _require_user()
+        if err:
+            return err
+        body = request.get_json(silent=True) or {}
+        rooms = _fetch_rooms(app)
+        room, room_err = _lookup_room(
+            rooms,
+            (body.get("room") or body.get("room_name") or "").strip(),
+            body.get("room_id"),
+        )
+        if room_err:
+            return room_err
+        from app.bot_watch_channel import handle_watch_channel
+        payload, status = handle_watch_channel(body, room)
+        return jsonify(payload), status
+
     @app.route("/api/bot/download", methods=["POST"])
     def bot_download():
         """Queue media into the library the same way the SPA Download button does.
