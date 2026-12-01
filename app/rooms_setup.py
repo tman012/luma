@@ -698,6 +698,7 @@ def rooms_connect(room_id):
             extra = {'switchedTo5555': bool(sw.get('switched')), 'connectPort': int(sw.get('port') or port)}
             if not sw.get('switched'):
                 extra['switchReason'] = sw.get('reason') or 'unknown'
+                extra['portLost'] = not sw.get('ok')
             if sw.get('switched'):
                 port = FIXED_ADB_PORT
             elif not sw.get('ok'):

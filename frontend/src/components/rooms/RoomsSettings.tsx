@@ -14,7 +14,7 @@ import { assetUrl } from '@/urlHelpers';
 import { Modal, glassBtn, primaryBtn, field, tvEditCss } from '@/components/library/TvEdit';
 import {
   badge, createRoom, detectMac, loadHaConnector, loadHaEntities, loadHarmonyOptions, loadPlayers, loadRooms, pairFailLabel,
-  pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel,
+  pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel, SWITCH_FAILED_LABEL, NOT_CONNECTED_LABEL, switchOutcome, type SwitchOutcome,
   type FoundPlayer, type HaEntity, type Room, type RoomPatch, type RoomsView, type Wake,
 } from './roomsApi';
 import { parsePairForm, withPastedHost, type PairFieldErrors, type PairFields } from './adbPairForm';
@@ -560,6 +560,7 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
   const [paired, setPaired] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [donePort, setDonePort] = useState<number | null>(null);
+  const [outcome, setOutcome] = useState<SwitchOutcome>('');
   const pairBlank = !fields.pairPort.trim() && !fields.code.trim();
   const filled = !!fields.ip.trim() && (pairBlank
     || (!!fields.code.trim() && (!!fields.pairPort.trim() || /:\d+\s*$/.test(fields.ip)) && !!fields.connectPort.trim()));
@@ -576,7 +577,7 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
     if (timer) window.clearTimeout(timer);
     setSwitching(false);
     if (!x.ok) { setBusy(false); onFail(x.hint); return; }
-    setBusy(false); setPaired(true); setDonePort(x.connectPort ?? connectPort ?? null);
+    setBusy(false); setPaired(true); setDonePort(x.connectPort ?? connectPort ?? null); setOutcome(switchOutcome(x));
     await onPaired();
   };
   const firstInvalid = PAIR_FIELDS.find(f => invalid[f.key]);
@@ -586,7 +587,8 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
     <Center testid="wiz-player-step">
       <TvArt state={paired ? 'ok' : busy ? 'wait' : 'idle'} />
       <h3 style={stepTitle}>{paired ? (playerName || host) : 'Pair with your TV'}</h3>
-      {paired ? <Chip text={donePort === 5555 ? 'Connected on port 5555' : 'Paired'} tone="ok" testid="wiz-pair-ok" />
+      {paired ? (outcome === 'lost' ? <Chip text={NOT_CONNECTED_LABEL} tone="muted" testid="wiz-pair-ok" />
+          : <Chip text={donePort === 5555 ? 'Connected on port 5555' : 'Paired'} tone="ok" testid="wiz-pair-ok" />)
         : busy ? <Chip text={switching ? SWITCHING_LABEL : pairBlank ? 'Connecting…' : 'Pairing…'} tone="wait" testid="wiz-pair-busy" />
         : (
           <div style={group} data-testid="room-pair-fields">
@@ -603,6 +605,7 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
           </div>
         )}
       {paired && donePort != null && donePort !== 5555 && <Chip text={portLabel(donePort)} tone="muted" testid="wiz-pair-port" />}
+      {paired && outcome && <Chip text={SWITCH_FAILED_LABEL} tone="muted" testid="wiz-pair-switch" />}
       {!busy && !paired && firstInvalid && <ErrorChip text={firstInvalid.invalid} testid="wiz-pair-invalid" />}
       {error && !busy && !paired && !firstInvalid && <ErrorChip text={error} testid="wiz-pair-fail" />}
       {paired
@@ -956,9 +959,10 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
   const [pairHint, setPairHint] = useState('');
   const [switching, setSwitching] = useState(false);
   const [livePort, setLivePort] = useState<number | null>(p?.port ?? null);
+  const [outcome, setOutcome] = useState<SwitchOutcome>('');
   useEffect(() => { setLivePort(p?.port ?? null); }, [p?.port]);
   const pair = () => {
-    setPairMsg('busy'); setPairHint(''); setSwitching(false);
+    setPairMsg('busy'); setPairHint(''); setSwitching(false); setOutcome('');
     const timer = (p?.port ?? 5555) !== 5555 ? window.setTimeout(() => setSwitching(true), SWITCH_AFTER_MS) : 0;
     void pairRoom(r.id).then(x => {
       if (timer) window.clearTimeout(timer);
@@ -966,6 +970,7 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
       setPairMsg(x.ok ? 'ok' : 'fail');
       setPairHint(x.ok ? '' : pairFailLabel(x.hint));
       if (x.ok && x.connectPort) setLivePort(x.connectPort);
+      if (x.ok) setOutcome(switchOutcome(x));
       if (x.ok) onPaired?.();
     });
   };
@@ -1011,9 +1016,11 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span data-testid="room-paired">
                 {pairMsg === 'busy' ? <Chip text={switching ? SWITCHING_LABEL : p?.paired ? 'Connecting…' : 'Pairing…'} tone="wait" /> : pairMsg === 'fail' ? <Chip text={pairHint || 'Pairing failed'} tone="muted" />
+                  : outcome === 'lost' ? <Chip text={NOT_CONNECTED_LABEL} tone="muted" />
                   : <Chip text={paired ? 'Paired' : 'Not paired'} tone={paired ? 'ok' : 'muted'} />}
               </span>
               {paired && livePort != null && <span data-testid="room-port"><Chip text={portLabel(livePort)} tone={livePort === 5555 ? 'ok' : 'muted'} /></span>}
+              {paired && outcome && <span data-testid="room-switch"><Chip text={SWITCH_FAILED_LABEL} tone="muted" /></span>}
               <input aria-label="IP address" data-testid="room-host" className="tve-in" value={host} inputMode="decimal" onChange={e => setHost(e.target.value)}
                 autoComplete="off" spellCheck={false}
                 style={{ height: 30, width: Math.max(110, host.length * 9 + 28), padding: '0 12px', borderRadius: 999, border: '1px solid transparent', boxSizing: 'border-box',

@@ -50,9 +50,11 @@ class FakeTv:
             self.connected.discard(int(args[2].rsplit(':', 1)[1]))
             out = f'disconnected {args[2]}'
         elif sub == 'tcpip':
-            if self.tcpip == 'ok':
+            if self.tcpip in ('ok', 'closed'):
                 self.restarted = True
                 self.connected.discard(WD_PORT)
+                if self.tcpip == 'closed':     # adbd restarted before it answered (live .108, Dec 1 2026)
+                    return subprocess.CompletedProcess(args, 1, '', 'error: closed')
                 out = 'restarting in TCP mode port: 5555'
             else:
                 return subprocess.CompletedProcess(args, 1, '', 'error: closed')
@@ -174,7 +176,7 @@ def test_a_tv_on_5555_never_runs_tcpip(adb):
 def test_switch_helper_already_on_5555_is_a_no_op(monkeypatch):
     called = []
     monkeypatch.setattr(adb_utils, 'run_adb', lambda *a, **k: called.append(a) or {'ok': True, 'stdout': '', 'stderr': ''})
-    assert adb_utils.switch_to_fixed_port(HOST, 5555) == {'ok': True, 'switched': False, 'port': 5555, 'reason': 'already'}
+    assert adb_utils.switch_to_fixed_port(HOST, 5555) == {'ok': True, 'switched': False, 'port': 5555, 'reason': 'already', 'detail': ''}
     assert called == []
 
 
@@ -186,5 +188,32 @@ def test_switch_helper_reports_a_tcpip_the_install_does_not_allow(monkeypatch):
     monkeypatch.setattr(adb_utils.subprocess, 'run', lambda args, **k: runs.append(args) or subprocess.CompletedProcess(
         args, 0, f'List of devices attached\n{HOST}:{WD_PORT}\tdevice\n' if 'devices' in args else '', ''))
     r = adb_utils.switch_to_fixed_port(HOST, WD_PORT, sleep=lambda s: None)
-    assert r == {'ok': True, 'switched': False, 'port': WD_PORT, 'reason': 'tcpip_not_allowed'}
+    assert {k: r[k] for k in ('ok', 'switched', 'port', 'reason')} == {'ok': True, 'switched': False, 'port': WD_PORT, 'reason': 'tcpip_not_allowed'}
     assert not any('tcpip' in a for a in runs)
+
+
+def test_tcpip_answers_closed_but_the_tv_moved_so_5555_is_tried_and_saved(adb, caplog):
+    """Live .108 at 9:55 PM ET: tcpip failed in 164 ms and the old session was gone, so the TV had restarted adbd."""
+    c, settings, use = adb
+    caplog.set_level('INFO')
+    tv = use(tcpip='closed')
+    d = _pair(c, _room(c))
+    assert d['switchedTo5555'] is True and d['connectPort'] == 5555 and _dev(settings)['connectPort'] == 5555
+    assert any(a[1:3] == ['connect', f'{HOST}:5555'] for a in tv.calls)
+    assert "rc=1 out='' err='error: closed'" in caplog.text, 'the exact adb answer is logged'
+
+
+def test_tcpip_closed_and_nothing_answers_reports_the_lost_port(adb, caplog):
+    c, settings, use = adb
+    caplog.set_level('INFO')
+    use(tcpip='closed', on5555='never')
+    d = _pair(c, _room(c))
+    assert (d['ok'], d['switchedTo5555'], d['switchReason'], d['portLost'], d['connectPort']) == (True, False, 'tcpip_failed', True, WD_PORT)
+    assert 'try 4/4' in caplog.text and 'old port 41555 lost' in caplog.text
+
+
+def test_failed_switch_with_the_old_port_kept_says_so(adb):
+    c, settings, use = adb
+    use(tcpip='fail')
+    d = _pair(c, _room(c))
+    assert d['portLost'] is False and d['switchReason'] == 'tcpip_failed'

@@ -62,6 +62,18 @@ describe('v373 Connect switches a Wireless debugging TV to 5555', () => {
     s.release();
     await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Paired'));
     expect(screen.getByTestId('room-port').textContent).toBe('Port 37225');
+    expect(screen.getByTestId('room-switch').textContent).toBe('Port 5555 failed');
+    expect(screen.getByTestId('room-connect-5555')).toBeTruthy();
+  });
+
+  it('says Not connected when the switch failed and the old port is gone', async () => {
+    const s = stub({ ok: true, state: 'connected', hint: 'connected', switchedTo5555: false, connectPort: 37225, switchReason: 'tcpip_failed', portLost: true });
+    render(<RoomsSettings wide={false} />);
+    fireEvent.click(await screen.findByTestId('room-row'));
+    fireEvent.click(screen.getByTestId('room-connect-5555'));
+    s.release();
+    await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Not connected'));
+    expect(screen.getByTestId('room-switch').textContent).toBe('Port 5555 failed');
     expect(screen.getByTestId('room-connect-5555')).toBeTruthy();
   });
 

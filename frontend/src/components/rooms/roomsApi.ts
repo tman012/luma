@@ -46,7 +46,7 @@ export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${R
 /** v265/v272 Pair: prod's ADB flow. Optional player = Add device (persists only on success). */
 export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect';
   /** v373: after a connect on a Wireless debugging port the TV is moved to 5555. */
-  switchedTo5555?: boolean; connectPort?: number; switchReason?: string };
+  switchedTo5555?: boolean; connectPort?: number; switchReason?: string; portLost?: boolean };
 /** UI strings for connect hints (Taylor saw only "Pairing failed" — surface the real cause). */
 export const PAIR_FAIL: Record<string, string> = {
   wrong_port: "Couldn't reach ADB on that port",
@@ -65,6 +65,12 @@ export const PAIR_FAIL: Record<string, string> = {
 export const SWITCH_AFTER_MS = 2500;
 export const SWITCHING_LABEL = 'Switching to port 5555…';
 export const portLabel = (port?: number | null) => (port ? `Port ${port}` : '');
+export const SWITCH_FAILED_LABEL = 'Port 5555 failed';
+export const NOT_CONNECTED_LABEL = 'Not connected';
+/** '' (no switch tried or it worked), 'failed' (still on the old port), 'lost' (no session left). */
+export type SwitchOutcome = '' | 'failed' | 'lost';
+export const switchOutcome = (x: PairResult): SwitchOutcome =>
+  (x.switchedTo5555 === false && x.switchReason ? (x.portLost ? 'lost' : 'failed') : '');
 
 export function pairFailLabel(hint?: string): string {
   if (hint && Object.prototype.hasOwnProperty.call(PAIR_FAIL, hint)) {
@@ -88,6 +94,7 @@ export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?:
     if (typeof d.switchedTo5555 === 'boolean') out.switchedTo5555 = d.switchedTo5555;
     if (typeof d.connectPort === 'number') out.connectPort = d.connectPort;
     if (typeof d.switchReason === 'string') out.switchReason = d.switchReason;
+    if (typeof d.portLost === 'boolean') out.portLost = d.portLost;
     return out;
   } catch {
     return { ok: false, state: 'failed', hint: 'unknown' };

@@ -606,47 +606,65 @@ def wait_for_authorization(host: str, connect_port: int, timeout: float = 30.0, 
 FIXED_PORT = 5555
 
 
+def _brief(res: dict) -> str:
+    """rc + first stdout/stderr text of one adb run, for the log (adb prints no secrets for these commands)."""
+    out = " ".join((res.get("stdout") or "").split())[:160]
+    err = " ".join((res.get("stderr") or "").split())[:160]
+    return f"rc={res.get('returncode')} out={out!r} err={err!r}"
+
+
 def switch_to_fixed_port(host: str, from_port: int, to_port: int = FIXED_PORT, settle: float = 1.8,
                          tries: int = 4, interval: float = 2.0, sleep=None) -> dict:
     """After a connect on a Wireless debugging port (random, changes on reboot), move the TV's adbd to *to_port*:
     `adb -s host:from tcpip 5555`, wait for adbd to restart, `adb connect host:5555` (a few short retries), and
-    check `adb devices` lists host:5555 as `device`. On success the old host:from session is dropped. On failure the
-    Wireless debugging session is reconnected so the room keeps working on its old port.
-    Returns {"ok", "switched", "port", "reason"}; ok means the room has a working session on "port"."""
+    check `adb devices` lists host:5555 as `device`. On success the old host:from session is dropped.
+    adbd often drops the session while it restarts, so `tcpip` can report an error ("closed") although the TV did
+    move: whenever the old session is gone after `tcpip`, 5555 is tried anyway. If 5555 does not answer, the
+    Wireless debugging port is reconnected so the room keeps working where it can.
+    Every adb step is logged with its return code and output.
+    Returns {"ok", "switched", "port", "reason", "detail"}; ok means the room has a working session on "port"."""
     import time as _time
     sleep = sleep or _time.sleep
     from_port, to_port = int(from_port), int(to_port)
     if from_port == to_port:
-        return {"ok": True, "switched": False, "port": to_port, "reason": "already"}
+        return {"ok": True, "switched": False, "port": to_port, "reason": "already", "detail": ""}
     old, new = f"{host}:{from_port}", f"{host}:{to_port}"
 
     def _state(serial):
         e = next((d for d in adb_devices() if d.get("serial") == serial), None)
         return e["state"] if e else ""
 
-    def _restore(reason):
+    def _restore(reason, detail):
         if _state(old) != "device":
             run_adb(["adb", "disconnect", old], timeout=5)
-            run_adb(["adb", "connect", old])
+            r = run_adb(["adb", "connect", old])
+            logger.info("adb connect %s (back to the Wireless debugging port): %s", old, _brief(r))
         ok = _state(old) == "device"
-        logger.info("adb tcpip %s -> %s failed (%s); old port %s", host, to_port, reason, "kept" if ok else "lost")
-        return {"ok": ok, "switched": False, "port": from_port, "reason": reason}
+        logger.info("adb tcpip %s -> %s failed (%s); old port %s %s", host, to_port, reason, from_port, "kept" if ok else "lost")
+        return {"ok": ok, "switched": False, "port": from_port, "reason": reason, "detail": detail}
 
     res = run_adb(["adb", "-s", old, "tcpip", str(to_port)], timeout=ADB_TIMEOUT)
+    detail = _brief(res)
+    logger.info("adb -s %s tcpip %s: %s", old, to_port, detail)
     out = (res.get("stdout", "") + " " + res.get("stderr", "")).lower()
-    if not res.get("ok") or "restarting in tcp mode" not in out:
-        return _restore("tcpip_failed" if "not allowed" not in out else "tcpip_not_allowed")
+    if "not allowed" in out or "adb disabled" in out:
+        return _restore("tcpip_not_allowed", detail)
+    said_ok = bool(res.get("ok")) and "restarting in tcp mode" in out
+    if not said_ok and _state(old) == "device":
+        return _restore("tcpip_failed", detail)     # adbd did not restart: nothing moved
     sleep(settle)
     last = ""
     for i in range(max(1, tries)):
         run_adb(["adb", "disconnect", new], timeout=5)
-        run_adb(["adb", "connect", new])
+        r = run_adb(["adb", "connect", new])
         last = _state(new)
+        logger.info("adb connect %s (try %d/%d): %s state=%s", new, i + 1, tries, _brief(r), last or "absent")
         if last == "device":
             run_adb(["adb", "disconnect", old], timeout=5)
             secure_adb_keys()
             logger.info("adb tcpip %s: now on port %s", host, to_port)
-            return {"ok": True, "switched": True, "port": to_port, "reason": "switched"}
+            return {"ok": True, "switched": True, "port": to_port, "reason": "switched", "detail": detail}
         if i < tries - 1:
             sleep(interval)
-    return _restore("unauthorized" if last == "unauthorized" else "no_answer")
+    reason = "unauthorized" if last == "unauthorized" else ("tcpip_failed" if not said_ok else "no_answer")
+    return _restore(reason, detail)
