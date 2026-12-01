@@ -79,10 +79,16 @@ def test_search_and_connectors_allowlisted(path):
     assert path not in minimal.SIGNED_OUT_PATHS
 
 
-@pytest.mark.parametrize('path', ['/api/search/natural', '/api/library/search/fast', '/api/indexer/search-all'])
+@pytest.mark.parametrize('path', ['/api/search/natural', '/api/indexer/search-all'])
 def test_other_search_routes_stay_off(path):
     from app import minimal
     assert not minimal.path_allowed(path, 'GET')
+
+
+def test_fast_library_search_allowlisted():
+    from app import minimal
+    assert minimal.path_allowed('/api/library/search/fast', 'GET')
+    assert '/api/library/search/fast' not in minimal.SIGNED_OUT_PATHS
 
 
 def test_search_requires_sign_in(minimal):

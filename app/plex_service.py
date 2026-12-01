@@ -1260,6 +1260,7 @@ class PlexService:
                 'duration': duration_ms,
                 'runtime': round(duration_ms / 60000) if duration_ms else None,
                 'viewOffset': int(video.get('viewOffset', 0)),
+                'viewCount': int(video.get('viewCount', 0)),
                 'originally_available_at': video.get('originallyAvailableAt'),
                 'overview': video.get('summary', ''),
             })

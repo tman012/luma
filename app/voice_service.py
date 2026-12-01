@@ -224,6 +224,86 @@ def _tmdb_title_lookup(query: str, settings) -> Optional[str]:
     return None
 
 
+
+def resolve_next_unwatched_episode(plex_service, show_rating_key) -> Optional[Dict[str, Any]]:
+    """Return the On Deck / next unwatched episode for a show, or S01E01 if all watched.
+
+    Prefers Plex On Deck for the show. If the show is not on deck, walks
+    ``get_show_episodes`` and returns the first episode with viewCount == 0.
+    If every episode has been watched (or watch counts are unavailable),
+    falls back to the first episode (typically S01E01). Returns None if the
+    show has no episodes or Plex is unavailable.
+    """
+    if show_rating_key is None or show_rating_key == '':
+        return None
+    try:
+        show_rk = int(show_rating_key)
+    except (TypeError, ValueError):
+        show_rk = show_rating_key
+
+    def _same_show(value) -> bool:
+        if value is None or value == '':
+            return False
+        try:
+            return int(value) == int(show_rk)
+        except (TypeError, ValueError):
+            return str(value) == str(show_rk)
+
+    def _from_item(item: Dict[str, Any], source: str) -> Optional[Dict[str, Any]]:
+        rk = item.get('ratingKey', item.get('rating_key'))
+        if not rk:
+            return None
+        return {
+            'ratingKey': rk,
+            'rating_key': item.get('rating_key', rk),
+            'title': item.get('title', ''),
+            'season': item.get('season_number', item.get('season')),
+            'episode': item.get('episode_number', item.get('episode')),
+            'source': source,
+        }
+
+    try:
+        on_deck = plex_service.get_on_deck(limit=50) or []
+    except Exception as exc:
+        logger.warning('On-deck lookup failed for show %s: %s', show_rk, exc)
+        on_deck = []
+    for od in on_deck:
+        if _same_show(od.get('show_rating_key') or od.get('grandparentRatingKey')):
+            found = _from_item(od, 'on_deck')
+            if found:
+                return found
+
+    try:
+        episodes = plex_service.get_show_episodes(show_rk) or []
+    except Exception as exc:
+        logger.warning('Episode list failed for show %s: %s', show_rk, exc)
+        return None
+    if not episodes:
+        return None
+
+    first = None
+    saw_counts = False
+    for ep in episodes:
+        if first is None:
+            first = ep
+        viewed = ep.get('viewCount')
+        if viewed is None:
+            continue
+        saw_counts = True
+        try:
+            watched = int(viewed) > 0
+        except (TypeError, ValueError):
+            continue
+        if not watched:
+            found = _from_item(ep, 'unwatched')
+            if found:
+                return found
+
+    # All watched, or no view counts available: fall back to the first episode.
+    source = 's01e01' if saw_counts else 'first'
+    return _from_item(first, source)
+
+
 def _enrich_search_results(results: List[Dict], plex_service,
                            note: str = '') -> Dict[str, Any]:
     """Enrich Plex search results with TV on-deck info."""
@@ -236,33 +316,14 @@ def _enrich_search_results(results: List[Dict], plex_service,
             'type': r['type'],
         }
         if r['type'] == 'show':
-            on_deck = plex_service.get_on_deck(limit=50)
-            show_rk = r['ratingKey']
-            next_ep = None
-            for od in on_deck:
-                if od.get('show_rating_key') == show_rk:
-                    next_ep = od
-                    break
-            if next_ep:
+            next_ep = resolve_next_unwatched_episode(plex_service, r['ratingKey'])
+            if next_ep and (next_ep.get('ratingKey') or next_ep.get('rating_key')):
                 entry['next_episode'] = {
-                    'ratingKey': next_ep['ratingKey'],
+                    'ratingKey': next_ep.get('ratingKey') or next_ep.get('rating_key'),
                     'title': next_ep.get('title', ''),
-                    'season': next_ep.get('season_number'),
-                    'episode': next_ep.get('episode_number'),
+                    'season': next_ep.get('season'),
+                    'episode': next_ep.get('episode'),
                 }
-            else:
-                try:
-                    episodes = plex_service.get_show_episodes(show_rk)
-                    for ep in episodes:
-                        entry['next_episode'] = {
-                            'ratingKey': ep['rating_key'],
-                            'title': ep.get('title', ''),
-                            'season': ep.get('season_number'),
-                            'episode': ep.get('episode_number'),
-                        }
-                        break
-                except Exception:
-                    pass
         enriched.append(entry)
     result: Dict[str, Any] = {'results': enriched}
     if note:

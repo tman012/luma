@@ -68,8 +68,40 @@ def _local(app: Flask, method: str, path: str, json_body: Optional[dict] = None)
 def _require_user():
     user = getattr(g, "current_user", None)
     if not user:
-        return jsonify({"success": False, "error": "Authentication required"}), 401
+        return jsonify({
+            "success": False,
+            "error": "Authentication required",
+            "message": "I couldn't authenticate with Luma.",
+        }), 401
     return None
+
+
+def _bot_error(message: str, status: int, **extra):
+    """JSON error payload with a short spoken message for voice assistants."""
+    body = {"success": False, "error": extra.pop("error", message), "message": message}
+    body.update(extra)
+    return jsonify(body), status
+
+
+def _is_show(media_type: Optional[str]) -> bool:
+    return (media_type or "").lower() in ("show", "tv", "series")
+
+
+def _spoken_play_message(ok: bool, title: str, room_name: str,
+                         next_episode: Optional[Dict] = None,
+                         fallback: Optional[str] = None) -> str:
+    room_label = room_name or "that room"
+    title_label = title or "that"
+    if ok:
+        if next_episode and next_episode.get("season") is not None and next_episode.get("episode") is not None:
+            return (
+                f"Playing {title_label}, season {next_episode['season']} "
+                f"episode {next_episode['episode']}, in {room_label}."
+            )
+        return f"Playing {title_label} in {room_label}."
+    if fallback:
+        return fallback
+    return f"I couldn't play {title_label} in {room_label}."
 
 
 def _fuzzy_room(rooms: List[Dict], name: str) -> Optional[Dict]:
@@ -272,29 +304,40 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         resolved_title = title
         if not rating_key:
             if not title:
-                return jsonify({"success": False, "error": "rating_key or title is required"}), 400
+                return _bot_error("I need a show or movie title to play.", 400,
+                                  error="rating_key or title is required")
             hint = media_type or ("show" if shuffle else None)
             item = _pick_library_item(app, title, media_type=hint)
             if not item:
-                return jsonify({"success": False, "error": f'No library match for "{title}"'}), 404
+                return _bot_error(f'I couldn\'t find {title} in your library.', 404,
+                                  error=f'No library match for "{title}"')
             rating_key = item.get("rating_key") or item.get("ratingKey")
             resolved_title = item.get("title") or title
             if not media_type:
                 media_type = item.get("type")
 
         if not rating_key:
-            return jsonify({"success": False, "error": "Could not resolve rating_key"}), 404
+            return _bot_error("I couldn't find that in your library.", 404,
+                              error="Could not resolve rating_key")
 
         rooms = _fetch_rooms(app)
         room = None
+        if not room_name and not room_id:
+            return _bot_error("I need a room name to play that.", 400,
+                              error="room or room_id is required")
         if room_id:
             room = next((r for r in rooms if r.get("id") == room_id), None)
         if not room and room_name:
             room = _fuzzy_room(rooms, room_name)
-        if not room and rooms:
-            room = rooms[0]
         if not room:
-            return jsonify({"success": False, "error": "No rooms configured / room not found"}), 404
+            if not rooms:
+                return _bot_error("I don't have any rooms set up yet.", 404,
+                                  error="No rooms configured / room not found")
+            if room_name:
+                return _bot_error(f"I couldn't find a room called {room_name}.", 404,
+                                  error="No rooms configured / room not found")
+            return _bot_error("I couldn't find that room.", 404,
+                              error="No rooms configured / room not found")
 
         room_id = room.get("id")
         device, service = _prefer_plex_target(room)
@@ -316,6 +359,15 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
             service_id = service.get("id")
         client_ip = (device or {}).get("host") or ""
 
+        next_episode = None
+        if _is_show(media_type) and not shuffle:
+            from app.voice_service import resolve_next_unwatched_episode
+            from app.plex_service import plex_service
+            next_episode = resolve_next_unwatched_episode(plex_service, rating_key)
+            ep_rk = (next_episode or {}).get("rating_key") or (next_episode or {}).get("ratingKey")
+            if ep_rk:
+                rating_key = ep_rk
+
         play_queue_id = None
         pq_meta = None
         if shuffle:
@@ -328,11 +380,13 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
             )
             pq_meta = pq_resp.get_json(silent=True) or {"success": False, "error": pq_resp.get_data(as_text=True)[:300]}
             if pq_resp.status_code >= 400 or not (pq_meta or {}).get("success"):
-                return jsonify({
-                    "success": False,
-                    "error": (pq_meta or {}).get("error") or f"playqueue HTTP {pq_resp.status_code}",
-                    "playqueue": pq_meta,
-                }), 502
+                pq_err = (pq_meta or {}).get("error") or f"playqueue HTTP {pq_resp.status_code}"
+                return _bot_error(
+                    f"I couldn't shuffle {resolved_title or 'that'} in {room.get('name') or 'that room'}.",
+                    502,
+                    error=pq_err,
+                    playqueue=pq_meta,
+                )
             play_queue_id = pq_meta.get("play_queue_id")
 
         rk_val = int(rating_key) if str(rating_key).isdigit() else rating_key
@@ -356,7 +410,15 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
 
         ok = play_resp.status_code < 400 and bool(play_meta.get("success", True))
         status = 200 if ok else (play_resp.status_code if play_resp.status_code >= 400 else 502)
-        return jsonify({
+        play_fallback = None if ok else (play_meta.get("message") or play_meta.get("error"))
+        message = _spoken_play_message(
+            ok,
+            resolved_title,
+            room.get("name") or "",
+            next_episode=next_episode,
+            fallback=play_fallback if (play_fallback and " " in str(play_fallback)) else None,
+        )
+        payload = {
             "success": ok,
             "title": resolved_title,
             "rating_key": str(rating_key),
@@ -370,8 +432,13 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
             "play_queue_id": play_queue_id,
             "playqueue": pq_meta,
             "play": play_meta,
-            "message": play_meta.get("message") or play_meta.get("error"),
-        }), status
+            "message": message,
+        }
+        if next_episode:
+            payload["next_episode"] = next_episode
+        if not ok:
+            payload["error"] = play_meta.get("error") or play_meta.get("message") or message
+        return jsonify(payload), status
 
     @app.route("/api/bot/download", methods=["POST"])
     def bot_download():
