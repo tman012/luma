@@ -91,7 +91,7 @@ ALLOWED_PATHS = frozenset({
     '/api/automation/trending-tv-watchlist/status', '/api/automation/trending-tv-watchlist/run',
     '/api/automation/trending-tv-watchlist/log',
     # Voice / Home Assistant bot wrappers (auth required; the routes check).
-    '/api/bot/play', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
+    '/api/bot/play', '/api/bot/watch-game', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
     # Fast in-memory library search used by /api/bot/search and /api/bot/play.
     '/api/library/search/fast',
 })
@@ -142,6 +142,8 @@ OWNERSHIP_READ = (
 # a play command to the room device the user picked. Room edits stay closed.
 PLAYBACK_ROUTES = (
     ('GET', '/api/settings/rooms'),
+    # Game Day / sports-hub uses this to turn a room on via Luma (HA scene).
+    ('POST', '/api/ha/service'),
     ('GET', '/api/plex/resume_info/'),   # + <rating_key>
     ('POST', '/api/plex/playqueue'),
     ('POST', '/api/player/play'),
