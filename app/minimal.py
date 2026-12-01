@@ -91,7 +91,7 @@ ALLOWED_PATHS = frozenset({
     '/api/automation/trending-tv-watchlist/status', '/api/automation/trending-tv-watchlist/run',
     '/api/automation/trending-tv-watchlist/log',
     # Voice / Home Assistant bot wrappers (auth required; the routes check).
-    '/api/bot/play', '/api/bot/search', '/api/bot/rooms',
+    '/api/bot/play', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
     # Fast in-memory library search used by /api/bot/search and /api/bot/play.
     '/api/library/search/fast',
 })

@@ -34,6 +34,7 @@ ROOMS = [
 
 @pytest.mark.parametrize("method,path", [
     ("POST", "/api/bot/play"),
+    ("POST", "/api/bot/resolve"),
     ("GET", "/api/bot/search"),
     ("GET", "/api/bot/rooms"),
     ("GET", "/api/library/search/fast"),

@@ -24,6 +24,14 @@ from urllib.parse import quote
 
 from flask import Flask, g, jsonify, request
 
+from app.bot_resolve import (
+    clarify_message,
+    parse_voice_query,
+    public_candidate,
+    ready_message,
+    resolve_candidates,
+)
+
 logger = logging.getLogger(__name__)
 
 # Lazy-loaded from main at init time
@@ -78,7 +86,13 @@ def _require_user():
 
 def _bot_error(message: str, status: int, **extra):
     """JSON error payload with a short spoken message for voice assistants."""
-    body = {"success": False, "error": extra.pop("error", message), "message": message}
+    body = {
+        "success": False,
+        "ok": False,
+        "status": extra.pop("voice_status", "error"),
+        "error": extra.pop("error", message),
+        "message": message,
+    }
     body.update(extra)
     return jsonify(body), status
 
@@ -154,6 +168,7 @@ def _library_search(app: Flask, query: str) -> Dict[str, Any]:
         results = data.get("results") or []
         movies: List[Dict[str, Any]] = []
         tv_shows: List[Dict[str, Any]] = []
+        results_ordered: List[Dict[str, Any]] = []
         for r in results:
             thumb = r.get("thumb")
             item = {
@@ -164,17 +179,22 @@ def _library_search(app: Flask, query: str) -> Dict[str, Any]:
                 "type": "movie" if r.get("media_type") == "movie" else "show",
                 "media_type": r.get("media_type"),
                 "library_name": r.get("section_name"),
+                "section_name": r.get("section_name"),
                 "section_id": r.get("section_id"),
                 "content_rating": r.get("content_rating"),
                 "genres": r.get("genres") or [],
+                "viewCount": r.get("viewCount") or 0,
+                "tmdb_id": r.get("tmdb_id"),
                 "thumb": thumb,
                 "poster_url": ("/api/img/plex?url=" + thumb) if thumb else None,
             }
+            results_ordered.append(item)
             if r.get("media_type") == "show":
                 tv_shows.append(item)
             else:
                 movies.append(item)
         return {
+            "results": results_ordered,
             "movies": movies,
             "tv_shows": tv_shows,
             "elapsed_ms": data.get("elapsed_ms"),
@@ -191,32 +211,166 @@ def _library_search(app: Flask, query: str) -> Dict[str, Any]:
         return {"movies": [], "tv_shows": [], "error": f"search HTTP {resp.status_code}"}
     data = resp.get_json() or {}
     data["search_time"] = "plex"
+    if not data.get("results"):
+        data["results"] = list(data.get("movies") or []) + list(data.get("tv_shows") or [])
     return data
-def _pick_library_item(app: Flask, query: str, media_type: Optional[str] = None) -> Optional[Dict]:
-    """Pick best Plex library hit for a spoken/typed title."""
-    data = _library_search(app, query)
-    movies = data.get("movies") or []
-    shows = data.get("tv_shows") or []
+def _as_bool(value: Any, default: bool = False) -> bool:
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
 
-    def score_pool(pool: List[Dict]) -> Optional[Dict]:
-        if not pool:
-            return None
-        q = query.lower().strip()
-        for item in pool:
-            if (item.get("title") or "").lower().strip() == q:
-                return item
-        return pool[0]
 
-    if media_type in ("show", "tv", "series"):
-        return score_pool(shows) or score_pool(movies)
-    if media_type == "movie":
-        return score_pool(movies) or score_pool(shows)
-    for pool in (shows, movies):
-        q = query.lower().strip()
-        for item in pool:
-            if (item.get("title") or "").lower().strip() == q:
-                return item
-    return score_pool(movies) or score_pool(shows)
+def _blank(value: Any) -> bool:
+    return value is None or str(value).strip() == ""
+
+
+def _search_items(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    if data.get("results"):
+        return list(data["results"])
+    return list(data.get("movies") or []) + list(data.get("tv_shows") or [])
+
+
+def _resolve_title(
+    app: Flask,
+    title: str,
+    *,
+    media_type: Optional[str] = None,
+    shuffle: bool = False,
+) -> Dict[str, Any]:
+    parsed = parse_voice_query(title)
+    data = _library_search(app, parsed.get("query") or title)
+    items = _search_items(data)
+    return resolve_candidates(
+        items,
+        title,
+        shuffle=shuffle,
+        media_type=media_type,
+        parsed=parsed,
+    )
+
+
+def _work_as_item(work: Dict[str, Any], version: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    version = version or ((work.get("versions") or [None])[0])
+    if not work or not version:
+        return None
+    return {
+        "title": work.get("title"),
+        "year": work.get("year"),
+        "type": work.get("media_type"),
+        "media_type": work.get("media_type"),
+        "rating_key": version.get("rating_key"),
+        "library_name": version.get("library"),
+        "library": version.get("library"),
+        "label": work.get("label"),
+        "version_label": version.get("label"),
+    }
+
+
+def _pick_library_item(
+    app: Flask,
+    query: str,
+    media_type: Optional[str] = None,
+    shuffle: bool = False,
+) -> Optional[Dict]:
+    """Pick the preferred copy of the best work for a spoken/typed title."""
+    resolved = _resolve_title(app, query, media_type=media_type, shuffle=shuffle)
+    if resolved.get("status") not in ("ready", "clarify"):
+        return None
+    work = resolved.get("chosen") or ((resolved.get("candidates") or [None])[0])
+    version = resolved.get("version")
+    return _work_as_item(work, version)
+
+
+def _lookup_room(
+    rooms: List[Dict],
+    room_name: str = "",
+    room_id: Optional[str] = None,
+) -> Tuple[Optional[Dict], Optional[Tuple[Any, int]]]:
+    """Return (room, error_response) after validating a required room."""
+    if not room_name and not room_id:
+        return None, _bot_error(
+            "I need a room name to play that.",
+            400,
+            error="room or room_id is required",
+        )
+    room = None
+    if room_id:
+        room = next((r for r in rooms if r.get("id") == room_id), None)
+    if not room and room_name:
+        room = _fuzzy_room(rooms, room_name)
+    if room:
+        return room, None
+    if not rooms:
+        return None, _bot_error(
+            "I don't have any rooms set up yet.",
+            404,
+            error="No rooms configured / room not found",
+        )
+    if room_name:
+        return None, _bot_error(
+            f"I couldn't find a room called {room_name}.",
+            404,
+            error="No rooms configured / room not found",
+        )
+    return None, _bot_error(
+        "I couldn't find that room.",
+        404,
+        error="No rooms configured / room not found",
+    )
+
+
+def _resolve_payload(
+    resolved: Dict[str, Any],
+    *,
+    room: Optional[Dict] = None,
+    shuffle: bool = False,
+    playing: bool = False,
+) -> Dict[str, Any]:
+    status = resolved.get("status") or "error"
+    candidates = [public_candidate(w) for w in (resolved.get("candidates") or [])]
+    room_name = (room or {}).get("name") or ""
+    payload: Dict[str, Any] = {
+        "ok": status in ("ready", "clarify", "played"),
+        "success": status in ("ready", "clarify", "played"),
+        "status": status,
+        "room": room_name or None,
+        "shuffle": bool(shuffle),
+        "candidates": candidates,
+    }
+    if status == "ready":
+        work = resolved.get("chosen") or (resolved.get("candidates") or [None])[0]
+        version = resolved.get("version") or ((work or {}).get("versions") or [None])[0]
+        payload["message"] = ready_message(work or {}, version or {}, room_name, playing=playing)
+        if work and version:
+            payload["title"] = work.get("title")
+            payload["year"] = work.get("year")
+            payload["media_type"] = work.get("media_type")
+            payload["rating_key"] = version.get("rating_key")
+            payload["library"] = version.get("library")
+            payload["label"] = work.get("label")
+    elif status == "clarify":
+        payload["message"] = clarify_message(resolved.get("candidates") or [])
+    elif status == "not_found":
+        query = resolved.get("query") or "that"
+        payload["ok"] = False
+        payload["success"] = False
+        payload["message"] = f"I couldn't find {query} in your library."
+        payload["error"] = payload["message"]
+    else:
+        payload["ok"] = False
+        payload["success"] = False
+        payload["message"] = "I couldn't find that in your library."
+        payload["error"] = payload["message"]
+    return payload
 
 
 def register_bot_routes(app: Flask, session_cookie: str = "luma_session", install_secrets: dict = None) -> None:
@@ -267,6 +421,42 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         return jsonify({"success": True, "owned": owned, "title": q, **data})
 
 
+    @app.route("/api/bot/resolve", methods=["POST"])
+    def bot_resolve():
+        """Resolve a spoken title to a ready copy or clarification candidates.
+
+        Never starts playback. Body: {title, room, shuffle, media_type}.
+        """
+        err = _require_user()
+        if err:
+            return err
+
+        body = request.get_json(silent=True) or {}
+        title = (body.get("title") or "").strip()
+        media_type = body.get("media_type")
+        room_name = (body.get("room") or body.get("room_name") or "").strip()
+        room_id = body.get("room_id")
+        shuffle = _as_bool(body.get("shuffle", False))
+
+        if not title:
+            return _bot_error(
+                "I need a show or movie title to play.",
+                400,
+                error="title is required",
+            )
+
+        rooms = _fetch_rooms(app)
+        room, room_err = _lookup_room(rooms, room_name, room_id)
+        if room_err:
+            return room_err
+
+        resolved = _resolve_title(app, title, media_type=media_type, shuffle=shuffle)
+        payload = _resolve_payload(resolved, room=room, shuffle=shuffle, playing=False)
+        http = 200 if payload.get("status") in ("ready", "clarify") else 404
+        if payload.get("status") == "error":
+            http = 400
+        return jsonify(payload), http
+
     @app.route("/api/bot/play", methods=["POST"])
     def bot_play():
         """Play or shuffle media in a room — SPA-equivalent orchestration.
@@ -280,6 +470,8 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
           device_id   str       optional; else prefer plex-capable device
           service_id  str       optional; else prefer plex service
           shuffle     bool      if true: POST /api/plex/playqueue then play with pq id
+          confirm_ambiguous bool  if true, do not auto-play when multiple works
+                                  or library versions match; return status=clarify
           resume      bool      forwarded to /api/player/play
           resume_offset int     ms
 
@@ -291,53 +483,69 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
 
         body = request.get_json(silent=True) or {}
         rating_key = body.get("rating_key")
+        if _blank(rating_key):
+            rating_key = None
         title = (body.get("title") or "").strip()
         media_type = body.get("media_type")
         room_name = (body.get("room") or body.get("room_name") or "").strip()
         room_id = body.get("room_id")
         device_id = body.get("device_id")
         service_id = body.get("service_id")
-        shuffle = bool(body.get("shuffle", False))
-        resume = bool(body.get("resume", False))
+        shuffle = _as_bool(body.get("shuffle", False))
+        confirm_ambiguous = _as_bool(body.get("confirm_ambiguous", False))
+        resume = _as_bool(body.get("resume", False))
         resume_offset = int(body.get("resume_offset") or 0)
 
+        rooms = _fetch_rooms(app)
+        room, room_err = _lookup_room(rooms, room_name, room_id)
+        if room_err:
+            return room_err
+
         resolved_title = title
+        chosen_work = None
+        chosen_version = None
         if not rating_key:
             if not title:
                 return _bot_error("I need a show or movie title to play.", 400,
                                   error="rating_key or title is required")
-            hint = media_type or ("show" if shuffle else None)
-            item = _pick_library_item(app, title, media_type=hint)
+            if confirm_ambiguous:
+                resolved = _resolve_title(app, title, media_type=media_type, shuffle=shuffle)
+                if resolved.get("status") != "ready":
+                    payload = _resolve_payload(resolved, room=room, shuffle=shuffle, playing=False)
+                    http = 200 if payload.get("status") == "clarify" else 404
+                    return jsonify(payload), http
+                chosen_work = resolved.get("chosen")
+                chosen_version = resolved.get("version")
+                item = _work_as_item(chosen_work, chosen_version)
+            else:
+                hint = media_type or ("show" if shuffle else None)
+                item = _pick_library_item(app, title, media_type=hint, shuffle=shuffle)
             if not item:
                 return _bot_error(f'I couldn\'t find {title} in your library.', 404,
-                                  error=f'No library match for "{title}"')
+                                  error=f'No library match for "{title}"',
+                                  voice_status="not_found")
             rating_key = item.get("rating_key") or item.get("ratingKey")
-            resolved_title = item.get("title") or title
+            resolved_title = item.get("label") or item.get("title") or title
             if not media_type:
-                media_type = item.get("type")
+                media_type = item.get("media_type") or item.get("type")
+            if not chosen_work:
+                chosen_work = {
+                    "title": item.get("title") or title,
+                    "year": item.get("year"),
+                    "media_type": media_type,
+                    "label": item.get("label") or item.get("title") or title,
+                }
+            if not chosen_version:
+                chosen_version = {
+                    "rating_key": rating_key,
+                    "library": item.get("library_name") or item.get("library"),
+                    "label": item.get("version_label") or item.get("library_name"),
+                }
 
         if not rating_key:
             return _bot_error("I couldn't find that in your library.", 404,
-                              error="Could not resolve rating_key")
-
-        rooms = _fetch_rooms(app)
-        room = None
-        if not room_name and not room_id:
-            return _bot_error("I need a room name to play that.", 400,
-                              error="room or room_id is required")
-        if room_id:
-            room = next((r for r in rooms if r.get("id") == room_id), None)
-        if not room and room_name:
-            room = _fuzzy_room(rooms, room_name)
-        if not room:
-            if not rooms:
-                return _bot_error("I don't have any rooms set up yet.", 404,
-                                  error="No rooms configured / room not found")
-            if room_name:
-                return _bot_error(f"I couldn't find a room called {room_name}.", 404,
-                                  error="No rooms configured / room not found")
-            return _bot_error("I couldn't find that room.", 404,
-                              error="No rooms configured / room not found")
+                              error="Could not resolve rating_key",
+                              voice_status="not_found")
 
         room_id = room.get("id")
         device, service = _prefer_plex_target(room)
@@ -418,9 +626,21 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
             next_episode=next_episode,
             fallback=play_fallback if (play_fallback and " " in str(play_fallback)) else None,
         )
+        if ok and chosen_work and not next_episode:
+            message = ready_message(
+                chosen_work,
+                chosen_version or {},
+                room.get("name") or "",
+                playing=True,
+            )
         payload = {
+            "ok": ok,
             "success": ok,
-            "title": resolved_title,
+            "status": "played" if ok else "error",
+            "title": (chosen_work or {}).get("title") or resolved_title,
+            "year": (chosen_work or {}).get("year"),
+            "label": (chosen_work or {}).get("label") or resolved_title,
+            "library": (chosen_version or {}).get("library"),
             "rating_key": str(rating_key),
             "media_type": media_type,
             "room": room.get("name"),
