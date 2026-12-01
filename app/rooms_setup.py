@@ -555,9 +555,11 @@ def _needs_adb(platform: str, host: str) -> bool:
     return bool(host) and (platform or '').lower() in ADB_PLATFORMS
 
 
-def _pair_response(ok: bool, state: str, hint: str, detail: str = '', stage: str = ''):
+def _pair_response(ok: bool, state: str, hint: str, detail: str = '', stage: str = '', extra: Optional[Dict[str, Any]] = None):
     """Always a JSON body (live :5002 logged connect as 200 with 0 bytes once — keep Content-Type JSON)."""
     body = {'ok': bool(ok), 'state': state or 'failed', 'hint': hint or 'unknown'}
+    if extra:
+        body.update(extra)
     if detail:
         body['detail'] = detail
     if stage:
@@ -610,6 +612,9 @@ def _persist_paired_device(room: Dict[str, Any], room_id: str, p: Dict[str, Any]
         base['services'] = [*base['services'], {'id': uuid.uuid4().hex[:8], 'type': 'plex'}]
     _cfg['settings'].update_room(room_id, {'devices': [base, *devs[1:]], 'useHarmonyHub': False})
     return base
+
+
+FIXED_ADB_PORT = 5555
 
 
 @bp.route('/api/rooms/<room_id>/connect', methods=['POST'])
@@ -682,7 +687,22 @@ def rooms_connect(room_id):
         state = 'unauthorized' if hint == 'unauthorized' else 'failed'
         logger.info('Rooms: pair %s -> connect failed hint=%s', room_id, res.get('hint'))
         return _pair_response(False, state, hint, res.get('detail', ''), 'connect')
+    extra = None
     if res.get('ok'):
+        # Wireless debugging ports are random and change on reboot: once connected, move the TV to 5555 and keep that.
+        if int(port) != FIXED_ADB_PORT:
+            sw = (_cfg.get('switch_fn') or adb_utils.switch_to_fixed_port)(host, int(port)) or {}
+        else:
+            sw = {}
+        if sw:
+            extra = {'switchedTo5555': bool(sw.get('switched')), 'connectPort': int(sw.get('port') or port)}
+            if not sw.get('switched'):
+                extra['switchReason'] = sw.get('reason') or 'unknown'
+            if sw.get('switched'):
+                port = FIXED_ADB_PORT
+            elif not sw.get('ok'):
+                logger.info('Rooms: pair %s -> port %s lost after a failed switch (%s)', room_id, port, sw.get('reason'))
+            logger.info('Rooms: pair %s -> switch to %s %s', room_id, FIXED_ADB_PORT, 'done' if sw.get('switched') else f"failed ({sw.get('reason')})")
         _persist_paired_device(room, room_id, p, int(port), pair_port=pport)
     else:
         # v272: never persist / keep an Offline orphan from a failed Add. Re-pair of an existing
@@ -694,5 +714,5 @@ def rooms_connect(room_id):
             pass
     logger.info('Rooms: pair %s -> %s hint=%s', room_id, res.get('state'), res.get('hint'))
     return _pair_response(bool(res.get('ok')), res.get('state', 'failed'), res.get('hint', 'unknown'),
-                          res.get('detail', ''))
+                          res.get('detail', ''), extra=extra)
 

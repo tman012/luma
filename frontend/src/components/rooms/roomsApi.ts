@@ -44,7 +44,9 @@ export type RoomPatch = Partial<{ name: string; wake: Wake; host: string; port: 
 export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, json('PUT', patch), okView);
 
 /** v265/v272 Pair: prod's ADB flow. Optional player = Add device (persists only on success). */
-export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect' };
+export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect';
+  /** v373: after a connect on a Wireless debugging port the TV is moved to 5555. */
+  switchedTo5555?: boolean; connectPort?: number; switchReason?: string };
 /** UI strings for connect hints (Taylor saw only "Pairing failed" — surface the real cause). */
 export const PAIR_FAIL: Record<string, string> = {
   wrong_port: "Couldn't reach ADB on that port",
@@ -59,6 +61,11 @@ export const PAIR_FAIL: Record<string, string> = {
   refused: 'Accept the prompt on the TV and try again',
   unknown: 'Pairing failed',
 };
+/** v373: while a connect on another port runs, the TV is moved to 5555 after the connect itself (a few seconds in). */
+export const SWITCH_AFTER_MS = 2500;
+export const SWITCHING_LABEL = 'Switching to port 5555…';
+export const portLabel = (port?: number | null) => (port ? `Port ${port}` : '');
+
 export function pairFailLabel(hint?: string): string {
   if (hint && Object.prototype.hasOwnProperty.call(PAIR_FAIL, hint)) {
     return PAIR_FAIL[hint] as string;
@@ -77,7 +84,11 @@ export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?:
     const d = await res.json().catch(() => ({}));
     const state = d.state === 'connected' || d.state === 'unauthorized' ? d.state : 'failed';
     const stage = d.stage === 'pair' || d.stage === 'connect' ? d.stage : undefined;
-    return { ok: res.ok && !!d.ok, state, hint: d.hint, detail: d.detail, stage };
+    const out: PairResult = { ok: res.ok && !!d.ok, state, hint: d.hint, detail: d.detail, stage };
+    if (typeof d.switchedTo5555 === 'boolean') out.switchedTo5555 = d.switchedTo5555;
+    if (typeof d.connectPort === 'number') out.connectPort = d.connectPort;
+    if (typeof d.switchReason === 'string') out.switchReason = d.switchReason;
+    return out;
   } catch {
     return { ok: false, state: 'failed', hint: 'unknown' };
   }

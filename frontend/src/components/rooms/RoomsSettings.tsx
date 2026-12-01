@@ -14,7 +14,7 @@ import { assetUrl } from '@/urlHelpers';
 import { Modal, glassBtn, primaryBtn, field, tvEditCss } from '@/components/library/TvEdit';
 import {
   badge, createRoom, detectMac, loadHaConnector, loadHaEntities, loadHarmonyOptions, loadPlayers, loadRooms, pairFailLabel,
-  pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL,
+  pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel,
   type FoundPlayer, type HaEntity, type Room, type RoomPatch, type RoomsView, type Wake,
 } from './roomsApi';
 import { parsePairForm, withPastedHost, type PairFieldErrors, type PairFields } from './adbPairForm';
@@ -383,11 +383,28 @@ const ErrorChip = ({ text, testid }: { text: string; testid?: string }) => (
   <span role="alert" data-testid={testid} style={{ marginTop: 16, height: 30, padding: '0 14px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 7,
     background: 'rgba(239,68,68,0.14)', color: '#f87171', fontSize: 13, fontWeight: 600 }}>{text}</span>
 );
+/** v373: a small ring that turns while a request runs (transform only). */
+const SPIN_CSS_ID = 'lp-room-spin-css';
+function Spinner() {
+  useEffect(() => {
+    if (typeof document === 'undefined' || document.getElementById(SPIN_CSS_ID)) return;
+    const st = document.createElement('style');
+    st.id = SPIN_CSS_ID;
+    st.textContent = '@keyframes lp-room-spin { to { transform: rotate(360deg); } }';
+    document.head.appendChild(st);
+  }, []);
+  return (
+    <span aria-hidden="true" data-testid="room-spinner" style={{ width: 12, height: 12, borderRadius: 6, boxSizing: 'border-box', flex: 'none',
+      border: '2px solid rgba(173,199,255,0.3)', borderTopColor: '#adc7ff', animation: 'lp-room-spin 0.8s linear infinite' }} />
+  );
+}
+
 const Chip = ({ text, tone, testid }: { text: string; tone: 'ok' | 'wait' | 'muted'; testid?: string }) => (
   <span data-testid={testid} style={{ height: 30, padding: '0 14px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 600,
     background: tone === 'ok' ? 'rgba(34,197,94,0.14)' : tone === 'wait' ? 'rgba(59,130,246,0.16)' : 'rgba(255,255,255,0.08)',
     color: tone === 'ok' ? '#86efac' : tone === 'wait' ? '#adc7ff' : W70 }}>
-    {tone !== 'muted' && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: tone === 'ok' ? '#22c55e' : '#adc7ff' }} />}
+    {tone === 'ok' && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: '#22c55e' }} />}
+    {tone === 'wait' && <Spinner />}
     {text}
   </span>
 );
@@ -541,6 +558,8 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
   const [invalid, setInvalid] = useState<PairFieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [paired, setPaired] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [donePort, setDonePort] = useState<number | null>(null);
   const pairBlank = !fields.pairPort.trim() && !fields.code.trim();
   const filled = !!fields.ip.trim() && (pairBlank
     || (!!fields.code.trim() && (!!fields.pairPort.trim() || /:\d+\s*$/.test(fields.ip)) && !!fields.connectPort.trim()));
@@ -550,11 +569,14 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
     const parsed = parsePairForm(fields);
     if (!parsed.ok) { setInvalid(parsed.errors); return; }
     const { host, pairPort, code, connectPort } = parsed.value;
-    setInvalid({}); setBusy(true); setPaired(false); onPairing();
+    setInvalid({}); setBusy(true); setPaired(false); setSwitching(false); setDonePort(null); onPairing();
     const pairing = pairPort != null && code ? { pair_port: pairPort, pair_code: code } : undefined;
+    const timer = connectPort !== 5555 ? window.setTimeout(() => setSwitching(true), SWITCH_AFTER_MS) : 0;
     const x = await pairRoom(roomId, { host }, connectPort, pairing);
+    if (timer) window.clearTimeout(timer);
+    setSwitching(false);
     if (!x.ok) { setBusy(false); onFail(x.hint); return; }
-    setBusy(false); setPaired(true);
+    setBusy(false); setPaired(true); setDonePort(x.connectPort ?? connectPort ?? null);
     await onPaired();
   };
   const firstInvalid = PAIR_FIELDS.find(f => invalid[f.key]);
@@ -564,8 +586,8 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
     <Center testid="wiz-player-step">
       <TvArt state={paired ? 'ok' : busy ? 'wait' : 'idle'} />
       <h3 style={stepTitle}>{paired ? (playerName || host) : 'Pair with your TV'}</h3>
-      {paired ? <Chip text="Paired" tone="ok" testid="wiz-pair-ok" />
-        : busy ? <Chip text="Pairing…" tone="wait" testid="wiz-pair-busy" />
+      {paired ? <Chip text={donePort === 5555 ? 'Connected on port 5555' : 'Paired'} tone="ok" testid="wiz-pair-ok" />
+        : busy ? <Chip text={switching ? SWITCHING_LABEL : pairBlank ? 'Connecting…' : 'Pairing…'} tone="wait" testid="wiz-pair-busy" />
         : (
           <div style={group} data-testid="room-pair-fields">
             {PAIR_FIELDS.map((f, i) => (
@@ -580,6 +602,7 @@ function WizPlayerStep({ roomId, error, playerName, onPairing, onFail, onPaired,
             ))}
           </div>
         )}
+      {paired && donePort != null && donePort !== 5555 && <Chip text={portLabel(donePort)} tone="muted" testid="wiz-pair-port" />}
       {!busy && !paired && firstInvalid && <ErrorChip text={firstInvalid.invalid} testid="wiz-pair-invalid" />}
       {error && !busy && !paired && !firstInvalid && <ErrorChip text={error} testid="wiz-pair-fail" />}
       {paired
@@ -931,11 +954,18 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
   const patchKey = JSON.stringify(patch);
   const [pairMsg, setPairMsg] = useState<'' | 'busy' | 'ok' | 'fail'>('');
   const [pairHint, setPairHint] = useState('');
+  const [switching, setSwitching] = useState(false);
+  const [livePort, setLivePort] = useState<number | null>(p?.port ?? null);
+  useEffect(() => { setLivePort(p?.port ?? null); }, [p?.port]);
   const pair = () => {
-    setPairMsg('busy'); setPairHint('');
+    setPairMsg('busy'); setPairHint(''); setSwitching(false);
+    const timer = (p?.port ?? 5555) !== 5555 ? window.setTimeout(() => setSwitching(true), SWITCH_AFTER_MS) : 0;
     void pairRoom(r.id).then(x => {
+      if (timer) window.clearTimeout(timer);
+      setSwitching(false);
       setPairMsg(x.ok ? 'ok' : 'fail');
       setPairHint(x.ok ? '' : pairFailLabel(x.hint));
+      if (x.ok && x.connectPort) setLivePort(x.connectPort);
       if (x.ok) onPaired?.();
     });
   };
@@ -980,13 +1010,19 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
             </button>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span data-testid="room-paired">
-                {pairMsg === 'busy' ? <Chip text="Pairing…" tone="wait" /> : pairMsg === 'fail' ? <Chip text={pairHint || 'Pairing failed'} tone="muted" />
+                {pairMsg === 'busy' ? <Chip text={switching ? SWITCHING_LABEL : p?.paired ? 'Connecting…' : 'Pairing…'} tone="wait" /> : pairMsg === 'fail' ? <Chip text={pairHint || 'Pairing failed'} tone="muted" />
                   : <Chip text={paired ? 'Paired' : 'Not paired'} tone={paired ? 'ok' : 'muted'} />}
               </span>
+              {paired && livePort != null && <span data-testid="room-port"><Chip text={portLabel(livePort)} tone={livePort === 5555 ? 'ok' : 'muted'} /></span>}
               <input aria-label="IP address" data-testid="room-host" className="tve-in" value={host} inputMode="decimal" onChange={e => setHost(e.target.value)}
                 autoComplete="off" spellCheck={false}
                 style={{ height: 30, width: Math.max(110, host.length * 9 + 28), padding: '0 12px', borderRadius: 999, border: '1px solid transparent', boxSizing: 'border-box',
                   background: 'rgba(255,255,255,0.08)', color: W70, fontSize: 13, fontWeight: 600, fontFamily: FONT, textAlign: 'center', outline: 'none' }} />
+              {paired && livePort != null && livePort !== 5555 && (
+                <button type="button" data-testid="room-connect-5555" disabled={dirty || !p.host} onClick={pair} className="lp-focus"
+                  style={{ height: 30, padding: '0 16px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 600,
+                    fontFamily: FONT, cursor: dirty || !p.host ? 'default' : 'pointer', opacity: dirty || !p.host ? 0.4 : 1 }}>Connect</button>
+              )}
               {!paired && pairMsg !== 'busy' && (
                 <button type="button" data-testid="room-pair" disabled={dirty || !p.host} onClick={pair} className="lp-focus"
                   style={{ height: 30, padding: '0 16px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 600,

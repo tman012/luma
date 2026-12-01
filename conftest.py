@@ -376,3 +376,22 @@ def _clear_home_trakt_last():
     home_rails.clear_trakt_last()
     yield
     home_rails.clear_trakt_last()
+
+
+@pytest.fixture(autouse=True)
+def _no_adb_port_switch():
+    """Rooms connect moves a Wireless debugging TV to 5555 (adb tcpip). Off in every test unless a test turns it on
+    (tests/test_v373_rooms_adb_5555.py), so nothing ever runs a real adb. No monkeypatch here: requesting it from an
+    autouse fixture changes teardown order for isolate_auth_state."""
+    import sys
+    rooms_setup = sys.modules.get('app.rooms_setup')   # never import it here: app import order matters to other fixtures
+    if rooms_setup is None:
+        yield
+        return
+    had, before = 'switch_fn' in rooms_setup._cfg, rooms_setup._cfg.get('switch_fn')
+    rooms_setup._cfg['switch_fn'] = lambda *a, **k: None
+    yield
+    if had:
+        rooms_setup._cfg['switch_fn'] = before
+    else:
+        rooms_setup._cfg.pop('switch_fn', None)
