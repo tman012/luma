@@ -189,7 +189,9 @@ def is_live(game: Dict[str, Any]) -> bool:
     return (game.get("state") or "") == "in"
 
 
-def spoken_team_name(team: Dict[str, Any], query: Optional[str] = None) -> str:
+def spoken_team_name(team: Dict[str, Any], query: Optional[str] = None, *, formal: bool = False) -> str:
+    if formal and team.get("full"):
+        return team["full"]
     q = normalize_query(query or "")
     # Prefer the term the user used when it maps cleanly, else short name.
     name = team.get("name") or team.get("location") or team.get("full") or "that team"
@@ -203,9 +205,11 @@ def spoken_team_name(team: Dict[str, Any], query: Optional[str] = None) -> str:
     return name
 
 
-def _side_name(side: Optional[Dict[str, Any]]) -> str:
+def _side_name(side: Optional[Dict[str, Any]], *, prefer_location: bool = False) -> str:
     if not side:
         return "their opponent"
+    if prefer_location and side.get("location"):
+        return side["location"]
     return side.get("name") or side.get("location") or side.get("mascot") or side.get("abbr") or "their opponent"
 
 
@@ -298,9 +302,17 @@ def pick_best_game(games: List[Dict[str, Any]], now: Optional[datetime] = None) 
 
 
 def _network_of(game: Dict[str, Any], channel: Optional[Dict[str, Any]] = None) -> Optional[str]:
-    broadcasts = game.get("broadcasts") or []
+    broadcasts = [(b.get("name") or b.get("raw") or "").strip() for b in (game.get("broadcasts") or [])]
+    broadcasts = [b for b in broadcasts if b]
+    chname = ((channel or {}).get("name") or "").upper()
+    if chname and broadcasts:
+        # Prefer the listed network that actually matches the playable channel (ESPN vs ABC).
+        hits = [b for b in broadcasts if b.upper() in chname]
+        if hits:
+            hits.sort(key=len, reverse=True)
+            return hits[0]
     if broadcasts:
-        return broadcasts[0].get("name") or broadcasts[0].get("raw")
+        return broadcasts[0]
     nets = (game.get("iptv") or {}).get("networks") or []
     if nets:
         return nets[0].get("network") or nets[0].get("name")
@@ -342,7 +354,7 @@ def _candidate(
     now = now or datetime.now(ET)
     game = _schedule_game_to_week_shape(game, team)
     us, opp, us_label = game_sides(game, team)
-    opp_label = _side_name(opp)
+    opp_label = _side_name(opp, prefer_location=True)
     channel, streaming_only, playable = playable_channel(game.get("iptv"), max_digits)
     network = _network_of(game, channel)
     live = is_live(game)
@@ -627,7 +639,20 @@ def handle_watch_game(body: Dict[str, Any], luma_room: Dict[str, Any]) -> Tuple[
             continue
         candidates.append(_candidate(team, best, room_name, team_q, max_digits, now))
 
-    spoken = spoken_team_name(matches[0], team_q) if len(matches) == 1 else (normalize_query(team_q) or "that team")
+    def _cand_dt(c):
+        return _parse_dt(c.get("date")) or datetime.max.replace(tzinfo=ET)
+    candidates.sort(key=lambda c: (0 if c.get("is_live") else 1, 0 if c.get("is_today") else 1, _cand_dt(c)))
+    if len(candidates) > 1:
+        # Use official names so "Miami" can be distinguished as Dolphins vs Hurricanes.
+        by_id = {(t.get("league"), str(t.get("id"))): t for t in matches}
+        for c in candidates:
+            src = by_id.get((c.get("league"), str(c.get("team_id"))))
+            if src and src.get("full"):
+                c["team"] = src["full"]
+                c["label"] = f"{src['full']} vs {c.get('opponent')}"
+                c["question"] = f"Did you mean the {src['full']} game against {c.get('opponent')} on {c.get('network') or 'TV'}?"
+
+    spoken = spoken_team_name(matches[0], team_q) if len(matches) == 1 else display_query(team_q)
     if not candidates:
         return {
             "ok": False,
