@@ -12,7 +12,7 @@ POST /api/settings/tv/shows {tmdb_id, path_id?, monitor?, profile_id?}  Add from
 PUT  /api/settings/tv/shows/<id>/match {tmdb_id}      "Wrong show?" (rematched)
 POST /api/settings/tv/unmatched/<id>/match {tmdb_id}  "Match" (matched, manual)
 
-Owner only, luma-test builds only (tv_settings._guard).
+Owner only, luma-test builds only (tv_settings._guard). The calendar GET also takes the service key in minimal mode.
 """
 
 from __future__ import annotations
@@ -146,7 +146,9 @@ BAD_DATE = 'Pick a date'
 
 @bp.route('/api/settings/tv/calendar', methods=['GET'])
 def tv_calendar_get():
-    err = tv_settings._guard()
+    from app import minimal, start_flow
+    # a read: the service key (SmartHome's Coming Soon rail) is accepted too, as on the watchlist reads
+    err = None if (minimal.enabled() and start_flow.service_key_request()) else tv_settings._guard()
     if err:
         return err
     start = tv_calendar.parse_day(request.args.get('start'))
