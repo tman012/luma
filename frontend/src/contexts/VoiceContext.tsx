@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { VoiceAssistantSheet } from '@/components/voice/VoiceAssistantSheet';
 import { CompactVoiceSheet } from '@/components/voice/CompactVoiceSheet';
+import { LocalVoiceSheet } from '@/components/voice/LocalVoiceSheet';
 import { NovaResultsOverlay } from '@/components/voice/NovaResultsOverlay';
 import { primeVoiceAudio } from '@/hooks/useVoiceAssistant';
 import { useWakeWord } from '@/hooks/useWakeWord';
@@ -17,6 +18,8 @@ interface NovaResultsState {
 
 interface VoiceContextValue {
   voiceEnabled: boolean;
+  /** 'local': on-server speech + MCP tools (no OpenAI); 'openai': the GPT assistant */
+  voiceEngine: 'local' | 'openai';
   voiceOpen: boolean;
   openVoice: () => void;
   closeVoice: () => void;
@@ -33,6 +36,7 @@ interface VoiceContextValue {
 
 const VoiceCtx = createContext<VoiceContextValue>({
   voiceEnabled: false,
+  voiceEngine: 'openai',
   voiceOpen: false,
   openVoice: () => {},
   closeVoice: () => {},
@@ -52,6 +56,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const { mode } = useLayoutMode();
   const isCompact = mode === 'compact';
   const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceEngine, setVoiceEngine] = useState<'local' | 'openai'>('openai');
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [wakeSignal, setWakeSignal] = useState(0);
   const [, setVoicePhase] = useState<'idle' | 'listening' | 'processing' | 'speaking'>('idle');
@@ -75,6 +80,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (data) {
           setVoiceEnabled(!!data.voice_enabled);
+          setVoiceEngine(data.voice_engine === 'local' ? 'local' : 'openai');
           if (data.wake_word) setWakeWord(data.wake_word);
         }
       })
@@ -97,9 +103,14 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   // allow one mic consumer at a time).
   const wakeWordEnabled = voiceEnabled && !voiceOpen && !isCompact;
 
+  const isLocal = voiceEngine === 'local';
+
   useWakeWord({
     enabled: wakeWordEnabled,
     wakeWord,
+    // Local voice keeps all audio in the house: only the kiosk app's
+    // on-device recognizer may listen for the wake word.
+    nativeOnly: isLocal,
     onWake: useCallback(() => {
       setVoiceOpen(true);
       setWakeSignal((c) => c + 1);
@@ -108,11 +119,14 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <VoiceCtx.Provider value={{
-      voiceEnabled, voiceOpen, openVoice, closeVoice, wakeSignal, setVoicePhase, wakeWord,
+      voiceEnabled, voiceEngine, voiceOpen, openVoice, closeVoice, wakeSignal, setVoicePhase, wakeWord,
       showNovaResults, closeNovaResults,
     }}>
       {children}
-      {voiceEnabled && !isCompact && (
+      {voiceEnabled && !isCompact && isLocal && (
+        <LocalVoiceSheet open={voiceOpen} onClose={closeVoice} />
+      )}
+      {voiceEnabled && !isCompact && !isLocal && (
         <VoiceAssistantSheet open={voiceOpen} onClose={closeVoice} />
       )}
       {voiceEnabled && isCompact && (

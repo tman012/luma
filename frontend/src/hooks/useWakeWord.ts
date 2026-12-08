@@ -67,6 +67,7 @@ export function useWakeWord({
   enabled,
   wakeWord = 'alfred',
   onWake,
+  nativeOnly = false,
 }: {
   /** Master switch — must be true for wake word to run (voice_enabled setting) */
   enabled: boolean;
@@ -74,6 +75,10 @@ export function useWakeWord({
   wakeWord?: string;
   /** Called when wake word is detected */
   onWake: () => void;
+  /** Only use the on-device native recognizer, never browser
+   *  SpeechRecognition (which sends audio to Google in Chrome). Local voice
+   *  sets this so no audio leaves the house. */
+  nativeOnly?: boolean;
 }) {
   const recognitionRef = useRef<any>(null);
   const onWakeRef = useRef(onWake);
@@ -216,6 +221,7 @@ export function useWakeWord({
   // the whole lifecycle above.
   useEffect(() => {
     if (getLumaBridge()) return;
+    if (nativeOnly) { stop(); return; }
     if (enabled) {
       stop();
       start();
@@ -223,5 +229,5 @@ export function useWakeWord({
       stop();
     }
     return stop;
-  }, [enabled, wakeWord, start, stop]);
+  }, [enabled, wakeWord, start, stop, nativeOnly]);
 }

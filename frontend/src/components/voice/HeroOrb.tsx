@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useVoice } from '@/contexts/VoiceContext';
+import { STARTERS as LOCAL_STARTERS } from '@/components/voice/LocalVoiceSheet';
 
 const EMBER_FAMILY = "'Amazon Ember', -apple-system, BlinkMacSystemFont, sans-serif";
 
@@ -24,14 +25,17 @@ function capitalize(s: string): string {
 }
 
 export function HeroOrb() {
-  const { voiceEnabled, wakeWord } = useVoice();
+  const { voiceEnabled, wakeWord, voiceEngine, openVoice } = useVoice();
+  const isLocal = voiceEngine === 'local';
   const [quoteIndex, setQuoteIndex] = useState(0);
   const [fade, setFade] = useState(true);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Local voice understands fixed phrases only and is opened with the orb,
+  // so suggest exactly those phrases instead of the GPT assistant's examples.
   const quotes = useMemo(
-    () => QUOTE_TEMPLATES.map((t) => t.replace('{name}', capitalize(wakeWord))),
-    [wakeWord],
+    () => isLocal ? LOCAL_STARTERS : QUOTE_TEMPLATES.map((t) => t.replace('{name}', capitalize(wakeWord))),
+    [wakeWord, isLocal],
   );
 
   // Cycle quotes every 8 seconds with fade transition
@@ -50,6 +54,7 @@ export function HeroOrb() {
 
   return (
     <p
+      onClick={isLocal ? openVoice : undefined}
       className="absolute inset-x-0 z-30"
       style={{
         fontFamily: EMBER_FAMILY,
@@ -63,9 +68,10 @@ export function HeroOrb() {
         opacity: fade ? 1 : 0,
         transition: 'opacity 0.4s ease',
         userSelect: 'none',
+        cursor: isLocal ? 'pointer' : undefined,
       }}
     >
-      Try saying &ldquo;{quotes[quoteIndex]}&rdquo;
+      {isLocal ? 'Tap the orb and say' : 'Try saying'} &ldquo;{quotes[quoteIndex % quotes.length]}&rdquo;
     </p>
   );
 }

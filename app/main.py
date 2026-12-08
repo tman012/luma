@@ -364,6 +364,11 @@ def _json_object_body():
     return None, (jsonify({'error': 'Invalid request'}), 400)
 
 
+# Local voice (luma_voice service, MCP-only): proxied for signed-in users.
+from app import local_voice as _local_voice  # noqa: E402
+_local_voice.register_local_voice_routes(app, _require_auth)
+
+
 def get_plex_for_request():
     """Resolve the correct PlexService for the current request.
 
@@ -12404,7 +12409,11 @@ def get_kiosk_settings():
             'voice_enabled': bool(
                 (settings.get('apis.openai.enabled', False) and settings.get('apis.openai.voice_enabled', False))
                 or settings.get('apis.alfred.enabled', False)
+                or _local_voice.enabled()
             ),
+            # 'local': speech runs on this server and acts through the MCP
+            # server (no OpenAI); the SPA shows the local orb sheet.
+            'voice_engine': 'local' if _local_voice.enabled() else 'openai',
             'wake_word': settings.get('apis.openai.wake_word', 'alfred'),
             'home_area_id': settings.get('ui.kiosk.home_area_id', ''),
             'daily_kiosk_widget_seconds': settings.get('ui.daily_kiosk.widget_seconds', 8),

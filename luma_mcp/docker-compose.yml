@@ -1,0 +1,24 @@
+# Luma MCP server for network clients (Home Assistant): http://192.168.1.62:8765/mcp
+#   docker compose -f luma_mcp/docker-compose.yml up -d --build
+services:
+  luma-mcp:
+    build: .
+    image: luma-mcp:latest
+    container_name: luma-mcp
+    restart: unless-stopped
+    # luma-test's secrets.json is 0600 owned by uid 1000.
+    user: "1000:1000"
+    # Host networking: binds to the LAN address only (not Tailscale or 0.0.0.0)
+    # and reaches luma-test on the host's port 5002.
+    network_mode: host
+    environment:
+      LUMA_URL: http://127.0.0.1:5002
+      LUMA_API_KEY_FILE: /run/luma/secrets.json
+      LUMA_MCP_TRANSPORT: http
+      LUMA_MCP_HOST: 192.168.1.62
+      LUMA_MCP_PORT: "8765"
+      LUMA_MCP_ALLOWED_HOSTS: docker-server,docker-server.local,docker-server.lan
+      LUMA_MCP_READ_ONLY: "0"
+    volumes:
+      # Only luma-test's secrets file, read-only: the key is never copied.
+      - /var/lib/docker/volumes/luma-test_luma-test-data/_data/secrets.json:/run/luma/secrets.json:ro
