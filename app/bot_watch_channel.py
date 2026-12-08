@@ -1,7 +1,10 @@
 """Voice / Home Assistant helper: resolve a spoken channel to a Live TV tune.
 
-Queries tv-guide (LAN :5095) for channels/EPG and tunes via sports-hub
-POST /api/rooms/<id>/watch with the 1-based playlist position (channelIndex).
+Channel numbers come from the sports-hub playlist (LAN :5090, /api/iptv/channels),
+because the TV player (TiviGlass / TiviMate) numbers channels by the position in THAT
+playlist. tv-guide (LAN :5095) numbers its own, different lineup, so its channel numbers
+must never be sent to a TV; tv-guide is only used for what is on now. Tuning goes through
+sports-hub POST /api/rooms/<id>/watch with the 1-based playlist position (channelIndex).
 TiviGlass only accepts up to 4 digits, so indexes above 9999 are skipped.
 
 Never logs tokens, PINs, or playlist URLs. Watch POSTs are skipped when dry_run=True.
@@ -26,7 +29,7 @@ DEFAULT_GUIDE = "http://192.168.1.62:5095"
 DEFAULT_HUB = "http://192.168.1.62:5090"
 MAX_DIGITS = 4
 MAX_INDEX = 10**MAX_DIGITS - 1  # 9999
-CACHE_TTL = 10 * 60
+CACHE_TTL = 2 * 60  # the hub playlist can shift when it refreshes; keep positions fresh
 CLARIFY_CAP = 5
 
 # Trailing "network" is kept when it's part of the official brand name.
@@ -139,6 +142,12 @@ ALIASES = {
     "m s n b c": "msnbc",
     "fox news": "fox news",
     "foxnews": "fox news",
+    "fox news channel": "fox news",
+    "fnc": "fox news",
+    "f n c": "fox news",
+    "fox business": "fox business",
+    "fox business network": "fox business",
+    "fbn": "fox business",
     "cnbc": "cnbc",
     "c n b c": "cnbc",
     "tbs": "tbs",
@@ -538,6 +547,11 @@ def _index_of(ch: Dict[str, Any]) -> Optional[int]:
 
 
 def load_channels(force: bool = False) -> List[Dict[str, Any]]:
+    """The lineup the TV players tune: sports-hub playlist entries.
+
+    Each channel's ``num`` is its position in that playlist, which is exactly the
+    number typed into the TV player. (tv-guide's own numbering is different.)
+    """
     now = time.time()
     with _cache_lock:
         if not force and _channels_cache["channels"] and now - _channels_cache["at"] < CACHE_TTL:
@@ -546,15 +560,26 @@ def load_channels(force: bool = False) -> List[Dict[str, Any]]:
     offset = 0
     total = None
     while True:
-        data = _get_guide(f"/api/channels?offset={offset}&limit=1000")
+        data = _get_hub(f"/api/iptv/channels?offset={offset}&limit=5000", timeout=30)
         batch = data.get("channels") or []
         total = data.get("total")
-        channels.extend(batch)
+        for e in batch:
+            channels.append(
+                {
+                    "num": e.get("index"),
+                    "id": e.get("tv"),
+                    "name": e.get("name") or "",
+                    "group": e.get("group") or "",
+                    "guide": True,
+                }
+            )
         offset += len(batch)
         if not batch or (total is not None and offset >= total):
             break
-        if offset > 20000:
+        if offset > 40000:
             break
+    if not channels:
+        raise RuntimeError("sports-hub playlist is empty")
     with _cache_lock:
         _channels_cache["at"] = time.time()
         _channels_cache["channels"] = channels
