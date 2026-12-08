@@ -1,0 +1,27 @@
+# Local voice service for Luma Test (the orb in expanded mode).
+#
+#   docker compose -p luma-voice -f luma_voice/docker-compose.yml --env-file luma_voice/.env up -d --build
+#
+# luma_voice/.env (gitignored, 0600) holds LUMA_VOICE_KEY. Luma Test gets the
+# same key as LUMA_LOCAL_VOICE_KEY plus LUMA_LOCAL_VOICE_URL=http://luma-voice:8766.
+#
+# Speech recognition (Parakeet) runs on this CPU; Luma is reached only through
+# the Luma MCP server (LUMA_MCP_URL). No port is published: it joins Luma
+# Test's network, and only Luma Test's signed-in proxy routes reach it.
+services:
+  luma-voice:
+    container_name: luma-voice
+    image: luma-voice:latest
+    build: .
+    environment:
+      - LUMA_MCP_URL=${LUMA_MCP_URL:-http://192.168.1.62:8765/mcp}
+      - LUMA_VOICE_KEY=${LUMA_VOICE_KEY:?set LUMA_VOICE_KEY in luma_voice/.env}
+      - LUMA_VOICE_DEFAULT_ROOM=${LUMA_VOICE_DEFAULT_ROOM:-}
+      - LUMA_VOICE_THREADS=${LUMA_VOICE_THREADS:-6}
+    networks: [luma-test]
+    restart: unless-stopped
+
+networks:
+  luma-test:
+    name: luma-test_default
+    external: true
