@@ -252,6 +252,9 @@ function MinimalApp() {
         <AppModalHost>
         <StartupSplashGate />
         <MinimalSearchHost />
+        {/* Local voice (the orb, expanded mode): shown only when the server
+            reports the on-server voice service; otherwise renders nothing. */}
+        <VoiceProvider>
         <Routes>
           {/* MINIMAL_ROUTES is the one list of minimal pages (the top nav bar offers only destinations in it). */}
           <Route path={MINIMAL_ROUTES.home} element={<MinimalHomePage />} />
@@ -264,6 +267,7 @@ function MinimalApp() {
           <Route path={MINIMAL_ROUTES.settingsSub} element={<MinimalSettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </VoiceProvider>
         </AppModalHost>
         </SpatialNavProvider>
         </LayoutModeProvider>

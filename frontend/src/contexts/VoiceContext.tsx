@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import type { NovaResultItem } from '@/types/voice';
 import { apiFetch } from '../apiClient';
+import { isMinimal } from '../minimal';
 
 interface NovaResultsState {
   open: boolean;
@@ -75,16 +76,29 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   // Fetch voice enabled setting + wake word once auth is ready
   useEffect(() => {
     if (!authenticated) return;
-    apiFetch('/api/kiosk/settings')
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data) {
-          setVoiceEnabled(!!data.voice_enabled);
-          setVoiceEngine(data.voice_engine === 'local' ? 'local' : 'openai');
-          if (data.wake_word) setWakeWord(data.wake_word);
-        }
-      })
-      .catch(() => {});
+    let cancelled = false;
+    (async () => {
+      // Local voice first: it is the only voice on minimal builds, where
+      // /api/kiosk/settings is closed.
+      const local = await apiFetch('/api/voice/local/status')
+        .then((r) => r.ok ? r.json() : null).catch(() => null);
+      if (cancelled) return;
+      if (local?.enabled) {
+        setVoiceEngine('local');
+        setVoiceEnabled(true);
+      }
+      // Minimal builds have no other voice (and no kiosk settings route).
+      if (isMinimal()) return;
+      const data = await apiFetch('/api/kiosk/settings')
+        .then((r) => r.ok ? r.json() : null).catch(() => null);
+      if (cancelled || !data) return;
+      if (data.wake_word) setWakeWord(data.wake_word);
+      if (!local?.enabled) {
+        setVoiceEnabled(!!data.voice_enabled);
+        setVoiceEngine(data.voice_engine === 'local' ? 'local' : 'openai');
+      }
+    })();
+    return () => { cancelled = true; };
   }, [authenticated]);
 
   // Manual open (mic tap) — just shows the sheet in idle mode, wake word listens.
@@ -129,7 +143,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
       {voiceEnabled && !isCompact && !isLocal && (
         <VoiceAssistantSheet open={voiceOpen} onClose={closeVoice} />
       )}
-      {voiceEnabled && isCompact && (
+      {voiceEnabled && isCompact && !isLocal && (
         <CompactVoiceSheet open={voiceOpen} onClose={closeVoice} />
       )}
       <NovaResultsOverlay
