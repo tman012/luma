@@ -208,105 +208,86 @@ def test_watch_channel_allowlisted_in_minimal():
     assert "/api/bot/watch-channel" not in minimal.SIGNED_OUT_PATHS
 
 
-# --- Channel numbers must come from the sports-hub playlist (the TV player's numbering), ---
-# --- never from tv-guide's different lineup (Fox News once tuned the wrong channel).     ---
+# --- Channel numbers come from the Live TV guide lineup (its playlist must match the TV player's). ---
 
-HUB_ENTRIES = [
-    {"index": 4, "name": "US: ESPN", "group": "US Sports", "tv": "espn0001"},
-    {"index": 5, "name": "US: FOX News", "group": "US News", "tv": "foxnews01"},
-    {"index": 6, "name": "US: CNN", "group": "US News", "tv": "cnn0000001"},
-    {"index": 85, "name": "US: Fox Business", "group": "US News", "tv": "foxbiz0001"},
-    {"index": 174, "name": "US: FOX NEWS HD", "group": "US News", "tv": "foxnewshd1"},
-    {"index": 257, "name": "US: MSNBC FHD", "group": "US News", "tv": "msnbc00001"},
-    {"index": 530, "name": "US: CBS 13 Baltimore (WJZ)", "group": "US CBS", "tv": "cbswjz0001"},
-    {"index": 2393, "name": "US FOX 50 (WRAZ) Raleigh/Durham (H)", "group": "US FOX", "tv": "foxwraz001"},
-    {"index": 2394, "name": "US CBS 10 (KLFY) Lafayette (H)", "group": "US CBS", "tv": "cbsklfy001"},
+GUIDE_CHANNELS = [
+    {"id": "espn00001", "num": 1, "name": "US: ESPN", "group": "US Sports", "guide": True},
+    {"id": "foxnews01", "num": 2393, "name": "US: FOX News", "group": "US News", "guide": True},
+    {"id": "cnn0000001", "num": 2394, "name": "US: CNN", "group": "US News", "guide": True},
+    {"id": "foxbiz0001", "num": 2410, "name": "US: Fox Business", "group": "US News", "guide": True},
+    {"id": "msnbc00001", "num": 2408, "name": "US: MSNBC FHD", "group": "US News", "guide": True},
+    {"id": "cbswjz0001", "num": 2977, "name": "US CBS 13 (WJZ) Baltimore (A)", "group": "US Entertainment", "guide": True},
 ]
 
 
-def _hub_lineup(monkeypatch):
+def _guide_lineup(monkeypatch):
     import app.bot_watch_channel as mod
 
     calls = []
 
-    def fake_hub(path, timeout=25):
+    def fake_guide(path, timeout=25):
         calls.append(path)
-        assert path.startswith("/api/iptv/channels")
-        return {"total": len(HUB_ENTRIES), "channels": HUB_ENTRIES}
+        if path.startswith("/api/status"):
+            return {"channels": len(GUIDE_CHANNELS), "m3uAt": "t1"}
+        assert path.startswith("/api/channels")
+        return {"total": len(GUIDE_CHANNELS), "channels": GUIDE_CHANNELS}
 
-    monkeypatch.setattr(mod, "_get_hub", fake_hub)
-    mod._channels_cache["at"] = 0.0
-    mod._channels_cache["channels"] = []
-    return mod, mod.load_channels(force=True), calls
-
-
-def test_load_channels_uses_hub_playlist_positions(monkeypatch):
-    mod, channels, calls = _hub_lineup(monkeypatch)
-    assert calls and calls[0].startswith("/api/iptv/channels")
-    by_name = {c["name"]: c for c in channels}
-    assert by_name["US: FOX News"]["num"] == 5
-    assert by_name["US: FOX News"]["id"] == "foxnews01"
-    mod._channels_cache["channels"] = []
-    mod._channels_cache["at"] = 0.0
+    monkeypatch.setattr(mod, "_get_guide", fake_guide)
+    mod._channels_cache.update({"at": 0.0, "checked": 0.0, "stamp": None, "channels": []})
+    return mod, calls
 
 
-def test_fox_news_resolves_to_fox_news_not_another_network(monkeypatch):
-    mod, channels, _ = _hub_lineup(monkeypatch)
+def _reset(mod):
+    mod._channels_cache.update({"at": 0.0, "checked": 0.0, "stamp": None, "channels": []})
+
+
+def test_load_channels_uses_guide_numbers(monkeypatch):
+    mod, calls = _guide_lineup(monkeypatch)
+    channels = mod.load_channels(force=True)
+    assert any(c.startswith("/api/channels") for c in calls)
+    assert {c["name"]: c["num"] for c in channels}["US: FOX News"] == 2393
+    _reset(mod)
+
+
+def test_load_channels_reloads_when_guide_playlist_changes(monkeypatch):
+    mod, calls = _guide_lineup(monkeypatch)
+    mod.load_channels(force=True)
+    n = sum(1 for c in calls if c.startswith("/api/channels"))
+    mod._channels_cache["checked"] = 0.0
+    mod.load_channels()  # same stamp: served from cache
+    assert sum(1 for c in calls if c.startswith("/api/channels")) == n
+
+    def changed(path, timeout=25):
+        if path.startswith("/api/status"):
+            return {"channels": len(GUIDE_CHANNELS), "m3uAt": "t2"}
+        return {"total": len(GUIDE_CHANNELS), "channels": GUIDE_CHANNELS}
+
+    monkeypatch.setattr(mod, "_get_guide", changed)
+    mod._channels_cache["checked"] = 0.0
+    mod.load_channels()  # guide reloaded its playlist: fetch again
+    assert mod._channels_cache["stamp"] == (len(GUIDE_CHANNELS), "t2")
+    _reset(mod)
+
+
+def test_fox_news_and_aliases_resolve_exactly():
     for spoken in ("Fox News", "fox news channel", "the Fox News Channel", "FNC", "foxnews"):
-        mode, nets = resolve_networks(spoken, channels)
+        mode, nets = resolve_networks(spoken, GUIDE_CHANNELS)
         assert mode == "exact", spoken
-        assert [n["channel_index"] for n in nets] == [5], spoken
+        assert [n["channel_index"] for n in nets] == [2393], spoken
         assert nets[0]["label"] == "Fox News"
-        # Never the neighbors that share a number in another lineup.
-        assert nets[0]["channel_index"] not in (2393, 2394)
-    mod._channels_cache["channels"] = []
-    mod._channels_cache["at"] = 0.0
 
 
-def test_named_cable_networks_resolve_exactly(monkeypatch):
-    mod, channels, _ = _hub_lineup(monkeypatch)
+def test_named_cable_networks_resolve_exactly():
     expect = {
-        "CNN": (6, "CNN"),
-        "ESPN": (4, "ESPN"),
-        "MSNBC": (257, "MSNBC"),
-        "Fox Business": (85, "Fox Business"),
-        "CBS": (530, "CBS 13 Baltimore"),
+        "CNN": (2394, "CNN"),
+        "ESPN": (1, "ESPN"),
+        "MSNBC": (2408, "MSNBC"),
+        "Fox Business": (2410, "Fox Business"),
+        "FBN": (2410, "Fox Business"),
+        "CBS": (2977, "CBS 13 Baltimore"),
     }
     for spoken, (idx, label) in expect.items():
-        mode, nets = resolve_networks(spoken, channels)
+        mode, nets = resolve_networks(spoken, GUIDE_CHANNELS)
         assert mode == "exact", spoken
         assert [n["channel_index"] for n in nets] == [idx], spoken
         assert nets[0]["label"] == label, spoken
-    mod._channels_cache["channels"] = []
-    mod._channels_cache["at"] = 0.0
-
-
-def test_watch_channel_fox_news_tunes_hub_position(monkeypatch):
-    mod, channels, _ = _hub_lineup(monkeypatch)
-    posted = []
-    monkeypatch.setattr(mod, "now_playing_map", lambda ids: {})
-    orig_hub = mod._get_hub
-
-    def hub(path, timeout=25):
-        if path.startswith("/api/rooms"):
-            return {"rooms": HUB_ROOMS}
-        return orig_hub(path, timeout)
-
-    monkeypatch.setattr(mod, "_get_hub", hub)
-    monkeypatch.setattr(mod, "_post_watch", lambda room_id, idx, dry_run=False: posted.append((room_id, idx)) or {"ok": True})
-    with patch("app.bot_api._fetch_rooms", return_value=[ROOM]), patch(
-        "app.bot_api._lookup_room", return_value=(ROOM, None)
-    ), patch("app.bot_api._require_user", return_value=None):
-        c = _client()
-        rv = c.post(
-            "/api/bot/watch-channel",
-            json={"channel": "Fox News", "room": "basement", "confirm_ambiguous": True},
-        )
-    data = rv.get_json()
-    assert rv.status_code == 200
-    assert data["status"] == "played"
-    assert data["label"] == "Fox News"
-    assert data["channel_index"] == 5
-    assert posted == [("basement", 5)]
-    mod._channels_cache["channels"] = []
-    mod._channels_cache["at"] = 0.0

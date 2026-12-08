@@ -1,11 +1,9 @@
 """Voice / Home Assistant helper: resolve a spoken channel to a Live TV tune.
 
-Channel numbers come from the sports-hub playlist (LAN :5090, /api/iptv/channels),
-because the TV player (TiviGlass / TiviMate) numbers channels by the position in THAT
-playlist. tv-guide (LAN :5095) numbers its own, different lineup, so its channel numbers
-must never be sent to a TV; tv-guide is only used for what is on now. Tuning goes through
-sports-hub POST /api/rooms/<id>/watch with the 1-based playlist position (channelIndex).
-TiviGlass only accepts up to 4 digits, so indexes above 9999 are skipped.
+Queries tv-guide (LAN :5095) for channels/EPG and tunes via sports-hub
+POST /api/rooms/<id>/watch with the 1-based playlist position (channelIndex).
+The Live TV guide's playlist is the source of truth for channel numbers; its
+playlist must match the one the TV player uses. TiviGlass only accepts up to 4 digits, so indexes above 9999 are skipped.
 
 Never logs tokens, PINs, or playlist URLs. Watch POSTs are skipped when dry_run=True.
 """
@@ -29,7 +27,8 @@ DEFAULT_GUIDE = "http://192.168.1.62:5095"
 DEFAULT_HUB = "http://192.168.1.62:5090"
 MAX_DIGITS = 4
 MAX_INDEX = 10**MAX_DIGITS - 1  # 9999
-CACHE_TTL = 2 * 60  # the hub playlist can shift when it refreshes; keep positions fresh
+CACHE_TTL = 10 * 60
+STATUS_CHECK_EVERY = 30  # seconds between cheap 'did the guide reload?' checks
 CLARIFY_CAP = 5
 
 # Trailing "network" is kept when it's part of the official brand name.
@@ -546,42 +545,49 @@ def _index_of(ch: Dict[str, Any]) -> Optional[int]:
     return None
 
 
-def load_channels(force: bool = False) -> List[Dict[str, Any]]:
-    """The lineup the TV players tune: sports-hub playlist entries.
+def _guide_stamp() -> Optional[Tuple[Any, Any]]:
+    """Cheap fingerprint of what the guide has loaded (None when unreachable)."""
+    try:
+        st = _get_guide("/api/status", timeout=5)
+        return (st.get("channels"), st.get("m3uAt"))
+    except Exception:
+        return None
 
-    Each channel's ``num`` is its position in that playlist, which is exactly the
-    number typed into the TV player. (tv-guide's own numbering is different.)
-    """
+
+def load_channels(force: bool = False) -> List[Dict[str, Any]]:
     now = time.time()
     with _cache_lock:
-        if not force and _channels_cache["channels"] and now - _channels_cache["at"] < CACHE_TTL:
-            return _channels_cache["channels"]
+        cached = _channels_cache["channels"]
+        age = now - _channels_cache["at"]
+        checked = now - _channels_cache.get("checked", 0.0)
+        stamp = _channels_cache.get("stamp")
+    if not force and cached and age < CACHE_TTL:
+        # Pick up a playlist saved in the guide's settings without waiting out the TTL.
+        if checked < STATUS_CHECK_EVERY:
+            return cached
+        cur = _guide_stamp()
+        with _cache_lock:
+            _channels_cache["checked"] = time.time()
+        if cur is None or stamp is None or cur == stamp:
+            return cached
+    stamp = _guide_stamp()
     channels: List[Dict[str, Any]] = []
     offset = 0
     total = None
     while True:
-        data = _get_hub(f"/api/iptv/channels?offset={offset}&limit=5000", timeout=30)
+        data = _get_guide(f"/api/channels?offset={offset}&limit=1000")
         batch = data.get("channels") or []
         total = data.get("total")
-        for e in batch:
-            channels.append(
-                {
-                    "num": e.get("index"),
-                    "id": e.get("tv"),
-                    "name": e.get("name") or "",
-                    "group": e.get("group") or "",
-                    "guide": True,
-                }
-            )
+        channels.extend(batch)
         offset += len(batch)
         if not batch or (total is not None and offset >= total):
             break
-        if offset > 40000:
+        if offset > 20000:
             break
-    if not channels:
-        raise RuntimeError("sports-hub playlist is empty")
     with _cache_lock:
         _channels_cache["at"] = time.time()
+        _channels_cache["checked"] = _channels_cache["at"]
+        _channels_cache["stamp"] = stamp
         _channels_cache["channels"] = channels
     return channels
 
