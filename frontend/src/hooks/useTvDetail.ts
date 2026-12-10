@@ -49,9 +49,12 @@ interface UseTvDetailResult {
 export { LOGO_RETRIES, LOGO_RETRY_MS } from '@/services/modalPrefetch';
 
 export function useTvDetail(
-  ratingKey?: number,
+  ratingKeyProp?: number,
   tmdbId?: number,
 ): UseTvDetailResult {
+  // A Plex key Plex no longer has (removed after the search index was built): the show opens from TMDb alone.
+  const [goneKey, setGoneKey] = useState<number | undefined>(undefined);
+  const ratingKey = ratingKeyProp && ratingKeyProp !== goneKey ? ratingKeyProp : undefined;
   // Show-level data
   const [show, setShow] = useState<TvShowDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -222,6 +225,10 @@ export function useTvDetail(
           // below when Plex confirms the same id.
           if (tmdbId) void detailFetch(`/api/tv/${tmdbId}`).catch(() => null);
           const plexResp = await detailFetch(`/api/plex/tv/${ratingKey}`, { signal: controller.signal });
+          if (plexResp.status === 404 && tmdbId) {
+            if (!cancelled) setGoneKey(ratingKey);   // re-runs this effect without the dead Plex key: the TMDb open
+            return;
+          }
           if (!plexResp.ok) throw new Error('Could not fetch show details from Plex');
           const plexData = (await plexResp.json()) as Record<string, unknown>;
           const plexTmdbId = (plexData.tmdb_id as number | null) || null;

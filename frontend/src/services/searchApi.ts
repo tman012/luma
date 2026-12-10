@@ -171,6 +171,8 @@ export async function performSearch(
     const o = ownedTwin(m);
     if (!o) return true;
     if (!o.alt_title && getTitle(m) && getTitle(m) !== getTitle(o)) o.alt_title = getTitle(m);
+    // The row's own TMDb id when the library index had none: a Plex key that has since gone still opens from TMDb.
+    if (!o.tmdb_id && m.id) o.tmdb_id = m.id;
     if (o.vote_count == null && m.vote_count != null) o.vote_count = m.vote_count;
     if (o.popularity == null && m.popularity != null) o.popularity = m.popularity;
     if (m.relevance_rank != null && (o.relevance_rank == null || m.relevance_rank < o.relevance_rank)) o.relevance_rank = m.relevance_rank;

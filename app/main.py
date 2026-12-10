@@ -6870,6 +6870,8 @@ def plex_tv_metadata(rating_key):
     try:
         data = plex_service.get_metadata(rating_key)
         if not data:
+            if plex_service.item_is_gone(rating_key):
+                fast_search_index.drop_rating_key(rating_key)   # removed from Plex: stop offering it in search
             return jsonify({'error': 'Show not found'}), 404
 
         # Discard a Plex-supplied tmdb_id that points to the wrong media type
@@ -15985,6 +15987,8 @@ def plex_movie_metadata(rating_key):
     try:
         meta = plex_service.get_metadata(rating_key)
         if not meta:
+            if plex_service.item_is_gone(rating_key):
+                fast_search_index.drop_rating_key(rating_key)   # removed from Plex: stop offering it in search
             return jsonify({'error': 'Movie not found'}), 404
 
         # Discard a Plex-supplied tmdb_id that points to the wrong media type

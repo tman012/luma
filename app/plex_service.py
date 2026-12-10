@@ -615,6 +615,16 @@ class PlexService:
                     del _metadata_cache[oldest]
         return result
 
+    def item_is_gone(self, rating_key: int) -> bool:
+        """True only when Plex itself answers 404 for this item (not on a timeout or other error)."""
+        if not self.is_configured:
+            return False
+        try:
+            resp = self._session.get(f'{self.plex_url}/library/metadata/{rating_key}', timeout=5)
+            return resp.status_code == 404
+        except requests.RequestException:
+            return False
+
     def _get_metadata_uncached(self, rating_key: int) -> Optional[Dict[str, Any]]:
         """Fetch full metadata for a single item by rating key."""
         root = self._get(f'/library/metadata/{rating_key}', params={'includeGuids': 1})

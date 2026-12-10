@@ -911,6 +911,18 @@ class FastSearchIndex:
         rk = str((it or {}).get('rating_key') or '')
         return {'rating_key': int(rk), 'art': it.get('art') or ''} if it and rk.isdigit() else None
 
+    def drop_rating_key(self, rating_key: Any) -> bool:
+        """Remove an item Plex no longer has, so search stops offering it until the next full refresh."""
+        rk = str(rating_key)
+        with self._lock:
+            kept = [it for it in self._index if str(it.get('rating_key')) != rk]
+            if len(kept) == len(self._index):
+                return False
+            self._index = kept
+            self._tmdb_map_src = None
+        logger.info("fast_search: dropped rating key %s (no longer in Plex)", rk)
+        return True
+
     def status(self) -> Dict[str, Any]:
         """Return index status info."""
         with self._lock:

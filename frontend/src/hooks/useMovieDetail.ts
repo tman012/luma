@@ -55,7 +55,7 @@ function logoLookup(id: number): Promise<string | null> {
 }
 
 export function useMovieDetail(
-  ratingKey?: number,
+  ratingKeyProp?: number,
   tmdbId?: number,
   /** Bump to refetch everything in place (e.g. after Fix Match). */
   reloadNonce = 0,
@@ -67,6 +67,10 @@ export function useMovieDetail(
   const [ratingsSettled, setRatingsSettled] = useState(false);
   const [error, setError] = useState(false);
   const [trailerKey, setTrailerKey] = useState<string | null | undefined>(undefined);
+  // A Plex key Plex no longer has (the file was removed after the search index was built): the title opens from
+  // TMDb alone instead of failing, exactly as an unowned title does.
+  const [goneKey, setGoneKey] = useState<number | undefined>(undefined);
+  const ratingKey = ratingKeyProp && ratingKeyProp !== goneKey ? ratingKeyProp : undefined;
 
   // Track whether TMDb data was already fetched in the main effect (avoid duplicate fetch)
   const tmdbFetchedRef = useRef(false);
@@ -90,7 +94,7 @@ export function useMovieDetail(
         if (ratingKey) {
           // Plex path — also fetch TMDb in parallel when tmdbId is known
           const plexPromise = detailFetch(`/api/plex/movie/${ratingKey}`, { signal: controller.signal })
-            .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }) as Promise<Record<string, unknown>>;
+            .then((r) => { if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status }); return r.json(); }) as Promise<Record<string, unknown>>;
 
           const tmdbPromise: Promise<Record<string, unknown> | null> = tmdbId
             ? detailFetch(`/api/movie/${tmdbId}`, { signal: controller.signal })
@@ -229,7 +233,11 @@ export function useMovieDetail(
           throw new Error('No ratingKey or tmdbId provided');
         }
       } catch (err: unknown) {
-        const e = err as { name?: string };
+        const e = err as { name?: string; status?: number };
+        if (e?.status === 404 && ratingKey && tmdbId && !cancelled) {
+          setGoneKey(ratingKey);   // re-runs this effect without the dead Plex key: the TMDb-only open below
+          return;
+        }
         if (e?.name !== 'AbortError' && !cancelled) {
           setError(true);
           setRatingsLoading(false); // Don't block modal visibility on error
