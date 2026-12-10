@@ -76,7 +76,8 @@ def test_key_opens_only_the_calendar_get(minimal_app, scanned, api_key):  # noqa
     for u in ('/api/settings/tv/library', '/api/settings/tv/import', '/api/settings/tv/find?q=Dark',
               '/api/settings/tv/search?q=Dark'):
         assert c.get(u, environ_base=REMOTE, headers=h).status_code in (401, 403), u
-    for m, u in (('post', '/api/settings/tv/shows'), ('post', '/api/settings/tv/import'),
+    # v378: POST /api/settings/tv/shows (add a show) takes the key too: tests/test_tv_service_key_v378.py
+    for m, u in (('post', '/api/settings/tv/import'),
                  ('post', '/api/settings/tv/scan'), ('post', CAL), ('put', CAL), ('delete', CAL)):
         r = getattr(c, m)(u, json={'tmdb_id': 6001}, environ_base=REMOTE, headers=h)
         assert r.status_code in (401, 403, 405), (m, u, r.status_code)

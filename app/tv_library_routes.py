@@ -178,7 +178,7 @@ def tv_find():
 
 @bp.route('/api/settings/tv/shows', methods=['POST'])
 def tv_show_add():
-    err = tv_settings._guard() or tv_settings._signed_in_owner()     # v182: adding is owner-only
+    err = tv_settings._owner_or_service()     # v182: adding is owner-only; v378: or the service key (SmartHome)
     if err:
         return err
     body = request.get_json(silent=True)

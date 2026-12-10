@@ -44,10 +44,30 @@ def test_the_implicit_lan_owner_gets_401(auth, popup):  # noqa: F811
 
 
 @pytest.mark.parametrize('env', [LAN, REMOTE])
-def test_the_service_key_gets_401(auth, popup, env):  # noqa: F811
+def test_the_service_key_gets_past_the_sign_in_v378(auth, popup, env):  # noqa: F811
+    # v378 (Taylor 2026-12-10): SmartHome's Movies page grabs a season through Luma with the service key
     _client(auth)
     r = _raw(auth.test_client(), env, dict(HDR, **{'X-API-Key': KEY}))
-    assert r.status_code == 401 and popup.calls == []
+    assert r.status_code not in (401, 403)
+
+
+@pytest.mark.parametrize('url', [PASSKEY_URL, MAGNET])
+def test_the_service_key_still_cannot_send_a_raw_link_v378(auth, popup, url):  # noqa: F811
+    _client(auth)
+    r = _raw(auth.test_client(), REMOTE, dict(HDR, **{'X-API-Key': KEY}), dict(BODY, download_url=url))
+    assert r.status_code == 400 and popup.calls == []
+
+
+def test_the_service_key_is_refused_when_minimal_is_off_v378(auth, popup, monkeypatch):  # noqa: F811
+    _client(auth)
+    monkeypatch.delenv('LUMA_MINIMAL')
+    r = _raw(auth.test_client(), REMOTE, dict(HDR, **{'X-API-Key': KEY}))
+    assert r.status_code in (401, 403, 404) and popup.calls == []
+
+
+def test_a_wrong_service_key_gets_401(auth, popup):  # noqa: F811
+    _client(auth)
+    assert _raw(auth.test_client(), REMOTE, dict(HDR, **{'X-API-Key': KEY + 'x'})).status_code == 401 and popup.calls == []
 
 
 def test_no_session_gets_401(auth, popup):  # noqa: F811

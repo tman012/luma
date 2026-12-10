@@ -62,7 +62,9 @@ def show_get(sid):
 
 @bp.route('/api/settings/tv/shows/by-tmdb/<int:tmdb_id>', methods=['GET'])
 def show_by_tmdb(tmdb_id):
-    err = tv_settings._guard()
+    from app import minimal, start_flow
+    # v378: a read; the service key (SmartHome's Movies page) may ask whether a show is in Luma's TV
+    err = None if (minimal.enabled() and start_flow.service_key_request()) else tv_settings._guard()
     if err:
         return err
     with tv_store.connect() as conn:
@@ -462,7 +464,7 @@ def popup_grab():
     and tag; on test the instance guard). {ok} or {error, fallback}: fallback true when Sonarr may
     still take it (the link or the download client failed, or the show isn't in Luma's TV)."""
     import time as _time
-    err = tv_settings._guard() or tv_settings._signed_in_owner()
+    err = tv_settings._owner_or_service()     # v378: or the service key (SmartHome's Movies page)
     if err:
         return err
     body = request.get_json(silent=True)

@@ -407,6 +407,16 @@ def _no_store(resp, status=200):
     return resp
 
 
+def _owner_or_service():
+    """v378 (Taylor 2026-12-10): None for the signed-in owner, or in minimal mode for Luma's service key (SmartHome's
+    Movies page: add a show to Luma's TV, see whether it is there, grab a season from its Sources). Everything else on
+    Settings > TV stays owner-only; with minimal off the key gets the usual 404 from _guard."""
+    from app import minimal, start_flow
+    if minimal.enabled() and start_flow.service_key_request():
+        return None
+    return _guard() or _signed_in_owner()
+
+
 def _guard():
     from app import minimal
     if not minimal.enabled():
