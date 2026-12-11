@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ModalHostContext, type ModalHostContextValue, type ModalOpenOptions } from './ModalHostContext';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
@@ -8,9 +8,6 @@ import { TvDetailModal } from '@/components/media/TvDetailModal';
 import { PersonDetailModal } from '@/components/media/PersonDetailModal';
 import { heldSheetMounted } from '@/loading/sheetPresent';
 
-const VibeEngineModal = lazy(() =>
-  import('@/components/media/VibeEngineModal').then((m) => ({ default: m.VibeEngineModal })),
-);
 
 interface ModalTarget extends ModalOpenOptions {
   mediaType: 'movie' | 'tv';
@@ -46,7 +43,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [layers, setLayersState] = useState<Layer[]>([]);
-  const [vibeEngineOpen, setVibeEngineOpen] = useState(false);
   // Always the latest layers, also between a state update and its render: every change goes through `commit`.
   const layersRef = useRef<Layer[]>([]);
   const uidRef = useRef(0);
@@ -68,7 +64,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   // Mirror of "is anything showing", kept in sync on every render so callbacks
   // can read it without taking the state as a dependency.
   const openRef = useRef(false);
-  openRef.current = layers.length > 0 || vibeEngineOpen;
+  openRef.current = layers.length > 0;
   // Nested UI (Sources sheet, etc.) can consume system/gesture back first: one handler per layer, and only the
   // top live layer's is asked.
   const backHandlersRef = useRef(new Map<number, () => boolean>());
@@ -129,10 +125,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     pushLayer({ kind: 'person', person: { id: opts.personId, name: opts.personName } });
   }, [pushLayer]);
 
-  const openVibeEngine = useCallback(() => {
-    setVibeEngineOpen(true);
-  }, []);
-
   /** Back out of the one surface that is on top (no exit animation; the owner of the exit calls removeLayer). */
   const close = useCallback(() => {
     const top = topLive();
@@ -143,13 +135,8 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     }
     backHandlersRef.current.clear();
     commit(() => []);
-    setVibeEngineOpen(false);
     window.dispatchEvent(new Event('modal-closed'));
   }, [commit]);
-
-  const closeVibeEngine = useCallback(() => {
-    setVibeEngineOpen(false);
-  }, []);
 
   /** Tear down every open surface. Returns whether anything was showing.
    *  Reads openRef rather than the state values so it stays referentially
@@ -159,7 +146,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     const was = openRef.current;
     backHandlersRef.current.clear();
     commit(() => []);
-    setVibeEngineOpen(false);
     if (was) {
       popClosingRef.current = true;
       window.dispatchEvent(new Event('modal-closed'));
@@ -353,22 +339,12 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, [handleDeepLink, consumePendingDeepLink]);
 
-  // Elevate detail modals above the carousel (z-9999) when opened from vibe engine
-  // or the /describe-it route (DescribeItPage with carousel).
-  const isVibeRoute = location.pathname === '/describe-it';
   const hasDetail = layers.some((l) => l.kind !== 'person');
-  useEffect(() => {
-    if (!((vibeEngineOpen || isVibeRoute) && hasDetail)) return;
-    const style = document.createElement('style');
-    style.textContent = '[data-modal="MovieDetailModal"], [data-modal="TvDetailModal"] { z-index: 10000 !important; }';
-    document.head.appendChild(style);
-    return () => { document.head.removeChild(style); };
-  }, [vibeEngineOpen, isVibeRoute, hasDetail]);
 
   // Android/PWA hardware & gesture back should close/pop an open modal instead of
   // navigating the route away (or exiting the PWA). Maintain one history entry
   // per open layer so back pops one level at a time.
-  const depth = layers.length > 0 ? layers.length : vibeEngineOpen ? 1 : 0;
+  const depth = layers.length;
   useEffect(() => {
     const desired = depth;
 
@@ -405,7 +381,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
       const clear = () => {
         backHandlersRef.current.clear();
         commit(() => []);
-        setVibeEngineOpen(false);
         window.dispatchEvent(new Event('modal-closed'));
       };
       const claimed = !window.dispatchEvent(new CustomEvent('luma:modal-dismiss', { cancelable: true }));
@@ -437,20 +412,19 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   }, [depth, commit, markLeaving, removeLayer]);
 
   // When modal is open, mark app content as inert for focus trapping
-  const anyModalOpen = hasDetail || vibeEngineOpen;
   useEffect(() => {
     const appRoot = document.getElementById('root');
     if (!appRoot) return;
-    if (anyModalOpen) {
+    if (hasDetail) {
       appRoot.setAttribute('data-modal-open', 'true');
     } else {
       appRoot.removeAttribute('data-modal-open');
     }
-  }, [anyModalOpen]);
+  }, [hasDetail]);
 
   const hostValue = useMemo<ModalHostContextValue>(() => ({
-    openMovie, openTv, openPerson, openVibeEngine, close, registerBackHandler: (h) => registerBackHandler(0, h),
-  }), [openMovie, openTv, openPerson, openVibeEngine, close, registerBackHandler]);
+    openMovie, openTv, openPerson, close, registerBackHandler: (h) => registerBackHandler(0, h),
+  }), [openMovie, openTv, openPerson, close, registerBackHandler]);
   // Each layer reads the same host with its own back handler slot (one stable value per layer and host).
   const layerValues = useRef(new Map<number, { host: ModalHostContextValue; value: ModalHostContextValue }>());
   const valueFor = (uid: number): ModalHostContextValue => {
@@ -466,11 +440,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   return (
     <ModalHostContext.Provider value={hostValue}>
       {children}
-      {vibeEngineOpen && (
-        <Suspense fallback={null}>
-          <VibeEngineModal onClose={closeVibeEngine} />
-        </Suspense>
-      )}
       {layers.map((l) => {
         const done = () => removeLayer(l.uid);
         const leave = () => markLeaving(l.uid);

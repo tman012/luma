@@ -23,9 +23,6 @@ const SURFACES: Record<string, string[]> = {
   'Shared sheet shell': ['components/layout/SimpleSheet.tsx', 'components/motion/useStagedMount.ts', 'utils/scheduling.ts'],
   Search: ['components/search/HomeSearchPalette.tsx', 'components/search/HomeSearchR3.tsx', 'components/search/SearchShelf.tsx',
     'components/search/KioskSearch.tsx'],
-  'Vibe pages': ['pages/VibeEnginePage.tsx', 'pages/vibe/DescribeMode.tsx', 'pages/vibe/DescribeResultsCarousel.tsx',
-    'pages/vibe/ExploreVisuallyMode.tsx', 'pages/vibe/FeelSomethingMode.tsx', 'pages/vibe/MobileDescribeResults.tsx',
-    'pages/vibe/PickForMeMode.tsx', 'components/media/VibeEngineModal.tsx', 'hooks/useSwipeCarousel.ts'],
   Rails: ['components/home/Rails.tsx'],
 };
 const ALL = Object.entries(SURFACES).flatMap(([name, files]) => files.map((f) => [name, f] as const));
@@ -95,8 +92,6 @@ describe('Phase 2 token usage per surface', () => {
 
   it('staggers come from the one helper: 30 ms steps, capped at 240 ms', () => {
     expect([0, 1, 2, 7, 8, 40].map(staggerMs)).toEqual([0, 30, 60, 210, 240, 240]);
-    for (const f of ['pages/vibe/FeelSomethingMode.tsx', 'pages/vibe/PickForMeMode.tsx', 'pages/vibe/MobileDescribeResults.tsx', 'pages/VibeEnginePage.tsx'])
-      expect(read(f), f).toContain('staggerMs(');
   });
 });
 
@@ -108,9 +103,8 @@ describe('Phase 2 scrims animate opacity only', () => {
     const r3 = read('components/search/HomeSearchR3.tsx');
     expect(r3.slice(r3.indexOf('.r3-backdrop{'), r3.indexOf('.r3-panel{'))).not.toMatch(/backdrop-filter/);
     expect(r3).not.toMatch(/html\[data-luma-modal\] \.r3-backdrop/);
-    expect(read('pages/VibeEnginePage.tsx')).not.toMatch(/bg-kiosk-black\/\d+ backdrop-blur/);
     for (const f of ['components/layout/SimpleSheet.tsx', 'components/rooms/RoomsSheet.tsx', 'components/storage/StoragePill.tsx',
-      'components/activity/ActivitySheet.tsx', 'components/calendar/TvCalendarSheet.tsx', 'hooks/useSwipeCarousel.ts']) {
+      'components/activity/ActivitySheet.tsx', 'components/calendar/TvCalendarSheet.tsx']) {
       const src = read(f);
       expect(src, f).not.toMatch(/backdrop-?[fF]ilter|backdrop-blur/);
       expect(src, f).not.toMatch(/backgroundColor:\s*(?:phase|sheetPhase)\b/);   // a scrim that fades its color per phase

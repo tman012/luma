@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const host = { openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), close: vi.fn(), openVibeEngine: vi.fn(), registerBackHandler: vi.fn() };
+const host = { openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), close: vi.fn(), registerBackHandler: vi.fn() };
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => host }));
 
 import { SearchShelf } from '@/components/search/SearchShelf';

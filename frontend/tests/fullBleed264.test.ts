@@ -15,7 +15,6 @@ const ALLOW: Record<string, string> = {
   'components/screensaver/DidYouKnowScreensaver.tsx': 'wall kiosk screensaver',
   'components/libraries/LibrariesSheet.tsx': 'transparent tap-catcher behind a filter menu',
   'components/search/KioskSearch.tsx': 'wall kiosk search',
-  'pages/VibeEnginePage.tsx': 'z-0 decorative layer under a page with its own background',
   // LibrariesPage phone Settings is in-flow like Home (no fixed root) — v276
   'components/calendar/TvCalendarSheet.tsx': 'uses className luma-fullscreen (style top/left/right)',
   'components/layout/SimpleSheet.tsx': 'the root takes luma-fullscreen / luma-bleed from its owner (rootClassName)',
