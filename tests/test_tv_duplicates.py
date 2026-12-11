@@ -5,7 +5,7 @@ year, then most linked files, then naming); Match / Wrong show? never dead-end."
 import json
 import shutil
 
-from app import tv_scan
+from app import file_management as fm, tv_scan, tv_settings
 from tests.test_file_management import store  # noqa: F401
 from tests.test_tv_libraries import tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows  # noqa: F401
@@ -90,6 +90,21 @@ def test_match_on_a_duplicate_moves_the_show_no_409(lib):
     h = [json.loads(r['detail']) for r in rows("SELECT detail FROM history WHERE event = 'matched'"
                                                ' AND series_id = ?', out['series_id'])]
     assert h[-1]['via'] == 'manual' and h[-1]['from_folder'] == 'Severance (2022)' and h[-1]['folder'] == JUNK
+
+
+def test_a_show_in_a_library_tv_no_longer_uses_stays_there(lib, tmp_path, monkeypatch):
+    """Its library is still a Library path, only deselected for TV: the copy found elsewhere waits in review."""
+    tv_scan.scan_all(now=1000.0)
+    show = rows('SELECT * FROM series WHERE tmdb_id = ?', SEV)[0]
+    other = tmp_path / 'other'
+    other.mkdir()
+    _files(other, 'Severance (2022)', [1, 2, 3, 4, 5, 6, 7, 8, 9])         # would win on its files
+    new = {'id': 'p_0000bbbb', 'name': 'Other', 'path': str(other)}
+    fm.update(lambda d: d['paths'].append(dict(new)))
+    monkeypatch.setattr(tv_settings, 'libraries', lambda *a, **k: [new])
+    assert tv_scan._resolve_duplicate(show, new['id'], 'Severance (2022)', str(other), 2000.0, 'auto') is None
+    assert rows('SELECT path_id FROM series WHERE id = ?', show['id']) == [{'path_id': PID}]
+    assert rows('SELECT reason FROM unmatched WHERE path_id = ?', new['id']) == [{'reason': 'duplicate'}]
 
 
 def test_rank():

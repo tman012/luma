@@ -740,6 +740,7 @@ def _is_library_path(path_id: str) -> bool:
 
 
 def _path_of(path_id: str) -> Optional[str]:
+    """The folder of a library path that TV uses; None when it was removed or TV no longer uses it."""
     from app import tv_settings
     return next((p['path'] for p in tv_settings.libraries() if p['id'] == path_id), None)
 
@@ -921,7 +922,8 @@ def forget_mount(pid: str) -> None:
         logger.warning('TV scan: mount record of %s not cleared (%s)', pid, type(e).__name__)
 
 
-def _path_of(pid: str) -> Optional[str]:
+def _library_path(pid: str) -> Optional[str]:
+    """The folder of any Library path, used by TV or not."""
     try:
         from app import file_management as fm
         rec = next((p for p in fm.load().get('paths', []) if p.get('id') == pid), None)
@@ -944,7 +946,7 @@ def rebaseline(pid: str) -> bool:
     the path stays Unavailable until it really remounts. PM refinement: it also needs real show folders
     there at save time (an empty or bare mount point keeps the guard). Returns True if it re-baselined."""
     try:
-        path = _path_of(pid)
+        path = _library_path(pid)
         root_real = os.path.realpath(path) if path else None
         # v176 (PM): only when the path passes the mount-up check at save time (a live mount or the
         # expected device) AND real show folders are there. A down mount or a bare mount point keeps
