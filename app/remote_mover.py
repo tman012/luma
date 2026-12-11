@@ -507,12 +507,12 @@ def _transfer_tracked(src_container, dest_container, op, rsrc, rdest, cfg, tmp_c
         rc_i = -1
     output = str(data.get('output') or data.get('error') or '')
 
-    if status == 409 or rc_i == 17 or 'exist' in output.lower():
+    # Only the script's own answer means the file is there. Its error text can say "exist" for the
+    # opposite reason ("No such file or directory", "does not exist").
+    if status == 409 or rc_i == 17:
         return 'exists'
     if ok is False or status >= 400 or rc_i != 0:
         err = output or f'HTTP {status} rc={rc_i}'
-        if 'exist' in err.lower():
-            return 'exists'
         helper_gave_up = rc_i == 124 or 'timed out' in err.lower() or 'timeout' in err.lower() \
             or (status >= 500 and rc_i not in _SCRIPT_FAIL_RCS)
         if observable and op == 'cp' and helper_gave_up and not is_connection_failure(rc_i, err):

@@ -98,6 +98,18 @@ def test_transfer_rc17_exists(remote_env, monkeypatch):
     assert rm.transfer(str(dl / 'a.mkv'), '/media/Movies/a.mkv') == 'exists'
 
 
+@pytest.mark.parametrize('rc, text', [
+    (3, 'src does not exist: /scratch/downloads/a.mkv'),
+    (1, "cp: cannot create regular file '/media/Movies/a.mkv': No such file or directory (parent must exist)"),
+])
+def test_transfer_error_that_mentions_exist_is_still_an_error(remote_env, monkeypatch, rc, text):
+    dl = remote_env['dl']
+    (dl / 'a.mkv').write_bytes(b'x')
+    monkeypatch.setattr(rm, '_http_post_unix', lambda *a, **k: (500, json.dumps({'ok': False, 'rc': rc, 'output': text})))
+    with pytest.raises(rm.RemoteMoverError, match='exist'):
+        rm.transfer(str(dl / 'a.mkv'), '/media/Movies/a.mkv')
+
+
 def test_transfer_rejects_bad_bounds(remote_env, monkeypatch):
     monkeypatch.setattr(rm, 'to_remote', lambda p, cfg=None: '/other/x' if 'mkv' in p else '/media/Y')
     with pytest.raises(rm.RemoteMoverError, match='under /scratch/downloads'):

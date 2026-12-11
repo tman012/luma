@@ -168,6 +168,11 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def _same_content(src: str, dest: str) -> bool:
+    return os.path.isfile(dest) and not os.path.islink(dest) and os.path.getsize(dest) == os.path.getsize(src) \
+        and _sha256(dest) == _sha256(src)
+
+
 def copy_verified(src: str, dest: str) -> str:
     """Copy *src* to *dest* without ever overwriting: 'copied', or 'exists' when the same file is already there.
     The source is only read. A different file at *dest* raises Refused."""
@@ -175,22 +180,27 @@ def copy_verified(src: str, dest: str) -> str:
     from app import remote_mover
     if remote_mover.enabled():
         if os.path.lexists(dest):
-            if os.path.isfile(dest) and not os.path.islink(dest) and os.path.getsize(dest) == os.path.getsize(src) \
-                    and _sha256(dest) == _sha256(src):
+            if _same_content(src, dest):
                 return 'exists'
             raise Refused('a different file is already there')
         try:
             # v324: final name; temp = library_mover.partial_name() in dest dir (see remote_mover).
-            return remote_mover.transfer(src, dest)
+            how = remote_mover.transfer(src, dest)
         except remote_mover.RemoteTransient as e:
             # a cut-off copy (helper unreachable, ssh rc 255, stall, remote reboot) is not a refusal: the
             # grab stays 'grabbed' and the next pass tries again (it used to be 'failed' for good)
             raise Skip(f'remote copy cut off ({e})') from e
         except remote_mover.RemoteMoverError as e:
             raise Refused(str(e)) from e
+        if how == 'exists':
+            # the remote host found a file that wasn't visible here a moment ago: never taken on its word
+            if not os.path.lexists(dest):
+                raise Skip('the remote host says the file is there, but it is not visible here yet')
+            if not _same_content(src, dest):
+                raise Refused('a different file is already there')
+        return how
     if os.path.lexists(dest):
-        if os.path.isfile(dest) and not os.path.islink(dest) and os.path.getsize(dest) == os.path.getsize(src) \
-                and _sha256(dest) == _sha256(src):
+        if _same_content(src, dest):
             return 'exists'
         raise Refused('a different file is already there')
     tmp = dest + PART
