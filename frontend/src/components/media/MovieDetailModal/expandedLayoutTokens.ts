@@ -61,17 +61,6 @@ export const TOKENS = {
       fontSize: '18px',
       iconSize: '20',
     },
-    upgrade: {
-      padding: '24px 32px 200px',
-      mask: 'linear-gradient(to bottom, transparent 0%, black 8%)',
-      headingFontSize: '20px',
-      headingMargin: '0 0 12px',
-      optionsGap: '12px',
-      optMaxWidth: '200px',
-      optPadding: '18px 12px',
-      optNameFontSize: '18px',
-      optDescFontSize: '14px',
-    },
   },
 
   desktop: {
@@ -126,17 +115,6 @@ export const TOKENS = {
       padding: '16px 34px',
       fontSize: '20px',
       iconSize: '22',
-    },
-    upgrade: {
-      padding: '32px 48px 280px',
-      mask: 'linear-gradient(to bottom, transparent 0%, black 10%)',
-      headingFontSize: '24px',
-      headingMargin: '0 0 16px',
-      optionsGap: '16px',
-      optMaxWidth: '220px',
-      optPadding: '22px 16px',
-      optNameFontSize: '22px',
-      optDescFontSize: '15px',
     },
   },
 };

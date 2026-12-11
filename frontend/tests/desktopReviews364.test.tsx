@@ -184,19 +184,23 @@ describe('v364: the Reviews view uses the shared motion tokens and no new litera
   });
   it('Reviews joins every place Cast joins the shelf logic (hide row, lift logo, Escape, one view at a time)', () => {
     expect(x).toMatch(/transform: showCastShelf \|\| showReviewsShelf \? 'translateY\(-15vh\)'/);
-    expect(x).toMatch(/const shelfOpen = \(showUpgradeShelf \|\| showSourcesShelf \|\| showCastShelf \|\| showReviewsShelf\) && !openReview;/);
-    expect(x.match(/setShowReviewsShelf\(false\)/g)!.length).toBeGreaterThanOrEqual(5);
+    expect(x).toMatch(/const shelfOpen = \(showSourcesShelf \|\| showCastShelf \|\| showReviewsShelf\) && !openReview;/);
+    expect(x.match(/setShowReviewsShelf\(false\)/g)!.length).toBeGreaterThanOrEqual(4);
   });
   it('the desktop sheet no longer imports or renders Similar or Collections', () => {
     expect(x).not.toMatch(/SimilarPanel|CollectionsSheet|setShowSimilar|setShowCollection|showSimilar|showCollection|similarTmdbId|collectionId|mm-info-(similar|collection|upgrade)/);
     expect(x).not.toMatch(/label="(Upgrade|Similar|Collection)"/);
     expect(x).not.toMatch(/Cast & Reviews|Cast &amp; crew|Cast & crew/);
   });
-  it('the Watchlist flow that shared the Upgrade shelf is intact', () => {
-    expect(x).toMatch(/onClick=\{\(\) => inWatchlist \? setShowAlreadyInWatchlist\(true\) : isMinimal\(\) \? setShowNativeAdd\(true\) : handleUpgradeOpen\(\)\}/);
-    expect(x).toContain("apiFetch('/api/watchlist'");
-    expect(x).toContain('data-testid="sources-add-watchlist-desktop"');
+  it('both desktop Watchlist buttons open the native add sheet', () => {
+    expect(x).toMatch(/onClick=\{\(\) => inWatchlist \? setShowAlreadyInWatchlist\(true\) : setShowNativeAdd\(true\)\}/);
+    const at = x.indexOf('data-testid="sources-add-watchlist-desktop"');
+    expect(x.slice(at, at + 120)).toContain('onClick={handleAddFromSources}');
+    const open = x.slice(x.indexOf('const handleAddFromSources'), x.indexOf('const handleSourcesOpen'));
+    expect(open).toContain('setShowSourcesShelf(false)');   // the sheet never opens behind Sources
+    expect(open).toContain('setShowNativeAdd(true)');
     expect(x).toContain('<WatchlistAddSheet');
+    expect(x).not.toMatch(/\/api\/watchlist'|UpgradeShelf/);   // the removed route and its quality panel
   });
 });
 

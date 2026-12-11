@@ -47,7 +47,6 @@ import { FixMatchSheet, type FixMatchResult } from './FixMatchSheet';
 import { FileInfoSheet, FileInfoIcon } from './FileInfoSheet';
 import { TopReviewsRow, ReviewSheet, useTopReviewsSettled, type TopReview } from '@/components/media/TopReviews';
 import { apiFetch } from '../../../apiClient';
-import { isMinimal } from '@/minimal';
 
 // ---------------------------------------------------------------------------
 // ShelfSurface — the slide-up shelf frame shared by the Cast and Reviews views
@@ -359,7 +358,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
     setShowTrailer,
     setShowFullPlot,
     inWatchlist,
-    onUpgradeAdded,
     onWatchlistRemoved,
     onSourcesGrabbed,
   } = props;
@@ -389,11 +387,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
   const [showNativeAdd, setShowNativeAdd] = useState(false);   // v202: the native watchlist
   const [removingWatchlist, setRemovingWatchlist] = useState(false);
   const [removeWatchlistError, setRemoveWatchlistError] = useState<string | null>(null);
-  const [showUpgradeShelf, setShowUpgradeShelf] = useState(false);
-  const upgradeShelfRef = useRef<HTMLDivElement>(null);
-  const [upgradeAdding, setUpgradeAdding] = useState<string | null>(null);
-  const [upgradeError, setUpgradeError] = useState<string | null>(null);
-  const [upgradeErrorMsg, setUpgradeErrorMsg] = useState<string | null>(null);
   const [showSourcesShelf, setShowSourcesShelf] = useState(false);
   useDownloadClientReady();
   // Each opening re-reads /api/sources/config (qBit set up or not).
@@ -471,30 +464,23 @@ export function ExpandedLayout(props: MovieModalViewProps) {
 
   const handleCastOpen = useCallback(() => {
     setShowSourcesShelf(false);
-    setShowUpgradeShelf(false);
     setShowReviewsShelf(false);
     setShowCastShelf(prev => !prev);
   }, []);
 
   const handleReviewsOpen = useCallback(() => {
     setShowSourcesShelf(false);
-    setShowUpgradeShelf(false);
     setShowCastShelf(false);
     setShowReviewsShelf(prev => !prev);
   }, []);
 
-  const handleUpgradeOpen = useCallback(() => {
+  // Sources found nothing: close Sources, then open the same add sheet as the Watchlist button.
+  const handleAddFromSources = useCallback(() => {
     setShowSourcesShelf(false);
-    setShowCastShelf(false);
-    setShowReviewsShelf(false);
-    setShowUpgradeShelf(prev => !prev);
-    setUpgradeAdding(null);
-    setUpgradeError(null);
-    setUpgradeErrorMsg(null);
+    setShowNativeAdd(true);
   }, []);
 
   const handleSourcesOpen = useCallback(() => {
-    setShowUpgradeShelf(false);
     setShowCastShelf(false);
     setShowReviewsShelf(false);
     setShowSourcesShelf(prev => {
@@ -520,7 +506,7 @@ export function ExpandedLayout(props: MovieModalViewProps) {
 
   // Close shelf on Escape — capture phase so it fires before modal's Escape handler
   // (yields to the review sheet's own Escape handler while a review is open)
-  const shelfOpen = (showUpgradeShelf || showSourcesShelf || showCastShelf || showReviewsShelf) && !openReview;
+  const shelfOpen = (showSourcesShelf || showCastShelf || showReviewsShelf) && !openReview;
   useEffect(() => {
     if (!shelfOpen) return;
     const handler = (e: KeyboardEvent) => {
@@ -531,7 +517,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
           if (srcSourceType) { setSrcSourceType(null); setSrcIndexerFilter(null); return; }
           if (srcQuality) { setSrcQuality(null); return; }
         }
-        setShowUpgradeShelf(false);
         setShowSourcesShelf(false);
         setShowCastShelf(false);
         setShowReviewsShelf(false);
@@ -1119,7 +1104,7 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                         )
                       }
                       label={inWatchlist ? 'In Watchlist' : 'Watchlist'}
-                      onClick={() => inWatchlist ? setShowAlreadyInWatchlist(true) : isMinimal() ? setShowNativeAdd(true) : handleUpgradeOpen()}
+                      onClick={() => inWatchlist ? setShowAlreadyInWatchlist(true) : setShowNativeAdd(true)}
                     />
                     </span>
                   )}
@@ -1200,152 +1185,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
 
 
 
-
-        {/* Upgrade shelf — same visual style as info/cast shelves */}
-        {showUpgradeShelf && detail && (
-          <>
-            {/* Click-catcher to dismiss */}
-            <div
-              onClick={() => setShowUpgradeShelf(false)}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                zIndex: 7,
-              }}
-            />
-            {/* Shelf */}
-            <div
-              ref={upgradeShelfRef}
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'absolute',
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 8,
-                background: 'rgba(0, 0, 0, 0.02)',
-                backdropFilter: 'blur(12px)',
-                WebkitBackdropFilter: 'blur(12px)',
-                borderRadius: '20px 20px 0 0',
-                padding: t.upgrade.padding,
-                animation: 'infoShelfSlideUp var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
-                WebkitMaskImage: t.upgrade.mask,
-                maskImage: t.upgrade.mask,
-              }}
-            >
-              {/* Text scrim — light gradient for readability */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: '20px 20px 0 0',
-                  background: 'linear-gradient(to bottom, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.25) 50%, rgba(0,0,0,0.4) 100%)',
-                  pointerEvents: 'none',
-                }}
-              />
-              {/* Quality options — horizontal row */}
-              <div style={{ position: 'relative' }}>
-                <h2 style={{ fontSize: t.upgrade.headingFontSize, fontWeight: 600, color: '#fff', margin: t.upgrade.headingMargin, textShadow: '0 2px 8px rgba(0,0,0,0.7)', textAlign: 'center' }}>
-                  {isOwned ? 'Upgrade Quality' : 'Select Quality'}
-                </h2>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: t.upgrade.optionsGap,
-                    justifyContent: 'center',
-                  }}
-                >
-                  {[
-                    { name: 'Standard', profile: '', desc: 'Streaming optimized' },
-                    { name: '1080p Remux', profile: '1080p Remux', desc: 'Full quality 1080p' },
-                    { name: '2160p Remux', profile: '2160p Remux', desc: 'Full quality 4K' },
-                  ].map((opt) => {
-                    const isAdding = upgradeAdding === opt.name;
-                    const isError = upgradeError === opt.name;
-                    return (
-                      <button
-                        key={opt.name}
-                        type="button"
-                        disabled={!!upgradeAdding}
-                        onClick={async () => {
-                          if (upgradeAdding) return;
-                          setUpgradeAdding(opt.name);
-                          setUpgradeError(null);
-                          setUpgradeErrorMsg(null);
-                          try {
-                            const resp = await apiFetch('/api/watchlist', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                tmdb_id: detail.tmdbId,
-                                media_type: 'movie',
-                                title: detail.title,
-                                year: detail.year,
-                                quality_profile: opt.profile,
-                              }),
-                            });
-                            const result = (await resp.json()) as Record<string, unknown>;
-                            if (resp.ok && result.success) {
-                              setShowUpgradeShelf(false);
-                              onUpgradeAdded?.();
-                            } else {
-                              setUpgradeAdding(null);
-                              setUpgradeError(opt.name);
-                              setUpgradeErrorMsg((result.error as string) ?? 'Failed — try again');
-                              setTimeout(() => { setUpgradeError(null); setUpgradeErrorMsg(null); }, 4000);
-                            }
-                          } catch {
-                            setUpgradeAdding(null);
-                            setUpgradeError(opt.name);
-                            setUpgradeErrorMsg('Network error');
-                            setTimeout(() => { setUpgradeError(null); setUpgradeErrorMsg(null); }, 4000);
-                          }
-                        }}
-                        style={{
-                          flex: 1,
-                          maxWidth: t.upgrade.optMaxWidth,
-                          background: isError
-                            ? 'rgba(244, 67, 54, 0.2)'
-                            : 'rgba(30, 30, 30, 0.95)',
-                          border: isError
-                            ? '2px solid rgba(244, 67, 54, 0.6)'
-                            : '1px solid rgba(255, 255, 255, 0.1)',
-                          borderRadius: '16px',
-                          padding: t.upgrade.optPadding,
-                          cursor: upgradeAdding ? 'default' : 'pointer',
-                          transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
-                          textAlign: 'center',
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: t.upgrade.optNameFontSize,
-                            fontWeight: 600,
-                            color: isError ? '#ef4444' : '#fff',
-                            textShadow: '0 2px 6px rgba(0,0,0,0.6)',
-                            marginBottom: isAdding || isError ? '0' : '6px',
-                          }}
-                        >
-                          {isAdding ? 'Adding...' : isError ? 'Failed' : opt.name}
-                        </div>
-                        {isError && upgradeErrorMsg && (
-                          <div style={{ fontSize: '13px', color: '#f87171', lineHeight: 1.4, marginTop: '4px' }}>
-                            {upgradeErrorMsg}
-                          </div>
-                        )}
-                        {!isAdding && !isError && (
-                          <div style={{ fontSize: t.upgrade.optDescFontSize, color: 'rgba(255,255,255,0.6)', lineHeight: 1.4 }}>
-                            {opt.desc}
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </>
-        )}
 
         {/* Cast & Crew shelf */}
         {showCastShelf && detail && (
@@ -1439,7 +1278,7 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                     <button
                       type="button"
                       data-testid="sources-add-watchlist-desktop"
-                      onClick={handleUpgradeOpen}
+                      onClick={handleAddFromSources}
                       style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px',
                         height: '64px', padding: '0 36px', borderRadius: '16px', border: 'none', cursor: 'pointer',
