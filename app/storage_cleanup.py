@@ -201,9 +201,41 @@ def import_state(h: str, torrent: Dict[str, Any]) -> str:
     if row is not None:
         state = row[0]
         return 'imported' if state == 'imported' else 'pending' if state in TV_OPEN else 'not_imported'
+    movie = _movie_import_state(h)
+    if movie:
+        return movie
     if tv_handoff or _is_ours(torrent):
         return 'pending'        # this install's download with no import record: never assume it was filed
     return 'untracked'
+
+
+def _movie_import_state(h: str) -> Optional[str]:
+    """The movie importer's own record (it files movies without a mover job), or None when it has none.
+    An import only counts while the movie is still in the library: otherwise this download may be the only copy."""
+    try:
+        from app import movie_grabs
+        g = movie_grabs.by_hash(h)
+    except Exception:                                   # noqa: BLE001 - unreadable: never treat as imported
+        logger.exception('storage_cleanup: movie import state unreadable')
+        return 'pending'
+    if not g:
+        return None
+    if g['state'] == 'imported':
+        return 'imported' if _movie_in_library(g.get('path')) else 'not_imported'
+    return 'not_imported' if g['state'] == 'failed' else 'pending'
+
+
+def _movie_in_library(path: Optional[str]) -> bool:
+    """The imported file, or (after a rename or an upgrade) another video in its folder."""
+    from app.movie_import import VIDEO_EXT
+    if not path:
+        return False
+    if os.path.isfile(path):
+        return True
+    try:
+        return any(f.lower().endswith(VIDEO_EXT) for f in os.listdir(os.path.dirname(path)))
+    except OSError:
+        return False
 
 
 def torrent_tags(t: Dict[str, Any]) -> List[str]:

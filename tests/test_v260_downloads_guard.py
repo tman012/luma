@@ -162,6 +162,27 @@ def test_not_imported_and_mid_import_are_skipped(env):
     assert p['held']['not imported'] == 4
 
 
+def test_movie_importer_downloads_follow_their_own_record(env, tmp_path, monkeypatch):
+    """The movie importer files without a mover job: its grab row says whether the download is done with."""
+    from app import movie_grabs, movie_settings
+    monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
+    monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
+    lib = tmp_path / 'lib'
+    for folder in ('Filed (2001)', 'Upgraded (2002)'):
+        (lib / folder).mkdir(parents=True)
+        (lib / folder / f'{folder}.mkv').write_bytes(b'x')
+    rows = {'f1' * 20: ('imported', lib / 'Filed (2001)' / 'Filed (2001).mkv'),
+            'f2' * 20: ('imported', lib / 'Upgraded (2002)' / 'old name.mkv'),      # replaced by a better copy
+            'f3' * 20: ('imported', lib / 'Gone (2003)' / 'Gone (2003).mkv'),       # no longer in the library
+            'f4' * 20: ('failed', None), 'f5' * 20: ('importing', None), 'f6' * 20: ('grabbed', None)}
+    for i, (h, (state, path)) in enumerate(rows.items()):
+        movie_grabs.record(100 + i, h, h, now=NOW)
+        movie_grabs.set_state(h, state, path=str(path) if path else None, now=NOW)
+    env.torrents = [tor(h, f'N{h[:2]}', tags=qbit_owner.tag_name()) for h in rows]
+    p = sc.plan_cleanup(1000 * GIB)
+    assert sorted(names(p)) == ['Nf1', 'Nf2'] and p['held']['not imported'] == 4
+
+
 def test_this_installs_download_without_an_import_record_stays(env):
     env.torrents = [tor('x1', 'Ours', tags=qbit_owner.tag_name()), tor('x2', 'Theirs')]
     assert names(sc.plan_cleanup(1000 * GIB)) == ['Theirs']
