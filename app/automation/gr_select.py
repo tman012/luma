@@ -1,6 +1,6 @@
 """Genre Roulette: choosing films. v380: What you're missing's list is the only source.
 
-list_films takes the full list (automation/wym_full.py) at its default level (rated 7+ with 2,000+ votes) and
+list_films takes the full list (automation/wym_full.py) at its default level (IMDb 6.5+ with 25,000+ votes) and
 leaves out what the run must not grab: Plex ownership (owned: the Plex movie sections plus in-flight grabs; an
 empty Plex answer refuses the run), recent roulette grabs and films parked for 30 days after no usable release.
 details() reads a film's runtime for release ranking. The v252 genre wheel, TMDb discover walk, IMDb gate and
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 TMDB_BASE = 'https://api.themoviedb.org/3'
 RECHECK_DAYS = 30
 DETAILS_CACHE_MAX = 8000
-LIST_MIN_RATING, LIST_MIN_VOTES = 7.0, 2000     # What you're missing's default level (SmartHome's page shows the same)
+LIST_MIN_RATING, LIST_MIN_VOTES = 6.5, 25000    # What you're missing's default level, IMDb (SmartHome's page shows the same)
 
 
 # ------------------------------------------------------------------ outside services (mocked in tests)
@@ -166,5 +166,5 @@ def list_films(own: Dict[str, Any], st: Dict[str, Any]) -> Dict[str, Any]:
         ids = m.get('genre_ids') or []
         films.append({'tmdb_id': tid, 'title': m.get('title') or '', 'year': year,
                       'genre': by_id.get(ids[0], '') if ids else '', 'poster_path': m.get('poster_path'),
-                      'votes': int(m.get('tmdb_vote_count') or 0), 'rating': m.get('tmdb_vote_average')})
+                      'votes': int(m.get('imdb_votes') or 0), 'rating': m.get('imdb_rating')})
     return {'films': films, 'error': None, 'list_size': len(films)}

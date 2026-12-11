@@ -1,6 +1,6 @@
 """Genre Roulette: one run. v380: N movies at random from What you're missing's list.
 
-The list (gr_select.list_films: automation/wym_full.py at rated 7+ with 2,000+ votes, minus owned, downloading,
+The list (gr_select.list_films: automation/wym_full.py at IMDb 6.5+ with 25,000+ votes, minus owned, downloading,
 watchlisted, dismissed, recently grabbed and parked films) is the only rule: the run shuffles it and tries
 films in that order until movies_per_night grab. No genres, years, IMDb floors or collection rules any more.
 

@@ -73,7 +73,7 @@ class World:
         if self.list_down:
             return {'movies': [], 'total': 0, 'pool_size': 0, 'error': None}
         movies = [{'tmdb_id': f['id'], 'title': f['title'], 'year': f['year'], 'genre_ids': f['genre_ids'],
-                   'tmdb_vote_count': f['votes'], 'tmdb_vote_average': 7.5, 'poster_path': None}
+                   'imdb_votes': f['votes'], 'imdb_rating': 7.5, 'poster_path': None}
                   for f in self.cat.values()]
         return {'movies': movies, 'total': len(movies), 'pool_size': max(1, len(movies)), 'error': None}
 
