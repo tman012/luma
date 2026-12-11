@@ -10,7 +10,7 @@ describe('voice audio unlock', () => {
     const errors: unknown[] = [];
     const onErr = (e: ErrorEvent) => { errors.push(e.error); e.preventDefault(); };
     window.addEventListener('error', onErr);
-    const mod = await import('@/hooks/useVoiceAssistant');
+    const mod = await import('@/utils/voiceAudio');
     expect(() => mod.primeVoiceAudio()).not.toThrow();
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     window.removeEventListener('error', onErr);
@@ -29,7 +29,7 @@ describe('voice audio unlock', () => {
     }
     vi.stubGlobal('AudioContext', FakeCtx);
     vi.resetModules();
-    const mod = await import('@/hooks/useVoiceAssistant');
+    const mod = await import('@/utils/voiceAudio');
     mod.primeVoiceAudio();
     expect(resume).toHaveBeenCalled();
     expect(start).toHaveBeenCalled();

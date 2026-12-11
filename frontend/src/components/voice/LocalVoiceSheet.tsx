@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LivingOrb } from '@/components/voice/VoiceAssistantSheet';
+import { LivingOrb } from '@/components/voice/LivingOrb';
 import { useVoice } from '@/contexts/VoiceContext';
 import { useLocalVoice, type LocalVoiceItem } from '@/hooks/useLocalVoice';
 

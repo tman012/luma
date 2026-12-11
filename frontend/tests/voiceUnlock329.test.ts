@@ -7,7 +7,7 @@ describe('v329 the audio unlock never runs inside a sheet-opening tap', () => {
     });
     vi.stubGlobal('AudioContext', ctor);
     vi.resetModules();
-    await import('@/hooks/useVoiceAssistant');
+    await import('@/utils/voiceAudio');
     const card = document.createElement('div'); card.className = 'luma-pressable';
     const inner = document.createElement('span'); card.appendChild(inner); document.body.appendChild(card);
     inner.dispatchEvent(new MouseEvent('click', { bubbles: true }));
