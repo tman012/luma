@@ -72,7 +72,7 @@ _ADB_ALLOWED = frozenset(c.strip() for c in os.environ.get("LUMA_ADB_COMMANDS", 
 
 
 def adb_allowlist_active() -> bool:
-    """True when LUMA_ADB_COMMANDS is set (test). Unset means prod — every adb subcommand and Remote side channel is open."""
+    """True when LUMA_ADB_COMMANDS is set (the compose file sets it). Unset means every adb subcommand and Remote side channel is open."""
     return bool(_ADB_ALLOWED)
 
 

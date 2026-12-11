@@ -1,16 +1,10 @@
-"""Which Luma install a torrent in a shared qBittorrent belongs to.
+"""Which torrents in qBittorrent are Luma's.
 
-Production (:5001) and the test install (LUMA_MINIMAL, :5002) can share one
-qBittorrent. The test install tags every torrent it adds with its test tag
-(LUMA_TEST_QBIT_TAG, default 'luma-test'), and only ever moves torrents it
-tracked by hash *and* that carry the tag. Only the tag counts: a category of
-the same name does not, and a tag equal to an app's category ('luma',
-'radarr', 'sonarr', ..., or the configured qbittorrent.app_category) is
-refused and the default used instead, so the test install can never claim
-production's downloads.
-Production's auto-rename monitor skips torrents that carry it. The tag lives in
-the environment, not in settings.json, so production's config is never seeded
-with it.
+Luma tags every movie it adds with its tag (LUMA_QBIT_TAG, default 'luma-movies') and only ever moves torrents
+it tracked by hash *and* that carry the tag. Only the tag counts: a category of the same name does not, and a
+tag equal to an app's category ('luma', 'radarr', 'sonarr', ..., or the configured qbittorrent.app_category) is
+refused and the default used instead, so Luma never claims another app's downloads. The old auto-rename
+monitor skips torrents that carry it.
 """
 
 from __future__ import annotations
@@ -20,12 +14,12 @@ import os
 import re
 from typing import Any, Mapping, Optional, Set
 
-TAG_ENV = 'LUMA_TEST_QBIT_TAG'
-DEFAULT_TAG = 'luma-test'
+TAG_ENV = 'LUMA_QBIT_TAG'
+DEFAULT_TAG = 'luma-movies'
 # qBittorrent refuses commas in tag names; keep it to a plain label.
 TAG_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$')
-# Categories production and the *arr apps file their grabs under. A test tag
-# equal to one of these would match production's own torrents.
+# Categories the *arr apps and Luma's own app category file grabs under. A tag
+# equal to one of these would match another app's torrents.
 RESERVED = frozenset({'luma', 'radarr', 'sonarr', 'lidarr', 'readarr', 'whisparr',
                       'prowlarr', 'tv', 'movies', 'tv-sonarr', 'radarr4k', 'sonarr4k'})
 
@@ -59,8 +53,7 @@ def _reserved() -> Set[str]:
 
 
 def tag_name() -> str:
-    """The test install's tag: LUMA_TEST_QBIT_TAG when valid and not an app's
-    category, else 'luma-test'."""
+    """Luma's movie tag: LUMA_QBIT_TAG when valid and not an app's category, else 'luma-movies'."""
     raw = (os.environ.get(TAG_ENV) or '').strip()
     if not TAG_RE.match(raw):
         return DEFAULT_TAG
@@ -84,9 +77,8 @@ def torrent_tags(torrent: Mapping[str, Any]) -> Set[str]:
     return {str(p).strip().casefold() for p in parts if str(p).strip()}
 
 
-def is_test_torrent(torrent: Mapping[str, Any], tag: Optional[str] = None) -> bool:
-    """True when the torrent carries the test tag (compared casefolded). The
-    category never counts."""
+def is_luma_torrent(torrent: Mapping[str, Any], tag: Optional[str] = None) -> bool:
+    """True when the torrent carries Luma's tag (compared casefolded). The category never counts."""
     if not isinstance(torrent, Mapping):
         return False
     t = (tag or tag_name()).casefold()

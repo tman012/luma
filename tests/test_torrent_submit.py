@@ -20,7 +20,7 @@ from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
-from tests.test_tv_search_v158b import allow_grabs, env, eps, item, sev  # noqa: F401
+from tests.test_tv_search_v158b import env, eps, item, sev  # noqa: F401
 
 PASSKEY = 'pk-FIXTURE-9f3a'
 ANNOUNCE = f'https://tracker.example/announce/{PASSKEY}'
@@ -216,47 +216,6 @@ def test_trackerless_magnet_does_not_hide_one_with_trackers():
         {'download_url': bare, 'magnet_url': tracked, 'title': 'Example.Release'}, [])
     assert tokens.target == tracked
     assert PASSKEY not in str(item)
-
-
-def test_add_trackers_stays_inside_the_write_guard(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-    sent = []
-
-    def fake_send(self, request, **kw):
-        sent.append(request.url)
-        r = requests.Response()
-        r.status_code = 200
-        r._content = b'Ok.'
-        return r
-
-    monkeypatch.setattr(requests.Session, 'send', fake_send)
-    instance.uninstall_write_guard()
-    monkeypatch.setattr(instance, '_installed', {'on': False})
-    instance.install_write_guard()
-    try:
-        s = requests.Session()
-        url = 'http://qbit/api/v2/torrents/addTrackers'
-        h = 'a' * 40
-        with instance.scoped_add('tv_grab', 'luma-test-tv') as scope:
-            with pytest.raises(instance.WritesBlocked):
-                s.post(url, data={'hash': h, 'urls': ANNOUNCE})
-            scope.allow_trackers([h.upper()])
-            s.post(url, data={'hash': h, 'urls': ANNOUNCE + '\n\n' + BACKUP})
-            with pytest.raises(instance.WritesBlocked):
-                s.post(url, data={'hash': OTHER, 'urls': ANNOUNCE})
-            with pytest.raises(instance.WritesBlocked):
-                s.post(url, data={'hash': h, 'urls': ANNOUNCE, 'category': 'x'})
-            with pytest.raises(instance.WritesBlocked):
-                s.post(url, data={'hash': h, 'urls': '   '})
-            with pytest.raises(instance.WritesBlocked):
-                s.post('http://qbit/api/v2/torrents/removeTrackers', data={'hash': h, 'urls': ANNOUNCE})
-        with pytest.raises(instance.WritesBlocked):
-            s.post(url, data={'hash': h, 'urls': ANNOUNCE})
-        assert sent == [url]
-        assert PASSKEY not in ' '.join(sent)
-    finally:
-        instance.uninstall_write_guard()
 
 
 # ------------------------------------------------------------------ /api/downloads/add
@@ -487,7 +446,6 @@ def test_movie_grab_confirms_private_hash_and_keeps_non_working_urls(tmp_path, m
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
     monkeypatch.setitem(grab_cache._cfg, 'dir', str(tmp_path / 'cache'))
-    monkeypatch.setattr(movie_scanner, 'on_test', lambda: True)
     monkeypatch.setattr(instance, 'writes_allowed', lambda job: True)
     monkeypatch.setattr(movie_dupes, 'check', lambda *a, **k: None)
     tv_grab._have_category.clear()

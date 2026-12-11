@@ -1,4 +1,4 @@
-/** v359 Settings > Automation > 4K Remux auto-grab: /api/settings/automation/4k-remux (automation.db on the test install; owner only). */
+/** v359 Settings > Automation > 4K Remux auto-grab: /api/settings/automation/4k-remux (automation.db; owner only). */
 import { call, json } from './genreRouletteApi';
 
 export interface FkSettings { enabled: boolean; min_seeders: number; max_age_hours: number; scan_interval_minutes: number; plex_4k_section_id: number }

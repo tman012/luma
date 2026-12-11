@@ -55,7 +55,7 @@ TRAKT_RAILS = (
     ('trakt_anticipated_shows', 'Anticipated Shows', 'show', '/api/trakt/shows/anticipated'),
 )
 TRAKT_IDS = frozenset(r[0] for r in TRAKT_RAILS)
-# v208: prod's Home Watchlist rail (homeRails.ts 'Watchlist'), from the native watchlist on test.
+# v208: prod's Home Watchlist rail (homeRails.ts 'Watchlist'), from the native watchlist.
 WATCHLIST_ID = 'watchlist'
 # v254: What you're missing (app/daily_missing), a regular rail: same switch, same drag order, last by default.
 WYM_ID = 'what_youre_missing'
@@ -166,13 +166,11 @@ def owned_card(card: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def extra_rails() -> List[Dict[str, Any]]:
-    """Trakt rails plus, on test, the native Watchlist rail and (v254) What you're missing, which comes last so
+    """Trakt rails plus the native Watchlist rail and (v254) What you're missing, which comes last so
     a saved arrangement picks it up at the end without moving the other rails."""
-    from app import instance
     out = trakt_rails()
-    if instance.is_test():
-        out.append({'id': WATCHLIST_ID, 'title': 'Watchlist', 'type': 'movie', 'source': 'watchlist'})
-        out.append({'id': WYM_ID, 'title': WYM_TITLE, 'type': 'movie', 'source': 'wym'})
+    out.append({'id': WATCHLIST_ID, 'title': 'Watchlist', 'type': 'movie', 'source': 'watchlist'})
+    out.append({'id': WYM_ID, 'title': WYM_TITLE, 'type': 'movie', 'source': 'wym'})
     return out
 
 

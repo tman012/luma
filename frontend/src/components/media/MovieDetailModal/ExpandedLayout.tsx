@@ -397,7 +397,7 @@ export function ExpandedLayout(props: MovieModalViewProps) {
 
   // Backdrop effects hook no longer needed — full-bleed backdrop with scrim handles readability
   const [showAlreadyInWatchlist, setShowAlreadyInWatchlist] = useState(false);
-  const [showNativeAdd, setShowNativeAdd] = useState(false);   // v202: the native watchlist (test install)
+  const [showNativeAdd, setShowNativeAdd] = useState(false);   // v202: the native watchlist
   const [removingWatchlist, setRemovingWatchlist] = useState(false);
   const [removeWatchlistError, setRemoveWatchlistError] = useState<string | null>(null);
   const [showUpgradeShelf, setShowUpgradeShelf] = useState(false);

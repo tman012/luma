@@ -181,8 +181,6 @@ def test_the_lan_bridge_is_gone():
 
 def _guarded(monkeypatch):
     sent = []
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
     monkeypatch.setattr(requests.Session, 'send', lambda self, req, **k: sent.append(req) or requests.Response())
     instance.uninstall_write_guard()
     monkeypatch.setattr(instance, '_installed', {'on': False})
@@ -190,7 +188,7 @@ def _guarded(monkeypatch):
     return sent
 
 
-NAME = 'luma-test-tv'
+NAME = 'luma-tv'
 ADD = 'http://qbit/api/v2/torrents/add'
 CAT = 'http://qbit/api/v2/torrents/createCategory'
 
@@ -204,45 +202,6 @@ def test_the_allowlisted_add_fields_pass(monkeypatch):
             s.post(ADD, data={'category': NAME, 'tags': NAME, 'autoTMM': 'false'}, files={'torrents': ('r.torrent', b'd4:infoe')})
             s.post(CAT, data={'category': NAME})
         assert len(sent) == 3
-    finally:
-        instance.uninstall_write_guard()
-
-
-@pytest.mark.parametrize('extra', [{'downloadPath': '/x'}, {'useDownloadPath': 'true'}, {'savepath': ''}, {'savepath': '/x'},
-                                   {'savePath': '/x'}, {'rename': 'x'}, {'contentLayout': 'NoSubfolder'}, {'root_folder': 'true'},
-                                   {'firstLastPiecePrio': 'true'}, {'sequentialDownload': 'true'}, {'upLimit': '1'},
-                                   {'cookie': 'x'}, {'Category': NAME}, {'autoTMM': 'true'},
-                                   {'autoTMM': 'False'}, {'autoTMM': ''}])
-def test_any_other_add_field_is_refused(monkeypatch, extra):
-    sent = _guarded(monkeypatch)
-    try:
-        s = requests.Session()
-        with instance.scoped_add('tv_grab', NAME):
-            with pytest.raises(instance.WritesBlocked):
-                s.post(ADD, data={'urls': MAGNET, 'category': NAME, 'tags': NAME, 'autoTMM': 'false', **extra})
-        assert sent == []
-    finally:
-        instance.uninstall_write_guard()
-
-
-@pytest.mark.parametrize('data,files', [
-    ({'category': NAME, 'savePath': ''}, None),
-    ({'category': NAME, 'downloadPath': '/x'}, None),
-    ({'category': NAME, 'tags': NAME}, None),
-    ({'category': NAME, 'tags': NAME}, {'urls': ('x.torrent', b'd')}),          # urls only as text
-    ({'urls': MAGNET, 'category': NAME, 'tags': NAME}, {'torrents': (None, 'd4:infoe')}),   # torrents only as a file
-    ({'category': NAME, 'tags': NAME, 'autoTMM': 'false'}, None),               # an add with nothing to add
-    ({'urls': MAGNET, 'category': NAME, 'tags': NAME}, None),                   # v166: autoTMM missing
-])
-def test_create_category_and_add_shapes_outside_the_allowlist_are_refused(monkeypatch, data, files):
-    sent = _guarded(monkeypatch)
-    try:
-        s = requests.Session()
-        url = CAT if 'tags' not in data else ADD
-        with instance.scoped_add('tv_grab', NAME):
-            with pytest.raises(instance.WritesBlocked):
-                s.post(url, data=data, files=files)
-        assert sent == []
     finally:
         instance.uninstall_write_guard()
 
@@ -264,10 +223,7 @@ JUNK = ['/api/trackers/release/', '/api/trackers/release/!!garbage!!', '/api/tra
 
 
 @pytest.mark.parametrize('url', JUNK)
-@pytest.mark.parametrize('grabs_on', [True, False])
-def test_a_junk_unknown_or_query_token_is_a_400_with_no_fallback(qenv, owner, monkeypatch, known_token, url, grabs_on):  # noqa: F811
-    if not grabs_on:
-        monkeypatch.delenv('LUMA_TEST_ALLOW')
+def test_a_junk_unknown_or_query_token_is_a_400_with_no_fallback(qenv, owner, monkeypatch, known_token, url):  # noqa: F811
     monkeypatch.setattr(tv_grab, 'grab', lambda *a, **k: pytest.fail('grab reached'))
     r = _post(owner, {**BODY, 'download_url': url})
     assert r.status_code == 400

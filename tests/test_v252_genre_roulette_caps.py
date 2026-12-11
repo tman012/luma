@@ -5,7 +5,7 @@ import pytest
 
 from app import tv_search, tv_store
 from app.automation import gr_engine
-from tests.test_tv_search_v158b import allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 from tests.test_tv_search_no_daily_cap import IPT, at, eng  # noqa: F401
 

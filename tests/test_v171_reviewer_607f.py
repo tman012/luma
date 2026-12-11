@@ -4,12 +4,12 @@
 3) AvistaZ: an id 400 whose body talks about rates, limits or the sign-in keeps the strict backoff.
 4) The kiosk news RSS may carry a DOCTYPE (RSS 0.91); entities and external fetches stay refused;
    every tracker and Plex parse keeps forbid_dtd.
-5) A movie add on LUMA_INSTANCE=test is the 'movie_grab' job and goes through instance.scoped_add
-   with the test tag as category and tag, like TV. Prod is unchanged.
+5) A movie add is the 'movie_grab' job and carries Luma's tag as category and tag, like TV.
 """
 import ast
 import base64
 import pathlib
+import re
 import socket
 from urllib.parse import parse_qs, urlsplit
 
@@ -167,7 +167,33 @@ def test_tracker_and_plex_parses_keep_forbid_dtd(no_network, doc):
         safe_xml.fromstring(doc)
 
 
-# ------------------------------------------------------------------ 5) movie adds on test are scoped
+# ------------------------------------------------------------------ 5) movie adds carry Luma's tag
+
+def _form_fields(request):
+    """A prepared request's form fields in order, duplicates kept (urlencoded or multipart; a file
+    part is listed with value None). None: a body we can't read as a form."""
+    body = request.body or b''
+    if isinstance(body, str):
+        body = body.encode('utf-8', 'surrogateescape')
+    ctype = (request.headers.get('Content-Type') or '').lower()
+    if not body:
+        return []
+    if ctype.startswith('application/x-www-form-urlencoded'):
+        from urllib.parse import parse_qsl
+        return parse_qsl(body.decode('utf-8', 'replace'), keep_blank_values=True)
+    m = re.search(r'boundary=("?)([^";]+)\1', ctype, re.I)
+    if ctype.startswith('multipart/form-data') and m:
+        out = []
+        for part in body.split(b'--' + m.group(2).encode()):
+            head, _, val = part.partition(b'\r\n\r\n')
+            n = re.search(rb'name="([^"]+)"', head)
+            if n:
+                out.append((n.group(1).decode('utf-8', 'replace'),
+                            None if b'filename=' in head else val.rstrip(b'\r\n').decode('utf-8', 'replace')))
+        return out
+    return None
+
+
 
 class QbitAdapter(HTTPAdapter):
     """A fake qBittorrent behind a real requests.Session, so the instance write guard sees every request."""
@@ -182,7 +208,7 @@ class QbitAdapter(HTTPAdapter):
         self.sent.append((request.method, u.path))
         body, js = b'Ok.', None
         if u.path.endswith('/torrents/add'):
-            fields = dict((k, v) for k, v in (instance._fields(request) or []))
+            fields = dict((k, v) for k, v in (_form_fields(request) or []))
             self.added.append(fields)
             self.torrents.append({'hash': self.next_hash, 'added_on': 1, 'category': fields.get('category'),
                                   'tags': fields.get('tags') or ''})
@@ -199,13 +225,11 @@ class QbitAdapter(HTTPAdapter):
 
 @pytest.fixture
 def test_qbit(test_app, monkeypatch):
-    """LUMA_INSTANCE=test with the real write guard on a real requests.Session (fake transport)."""
+    """The real write guard on a real requests.Session (fake transport)."""
     import sys
     import time
     import types
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     real_session = requests.Session
     instance.install_write_guard()
     adapter = QbitAdapter()
@@ -234,31 +258,21 @@ def _owner(client):  # noqa: F811
 
 def test_endpoint_job_is_movie_grab():
     assert instance.endpoint_job('POST', '/api/downloads/add') == 'movie_grab'
-    assert 'movie_grab' in instance.GATED
-
-
-def test_movie_add_on_test_is_off_by_default_and_contacts_nothing(client, net, test_qbit):  # noqa: F811
-    _owner(client)
-    r = _post(client, 'magnet:?xt=urn:btih:' + H)
-    assert r.status_code == 403 and r.get_json()['error'] == 'Grabs are off on the test instance'
-    assert test_qbit.sent == [] and net.opens == []
+    assert instance.writes_allowed('movie_grab')
 
 
 @pytest.mark.parametrize('allow', ['movie_grab', 'movie_grab,qbit'])
-def test_movie_add_on_test_is_scoped_to_the_test_tag(client, net, test_qbit, monkeypatch, allow):  # noqa: F811
-    monkeypatch.setenv('LUMA_TEST_ALLOW', allow)
+def test_movie_add_carries_lumas_tag(client, net, test_qbit, monkeypatch, allow):  # noqa: F811
     _owner(client)
     r = _post(client, 'magnet:?xt=urn:btih:' + H)
     assert r.status_code == 200, r.get_json()
-    assert test_qbit.added == [{'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma-test', 'tags': 'luma-test',
+    assert test_qbit.added == [{'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma-movies', 'tags': 'luma-movies',
                                 'autoTMM': 'false'}]
-    # the confirm poll reads the test category, never production's
     assert ('GET', '/api/v2/torrents/info') in test_qbit.sent
 
 
-def test_a_torrent_file_add_on_test_is_scoped_too(client, net, test_qbit, monkeypatch):  # noqa: F811
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'luma-test-movies')
+def test_a_torrent_file_add_carries_lumas_tag_too(client, net, test_qbit, monkeypatch):  # noqa: F811
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'luma-films')
     _owner(client)
     net.dns['tracker.example'] = [[PUBLIC]]
     net.routes[(PUBLIC, 'tracker.example', '/dl/1')] = (200, {'Content-Type': 'application/x-bittorrent'}, TORRENT)
@@ -266,36 +280,6 @@ def test_a_torrent_file_add_on_test_is_scoped_too(client, net, test_qbit, monkey
     r = _post(client, 'https://tracker.example/dl/1')
     assert r.status_code == 200, r.get_json()
     (fields,) = test_qbit.added
-    assert fields['category'] == fields['tags'] == 'luma-test-movies' and fields['torrents'] is None
-
-
-def test_the_guard_refuses_a_movie_add_outside_the_test_tag(test_qbit, monkeypatch):
-    """Even inside the movie scope, an add to production's category (or untagged) never leaves the box."""
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
-    s = requests.Session()
-    with instance.scoped_add('movie_grab', 'luma-test'):
-        for data in ({'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma', 'tags': 'luma-test', 'autoTMM': 'false'},
-                     {'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma-test', 'autoTMM': 'false'},
-                     {'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma-test', 'tags': 'luma-test',
-                      'autoTMM': 'false', 'savepath': '/movies'}):
-            with pytest.raises(instance.WritesBlocked):
-                s.post('http://qbit.test/api/v2/torrents/add', data=data)
-    monkeypatch.delenv('LUMA_TEST_ALLOW')
-    with instance.scoped_add('movie_grab', 'luma-test'):                # job off: the scope opens nothing
-        with pytest.raises(instance.WritesBlocked):
-            s.post('http://qbit.test/api/v2/torrents/add', data={'urls': 'magnet:?xt=urn:btih:' + H,
-                                                                 'category': 'luma-test', 'tags': 'luma-test',
-                                                                 'autoTMM': 'false'})
-    assert test_qbit.added == []
-
-
-def test_a_write_guard_refusal_is_a_403_not_a_client_error(client, net, test_qbit, monkeypatch):  # noqa: F811
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
-    _owner(client)
-    monkeypatch.setattr(app.main, '_qbit_add_fields', lambda: {'category': 'x', 'autoTMM': 'false',
-                                                               'savepath': '/movies'})
-    r = _post(client, 'magnet:?xt=urn:btih:' + H)
-    assert r.status_code == 403 and r.get_json()['error'] == 'Grabs are off on the test instance'
-    assert test_qbit.added == []
+    assert fields['category'] == fields['tags'] == 'luma-films' and fields['torrents'] is None
 
 

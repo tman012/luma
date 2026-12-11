@@ -110,7 +110,7 @@ def test_qbit_card_test_save_password_never_returned_or_moved(page):
     page.fill("#qbit-url", QB_URL)
     page.fill("#qbit-username", QB_USER)
     page.fill("#qbit-password", "e2e-wrong-password")
-    page.fill("#qbit-category", "luma-test")
+    page.fill("#qbit-category", "luma-movies")
     page.get_by_test_id("qbit-test").click()
     assert "Wrong username or password" in _wait_text(page, "qbit-result", "Wrong username")
     page.fill("#qbit-password", QB_PASS)
@@ -120,7 +120,7 @@ def test_qbit_card_test_save_password_never_returned_or_moved(page):
     time.sleep(1)
     page.reload()
     page.wait_for_load_state("networkidle")
-    assert page.input_value("#qbit-url") == QB_URL and page.input_value("#qbit-category") == "luma-test"
+    assert page.input_value("#qbit-url") == QB_URL and page.input_value("#qbit-category") == "luma-movies"
     assert page.input_value("#qbit-password") == "" and page.get_attribute("#qbit-password", "placeholder") == "••••••••"
     assert QB_PASS not in page.content()
     j = page.request.get(f"{BASE}/api/settings/connectors/qbittorrent")
@@ -128,6 +128,6 @@ def test_qbit_card_test_save_password_never_returned_or_moved(page):
     # Another URL with the stored password: refused, nothing sent there.
     before = _qbit_state(page, QB_URL2)["logins"]
     r = page.request.post(f"{BASE}/api/settings/connectors/qbittorrent/test", headers=W,
-                          data={"url": QB_URL2, "username": QB_USER, "password": "********", "category": "luma-test"})
+                          data={"url": QB_URL2, "username": QB_USER, "password": "********", "category": "luma-movies"})
     assert r.status == 400 and r.json()["fields"]["password"] == "Required"
     assert _qbit_state(page, QB_URL2)["logins"] == before

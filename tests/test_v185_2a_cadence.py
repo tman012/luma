@@ -10,7 +10,7 @@ from tests.test_file_management import HDR, minimal as minimal_app, store  # noq
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import _auto, allow_grabs, env  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
 
@@ -26,7 +26,6 @@ def _due(e):
 
 
 def test_first_search_is_air_plus_runtime_with_no_delay_even_when_delay_set(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(delay=4)
     t = _time.time() - 600
     e3, e4 = env.e2[3], env.e2[4]
@@ -39,7 +38,6 @@ def test_first_search_is_air_plus_runtime_with_no_delay_even_when_delay_set(env,
 
 @pytest.mark.skip(reason='v203c (PM): superseded by two searches then feed-only plus a daily catch-up (test_v203c_feed_only)')
 def test_missing_episodes_retry_every_15_min_for_6_h_then_hourly(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(delay=0)
     t = _time.time() - 3600
     e3 = env.e2[3]
@@ -56,7 +54,6 @@ def test_missing_episodes_retry_every_15_min_for_6_h_then_hourly(env, monkeypatc
 
 
 def test_a_never_searched_episode_scheduled_late_is_picked_up_next_pass(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(delay=4)
     t = _time.time() - 2 * 3600
     e3 = env.e2[3]
@@ -69,7 +66,6 @@ def test_a_never_searched_episode_scheduled_late_is_picked_up_next_pass(env, mon
 
 
 def test_v196a_line_of_fire_scheduled_late_with_a_runtime_is_pulled_to_air_plus_runtime(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(delay=4)
     t = _time.time() - 3 * 3600
     e = env.e2[3]

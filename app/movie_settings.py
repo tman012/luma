@@ -6,7 +6,7 @@ the old movie manager or any live server. A fresh store is seeded from app/data/
 (a sanitized copy of Taylor's saved export: profile names, qualities, cutoff, MB/min sizes and the tracker
 order; no secrets or URLs) or, without it, gets one 'Any' profile.
 
-Routes (luma-test builds, owner only; writes need the signed-in owner):
+Routes (owner only; writes need the signed-in owner):
 GET  /api/settings/movies                {monitoring, preferred_groups, trackers, profiles, qualities}
 PUT  /api/settings/movies                {monitoring?, preferred_groups?, trackers?: [{id, enabled}] in order,
                                          availability?: announced | in_cinemas | released}
@@ -23,7 +23,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
-from app import instance
 from flask import Blueprint, jsonify, request
 
 from app import paths as _paths
@@ -312,7 +311,7 @@ def availability(conn=None) -> str:
 
 def view() -> Dict[str, Any]:
     with connect() as conn:
-        return {'monitoring': bool(_meta(conn, 'monitoring', instance.is_test() and instance.opt_ins_honored())),   # v203: on by default on test
+        return {'monitoring': bool(_meta(conn, 'monitoring', True)),   # v203: on by default
                 'preferred_groups': list(_meta(conn, 'preferred_groups', [])),
                 'trackers': trackers(conn),
                 'profiles': [_profile(r) for r in conn.execute('SELECT * FROM profiles ORDER BY name COLLATE NOCASE')],

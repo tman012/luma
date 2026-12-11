@@ -45,7 +45,7 @@ const type = (id: string, v: string) => fireEvent.change(field(id), { target: { 
 const last = (pred: (c: (typeof calls)[number]) => boolean) => [...calls].reverse().find(pred);
 
 beforeEach(() => {
-  qbit = { url: 'http://qbit.local:8080', username: 'admin', category: 'luma-test', password: { set: true } };
+  qbit = { url: 'http://qbit.local:8080', username: 'admin', category: 'luma-movies', password: { set: true } };
   calls = []; testAnswer = { ok: true, message: 'Connected', version: 'v4.6.5' }; saveAnswer = null; wide = true;
   stubMatchMedia();
   vi.stubGlobal('fetch', server());
@@ -61,7 +61,7 @@ describe('Settings > Connectors > qBittorrent', () => {
     expect(rows).toEqual(['plex', 'qbittorrent', 'homeassistant', 'tmdb', 'omdb', 'tvdb', 'trakt']);
     expect(field('url').value).toBe('http://qbit.local:8080');
     expect(field('username').value).toBe('admin');
-    expect(field('category').value).toBe('luma-test');
+    expect(field('category').value).toBe('luma-movies');
     expect(field('password').value).toBe('');
     expect(field('password').type).toBe('password');
     expect(field('password').placeholder).toBe('••••••••');
@@ -86,7 +86,7 @@ describe('Settings > Connectors > qBittorrent', () => {
     fireEvent.click(screen.getByTestId('qbit-test'));
     await waitFor(() => expect(screen.getByTestId('qbit-result').textContent).toBe('Connected (v4.6.5)'));
     expect(screen.getByTestId('qbit-result').style.color).toBe('var(--color-success)');
-    expect(last(c => c.url.endsWith('/test'))!.body).toEqual({ url: 'http://qbit.local:8080', username: 'admin', category: 'luma-test' });
+    expect(last(c => c.url.endsWith('/test'))!.body).toEqual({ url: 'http://qbit.local:8080', username: 'admin', category: 'luma-movies' });
   });
 
   it('a failed Test shows the specific error until the next edit', async () => {
@@ -125,7 +125,7 @@ describe('Settings > Connectors > qBittorrent', () => {
     type('username', 'taylor');
     fireEvent.click(screen.getByTestId('qbit-save'));
     await screen.findByText('Saved');
-    expect(last(c => c.method === 'PUT')!.body).toEqual({ url: 'http://qbit.local:8080', username: 'taylor', category: 'luma-test', add_paused: false });
+    expect(last(c => c.method === 'PUT')!.body).toEqual({ url: 'http://qbit.local:8080', username: 'taylor', category: 'luma-movies', add_paused: false });
   });
 
   it('a new URL drops the dots and shows the server field error', async () => {

@@ -337,7 +337,7 @@ def import_create():
 
 
 # ------------------------------------------------- v174: Trackers > Search (Tester FF-8)
-# The luma-test (minimal) build serves no /api/settings, so the Search card reads and writes here:
+# Luma serves no /api/settings, so the Search card reads and writes here:
 # owner only (the blueprint's guard: other admins 403), validated (settings_manager.validate_tracker_search).
 
 def _search_view() -> Dict[str, Any]:

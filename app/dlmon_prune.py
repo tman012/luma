@@ -1,7 +1,7 @@
 """v260 (PM / Ops): one-time prune of download_monitor.json (meta key dlmon_prune_v260 in tv.db).
 
 auto_rename's download_monitor.json can hold entries for torrents qBittorrent no longer has (today: The
-Manchurian Candidate, …201e). Once, at boot on minimal (test) builds, in the Downloads guard's boot thread
+Manchurian Candidate, …201e). Once, at boot, in the Downloads guard's boot thread
 (downloads_guard.startup_seed_and_log), so boot never waits on qBittorrent:
 
 1. Ask qBittorrent which torrents it has, through the guard's own read-only torrents/info call

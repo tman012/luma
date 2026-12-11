@@ -107,7 +107,7 @@ def _clean(raw) -> Optional[str]:
 
 
 def _test_get(url: str, **kw):
-    """A key test's one GET: no proxy env, no redirects (a 3xx is 'Unexpected response', never followed)."""
+    """A key check's one GET: no proxy env, no redirects (a 3xx is 'Unexpected response', never followed)."""
     with requests.Session() as sess:
         sess.trust_env = False
         return sess.get(url, timeout=8, allow_redirects=False, **kw)

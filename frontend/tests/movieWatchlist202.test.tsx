@@ -23,7 +23,7 @@ function stub() {
   return calls;
 }
 
-describe('v202 the native movie watchlist (test install)', () => {
+describe('v202 the native movie watchlist', () => {
   it('reads and removes through the native watchlist, never Radarr', async () => {
     const calls = stub();
     expect([...(await fetchWatchlistTmdbIds())]).toEqual([438631]);

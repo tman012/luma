@@ -100,8 +100,8 @@ a URL, so for it the server runs as a container in Streamable HTTP mode:
 docker compose -f luma_mcp/docker-compose.yml up -d --build
 ```
 
-The compose file points at luma-test (`http://127.0.0.1:5002`) and reads the
-key from luma-test's `secrets.json`, mounted read-only, so the key is never
+The compose file points at Luma (`http://127.0.0.1:5002`) and reads the
+key from Luma's `secrets.json`, mounted read-only, so the key is never
 copied. It serves **`http://192.168.1.62:8765/mcp`**, with all tools.
 
 In Home Assistant:

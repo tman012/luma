@@ -33,7 +33,7 @@ VARIANTS = [
 
 
 def _save_owner_qbit(c):
-    r = c.put(API, json={'url': SAVED, 'username': 'admin', 'password': PW, 'category': 'luma-test'},
+    r = c.put(API, json={'url': SAVED, 'username': 'admin', 'password': PW, 'category': 'luma-movies'},
               environ_base=REMOTE, headers=HDR)
     assert r.status_code == 200, r.get_json()
 
@@ -44,7 +44,7 @@ def test_url_variant_needs_password_again_and_sends_nothing(minimal, qbit, url, 
     c = _client(minimal)
     _save_owner_qbit(c)
     qbit.calls.clear()
-    body = {'url': url, 'username': 'admin', 'category': 'luma-test'}
+    body = {'url': url, 'username': 'admin', 'category': 'luma-movies'}
     if pw is not None:
         body['password'] = pw
     r = c.post(API + '/test', json=body, environ_base=REMOTE, headers=HDR)

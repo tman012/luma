@@ -1,7 +1,7 @@
-"""v202 the native movie watchlist (piece 2): Add to watchlist / In watchlist on the test instance.
+"""v202 the native movie watchlist (piece 2): Add to watchlist / In watchlist.
 
 Store: the watchlist table in movies.db (movie_settings). Filled only from the owner's adds on the test
-install; never seeded from, read from or written to Radarr. Off (404) unless LUMA_INSTANCE is test, so
+install; never seeded from, read from or written to Radarr. Always on, so
 prod keeps its Radarr watchlist unchanged.
 
 GET    /api/movies/watchlist/tmdb-ids      {tmdb_ids}
@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from flask import Blueprint, request
 
-from app import instance, movie_settings as ms
+from app import movie_settings as ms
 
 bp = Blueprint('movie_watchlist', __name__)
 logger = logging.getLogger(__name__)
@@ -25,8 +25,6 @@ MAX_ID = 10 ** 9
 
 
 def _off():
-    if not instance.is_test():
-        return ms._out({'error': 'Not found'}, 404)
     return None
 
 
@@ -157,7 +155,7 @@ def remove_delete(tid: int):
     return ms._out({'success': True})
 
 
-# ------------------------------------------------------------------ v203 the movie page's searches (test only)
+# ------------------------------------------------------------------ v203 the movie page's searches
 
 def _search_out(r):
     st = int(r.pop('status', 200) or 200)

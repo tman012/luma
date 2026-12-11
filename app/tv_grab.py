@@ -1,13 +1,9 @@
 """TV grabs (v158b): send one chosen release to qBittorrent for a show's episodes.
 
-Every grab carries this instance's TV name (tv_downloads.category(): luma-test-tv on test,
-luma-tv on prod) as BOTH its qBittorrent category and its only tag, so the TV download watch
+Every grab carries Luma's TV name (tv_downloads.category(): luma-tv) as BOTH its qBittorrent category and its only tag, so the TV download watch
 imports it and nothing else in a shared qBittorrent is touched. No save path is ever sent.
 
-On LUMA_INSTANCE=test a grab is a gated job ('tv_grab', OFF unless LUMA_TEST_ALLOW names it),
-checked here and again at the write call: the instance write guard lets torrents/add through
-(instance.scoped_add: that category and tag) and torrents/addTrackers for the hash just named.
-Every other qBittorrent write stays blocked. Prod: always allowed here; the automatic
+A grab is the job 'tv_grab' (instance.writes_allowed); the automatic
 searches that lead to grabs have their own switches (tv_settings automation, off by default).
 
 The release comes from one of the owner's own trackers, through the release token the search
@@ -40,7 +36,7 @@ from app import instance, tv_downloads, tv_store
 logger = logging.getLogger(__name__)
 
 JOB = 'tv_grab'
-OFF = 'Grabs are off on the test instance'
+OFF = 'Grabs are off'
 NO_CLIENT = 'Download client unavailable'
 CATEGORY_FAILED = "Couldn't create the qBittorrent category {}"
 CATEGORY_UNREAD = "Couldn't read the qBittorrent categories"

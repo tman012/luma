@@ -217,21 +217,21 @@ describe('v260 Settings > Automation > Downloads guard', () => {
     expect(screen.queryByText("Couldn't preview")).toBeNull();
   });
 
-  it('scope picks only this install\'s downloads', async () => {
+  it('scope picks only Luma\'s downloads', async () => {
     const calls = stub();
     view();
     await waitFor(() => screen.getByTestId('downloads-guard'));
     expect(screen.getByTestId('dg-scope-row').style.gridColumn).toBe('1 / -1');   // its own full-width row: no truncation at 390
     fireEvent.click(screen.getByText('All finished downloads'));
-    fireEvent.click(await screen.findByText("Only this install's downloads"));
-    await waitFor(() => expect(puts(calls)).toEqual([{ scope: 'test_tagged' }]));
+    fireEvent.click(await screen.findByText("Only Luma's downloads"));
+    await waitFor(() => expect(puts(calls)).toEqual([{ scope: 'luma_only' }]));
   });
 
-  it('is off on the test instance until ops opts in', async () => {
+  it('shows Not available when the server says the guard may not run', async () => {
     stub(undefined, false);
     view();
     await waitFor(() => screen.getByTestId('downloads-guard'));
-    expect(screen.getByTestId('dg-state').textContent).toContain('Off on the test instance');
+    expect(screen.getByTestId('dg-state').textContent).toContain('Not available');
     expect((screen.getByTestId('dg-run') as HTMLButtonElement).disabled).toBe(true);
   });
 

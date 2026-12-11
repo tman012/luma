@@ -1,4 +1,4 @@
-"""v324c: luma-test-tagged movie grabs (Genre Roulette) import, mark movie_grabs imported, push once;
+"""v324c: luma-movies-tagged movie grabs (Genre Roulette) import, mark movie_grabs imported, push once;
 legacy 'movie'-tagged grabs still import; library_mover and movie_import never double mark or double push."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from tests.test_v283_movie_import_notify import _clean_notify, captured  # noqa:
 @pytest.fixture
 def gr(env, monkeypatch):
     """A Genre Roulette movie: not on the watchlist, title from gr_store."""
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     with movie_settings.connect() as conn:
         conn.execute('DELETE FROM watchlist')
     from app.automation import gr_store
@@ -21,12 +21,12 @@ def gr(env, monkeypatch):
     return env
 
 
-def test_gr_grab_tagged_luma_test_imports_marks_and_pushes_once(gr, captured):
+def test_gr_grab_tagged_luma_movies_imports_marks_and_pushes_once(gr, captured):
     pushes, _ = captured
     dl, lib = gr
-    assert sc.category() == 'luma-test'
+    assert sc.category() == 'luma-movies'
     movie_grabs.record(13051, REL, H)
-    t = torrent(dl, category='luma-test', tags='luma-test')
+    t = torrent(dl, category='luma-movies', tags='luma-movies')
     assert mi.tick(now=100, fetch=lambda: [t], path_map=lambda p: p) == {'checked': 1, 'imported': 1}
     g = movie_grabs.by_hash(H)
     assert g['state'] == 'imported' and g['path'].startswith(str(lib) + '/')
@@ -38,10 +38,10 @@ def test_gr_grab_tagged_luma_test_imports_marks_and_pushes_once(gr, captured):
     assert len(pushes) == 1
 
 
-def test_luma_test_torrent_without_a_grab_row_is_left_to_library_mover(gr, captured):
+def test_luma_movies_torrent_without_a_grab_row_is_left_to_library_mover(gr, captured):
     pushes, _ = captured
     dl, _lib = gr
-    t = torrent(dl, category='luma-test', tags='luma-test')
+    t = torrent(dl, category='luma-movies', tags='luma-movies')
     assert mi.tick(now=100, fetch=lambda: [t], path_map=lambda p: p) == {'checked': 0, 'imported': 0}
     assert pushes == []
 
@@ -60,7 +60,7 @@ def test_mover_owned_hash_is_skipped_by_movie_import(gr, captured, monkeypatch):
     movie_grabs.record(13051, REL, H)
     from app import file_management as fm
     monkeypatch.setattr(fm, 'load', lambda: {'jobs': {H: {'state': 'waiting'}}, 'paths': {}, 'path_map': []})
-    t = torrent(dl, category='luma-test', tags='luma-test')
+    t = torrent(dl, category='luma-movies', tags='luma-movies')
     assert mi.tick(now=100, fetch=lambda: [t], path_map=lambda p: p)['imported'] == 0
     assert movie_grabs.by_hash(H)['state'] == 'grabbed' and pushes == []
 

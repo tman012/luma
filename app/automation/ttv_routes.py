@@ -1,4 +1,4 @@
-"""v279 Settings > Automation > Trending TV routes (luma-test builds; owner only; changes and Run now need the
+"""v279 Settings > Automation > Trending TV routes (owner only; changes and Run now need the
 signed-in owner: the implicit LAN owner gets 401).
 
 GET  /api/settings/automation/trending-tv          {settings, profiles, libraries, monitor, languages, status, history}

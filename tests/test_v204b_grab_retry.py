@@ -9,12 +9,11 @@ from tests.test_file_management import HDR, minimal as minimal_app, store  # noq
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import _auto, allow_grabs, env, item  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env, item  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
 
 def test_no_daily_ceiling_more_than_30_automatic_grabs_a_day(env, monkeypatch):  # noqa: F811
-    allow_grabs(monkeypatch)
     assert not hasattr(tv_safety, 'DAILY_CAP')
     _fill(50)                                                  # 50 automatic grabs in the last hour
     air(env.e2[3], NOW - 3600)
@@ -34,7 +33,6 @@ def test_burst_refill_time_from_the_guard(tmp_path):
 
 
 def test_a_burst_blocked_grab_is_pending_and_retried_after_the_refill(env, monkeypatch):  # noqa: F811
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 3600)
     due = NOW + 180
 

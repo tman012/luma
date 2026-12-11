@@ -12,6 +12,14 @@ HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
 TRAKT_IDS = ['trakt_movies', 'trakt_shows', 'trakt_anticipated_movies', 'trakt_anticipated_shows']
 
 
+
+@pytest.fixture(autouse=True)
+def _library_rails_only(monkeypatch):
+    """These tests are about the Plex library and Trakt rails; the native Watchlist and What you're missing
+    rails (always on since v386, tests/test_v208_home_watchlist_rail.py) are left out."""
+    from app import home_rails as _hr
+    monkeypatch.setattr(_hr, 'extra_rails', _hr.trakt_rails)
+
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
     monkeypatch.setenv('LUMA_MINIMAL', '1')

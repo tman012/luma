@@ -9,6 +9,14 @@ import pytest
 
 from tests.test_home_rails import REMOTE, FakePlex, _client, plex  # noqa: F401  (fixture)
 
+@pytest.fixture(autouse=True)
+def _library_rails_only(monkeypatch):
+    """These tests are about the Plex library and Trakt rails; the native Watchlist and What you're missing
+    rails (always on since v386, tests/test_v208_home_watchlist_rail.py) are left out."""
+    from app import home_rails as _hr
+    monkeypatch.setattr(_hr, 'extra_rails', _hr.trakt_rails)
+
+
 
 def test_deadline_is_under_the_phone_timeout():
     from app import home_rails

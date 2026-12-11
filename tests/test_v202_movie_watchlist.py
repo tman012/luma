@@ -17,7 +17,6 @@ W = '/api/movies/watchlist'
 def ms(tmp_path, monkeypatch, owner):  # noqa: F811
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     return owner
 
 
@@ -36,12 +35,6 @@ def test_add_list_and_remove_with_the_default_profile(ms):
     assert _req(ms, 'delete', W + '/438631').status_code == 200
     assert _req(ms, 'delete', W + '/438631').status_code == 404
     assert _req(ms, 'get', W + '/tmdb-ids').get_json()['tmdb_ids'] == [693134]
-
-
-def test_off_unless_the_test_instance(ms, monkeypatch):
-    monkeypatch.setattr(instance, 'is_test', lambda: False)
-    assert _req(ms, 'get', W + '/tmdb-ids').status_code == 404
-    assert _req(ms, 'post', W, {'tmdb_id': 1, 'title': 'a'}).status_code == 404
 
 
 def test_writes_need_the_signed_in_owner(ms):
@@ -90,8 +83,6 @@ def _old_store(tmp_path, monkeypatch, changed=False):
         c.execute("INSERT INTO meta (key, value) VALUES ('default_changed', 'true')")
     c.commit()
     c.close()
-
-
 
 
 def test_the_owner_s_own_default_is_never_migrated(tmp_path, monkeypatch):

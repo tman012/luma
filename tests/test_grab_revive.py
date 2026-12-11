@@ -10,7 +10,7 @@ from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
-from tests.test_tv_search_v158b import allow_grabs, env, eps, item, sev  # noqa: F401
+from tests.test_tv_search_v158b import env, eps, item, sev  # noqa: F401
 
 
 def _row(h):

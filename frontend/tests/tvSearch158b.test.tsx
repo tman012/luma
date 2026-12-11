@@ -36,7 +36,7 @@ const VIEW: SeriesView = {
 };
 const ctx = { view: VIEW, series: vi.fn(), season: vi.fn(), episode: vi.fn() };
 const RESULT = { ok: true, wanted: 1, searched: 1, results: 3, grabs_allowed: false, error: null,
-  picks: [{ title: 'Severance.S02E03.1080p.WEB-DL-B', quality: '1080p-web', episodes: [23], grabbed: false, error: 'Grabs are off on the test instance' }] };
+  picks: [{ title: 'Severance.S02E03.1080p.WEB-DL-B', quality: '1080p-web', episodes: [23], grabbed: false, error: 'Grabs are off' }] };
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 
 describe('manual search', () => {
@@ -68,7 +68,7 @@ describe('manual search', () => {
     await new Promise(r => setTimeout(r, 20));
     expect(screen.queryByTestId('tv-search-episode')).toBeNull();
     expect(screen.queryByTestId('tv-search-season')).toBeNull();
-    expect(screen.queryByText('Grabs are off on the test instance')).toBeNull();
+    expect(screen.queryByText('Grabs are off')).toBeNull();
     expect(calls.filter(c => c.url === '/api/settings/tv/search/status')).toHaveLength(1);    // asked once
   });
 

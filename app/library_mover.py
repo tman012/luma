@@ -4,7 +4,7 @@ folder Settings > Library paths picks for it.
 Ported from prod's AutoRenamer (app/auto_rename.py): the completed-state
 check, find_video_files (samples, screeners, under-100 MB extras, unpack locks,
 unstable files), select_main_video_files, the paced copy with a size check,
-and "Title (Year)/Title (Year).ext" naming. Rulings for luma-test:
+and "Title (Year)/Title (Year).ext" naming. Rulings:
 
 * Only torrents this install grabbed: tracked by hash at grab time AND tagged
   with the install's qBittorrent tag (app/qbit_owner). It asks qBittorrent
@@ -872,7 +872,7 @@ def transfer(src: str, dfd: int, folder: str, name: str, mode: str, owner, root:
     library folder *dfd* (path *folder*) as *name*. Never overwrites, never
     moves, never follows a symlink on either side, and reads only the file
     the scan saw (*expect*)."""
-    if mode not in ('hardlink', 'copy'):   # never a move (LUMA_INSTANCE=test asserts it; prod has no other mode)
+    if mode not in ('hardlink', 'copy'):   # never a move
         raise Refused('transfer must be copy or hardlink')
     if _lexists_at(dfd, name) and not _inflight_of(_current['h']).get(os.path.join(folder, name)):
         return 'exists'        # (a final that our own remote copy put there while we were away is verified below)
@@ -1276,7 +1276,7 @@ def _fail(h: str, job: Dict[str, Any], err: str, now: float) -> None:
 
 def _run_job(h: str, job: Dict[str, Any], t: Dict[str, Any], data: Dict[str, Any], now: float,
              tag: str, list_files, summary: Dict[str, int]) -> None:
-    if not qbit_owner.is_test_torrent(t, tag):
+    if not qbit_owner.is_luma_torrent(t, tag):
         _drop_job(h, f'not tagged {tag}')
         summary['dropped'] += 1
         return

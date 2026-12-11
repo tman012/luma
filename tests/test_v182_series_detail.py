@@ -1,7 +1,7 @@
 """v182 (Taylor): the series detail page. GET .../detail reads only; Search and Interactive search are the
 owner's (signed-in) and user-initiated, so their grabs are origin 'manual': they may go past the 24 h floor
 and are never held to the daily ceiling, but an episode with a file is still refused (no upgrades), every grab
-goes through tv_grab (luma-test-tv category and tag, the scoped add), and the automatic paths stay floored.
+goes through tv_grab (luma-tv category and tag, the scoped add), and the automatic paths stay floored.
 Monitor toggles never search."""
 import pytest
 import json
@@ -15,7 +15,7 @@ from tests.test_home_rails import REMOTE, _client
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import _auto, allow_grabs, env, item  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env, item  # noqa: F401
 from tests.test_tv_v158c import known_token  # noqa: F401
 from tests.test_v177_tv_safety import NOW, _fill, adds, air
 from tests.tv_fake import fake_tmdb  # noqa: F401
@@ -92,7 +92,6 @@ def test_an_active_grab_reads_downloading(owner, env):  # noqa: F811
 # ------------------------------------------------------------------ interactive search
 
 def test_interactive_search_lists_releases_with_rejections_and_grabs_nothing(owner, env, monkeypatch, frozen):  # noqa: F811
-    allow_grabs(monkeypatch)
     env.results = [item('Severance.S02E03.720p.HDTV.x264-A'), item('Severance.S02E03.1080p.WEB-DL-B'),
                    item('Severance.S02E05.1080p.WEB-DL-C'), item('Severance.S02.1080p.WEB-DL-PACK'),
                    item('Other.Show.S02E03.1080p.WEB-DL-D'), item('Severance.S02E03.1080p.WEB-DL-F', seeders=0)]
@@ -117,19 +116,17 @@ def test_interactive_search_lists_releases_with_rejections_and_grabs_nothing(own
 
 
 def test_interactive_grab_may_go_past_the_floor_with_the_tv_category_and_tag(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 60 * 86400)                                             # aired two months ago
     r = _grab(owner, env.sid, 'Severance.S02E03.1080p.WEB-DL-B', indexer='MyTracker', quality='1080p')
     assert r.status_code == 200 and r.get_json()['ok'] is True, r.get_json()
     (url, data, _), = adds(env)
-    assert data['category'] == data['tags'] == 'luma-test-tv'
+    assert data['category'] == data['tags'] == 'luma-tv'
     g = rows('SELECT * FROM grabs')[0]
     assert (g['series_id'], g['origin'], json.loads(g['episode_ids'])) == (env.sid, 'manual', [env.e2[3]])
 
 
 @pytest.mark.skip(reason='v204b (PM, Taylor): daily ceiling of automatic TV grabs removed; see test_v204b_grab_retry')
 def test_interactive_grab_is_never_held_to_the_daily_ceiling(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
-    allow_grabs(monkeypatch)
     _fill(tv_safety.DAILY_CAP)                                                   # 30 automatic grabs today
     air(env.e2[4], NOW - 3600)
     assert tv_grab.grab(item('Severance.S02E04.1080p.WEB-DL-B'), env.sid, 2, [env.e2[4]], 'auto', NOW)['refused'] == tv_safety.CAP
@@ -137,7 +134,6 @@ def test_interactive_grab_is_never_held_to_the_daily_ceiling(owner, env, monkeyp
 
 
 def test_an_episode_with_a_file_is_still_refused(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
-    allow_grabs(monkeypatch)
     for title in ('Severance.S02E05.2160p.WEB-DL-B', 'Severance.S02.1080p.WEB-DL-PACK'):
         out = _grab(owner, env.sid, title).get_json()
         assert out['ok'] is False and out['refused'] == tv_safety.HAS_FILE, title
@@ -147,7 +143,6 @@ def test_an_episode_with_a_file_is_still_refused(owner, env, monkeypatch, known_
 def test_the_manual_grab_counts_toward_the_tracker_tally_without_being_automatic(env, monkeypatch, frozen):  # noqa: F811
     """Through tv_grab's own fetch: a manual grab is fetched as not automatic (tracker_sources then charges it
     to the interactive budget and notes it on the automation tally, v173: counted, never blocked)."""
-    allow_grabs(monkeypatch)
     seen = []
     monkeypatch.setattr(tracker_sources, 'fetch_release', lambda tok, automatic=False: seen.append(automatic) or ('torrent', b'd4:infod4:name1:aee'))
     import inspect
@@ -160,22 +155,15 @@ def test_the_manual_grab_counts_toward_the_tracker_tally_without_being_automatic
 
 
 def test_unparseable_or_other_show_releases_are_400(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
-    allow_grabs(monkeypatch)
     assert _grab(owner, env.sid, 'Other.Show.S02E03.1080p.WEB-DL-D').status_code == 400
     assert _grab(owner, env.sid, 'Severance.S09E01.1080p.WEB-DL-D').status_code == 400
     assert adds(env) == []
-
-
-def test_grab_with_grabs_off_sends_nothing(owner, env, known_token, frozen):  # noqa: F811
-    out = _grab(owner, env.sid, 'Severance.S02E03.1080p.WEB-DL-B').get_json()
-    assert out == {'ok': False, 'error': tv_grab.OFF, 'blocked': True} and adds(env) == []
 
 
 # ------------------------------------------------------------------ the automatic paths after manual grabs
 
 def test_after_manual_grabs_the_automatic_paths_still_follow_the_rules(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
     # v253 (Taylor): the 24 h floor is gone; an automatic grab of an old episode needs it monitored
-    allow_grabs(monkeypatch)
     _auto()
     for n in (3, 4, 6):
         air(env.e2[n], NOW - 10 * 86400)                                         # all old
@@ -188,7 +176,6 @@ def test_after_manual_grabs_the_automatic_paths_still_follow_the_rules(owner, en
 
 
 def test_monitor_toggles_on_the_page_never_search(owner, env, spies, monkeypatch):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto()
     with tv_store.write() as conn:
         conn.execute('UPDATE episodes SET next_search_at = NULL')
@@ -206,7 +193,6 @@ def test_monitor_toggles_on_the_page_never_search(owner, env, spies, monkeypatch
 # ------------------------------------------------------------------ owner only, validation, prod builds
 
 def test_search_and_grab_are_the_signed_in_owners(minimal_app, owner, env, monkeypatch, known_token):  # noqa: F811
-    allow_grabs(monkeypatch)
     sid = env.sid
     anon = minimal_app.test_client()
     others = (_client(minimal_app, name='second'), _client(minimal_app, admin=False, name='plain'))
@@ -234,13 +220,11 @@ def test_interactive_validates_the_body(owner, env, body):  # noqa: F811
                                   {'download_url': 'https://tracker.example/dl/1?passkey=1', 'title': 'Severance.S02E03.1080p.WEB-DL-B'},
                                   {'download_url': '/api/trackers/release/' + 'y' * 20, 'title': 'Severance.S02E03.1080p.WEB-DL-B'}])
 def test_interactive_grab_validates_the_body(owner, env, monkeypatch, known_token, body):  # noqa: F811
-    allow_grabs(monkeypatch)
     assert _req(owner, 'post', f'/api/settings/tv/shows/{env.sid}/interactive/grab', body).status_code == 400
     assert adds(env) == []
 
 
 def test_unknown_show_is_404(owner, env, monkeypatch, known_token):  # noqa: F811
-    allow_grabs(monkeypatch)
     assert _ia(owner, 99999, {'season': 1}).status_code == 404
     assert _ia(owner, env.sid, {'season': 40}).status_code == 404
     assert _grab(owner, 99999, 'Severance.S02E03.1080p.WEB-DL-B').status_code == 404

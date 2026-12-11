@@ -1,5 +1,5 @@
 """v198 Settings > Movies: profiles, trackers, preferred groups and monitoring in movies.db (not tv.db);
-nothing reads Radarr; movie automations are off on the test instance."""
+nothing reads Radarr; the Radarr movie automations are off."""
 import os
 import sqlite3
 
@@ -23,11 +23,11 @@ def ms(tmp_path, monkeypatch, owner):  # noqa: F811
     return owner
 
 
-def test_a_fresh_store_has_one_any_profile_and_is_off(ms, tmp_path):
+def test_a_fresh_store_has_one_any_profile_and_monitoring_on(ms, tmp_path):
     r = _req(ms, 'get', API)
     assert r.status_code == 200
     d = r.get_json()
-    assert d['monitoring'] is False and d['preferred_groups'] == []
+    assert d['monitoring'] is True and d['preferred_groups'] == []
     assert [(p['name'], p['default']) for p in d['profiles']] == [('Any', True)]
     assert all(i['allowed'] for i in d['profiles'][0]['items'])
     assert d['trackers'] == [{'id': 1, 'name': 'BHD', 'enabled': False}, {'id': 2, 'name': 'PHD', 'enabled': False}]
@@ -85,23 +85,6 @@ def test_writes_need_the_signed_in_owner(ms, minimal_app):  # noqa: F811
 def test_nothing_reads_radarr():
     src = open(movie_settings.__file__).read().lower()
     assert 'radarr' not in src and 'requests' not in src
-
-
-def test_roulette_follows_opt_in_on_test(monkeypatch):            # 2026-10-29 (Taylor): Roulette unlocked
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_night')
-    assert instance.writes_allowed('roulette') is False
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'roulette')
-    assert instance.writes_allowed('roulette') is True
-
-
-@pytest.mark.parametrize('job', ['upgrade_4k', 'franchise_completer'])
-def test_movie_automations_are_off_on_test_even_when_opted_in(monkeypatch, job):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', job)
-    assert instance.writes_allowed(job) is False
-    monkeypatch.setattr(instance, 'is_test', lambda: False)                 # prod keeps them
-    assert instance.writes_allowed(job) is True
 
 
 def test_seeded_from_the_saved_export(ms, monkeypatch):

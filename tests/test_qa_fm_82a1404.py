@@ -16,7 +16,7 @@ from app import user_auth
 from tests.test_library_mover import (env, add_path, torrent, movie_file, job, Resp, TMDB, H1, H2, TAG)  # noqa: F401
 from tests.test_file_management import store, media, minimal, HDR, API, RULES, MAPPING  # noqa: F401
 from tests.test_home_rails import REMOTE, _client
-from tests.test_auto_rename_test_install_guard import renamer, _t, _info, H_TEST  # noqa: F401
+from tests.test_auto_rename_luma_tag_guard import renamer, _t, _info, H_TEST  # noqa: F401
 
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
 
@@ -25,7 +25,7 @@ LAN = {'REMOTE_ADDR': '192.168.1.20'}
 def test_a_prod_still_files_its_own_tracked_grab_even_if_tagged(renamer, monkeypatch):
     ar, r = renamer
     r.tracked_downloads = {H_TEST: _info(ar, H_TEST)}          # prod's own track_download (prod grabbed it)
-    monkeypatch.setattr(r, 'get_torrent_info', lambda h: _t(h, tags='luma-test'))
+    monkeypatch.setattr(r, 'get_torrent_info', lambda h: _t(h, tags='luma-movies'))
     r.check_downloads()
     assert r.processed == [H_TEST]
 
@@ -321,5 +321,5 @@ def _dl_entry(root, rel, age_h=100):
     os.utime(p, (t, t))
     return p
 
-# v260 (PM): the test install deletes through qBittorrent (deleteFiles=true) with a scope setting instead of
+# v260 (PM): Luma deletes through qBittorrent (deleteFiles=true) with a scope setting instead of
 # protecting tagged torrents; the cleanup routes are reachable in minimal mode. tests/test_v260_downloads_guard.py.

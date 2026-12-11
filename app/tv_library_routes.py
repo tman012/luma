@@ -12,7 +12,7 @@ POST /api/settings/tv/shows {tmdb_id, path_id?, monitor?, profile_id?}  Add from
 PUT  /api/settings/tv/shows/<id>/match {tmdb_id}      "Wrong show?" (rematched)
 POST /api/settings/tv/unmatched/<id>/match {tmdb_id}  "Match" (matched, manual)
 
-Owner only, luma-test builds only (tv_settings._guard). The calendar GET also takes the service key in minimal mode.
+Owner only (tv_settings._guard). The calendar GET also takes the service key in minimal mode.
 """
 
 from __future__ import annotations

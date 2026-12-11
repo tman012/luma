@@ -96,7 +96,7 @@ class StartFlowTest(unittest.TestCase):
 
         start_flow._pending.clear()
         start_flow.init(settings=self.settings, user_auth=user_auth, session_cookie='luma_auth_session',
-                        client_id='luma-test', on_plex_saved=saved,
+                        client_id='luma-movies', on_plex_saved=saved,
                         get_current_user=lambda: getattr(g, 'current_user', None))
         app.register_blueprint(start_flow.bp)
         self.app = app
@@ -134,7 +134,7 @@ class StartFlowTest(unittest.TestCase):
     def _fake_plex(self, authorized=True):
         def post(url, **kw):
             self.assertIn('/api/v2/pins', url)
-            self.assertEqual(kw['headers']['X-Plex-Client-Identifier'], 'luma-test')
+            self.assertEqual(kw['headers']['X-Plex-Client-Identifier'], 'luma-movies')
             self.assertEqual(kw['headers']['X-Plex-Product'], 'Luma')
             return _Resp(201, {'id': 42, 'code': 'abcd'})
 

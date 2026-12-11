@@ -111,7 +111,7 @@ def test_sweep_spares_a_file_still_changing(tmp_path):
 @pytest.mark.parametrize('name', [
     'movie.mkv', '.luma-partial', 'x.luma-partial', '.luma-0123.luma-partial',
     '.luma-0123456789ABCDEF.luma-partial', '.luma-0123456789abcdef.luma-partial.bak',
-    'a.mkv.lumapart', '.luma-write-test-abc', '.luma-test-instance', '.luma-0123456789abcdef.luma.partial',
+    'a.mkv.lumapart', '.luma-write-test-abc', '.luma-movies-instance', '.luma-0123456789abcdef.luma.partial',
     '.Luma-0123456789abcdef.luma-partial', 'luma-0123456789abcdef.luma-partial',
 ])
 def test_sweep_never_touches_look_alikes(tmp_path, name):

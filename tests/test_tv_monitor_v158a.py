@@ -181,16 +181,10 @@ def test_delete_keeps_files_unless_asked_and_files_need_the_signed_in_owner(scan
     assert _req(owner, 'delete', f'/api/settings/tv/shows/{sid}', delete_files='1').status_code == 401
     assert folder.is_dir() and rows('SELECT 1 FROM series WHERE id = ?', sid)
     monkeypatch.setitem(tv_settings._cfg, 'signed_in_owner', lambda: (object(), None))
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    r = _req(owner, 'delete', f'/api/settings/tv/shows/{sid}', delete_files='1')
-    assert r.status_code == 403 and r.get_json()['job'] == 'tv_delete_files'
-    assert folder.is_dir()
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_delete_files')
     assert _req(owner, 'delete', f'/api/settings/tv/shows/{sid}', delete_files='1').get_json() == {'ok': True, 'files_removed': True}
     assert not folder.exists() and not rows('SELECT 1 FROM series WHERE id = ?', sid)
     sev = _sid('Severance')
     sfolder = tv_env / 'TV' / rows('SELECT folder FROM series WHERE id = ?', sev)[0]['folder']
-    monkeypatch.delenv('LUMA_INSTANCE')
     before = snapshot(tv_env)
     assert _req(owner, 'delete', f'/api/settings/tv/shows/{sev}').get_json() == {'ok': True, 'files_removed': False}
     assert snapshot(tv_env) == before and sfolder.is_dir()

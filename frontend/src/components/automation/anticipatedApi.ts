@@ -1,4 +1,4 @@
-/** v253 Settings > Automation > Anticipated: /api/settings/automation/anticipated (automation.db on the test install; owner only). */
+/** v253 Settings > Automation > Anticipated: /api/settings/automation/anticipated (automation.db; owner only). */
 import { call, json } from './genreRouletteApi';
 import type { MonitorOption } from '@/components/library/tvCalendarApi';
 

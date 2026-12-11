@@ -57,10 +57,8 @@ class FakeQ:
 
 @pytest.fixture
 def env(scanned, monkeypatch):  # noqa: F811
-    monkeypatch.delenv('LUMA_TEST_TV_TAG', raising=False)
     monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
-    monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
+    monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     lm.init(settings=Settings())
     tv_grab._have_category.clear()
     q = FakeQ()
@@ -91,10 +89,6 @@ def env(scanned, monkeypatch):  # noqa: F811
     return env
 
 
-def allow_grabs(monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-
-
 # ------------------------------------------------------------------ choosing
 
 def test_picks_the_profile_order_and_covers_the_most_with_a_pack(env):
@@ -113,74 +107,21 @@ def test_picks_the_profile_order_and_covers_the_most_with_a_pack(env):
     assert [p['item']['title'] for p in picks] == ['Severance.S02E03.1080p.WEB-DL.DDP5.1-B']
 
 
-# ------------------------------------------------------------------ grabs and the test instance
-
-def test_test_instance_grabs_are_off_by_default_and_nothing_reaches_qbit(env):
-    env.results = [item('Severance.S02E03.1080p.WEB-DL-B')]
-    out = tv_search.manual(env.sid, episode_id=env.e2[3], now=5000.0)
-    assert out['ok'] and out['grabs_allowed'] is False
-    assert out['picks'][0]['grabbed'] is False and out['picks'][0]['error'] == tv_grab.OFF
-    assert env.q.calls == [] and not rows('SELECT 1 FROM grabs')
-    assert env.sent == [('Severance S02E03', 'manual', True)]          # manual: interactive budget
+# ------------------------------------------------------------------ grabs
 
 
 def test_allowed_grab_uses_only_the_tv_category_and_tag(env, monkeypatch):
-    allow_grabs(monkeypatch)
     env.results = [item('Severance.S02E03.1080p.WEB-DL-B')]
     out = tv_search.manual(env.sid, episode_id=env.e2[3], now=5000.0)
     assert out['picks'][0]['grabbed'] is True
     (url, data, has_file), = [c for c in env.q.calls if c[0].endswith('/torrents/add')]
     assert url.endswith('/api/v2/torrents/add') and has_file
-    assert data['category'] == data['tags'] == 'luma-test-tv' and 'savepath' not in data
+    assert data['category'] == data['tags'] == 'luma-tv' and 'savepath' not in data
     g = rows('SELECT * FROM grabs')[0]
     assert (g['series_id'], g['origin'], json.loads(g['episode_ids'])) == (env.sid, 'manual', [env.e2[3]])
     env.q.calls.clear()                                              # already grabbed: not wanted again
     out = tv_search.manual(env.sid, episode_id=env.e2[3], now=5100.0)
     assert out['wanted'] == 0 and not [c for c in env.q.calls if c[0].endswith('/torrents/add')]
-
-
-def test_write_guard_lets_only_the_scoped_tv_add_through(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
-    sent = []
-
-    def fake_send(self, request, **kw):
-        sent.append(request.url)
-        r = requests.Response()
-        r.status_code = 200
-        r._content = b'Ok.'
-        return r
-    monkeypatch.setattr(requests.Session, 'send', fake_send)
-    instance.uninstall_write_guard()
-    monkeypatch.setattr(instance, '_installed', {'on': False})
-    instance.install_write_guard()
-    try:
-        s = requests.Session()
-        add = 'http://qbit/api/v2/torrents/add'
-        with pytest.raises(instance.WritesBlocked):                                  # no scope
-            s.post(add, data={'urls': 'magnet:?', 'category': 'luma-test-tv', 'tags': 'luma-test-tv'})
-        with instance.scoped_add('tv_grab', 'luma-test-tv'):
-            with pytest.raises(instance.WritesBlocked):                              # tv_grab not allowed
-                s.post(add, data={'urls': 'magnet:?', 'category': 'luma-test-tv', 'tags': 'luma-test-tv'})
-        monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-        with instance.scoped_add('tv_grab', 'luma-test-tv'):
-            s.post(add, data={'urls': 'magnet:?', 'category': 'luma-test-tv', 'tags': 'luma-test-tv', 'autoTMM': 'false'})
-            s.post(add, files={'torrents': ('r.torrent', T)},
-                   data={'category': 'luma-test-tv', 'tags': 'luma-test-tv', 'autoTMM': 'false'})
-            for bad in ({'category': 'luma-test-tv', 'tags': 'luma-test-tv,sonarr', 'autoTMM': 'false'},
-                        {'category': 'tv', 'tags': 'luma-test-tv', 'autoTMM': 'false'},
-                        {'category': 'luma-test-tv', 'tags': 'luma-test-tv', 'autoTMM': 'false', 'savepath': '/x'},
-                        {'category': 'luma-test-tv', 'tags': 'luma-test-tv'},                 # v166: autoTMM missing
-                        {'category': 'luma-test-tv', 'tags': 'luma-test-tv', 'autoTMM': 'true'}):
-                with pytest.raises(instance.WritesBlocked):
-                    s.post(add, data={'urls': 'magnet:?', **bad})
-            with pytest.raises(instance.WritesBlocked):                              # any other write
-                s.post('http://qbit/api/v2/torrents/delete', data={'hashes': 'all', 'deleteFiles': 'true'})
-        with pytest.raises(instance.WritesBlocked):                                  # scope ended
-            s.post(add, data={'urls': 'magnet:?', 'category': 'luma-test-tv', 'tags': 'luma-test-tv'})
-        assert len(sent) == 2
-    finally:
-        instance.uninstall_write_guard()
 
 
 def test_info_hash_from_torrent_and_magnet():
@@ -198,20 +139,17 @@ def _auto(on=True, feed=False, backlog=False, delay=4):
     tv_settings.save(st)
 
 
-def test_nothing_automatic_unless_automation_is_on_and_grabs_are_allowed(env, monkeypatch):
+def test_nothing_automatic_unless_automation_is_on(env, monkeypatch):
     env.results = [item('Severance.S02E03.1080p.WEB-DL-B')]
     monkeypatch.setattr(tv_search, 'refresh', lambda now: 0)
     now = tv_search.aired_at(rows('SELECT air_date, airstamp, runtime FROM episodes WHERE id = ?', env.e2[3])[0]) + 5 * 3600
     assert tv_search.tick(now=now)['scheduled'] == 0 and env.sent == []                # automation off
     _auto(feed=True)
-    assert tv_search.tick(now=now)['scheduled'] == 0 and env.sent == []                # grabs off on test
-    allow_grabs(monkeypatch)
     out = tv_search.tick(now=now)
     assert out['scheduled'] >= 1 and env.sent
 
 
 def test_after_air_search_waits_the_delay_and_backs_off(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(delay=4)
     e3 = env.e2[3]
     with tv_store.write() as conn:              # v185.2a: the delay applies to an episode with a runtime
@@ -235,7 +173,6 @@ def test_search_on_add_follows_the_monitor_option(env, monkeypatch, owner):  # n
     from app import tv_calendar
     import datetime as _dt
     from tests import tv_fake
-    allow_grabs(monkeypatch)
     _auto()
     today = _dt.date.today()                       # v225: relative to today (the fixture's fixed E2 10-21 aired on that day)
     monkeypatch.setitem(tv_fake.SHOWS, 6001, {**tv_fake.SHOWS[6001], 'air': {
@@ -255,7 +192,6 @@ def test_search_on_add_follows_the_monitor_option(env, monkeypatch, owner):  # n
 
 
 def test_feed_polls_an_uncapped_indexer_every_15_min_and_grabs_wanted(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(feed=True)
     env.results = [item('Severance.S02E04.1080p.WEB-DL-B'), item('Nobody.S01E01.1080p.WEB-DL-X')]
     # v177: inside the 24 h air-date floor (an hour after S02E04 aired; test_v177_tv_safety: never later)

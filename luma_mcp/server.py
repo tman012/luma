@@ -514,7 +514,7 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
     @mcp.tool(annotations=READ)
     async def get_tv_calendar(days: int = 7, limit: int = 50) -> dict[str, Any]:
         """Upcoming TV episodes for the next `days` days: Luma's own TV
-        calendar (Luma Test), else Sonarr's."""
+        calendar, else Sonarr's."""
         days, limit = _clamp(days, 1, 60), _clamp(limit, 1, 200)
         try:
             native = await client.get("/api/settings/tv/calendar",

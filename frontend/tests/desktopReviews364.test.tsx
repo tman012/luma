@@ -221,12 +221,13 @@ describe('v364: the sheet opens exactly as SW 363 does', () => {
 
 describe('v364: the mobile and TV sheets are unchanged', () => {
   const sha = (p: string) => createHash('sha256').update(readFileSync(resolve(SRC, p))).digest('hex');
-  // SHA-256 of each file as it shipped in SW 363 (5678619); the three sheet layouts re-pinned for SW 369 (sheet-ready open).
+  // SHA-256 of each file as it shipped in SW 363 (5678619); the three sheet layouts re-pinned for SW 369 (sheet-ready open);
+  // v386 re-pinned MobileUpgradeSheet, MovieDetailModal/index and TvSourcesPanel (comment wording only).
   const PINNED: Record<string, string> = {
     'components/media/MovieDetailModal/CompactLayout.tsx': '63bf0f8e2823c670372dcffd3789409e3ed1acec2e85de353b4ce4fea9b9dd3a',
     'components/media/MovieDetailModal/SimilarPanel.tsx': '0b6acd98f4510146457337e974635c9a341369ea935a586dac2b9fd4d80ea582',
-    'components/media/MovieDetailModal/MobileUpgradeSheet.tsx': 'a175a6f84de94419051b878cf5152e840ea596eb44622c1391211f3af6e2ab11',
-    'components/media/MovieDetailModal/index.tsx': '6a51154c8cb2deafd0d8499b8903d695b902387e5e8cf43de5017d0e59aa071d',
+    'components/media/MovieDetailModal/MobileUpgradeSheet.tsx': '3861b970aac8494d493b28ae77c9ab6c9415af78181e64fbd9a1a4d97669e286',
+    'components/media/MovieDetailModal/index.tsx': '7c196028949df8d833671464dea50d1e55c0c45f6de7e4ba3f53bd787670c5b7',
     'components/media/MovieDetailModal/types.ts': '41ac13b5bc43f2f740c198ed9bfcd4a90bc53c6e0c52e992f443cbbbbbca526d',
     'components/collections/CollectionsSheet.tsx': 'c25377c101f0aea8771da402cbefbadcdd227ef4d70d5899fd7a46d7ce083e15',
     'hooks/useSimilarMovies.ts': '298b40c12ea1fb3ba767bfa84b12ecfa0f49b3b76349bb926d7dd2c83cf7ca88',
@@ -237,7 +238,7 @@ describe('v364: the mobile and TV sheets are unchanged', () => {
     'components/media/TvDetailModal/OngoingShowPrompt.tsx': 'ec133144c725f4b95943b80f17eea6a369e373175bea24078a8d65e1df329429',
     'components/media/TvDetailModal/ShowMonitorSheet.tsx': 'c8de7b0b09dc0bf9a4f156a2fbcfb45008bb1cf01ec9469a9dd25a5b551eee4c',
     'components/media/TvDetailModal/SonarrStatus.tsx': '5c413396c830e40a3b64a92a6dc76cc300ff806277001da822e744cedf96e64b',
-    'components/media/TvDetailModal/TvSourcesPanel.tsx': 'b248687e6c52194144e8cf6ae0f2c20f30cc19a22b1fc5894a3e3558a97e37f4',
+    'components/media/TvDetailModal/TvSourcesPanel.tsx': 'd28a22b7af586d7d1e055b31555e6eb14b3146e0aec699a9e3f1efdf6c5d7c37',
     'components/media/TvDetailModal/expandedLayoutTokens.ts': '941e5d76260c404efb3dd153db800d10a2a2eb02678d549166d2f664097286e6',
     'components/media/TvDetailModal/index.tsx': '1cbf6ba70890c8589373bddb7a6cfad453a6ea6502613627d228e2ab2c7a0d6d',
     'components/media/TvDetailModal/seasonLabels.ts': '64a8b8657552c982d730e06266ea2fbe652f972ef63d00c7701c32e70fd3ad52',

@@ -22,7 +22,7 @@ isn't enough to clear the floor (space was already far below it), the next check
 simply takes another — the loop is self-correcting rather than trying to compute
 the perfect single delete.
 
-Deletion is PERMANENT. v260 (test install): every delete is qBittorrent's
+Deletion is PERMANENT. v260: every delete is qBittorrent's
 torrents/delete with deleteFiles=true (the downloads mount is read-only), and the
 guards live in `storage_cleanup` (finished only, minimum age, scope, imported,
 not playing in Plex, never a library folder, nothing at all while qBittorrent or
@@ -758,7 +758,7 @@ def _quiet(fn, *a) -> None:
 
 def start_downloads_guard_thread() -> None:
     from app import instance as _instance
-    if not _instance.writes_allowed('downloads_guard'):   # LUMA_INSTANCE=test: off unless opted in
+    if not _instance.writes_allowed('downloads_guard'):
         return None
     _hydrate_status()
     t = threading.Thread(target=_scheduler_loop, daemon=True,

@@ -62,12 +62,12 @@ def _run(tmp_path, settings, env_base=None):
 
 
 def test_url_base_set_only_in_settings(tmp_path):
-    r = _run(tmp_path, {'general': {'url_base': 'luma-test/'}})
-    assert r['base'] == '/luma-test'
-    assert r['manifest']['start_url'] == '/luma-test/'
-    assert r['manifest']['scope'] == '/luma-test/'
-    assert all(i['src'].startswith('/luma-test/static/') for i in r['manifest']['icons'])
-    assert r['login_location'].startswith('/luma-test/login?next=')
+    r = _run(tmp_path, {'general': {'url_base': 'luma-movies/'}})
+    assert r['base'] == '/luma-movies'
+    assert r['manifest']['start_url'] == '/luma-movies/'
+    assert r['manifest']['scope'] == '/luma-movies/'
+    assert all(i['src'].startswith('/luma-movies/static/') for i in r['manifest']['icons'])
+    assert r['login_location'].startswith('/luma-movies/login?next=')
     assert r['outside_status'] == 404
 
 

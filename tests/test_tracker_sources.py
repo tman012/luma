@@ -289,7 +289,7 @@ def test_grab_from_sources_sends_the_torrent_to_qbittorrent(signed_in, env):
 
 
 def test_tv_grab_from_sources(signed_in, env, monkeypatch, tmp_path):
-    """v300: Sources TV → /api/downloads/add routes through tv_grab (season + luma-test-tv), never library_mover."""
+    """v300: Sources TV → /api/downloads/add routes through tv_grab (season + luma-tv), never library_mover."""
     from app import library_mover as lm, tv_grab, tv_store
     from tests.test_library_mover import Settings
     from tests.test_tv_v158c import FakeQbit as TvFakeQbit
@@ -300,9 +300,7 @@ def test_tv_grab_from_sources(signed_in, env, monkeypatch, tmp_path):
 
     monkeypatch.setitem(tv_store._cfg, 'path', str(tmp_path / 'tv.db'))
     tv_store._ready.clear()
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-    monkeypatch.delenv('LUMA_TEST_TV_TAG', raising=False)
+    monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     lm.init(settings=Settings())
     tv_grab._have_category.clear()
@@ -335,7 +333,7 @@ def test_tv_grab_from_sources(signed_in, env, monkeypatch, tmp_path):
     assert r.status_code == 200, r.get_json()
     body = r.get_json()
     assert body['success'] is True and body.get('tv') is True
-    assert q.torrents[0]['category'] == q.torrents[0]['tags'] == 'luma-test-tv'
+    assert q.torrents[0]['category'] == q.torrents[0]['tags'] == 'luma-tv'
     with tv_store.connect() as conn:
         g = dict(conn.execute('SELECT * FROM grabs').fetchone())
     assert (g['series_id'], g['origin'], g['season_number']) == (1, 'manual', 2)

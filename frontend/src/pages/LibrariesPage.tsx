@@ -51,9 +51,9 @@ export const SETTINGS_SECTIONS = [
   { slug: 'notifications', label: 'Notifications' },   // v280: owner only, Web Push (prod Services)
   { slug: 'trackers', label: 'Trackers' },   // owner with a session only
   { slug: 'library-paths', label: 'Library paths' },   // owner only
-  { slug: 'movies', label: 'Movies' },   // v200: owner only, luma-test builds
-  { slug: 'tv', label: 'TV' },   // owner only, luma-test builds
-  { slug: 'automation', label: 'Automation' },   // v252: owner only, luma-test builds (Genre Roulette)
+  { slug: 'movies', label: 'Movies' },   // v200: owner only
+  { slug: 'tv', label: 'TV' },   // owner only
+  { slug: 'automation', label: 'Automation' },   // v252: owner only (Genre Roulette)
 ] as const;
 const DEFAULT_SECTION = SETTINGS_SECTIONS[0].slug;
 export { SAVE_FAILED };
@@ -101,7 +101,7 @@ export function SettingsPage() {
   const ownerOnly = (slug: string) => slug === 'connectors' || slug === 'notifications' || slug === 'library-paths' || slug === 'tv' || slug === 'movies' || slug === 'rooms' || slug === 'automation';
   if (known && ownerOnly(known.slug) && owner === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
-  // Library paths: the API exists only on minimal (luma-test) builds.
+  // Library paths: owner only.
   if ((known?.slug === 'library-paths' || known?.slug === 'tv' || known?.slug === 'movies' || known?.slug === 'automation') && !isMinimal()) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const admin = !!user?.is_admin;
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk

@@ -5,7 +5,7 @@ every 15 min for 6 h, then hourly. Every tracker, the search engine and qBittorr
 import json
 
 from app import tv_safety, tv_search, tv_store
-from tests.test_tv_search_v158b import allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 from tests.test_v233_tv_audit import _timeline, distinct_torrents, make_show
 from tests.test_tv_search_no_daily_cap import at
@@ -56,7 +56,6 @@ def test_air_searches_then_the_sweep_past_24h_and_never_stops(env, monkeypatch):
 
 def test_greys_late_upload_past_24h_grabs_on_its_own(env, monkeypatch):
     """Up on the tracker 30 h after air (past the old 24 h floor): the sweep's 2-day search grabs it, then stops."""
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = make_show(env, "Grey's Anatomy", 'standard', 23, (2,), '2026-10-23', '2026-10-24T01:00:00Z', 60)
     _only(sid)

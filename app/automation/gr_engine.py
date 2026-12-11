@@ -89,7 +89,7 @@ def profile(pid: Optional[int]) -> Optional[Dict[str, Any]]:
 
 def grabs_allowed() -> bool:
     from app import instance, movie_scanner
-    return movie_scanner.on_test() and instance.writes_allowed(movie_scanner.JOB)
+    return instance.writes_allowed(movie_scanner.JOB)
 
 
 def search(film: Dict[str, Any], cfgs: List[Dict[str, Any]], now: float):

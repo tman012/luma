@@ -131,10 +131,10 @@ def test_fresh_install_starts_empty(minimal):
 
 def test_prefills_from_settings_section_and_never_returns_password(minimal):
     app.main.settings.update({'qbittorrent': {'url': 'http://qbit.local:8080', 'username': 'admin',
-                                              'password': PW, 'app_category': 'luma-test'}})
+                                              'password': PW, 'app_category': 'luma-movies'}})
     c = _client(minimal)
     r = _get(c)
-    assert r.get_json() == {'url': 'http://qbit.local:8080', 'username': 'admin', 'category': 'luma-test',
+    assert r.get_json() == {'url': 'http://qbit.local:8080', 'username': 'admin', 'category': 'luma-movies',
                             'password': {'set': True}, 'add_paused': False}
     assert PW not in r.get_data(as_text=True)
 
@@ -143,15 +143,15 @@ def test_prefills_from_settings_section_and_never_returns_password(minimal):
 
 def test_save_writes_the_same_section_download_add_reads(minimal):
     c = _client(minimal)
-    r = _put(c, {'url': ' http://qbit.local:8080/ ', 'username': 'admin', 'password': PW, 'category': 'luma-test'})
+    r = _put(c, {'url': ' http://qbit.local:8080/ ', 'username': 'admin', 'password': PW, 'category': 'luma-movies'})
     assert r.status_code == 200, r.get_json()
     assert PW not in r.get_data(as_text=True)
     s = app.main.settings
     assert s.get('qbittorrent.url') == 'http://qbit.local:8080'
     assert s.get('qbittorrent.username') == 'admin'
     assert s.get('qbittorrent.password') == PW
-    assert s.get('qbittorrent.app_category') == 'luma-test'
-    assert app.main._qbit_app_category() == 'luma-test'
+    assert s.get('qbittorrent.app_category') == 'luma-movies'
+    assert app.main._qbit_app_category() == 'luma-movies'
 
 
 def test_save_keeps_stored_password_when_left_blank_or_masked(minimal):
@@ -226,7 +226,7 @@ def test_test_errors(minimal, qbit, setup, msg):
 
 def test_test_uses_saved_config_and_password_only_for_saved_url(minimal, qbit):
     c = _client(minimal)
-    _put(c, {'url': 'http://qbit.local:8080', 'username': 'admin', 'password': PW, 'category': 'luma-test'})
+    _put(c, {'url': 'http://qbit.local:8080', 'username': 'admin', 'password': PW, 'category': 'luma-movies'})
     assert _test(c, {}).get_json()['ok'] is True
     assert _test(c, {'url': 'http://qbit.local:8080', 'username': 'admin'}).get_json()['ok'] is True
     n = len(qbit.calls)
@@ -256,7 +256,7 @@ def test_download_add_uses_saved_connector(minimal, monkeypatch):
     user and password and adds to the saved category."""
     c = _client(minimal)
     assert _put(c, {'url': 'http://qbit.local:8080', 'username': 'admin', 'password': PW,
-                    'category': 'luma-test'}).status_code == 200
+                    'category': 'luma-movies'}).status_code == 200
     seen = []
     magnet = 'magnet:?xt=urn:btih:' + 'a' * 40
 
@@ -285,7 +285,7 @@ def test_download_add_uses_saved_connector(minimal, monkeypatch):
     assert login[1] == 'http://qbit.local:8080/api/v2/auth/login'
     assert login[2] == {'username': 'admin', 'password': PW}
     add = [x for x in seen if x[1].endswith('/torrents/add')][0]
-    assert add[2]['category'] == 'luma-test'
+    assert add[2]['category'] == 'luma-movies'
 
 
 def test_charsetless_ascii_body_is_read_as_utf8():

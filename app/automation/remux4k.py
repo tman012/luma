@@ -1,4 +1,4 @@
-"""v359 Settings > Automation > 4K Remux auto-grab, native (luma-test; Taylor 2026-11-26: "bring it back with
+"""v359 Settings > Automation > 4K Remux auto-grab, native (Taylor 2026-11-26: "bring it back with
 prod's settings").
 
 Prod's upgrade_4k_auto_grab.py (a Prowlarr sweep, then a Radarr push to its "2160p Remux" profile) rebuilt on
@@ -429,7 +429,7 @@ def plex_sections() -> List[Dict[str, Any]]:
 
 def grabs_allowed() -> bool:
     from app import instance, movie_scanner
-    return movie_scanner.on_test() and instance.writes_allowed(movie_scanner.JOB) and instance.native_allowed(JOB)
+    return instance.writes_allowed(movie_scanner.JOB) and instance.native_allowed(JOB)
 
 
 def grab(item: Dict[str, Any], tmdb_id: int, movie: Dict[str, Any], now: float) -> Dict[str, Any]:
@@ -823,8 +823,7 @@ def _loop() -> None:
 
 
 def start() -> bool:
-    from app import movie_scanner
-    if _started['on'] or not movie_scanner.on_test():   # test install only, like Genre Roulette
+    if _started['on']:
         return False
     _started['on'] = True
     _boot['at'] = time.time()

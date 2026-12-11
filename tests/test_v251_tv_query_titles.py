@@ -3,7 +3,7 @@
 import pytest
 
 from app import tv_match, tv_release, tv_safety, tv_search
-from tests.test_tv_search_v158b import _auto, allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 from tests.test_v233_tv_audit import _per_query, distinct_torrents, make_show, ts
 
@@ -45,7 +45,6 @@ def test_special_forces_query_is_clean(env, monkeypatch):
 
 
 def test_greys_anatomy_search_finds_and_grabs_the_apostrophe_less_release(env, monkeypatch):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = make_show(env, "Grey's Anatomy", 'standard', 23, (2,), '2026-10-23', '2026-10-24T01:00:00Z', 60)
     sent = _per_query(env, monkeypatch, {'Greys Anatomy S23E02': ['Grey s Anatomy S23E02 1080p WEB H264-MeGusta']})
@@ -86,7 +85,6 @@ def test_no_fallback_when_no_tracker_answered(env, monkeypatch):
 
 
 def test_feed_maps_greys_release_names_to_greys_anatomy(env, monkeypatch):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     _auto(feed=True)
     sid, ids = make_show(env, "Grey's Anatomy", 'standard', 23, (2,), '2026-10-23', '2026-10-24T01:00:00Z', 60)

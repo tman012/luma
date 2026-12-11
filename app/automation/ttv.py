@@ -6,7 +6,7 @@ Every value prod hard-codes is a setting here, with prod's value as the default:
 every 2 hours (automation.interval_hours), page 1, monitor All episodes, search on add, English
 originals, unknown language allowed, Plex-owned skipped, the run skipped when Plex can't be read,
 shows without a TVDB ID skipped, 1-season-only filter on, a busy Trakt skips the run, 200 history
-entries. On by default (Taylor: trending TV working on test). Run now ignores the switch. Shows
+entries. On by default (Taylor). Run now ignores the switch. Shows
 already in tv.db are always skipped. Own enabled gate only — not automation.auto_grab (Anticipated
 parity on MINIMAL=1).
 
@@ -522,8 +522,7 @@ def _loop() -> None:
 
 
 def start() -> bool:
-    from app import movie_scanner
-    if _started['on'] or not movie_scanner.on_test():     # test install only, like Anticipated
+    if _started['on']:
         return False
     _started['on'] = True
     _boot['at'] = time.time()

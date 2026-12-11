@@ -12,7 +12,7 @@ upgrade_library.db. Settings that change the pool rebuild it (after a short paus
 once); the slate applies them at once to the pool it has.
 
 Writes: only what_youre_missing_{pool,dismissed,served,settings}.json in the data dir. It never adds,
-grabs, moves or deletes anything, so on the test instance it runs as an explicit exemption
+grabs, moves or deletes anything, so it runs as an explicit exemption
 (instance.DATA_DIR_ONLY), not through the writes gate.
 """
 from __future__ import annotations
@@ -200,10 +200,7 @@ def in_flight() -> Set[int]:
 
 
 def watchlist_ids() -> Set[int]:
-    """The native movie watchlist (test installs only)."""
-    from app import instance
-    if not instance.is_test():
-        return set()
+    """The native movie watchlist."""
     from app import movie_watchlist
     return {int(x) for x in movie_watchlist.tmdb_ids()}
 

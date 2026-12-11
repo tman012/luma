@@ -80,7 +80,7 @@ def data_dir() -> Path:
     """Prod's data dir for these files (daily_missing._data_dir): /app/data, else next to DATABASE_PATH."""
     if _cfg.get('data_dir'):
         return Path(_cfg['data_dir'])
-    if os.environ.get('LUMA_STATE_DIR'):                 # luma-test's state dir (first_run.data_dir)
+    if os.environ.get('LUMA_STATE_DIR'):                 # Luma's state dir (first_run.data_dir)
         return Path(os.environ['LUMA_STATE_DIR'])
     docker_data = Path('/app/data')
     try:

@@ -24,13 +24,14 @@ def remote_env(tmp_path, monkeypatch):
     monkeypatch.setenv('LUMA_REMOTE_DOWNLOADS_ROOT', '/scratch/downloads')
     monkeypatch.setenv('LUMA_REMOTE_MEDIA_ROOT', '/media')
     monkeypatch.setenv('LUMA_DOWNLOADS_ROOT', str(dl))
-    monkeypatch.delenv('LUMA_INSTANCE', raising=False)
     return {'dl': dl, 'media': media, 'sock': sock}
 
 
 def test_enabled_and_default_sock(monkeypatch):
     monkeypatch.delenv('LUMA_REMOTE_MOVER', raising=False)
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
+    monkeypatch.delenv('LUMA_REMOTE_MOVER_SOCK', raising=False)
+    assert rm.enabled() is False                                   # no socket configured: local mover
+    monkeypatch.setenv('LUMA_REMOTE_MOVER_SOCK', '/run/luma-mover/mover.sock')
     assert rm.enabled() is True
     monkeypatch.delenv('LUMA_REMOTE_MOVER_SOCK', raising=False)
     assert rm.resolve_sock() == '/run/luma-mover/mover.sock'
@@ -132,7 +133,6 @@ def test_no_docker_gw_in_module():
 
 def test_copy_verified_local_when_remote_off(tmp_path, monkeypatch):
     monkeypatch.setenv('LUMA_REMOTE_MOVER', '0')
-    monkeypatch.delenv('LUMA_INSTANCE', raising=False)
     from app.movie_import import copy_verified
     src = tmp_path / 's.mkv'
     dest = tmp_path / 'd.mkv'

@@ -2,7 +2,7 @@
 
 Once a day at the set time (default 10:50 PM ET) on the chosen days, when on. The slot is keyed on date and
 time, so moving the time after today's run gives the new time its own run. A run that comes up short (or
-fails) is retried up to `retries` times, `retry_gap_min` apart, the same night. Test install only, like the
+fails) is retried up to `retries` times, `retry_gap_min` apart, the same night. Like the
 movie scanner it grabs through.
 """
 from __future__ import annotations
@@ -136,8 +136,7 @@ def status(now: Optional[datetime] = None) -> Dict[str, Any]:
 
 
 def start() -> bool:
-    from app import movie_scanner
-    if _started['on'] or not movie_scanner.on_test():
+    if _started['on']:
         return False
     _started['on'] = True
     try:

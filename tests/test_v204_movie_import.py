@@ -17,7 +17,6 @@ REL = 'Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.H.265-FLUX'
 def env(tmp_path, monkeypatch):
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     dl, lib = tmp_path / 'downloads', tmp_path / 'Movies'
     (dl / REL).mkdir(parents=True)
     lib.mkdir()
@@ -100,13 +99,6 @@ def test_only_movie_category_or_tag_completed_and_grabbed(env):
     assert mi.tick(now=100, fetch=lambda: [torrent(dl, category='', tags='x, movie')], path_map=lambda p: p)['imported'] == 1
 
 
-def test_off_unless_test(env, monkeypatch):
-    dl, lib = env
-    movie_grabs.record(693134, REL, H)
-    monkeypatch.setattr(instance, 'is_test', lambda: False)
-    assert mi.tick(now=100, fetch=lambda: [torrent(dl)], path_map=lambda p: p) == {'checked': 0, 'imported': 0}
-
-
 def test_naming_defaults_to_radarr_and_saved_naming_wins(env):
     assert mi.render(mi.DEFAULT_NAMING['standard'], 'Mission: Impossible', 1996, 'M.I.1996.1080p.BluRay.x264-GRP') == \
         'Mission- Impossible (1996)'
@@ -117,7 +109,7 @@ def test_naming_defaults_to_radarr_and_saved_naming_wins(env):
     assert 'root' in mi.save_settings({'root': 'relative'})
 
 
-def test_routes_test_only_and_owner_for_changes(env, owner, monkeypatch):  # noqa: F811
+def test_routes_owner_for_changes(env, owner, monkeypatch):  # noqa: F811
     dl, lib = env
     r = _req(owner, 'get', '/api/settings/movies/import')
     assert r.status_code == 200 and r.get_json()['root'] == str(lib)
@@ -131,8 +123,6 @@ def test_routes_test_only_and_owner_for_changes(env, owner, monkeypatch):  # noq
         assert _req(owner, 'post', '/api/settings/movies/import/run').status_code == 401
     finally:
         tv_settings._cfg.pop('signed_in_owner', None)
-    monkeypatch.setattr(instance, 'is_test', lambda: False)
-    assert _req(owner, 'get', '/api/settings/movies/import').status_code == 404
 
 
 def test_v203_luma_naming_rename_off_keeps_the_release_name_and_existing_folders_are_reused(env):

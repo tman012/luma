@@ -15,7 +15,7 @@ guard's interactive budget, never the TV one.
 Automatic searching runs only when TV settings' automation is on (enabled; the feed also needs
 feed_enabled; see tv_safety for the no-upgrade rule; v253: a monitored, missing episode is searched
 until it is grabbed, however long ago it aired), and only where a grab could follow
-(tv_grab.allowed(): on test the 'tv_grab' job, off by default), so the shared tracker accounts
+(tv_grab.allowed(): the 'tv_grab' job), so the shared tracker accounts
 aren't spent on answers nobody can use. Manual searches always search and show what they'd pick;
 the grab itself is refused while grabs are off.
 

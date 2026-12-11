@@ -633,7 +633,7 @@ def start_plex_server():
         except ValueError as e:
             return jsonify({'error': str(e)}), 409
     from app import minimal
-    # A minimal (test) build never opens local addresses: every request signs in.
+    # Luma never opens local addresses: every request signs in.
     _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
     plex_id = str(account.get('id') or '')
     st.update(server_name=server['name'], admin_via_start=True, completed=False, pin_set=False,

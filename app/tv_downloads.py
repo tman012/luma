@@ -3,14 +3,11 @@ instance's TV category are imported into their show through the library mover's 
 (hardlink, else copy; never a move, never an overwrite, never a delete), then linked in tv.db at
 once (tv_watch.episode_imported), so the card turns downloaded on this same pass.
 
-The name comes from the instance (category()): luma-test-tv on LUMA_INSTANCE=test
-(LUMA_TEST_TV_TAG), luma-tv on prod (LUMA_TV_CATEGORY). Luma's TV grabs set it as both the
-qBittorrent category and tag. A torrent is this instance's when its category or a tag is that
-name and it carries nothing of the other instance's name; everything else in a shared
-qBittorrent is invisible here, so neither instance ever acts on the other's torrents.
+The name is category(): luma-tv (LUMA_TV_CATEGORY). Luma's TV grabs set it as both the qBittorrent
+category and tag. A torrent is Luma's when its category or a tag is that name; everything else in
+qBittorrent is invisible here.
 
-On: test, while the instance allows tv_import (the default there); prod, only when TV settings'
-automation.import_enabled is on (off by default). Reads only from qBittorrent (torrents/info,
+Always on. Reads only from qBittorrent (torrents/info,
 torrents/files). The destination is the show's folder in its TV library (Season NN when season
 folders are on); the library must be writable and have room. No room: failed with the reason,
 then the mover's rule (library_mover.space_retry_due): one automatic retry once the free space
@@ -36,10 +33,8 @@ from app import instance, library_mover as mover, qbit_owner, tv_match, tv_monit
 
 logger = logging.getLogger(__name__)
 
-TAG_ENV = 'LUMA_TEST_TV_TAG'
-DEFAULT_TAG = 'luma-test-tv'
-PROD_ENV = 'LUMA_TV_CATEGORY'
-PROD_DEFAULT = 'luma-tv'
+CATEGORY_ENV = 'LUMA_TV_CATEGORY'
+DEFAULT_CATEGORY = 'luma-tv'
 INTERVAL_S = 60
 JOB = 'tv_import'
 NOT_WRITABLE = 'library folder not writable'
@@ -52,31 +47,16 @@ _DONE = ('imported', 'refused')
 _lock = threading.Lock()
 
 
-def _valid(raw: str, other: str) -> bool:
+def _valid(raw: str) -> bool:
     return bool(qbit_owner.TAG_RE.match(raw)) and raw.casefold() not in qbit_owner._reserved() \
-        and raw.casefold() != qbit_owner.tag_name().casefold() and raw.casefold() != other.casefold()
-
-
-def _names() -> Tuple[str, str]:
-    """(test's name, prod's name), never equal."""
-    raw_t = (os.environ.get(TAG_ENV) or '').strip()
-    raw_p = (os.environ.get(PROD_ENV) or '').strip()
-    test = raw_t if raw_t and _valid(raw_t, PROD_DEFAULT if not raw_p else raw_p) else DEFAULT_TAG
-    prod = raw_p if raw_p and _valid(raw_p, test) else PROD_DEFAULT
-    if prod.casefold() == test.casefold():
-        test, prod = DEFAULT_TAG, PROD_DEFAULT
-    return test, prod
+        and raw.casefold() != qbit_owner.tag_name().casefold()
 
 
 def category() -> str:
-    """This instance's TV category and tag: luma-test-tv on test, luma-tv on prod."""
-    test, prod = _names()
-    return test if instance.is_test() else prod
-
-
-def other_category() -> str:
-    test, prod = _names()
-    return prod if instance.is_test() else test
+    """Luma's TV category and tag: LUMA_TV_CATEGORY when valid (not an app category, not the movie tag),
+    else luma-tv."""
+    raw = (os.environ.get(CATEGORY_ENV) or '').strip()
+    return raw if raw and _valid(raw) else DEFAULT_CATEGORY
 
 
 def tag_name() -> str:                    # the v158a name, kept for callers
@@ -84,21 +64,14 @@ def tag_name() -> str:                    # the v158a name, kept for callers
 
 
 def is_mine(t: Dict[str, Any]) -> bool:
-    """This instance's TV torrent: category or a tag is ours, nothing is the other instance's."""
-    mine, other = category().casefold(), other_category().casefold()
+    """Luma's TV torrent: its category or a tag is Luma's TV name."""
+    mine = category().casefold()
     cat = str(t.get('category') or '').strip().casefold()
-    tags = {x.casefold() for x in qbit_owner.torrent_tags(t)}
-    if cat == other or other in tags:
-        return False
-    return cat == mine or mine in tags
+    return cat == mine or mine in {x.casefold() for x in qbit_owner.torrent_tags(t)}
 
 
 def watch_enabled() -> bool:
-    if not instance.writes_allowed(JOB):
-        return False
-    if instance.is_test():
-        return True
-    return bool(tv_settings.load()['automation'].get('import_enabled'))
+    return instance.writes_allowed(JOB)
 
 
 def _key(h: str) -> str:

@@ -1,5 +1,5 @@
-"""v324b: every movie grab (Genre Roulette included) uses the luma-test category/tag the importer
-watches, TV stays luma-test-tv, and an empty helper reply / reset is treated like a timeout."""
+"""v324b: every movie grab (Genre Roulette included) uses the luma-movies category/tag the importer
+watches, TV stays luma-tv, and an empty helper reply / reset is treated like a timeout."""
 from __future__ import annotations
 
 import http.client
@@ -17,12 +17,12 @@ from tests.test_v324_remote_import_safety import env, FakeScript  # noqa: F401
 APP = Path(__file__).resolve().parents[1] / 'app'
 
 
-def test_gr_movie_grab_category_is_luma_test(monkeypatch):
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+def test_gr_movie_grab_category_is_lumas_movie_tag(monkeypatch):
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     monkeypatch.setenv('LUMA_MOVIE_CATEGORY', 'movie')       # the old knob no longer steers the grab
-    assert sc.category() == qbit_owner.tag_name() == 'luma-test'
+    assert sc.category() == qbit_owner.tag_name() == 'luma-movies'
     f = tv_grab._fields(sc.category())
-    assert f['category'] == f['tags'] == 'luma-test'
+    assert f['category'] == f['tags'] == 'luma-movies'
 
 
 def test_gr_engine_grabs_through_movie_scanner():
@@ -31,14 +31,13 @@ def test_gr_engine_grabs_through_movie_scanner():
 
 
 def test_movie_grab_follows_custom_test_tag(monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'luma-test2')
-    assert sc.category() == qbit_owner.tag_name() == 'luma-test2'
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'luma-films')
+    assert sc.category() == qbit_owner.tag_name() == 'luma-films'
 
 
-def test_tv_grab_keeps_luma_test_tv(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
-    assert tv_downloads.category() == 'luma-test-tv'
+def test_tv_grab_keeps_luma_tv(monkeypatch):
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
+    assert tv_downloads.category() == 'luma-tv'
     assert tv_downloads.category() != sc.category()
 
 

@@ -18,7 +18,7 @@ beforeEach(() => {
     const url = String(input);
     if (url.endsWith('/api/settings/plex/pin')) return res({ status: 'none' });
     if (url.endsWith('/api/settings/plex')) return res({ connected: true, server: 'Bosley Plex' });
-    if (url.endsWith('/api/settings/connectors/qbittorrent')) return res({ url: 'http://192.168.1.72:8080', username: 'a', category: 'luma-test', password: { set: true } });
+    if (url.endsWith('/api/settings/connectors/qbittorrent')) return res({ url: 'http://192.168.1.72:8080', username: 'a', category: 'luma-movies', password: { set: true } });
     if (url.endsWith('/api/settings/connectors/homeassistant')) return res({ url: 'http://192.168.1.20:8123', access_token: { set: false, last4: '' } });
     if (url.endsWith('/api/settings/connectors')) return res({ tmdb: { set: true, last4: 'abcd' }, omdb: { set: true, last4: 'om99' }, tvdb: { set: false, last4: '' }, trakt: { set: false, last4: '' } });
     return res({ error: 'Not found' }, 404);

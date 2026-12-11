@@ -1,6 +1,5 @@
-"""Production's auto-rename monitor never picks up the test install's grabs
-in a shared qBittorrent (qBittorrent tag / category LUMA_TEST_QBIT_TAG,
-default 'luma-test'), and nothing else about its selection changes."""
+"""The old auto-rename monitor never picks up Luma's own grabs (qBittorrent tag LUMA_QBIT_TAG,
+default 'luma-movies'), and nothing else about its selection changes."""
 
 import importlib
 import os
@@ -19,7 +18,7 @@ H_TEST = '2' * 40
 def renamer(tmp_path, monkeypatch):
     """A real AutoRenamer whose data files live in tmp_path (the module makes
     /app/data at import, so that import is sandboxed)."""
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     real_makedirs, real_exists = os.makedirs, os.path.exists
     with mock.patch('os.makedirs', lambda p, *a, **k: None if str(p).startswith('/app') else real_makedirs(p, *a, **k)), \
             mock.patch('os.path.exists', lambda p: False if str(p).startswith('/app') else real_exists(p)):
@@ -51,7 +50,7 @@ def test_prod_processes_its_own_tracked_grab_even_when_tagged(renamer, monkeypat
     :5002 grabbed first (same hash, so it carries the test tag), prod still files it."""
     ar, r = renamer
     r.tracked_downloads = {H_PROD: _info(ar, H_PROD), H_TEST: _info(ar, H_TEST)}
-    torrents = {H_PROD: _t(H_PROD), H_TEST: _t(H_TEST, tags='luma-test, other')}
+    torrents = {H_PROD: _t(H_PROD), H_TEST: _t(H_TEST, tags='luma-movies, other')}
     monkeypatch.setattr(r, 'get_torrent_info', lambda h: torrents.get(h))
     r.check_downloads()
     assert sorted(r.processed) == sorted([H_PROD, H_TEST])
@@ -60,7 +59,7 @@ def test_prod_processes_its_own_tracked_grab_even_when_tagged(renamer, monkeypat
 def test_prod_processes_its_own_tracked_grab_in_the_test_category(renamer, monkeypatch):
     ar, r = renamer
     r.tracked_downloads = {H_TEST: _info(ar, H_TEST)}
-    monkeypatch.setattr(r, 'get_torrent_info', lambda h: _t(h, category='luma-test'))
+    monkeypatch.setattr(r, 'get_torrent_info', lambda h: _t(h, category='luma-movies'))
     r.check_downloads()
     assert r.processed == [H_TEST]
 
@@ -76,13 +75,13 @@ def test_unfinished_and_missing_prod_torrents_behave_as_before(renamer, monkeypa
     assert H_PROD not in r.tracked_downloads      # 24 h old (added_timestamp 0): prod drops stale tracking
 
 
-def test_radarr_category_scan_skips_the_test_install_s_torrents(renamer, monkeypatch):
+def test_radarr_category_scan_skips_lumas_torrents(renamer, monkeypatch):
     ar, r = renamer
     monkeypatch.setattr(r, '_radarr_monitoring_enabled', lambda: True)
     monkeypatch.setattr(r, '_radarr_settings', lambda: ('http://radarr.invalid', 'k'))
     monkeypatch.setattr(r, 'save_radarr_processed', lambda: None)
     monkeypatch.setattr(r, 'get_radarr_category_torrents', lambda: [
-        _t(H_PROD, category='radarr'), _t(H_TEST, tags='luma-test', category='radarr')])
+        _t(H_PROD, category='radarr'), _t(H_TEST, tags='luma-movies', category='radarr')])
     looked_up = []
     monkeypatch.setattr(r, 'lookup_radarr_movie', lambda h: looked_up.append(h) or None)
     r.check_radarr_downloads()
@@ -91,31 +90,31 @@ def test_radarr_category_scan_skips_the_test_install_s_torrents(renamer, monkeyp
 
 def test_custom_tag_from_the_environment(renamer, monkeypatch):
     ar, r = renamer
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'qa-box')
     monkeypatch.setattr(r, '_radarr_monitoring_enabled', lambda: True)
     monkeypatch.setattr(r, '_radarr_settings', lambda: ('http://radarr.invalid', 'k'))
     monkeypatch.setattr(r, 'save_radarr_processed', lambda: None)
     monkeypatch.setattr(r, 'get_radarr_category_torrents', lambda: [
-        _t(H_PROD, tags='luma-test', category='radarr'), _t(H_TEST, tags='QA-Box', category='radarr')])
+        _t(H_PROD, tags='luma-movies', category='radarr'), _t(H_TEST, tags='QA-Box', category='radarr')])
     looked_up = []
     monkeypatch.setattr(r, 'lookup_radarr_movie', lambda h: looked_up.append(h) or None)
     r.check_radarr_downloads()
     assert looked_up == [H_PROD.upper()]
 
 
-@pytest.mark.parametrize('raw,expect', [('', 'luma-test'), ('qa-box', 'qa-box'), ('bad,tag', 'luma-test'),
-                                        ('x' * 65, 'luma-test'), (' spaced name ', 'spaced name'),
-                                        ('luma', 'luma-test'), ('Radarr', 'luma-test'), ('sonarr', 'luma-test')])
+@pytest.mark.parametrize('raw,expect', [('', 'luma-movies'), ('qa-box', 'qa-box'), ('bad,tag', 'luma-movies'),
+                                        ('x' * 65, 'luma-movies'), (' spaced name ', 'spaced name'),
+                                        ('luma', 'luma-movies'), ('Radarr', 'luma-movies'), ('sonarr', 'luma-movies')])
 def test_tag_name(monkeypatch, raw, expect):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', raw)
+    monkeypatch.setenv('LUMA_QBIT_TAG', raw)
     assert qbit_owner.tag_name() == expect
 
 
-def test_is_test_torrent_shapes():
-    assert qbit_owner.is_test_torrent({'tags': 'a,luma-test'})
-    assert qbit_owner.is_test_torrent({'tags': ['LUMA-TEST']})
-    assert not qbit_owner.is_test_torrent({'category': ' Luma-Test '})   # only the tag counts
-    assert not qbit_owner.is_test_torrent({'tags': '', 'category': 'luma-test'})
-    assert not qbit_owner.is_test_torrent({'tags': 'luma-testing', 'category': 'luma'})
-    assert not qbit_owner.is_test_torrent({})
-    assert not qbit_owner.is_test_torrent(None)
+def test_is_luma_torrent_shapes():
+    assert qbit_owner.is_luma_torrent({'tags': 'a,luma-movies'})
+    assert qbit_owner.is_luma_torrent({'tags': ['LUMA-MOVIES']})
+    assert not qbit_owner.is_luma_torrent({'category': ' Luma-Movies '})   # only the tag counts
+    assert not qbit_owner.is_luma_torrent({'tags': '', 'category': 'luma-movies'})
+    assert not qbit_owner.is_luma_torrent({'tags': 'luma-moviesing', 'category': 'luma'})
+    assert not qbit_owner.is_luma_torrent({})
+    assert not qbit_owner.is_luma_torrent(None)

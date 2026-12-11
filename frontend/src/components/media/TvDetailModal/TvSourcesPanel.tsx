@@ -29,7 +29,7 @@ import {
 
 /**
  * TV: Sonarr rows grab through Sonarr; raw indexer rows use grabToLibrary which
- * (v300) posts to /api/settings/tv/grab → tv_grab / luma-test-tv, not movie add.
+ * (v300) posts to /api/settings/tv/grab → tv_grab / luma-tv, not movie add.
  */
 function tvNeedsLibraryGrab(release: TvProcessedRelease): boolean {
   return release.origin === 'indexer' && needsLibraryGrab(release);
@@ -210,7 +210,7 @@ function ExpandedTvSourcesView({
   ) => {
     setConfirmLoading(true);
     setGrabError(null);
-    // v300: TV grabToLibrary → /api/settings/tv/grab (tv_grab / luma-test-tv), never movie add.
+    // v300: TV grabToLibrary → /api/settings/tv/grab (tv_grab / luma-tv), never movie add.
     const result = await grabToLibrary({
       downloadUrl: release.downloadUrl ?? '',
       torrentName: release.title,
@@ -238,7 +238,7 @@ function ExpandedTvSourcesView({
     if (disabled) { setGrabError(disabled); return; }
 
     // v158c (PM): with Luma's TV, every row with a link grabs through Luma's own path (the TV
-    // category; on test the instance guard). Sonarr is only the fallback for its own rows.
+    // category). Sonarr is only the fallback for its own rows.
     if (isMinimal() && tmdbId && confirmTarget.downloadUrl && confirmTarget.protocol !== 'usenet') {
       setConfirmLoading(true);
       setGrabError(null);
@@ -1006,7 +1006,7 @@ function CompactTvSourcesView({
     setGrabbingGuid(rk);
     setGrabErrorMsg(null);
     try {
-      // v300: TV grabToLibrary → /api/settings/tv/grab (tv_grab / luma-test-tv), never movie add.
+      // v300: TV grabToLibrary → /api/settings/tv/grab (tv_grab / luma-tv), never movie add.
       const result = await grabToLibrary({
         downloadUrl: release.downloadUrl ?? '',
         torrentName: release.title,

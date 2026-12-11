@@ -1,6 +1,6 @@
-"""v204 (movie piece 4): completed movie downloads are imported into the Movies library (test only).
+"""v204 (movie piece 4): completed movie downloads are imported into the Movies library.
 
-Every INTERVAL_S on LUMA_INSTANCE=test: completed torrents in the download client with the movie category or
+Every INTERVAL_S: completed torrents in the download client with the movie category or
 tag (LUMA_MOVIE_CATEGORY, default 'movie') are matched to a watchlist movie through their movie_grabs row
 (by info hash; piece 3 writes it). The biggest video file is COPIED (never moved; the source is never touched
 or deleted) into the Movies root (Settings > Movies, meta 'library_root') under the Movies naming (meta
@@ -12,7 +12,7 @@ linked into place with an exclusive create, so an existing file is never overwri
 already there: refused). Only after that is the grab marked 'imported' and the movie taken off the watchlist.
 v283: library_notify (Web Push + bell) fires on that import-complete — never on grab.
 
-Routes (test only, else 404; reading needs the owner, changes and a manual run need the signed-in owner):
+Routes (reading needs the owner, changes and a manual run need the signed-in owner):
 GET  /api/settings/movies/import        {root, naming, grabs}
 PUT  /api/settings/movies/import        {root?, naming?: {standard, folder}}
 POST /api/settings/movies/import/run    one pass now -> {checked, imported}
@@ -30,7 +30,7 @@ from typing import Any, Callable, Dict, List, Optional
 import requests
 from flask import Blueprint, request
 
-from app import instance, movie_grabs, movie_settings as ms
+from app import movie_grabs, movie_settings as ms
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('movie_import', __name__)
@@ -67,7 +67,7 @@ def category() -> str:
 
 
 def categories() -> List[str]:
-    """v324c: every name a movie grab can carry: the luma-test tag (movie_scanner.category(), v324b) and the
+    """v324c: every name a movie grab can carry: Luma's movie tag (movie_scanner.category(), v324b) and the
     legacy 'movie'. Only torrents with a movie_grabs row are ever imported here."""
     from app import qbit_owner
     out: List[str] = []
@@ -437,11 +437,9 @@ def _complete(t: Dict[str, Any]) -> bool:
 
 def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List[Dict[str, Any]]]]] = None,
          path_map: Optional[Callable[[str], str]] = None) -> Dict[str, int]:
-    """One pass (test only). *fetch* returns the completed torrents (default: qBittorrent)."""
+    """One pass. *fetch* returns the completed torrents (default: qBittorrent)."""
     now = time.time() if now is None else now
     out = {'checked': 0, 'imported': 0}
-    if not instance.is_test():
-        return out
     lib = root()
     if not lib or not _lock.acquire(blocking=False):
         return out
@@ -479,7 +477,7 @@ _started = False
 
 def start() -> bool:
     global _started
-    if _started or not instance.is_test():
+    if _started:
         return False
     _started = True
 
@@ -497,8 +495,6 @@ def start() -> bool:
 # ------------------------------------------------------------------ routes
 
 def _guard(write: bool = False):
-    if not instance.is_test():
-        return ms._out({'error': 'Not found'}, 404)
     return ms._guard(write)
 
 

@@ -1,6 +1,6 @@
 # Luma local voice
 
-Voice for Luma Test's expanded mode (the orb, bottom right). The speech recognition runs on this server,
+Voice for Luma's expanded mode (the orb, bottom right). The speech recognition runs on this server,
 and Luma is reached only through the Luma MCP server. It needs no OpenAI,
 ElevenLabs or other cloud API.
 
@@ -18,10 +18,10 @@ reply text ◄── spoken by the device's built-in voice
 | --- | --- |
 | "Do we have Bluey?" · "Is Dune in the library?" | Checks the library and offers Play, or Download if you don't have it |
 | "Play / Shuffle / Resume Bluey (in the family room)" | Plays on that room's TV (asks which room if you didn't say) |
-| "Download Severance (season 2)" | Not on Luma Test yet: it says so (the MCP download tool uses the bot download route, which minimal mode closes) |
+| "Download Severance (season 2)" | Not yet: it says so (the MCP download tool uses the bot download route, which Luma closes) |
 | "Tell me about Gattaca" | Plot, director, whether you own it |
 | "What's downloading?" | Progress and time left |
-| "What's on the watchlist?" | Not on Luma Test yet: its watchlist needs a signed-in user, not the service key |
+| "What's on the watchlist?" | Not yet: the watchlist needs a signed-in user, not the service key |
 | "What's on TV this week?" · "What's new?" | Luma's own TV calendar (Sonarr's on other builds) · recently added |
 
 Titles are matched against your library by spelling **and** sound ("Kataka"
@@ -41,7 +41,7 @@ There's no AI here, by design.
 - Replies are spoken by the device's own voice (`speechSynthesis`), preferring
   an on-device voice.
 
-## Running it with Luma Test
+## Running it with Luma
 
 ```sh
 printf 'LUMA_VOICE_KEY=%s\n' "$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')" > luma_voice/.env
@@ -49,8 +49,8 @@ chmod 600 luma_voice/.env
 docker compose -p luma-voice -f luma_voice/docker-compose.yml --env-file luma_voice/.env up -d --build
 ```
 
-`luma-voice` joins Luma Test's Docker network (`luma-test_default`) and
-publishes no port. Give Luma Test:
+`luma-voice` joins Luma's Docker network (`luma_default`) and
+publishes no port. Give Luma:
 
 ```
 LUMA_LOCAL_VOICE_URL=http://luma-voice:8766

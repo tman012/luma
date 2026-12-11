@@ -33,6 +33,6 @@ describe('v200 Settings > Movies', () => {
     fireEvent.click(screen.getByLabelText('Move BeyondHD up'));
     await waitFor(() => expect(calls.filter(c => c.init?.method === 'PUT')).toHaveLength(2));
     expect(JSON.parse(String(calls.filter(c => c.init?.method === 'PUT')[1]!.init!.body)).trackers.map((t: { id: number }) => t.id)).toEqual([1, 2]);
-    expect(document.body.textContent || '').not.toMatch(/radarr|test instance/i);
+    expect(document.body.textContent || '').not.toMatch(/radarr|test instance|test install/i);
   });
 });

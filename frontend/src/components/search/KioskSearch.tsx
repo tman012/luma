@@ -56,7 +56,7 @@ function SearchResultCard({
 }: {
   item: SearchMovie;
   onClick: (el: HTMLElement) => void;
-  /** v202 (test install): an unowned movie's Add to watchlist / In watchlist (the native watchlist) */
+  /** v202: an unowned movie's Add to watchlist / In watchlist (the native watchlist) */
   wl?: { inList: boolean; onAdd: () => void };
 }) {
   if (wl) {
@@ -606,7 +606,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
   // Handle result click → open detail modal
   // ---------------------------------------------------------------------------
 
-  // v202 (test install): Add to watchlist on unowned movie results (the native watchlist; never Radarr)
+  // v202: Add to watchlist on unowned movie results (the native watchlist; never Radarr)
   const [wlIds, setWlIds] = useState<Set<number> | null>(null);
   const [wlAdd, setWlAdd] = useState<SearchMovie | null>(null);
   useEffect(() => {

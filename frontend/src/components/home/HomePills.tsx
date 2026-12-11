@@ -17,7 +17,7 @@ interface PillDef {
   icon: React.ReactNode;
 }
 
-/** Prod's NAV_PILLS in prod's order, filtered to the screens test has. */
+/** Prod's NAV_PILLS in prod's order, filtered to the screens Luma has. */
 export const HOME_PILLS: PillDef[] = [
   { label: 'Activity', id: 'activity', icon: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -36,7 +36,7 @@ export const HOME_PILLS: PillDef[] = [
   )},
 ];
 
-/** after: under a rail. Prod's rails end in a 28 px margin and the row keeps 20 px under it; test's rails
+/** after: under a rail. Prod's rails end in a 28 px margin and the row keeps 20 px under it; Luma's rails
  * open with 28 px instead, so the row adds 28 above and gives 8 back below. */
 export function HomePills({ after = false }: { after?: boolean }) {
   const [calendarOpen, setCalendarOpen] = useState(false);

@@ -1,11 +1,11 @@
-"""Settings > TV monitoring (v158a). Owner only, luma-test builds only (tv_settings._guard).
+"""Settings > TV monitoring (v158a). Owner only (tv_settings._guard).
 
 GET    /api/settings/tv/shows/<id>                       the Edit series sheet + detail toggles (series_view)
 GET    /api/settings/tv/shows/by-tmdb/<tmdb_id>          the same, for the TV detail modal
 PUT    /api/settings/tv/shows/<id>                       Save {monitored, monitor, monitor_new_seasons, monitor_specials,
                                                          season_folder, series_type, profile_id, path}
 DELETE /api/settings/tv/shows/<id>?delete_files=1        remove from Luma; files only for a signed-in owner (and the
-                                                         instance gate: off on LUMA_INSTANCE=test unless opted in)
+                                                         instance gate)
 PUT    /api/settings/tv/shows/<id>/monitored {monitored}
 PUT    /api/settings/tv/shows/<id>/seasons/<n>/monitored {monitored}
 PUT    /api/settings/tv/episodes/<id>/monitored {monitored}
@@ -100,7 +100,7 @@ def show_delete(sid):
         if err:
             return err
         if not instance.writes_allowed('tv_delete_files'):
-            return _out({'error': 'Off on the test instance', 'job': 'tv_delete_files'}, 403)
+            return _out({'error': 'Not available in Luma', 'job': 'tv_delete_files'}, 403)
     try:
         return _out(tv_monitor.delete(sid, files))
     except tv_monitor.Invalid as e:
@@ -461,7 +461,7 @@ def _link_problem(url: str):
 @bp.route('/api/settings/tv/grab', methods=['POST'])
 def popup_grab():
     """Grab one release from the TV Sources popup through Luma's own path (tv_grab: the TV category
-    and tag; on test the instance guard). {ok} or {error, fallback}: fallback true when Sonarr may
+    and tag). {ok} or {error, fallback}: fallback true when Sonarr may
     still take it (the link or the download client failed, or the show isn't in Luma's TV)."""
     import time as _time
     err = tv_settings._owner_or_service()     # v378: or the service key (SmartHome's Movies page)

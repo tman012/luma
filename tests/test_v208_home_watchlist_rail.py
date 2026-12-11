@@ -19,7 +19,6 @@ DATES = {1: None, 2: '2026-12-25', 3: '2026-11-03'}
 
 @pytest.fixture
 def wl(monkeypatch):
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     monkeypatch.setattr(movie_watchlist, 'movies', lambda: [dict(r) for r in ROWS])
     monkeypatch.setattr(drc, 'get_digital_dates', lambda ids, **k: {i: DATES.get(i) for i in ids})
     monkeypatch.setitem(home_rails._cfg, 'fetch_poster', lambda t: f'/p{t}.jpg')
@@ -37,15 +36,6 @@ def test_soonest_first_with_label_and_poster(wl):
 def test_at_most_25(wl, monkeypatch):
     monkeypatch.setattr(movie_watchlist, 'movies', lambda: [{'tmdb_id': i, 'title': str(i)} for i in range(1, 40)])
     assert len(home_rails.watchlist_items()) == 25
-
-
-def test_listed_only_on_test(wl, monkeypatch):
-    assert home_rails.extra_rails() == [{'id': 'watchlist', 'title': 'Watchlist', 'type': 'movie', 'source': 'watchlist'},
-                                        # v254: What you're missing, last
-                                        {'id': 'what_youre_missing', 'title': "What you're missing", 'type': 'movie',
-                                         'source': 'wym'}]
-    monkeypatch.setattr(instance, 'is_test', lambda: False)
-    assert home_rails.extra_rails() == []
 
 
 def test_settings_switch_order_and_home(wl, plex, test_app):  # noqa: F811

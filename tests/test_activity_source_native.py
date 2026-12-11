@@ -1,4 +1,4 @@
-"""luma-test Activity source badges: test-native grab rows (tv.db grabs.origin, movies.db movie_grabs +
+"""luma-movies Activity source badges: test-native grab rows (tv.db grabs.origin, movies.db movie_grabs +
 automation.db ttv_log / antic_log) give the real origin, never Radarr/Sonarr; unknown rows stay Other."""
 import sqlite3
 from contextlib import contextmanager
@@ -34,7 +34,6 @@ def _db(path, sql):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(grab_origin, '_data_dir', lambda: tmp_path)
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     monkeypatch.setattr(tv_store, 'connect', _db(str(tmp_path / 'tv.db'), f"""
         CREATE TABLE grabs (hash TEXT PRIMARY KEY, series_id INTEGER, origin TEXT, grabbed_at REAL);
         INSERT INTO grabs VALUES ('{H['man']}', 1, 'manual', {T}), ('{H['auto']}', 2, 'auto', {T}),
@@ -49,7 +48,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(movie_grabs, 'by_hash', lambda h: rows.get(h))
 
     def no_arr(*a, **k):
-        raise AssertionError('Radarr/Sonarr must never be asked on luma-test')
+        raise AssertionError('Radarr/Sonarr must never be asked on luma-movies')
     monkeypatch.setattr(grab_origin, '_arr_context', no_arr)
     monkeypatch.setattr(grab_origin, '_arr_get', no_arr)
     grab_origin._cache.clear()
@@ -62,7 +61,7 @@ class _S:
         return 'http://radarr:7878' if k.endswith('.url') else ('key' if k.endswith('api_key') else d)
 
 
-def test_mixed_sources_on_test(env):
+def test_mixed_sources(env):
     grab_origin.record('genre_roulette', info_hash=H['gr'], tmdb_id=99, media_type='movie')
     grab_origin.record('manual', info_hash=H['mman'], tmdb_id=55, media_type='movie', hash_only=True)
     items = [{'torrent_hash': h, 'completed_timestamp': T + 900, 'tmdb_id': None} for h in H.values()]

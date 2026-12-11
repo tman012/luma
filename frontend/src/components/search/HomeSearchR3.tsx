@@ -56,7 +56,7 @@ export function buildR3(res: SearchResults | null, q: string): R3View {
   return { top, grid, people: [...res.ownedPeople, ...res.unownedPeople], more };
 }
 
-/** The watchlist '+' shows on TMDb movie cards on the test install (the native watchlist is movies only). */
+/** The watchlist '+' shows on TMDb movie cards (the native watchlist is movies only). */
 /** v231 (PM): the TMDb id a TV card adds to the TV library with (not already in your Plex library). */
 export const tvAddId = (m: SearchMovie): number | null => (!m.isOwned && m.media_type === 'tv' && (m.tmdb_id || m.id)) || null;
 export const wlId = (m: SearchMovie): number | null =>

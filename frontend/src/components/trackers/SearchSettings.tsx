@@ -3,7 +3,7 @@
  * (settings tracker_search.*; values migrated from indexer.*). Saved on blur.
  * v174 (PM): only Movie categories, the one wired setting (max age, minimum seeders and result
  * limit were never used by any search and are gone). Reads and writes /api/trackers/search-settings
- * (owner only, validated: known movie categories only); the luma-test build serves no /api/settings.
+ * (owner only, validated: known movie categories only); Luma serves no /api/settings.
  */
 import { useEffect, useState } from 'react';
 import type React from 'react';

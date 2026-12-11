@@ -18,7 +18,7 @@ from app.config import Config
 from app.movie_library import MovieLibrary  # Import MovieLibrary for real-time updates
 # The paced copy moved to app/paced_copy.py unchanged; same names here.
 from app.paced_copy import COPY_CHUNK_BYTES, COPY_FLUSH_BYTES, _drop_cache, _paced_copy  # noqa: F401
-from app.qbit_owner import is_test_torrent
+from app.qbit_owner import is_luma_torrent
 from collections.abc import MutableSet
 
 logger = logging.getLogger('AutoRenamer')
@@ -1673,11 +1673,11 @@ class AutoRenamer:
 
         # Filter to completed torrents only
         completed_states = ["completed", "pausedUP", "stalledUP", "uploading", "queuedUP"]
-        # Never the test install's torrents (shared qBittorrent, see app/qbit_owner).
+        # Never Luma's own torrents (see app/qbit_owner).
         completed_torrents = [
             t for t in radarr_torrents
             if t.get("progress", 0) == 1.0 and t.get("state") in completed_states
-            and not is_test_torrent(t)
+            and not is_luma_torrent(t)
         ]
 
         if not completed_torrents:

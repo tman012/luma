@@ -319,7 +319,7 @@ export function useMovieDetail(
             .catch(() => null)
         : Promise.resolve(null);
 
-      // Minimal builds skip OMDb (no OMDb connector on test); the RT fill below runs, as prod 1b4ea74.
+      // Minimal builds skip OMDb (no OMDb connector); the RT fill below runs, as prod 1b4ea74.
       const omdbPromise: Promise<Record<string, unknown> | null> = isMinimal() ? Promise.resolve(null) : detailFetch(
         titleRatingsPath(movieTitle!, movieYear),
         { signal: controller.signal },

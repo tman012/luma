@@ -105,13 +105,6 @@ def test_interrupted_runs_are_closed_at_boot(env):
     assert r['status'] == 'error' and r['stop_reason'] == 'interrupted'
 
 
-def test_starts_only_on_the_test_install(monkeypatch):
-    from app import movie_scanner
-    monkeypatch.setattr(movie_scanner, 'on_test', lambda: False)
-    monkeypatch.setitem(sch._started, 'on', False)
-    assert sch.start() is False
-
-
 def test_main_starts_it_next_to_the_movie_scanner():
     from pathlib import Path
     src = (Path(__file__).resolve().parent.parent / 'app' / 'main.py').read_text()

@@ -11,7 +11,7 @@ import { apiFetch } from '../apiClient';
 import { isMinimal } from '@/minimal';
 
 export async function fetchWatchlistTmdbIds(): Promise<Set<number>> {
-  // Minimal (test) builds have no Radarr: v202 the native watchlist instead (movies.db).
+  // Luma has no Radarr: v202 the native watchlist instead (movies.db).
   if (isMinimal()) return fetchNativeWatchlistIds();
   try {
     const resp = await fetchWithTimeout('/api/radarr/watchlist/tmdb-ids');
@@ -89,7 +89,7 @@ export function notifyWatchlistChanged(
   }
 }
 
-/** v202: the native movie watchlist on the test install (never Radarr). */
+/** v202: the native movie watchlist (never Radarr). */
 export const NATIVE_WATCHLIST_URL = '/api/movies/watchlist';
 
 export async function fetchNativeWatchlistIds(): Promise<Set<number>> {

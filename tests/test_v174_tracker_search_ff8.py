@@ -1,5 +1,5 @@
 """v174 (Tester FF-8 on c669f76, PM): Trackers > Search keeps only Movie categories, with a real
-owner-only editor that works on the luma-test (minimal) build.
+owner-only editor that works on the luma-movies (minimal) build.
 
 * /api/trackers/search-settings (GET/PUT): the signed-in owner only (other admins 403, plain users 403,
   no session or the implicit LAN owner 401); allowed on minimal builds, where /api/settings is 404.

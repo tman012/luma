@@ -9,7 +9,7 @@ import pytest
 from zoneinfo import ZoneInfo
 
 from app import tracker_search, tv_budget, tv_search, tv_settings, tv_store
-from tests.test_tv_search_v158b import allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 from tests.test_v233_tv_audit import _real_query_trackers
 

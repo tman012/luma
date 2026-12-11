@@ -1,6 +1,6 @@
-"""v203 the movie scanner and grab (native movie watchlist, piece 3): test install only.
+"""v203 the movie scanner and grab (native movie watchlist, piece 3).
 
-Every TICK_S, when LUMA_INSTANCE is test and Settings > Movies monitoring is on (on by default on test):
+Every TICK_S, when Settings > Movies monitoring is on (on by default):
   * feed: every FEED_S (5 min; the guard's 'feed' purpose: no cap or slot, backoff and 429/Retry-After only).
     A release matching a watchlist movie is grabbed when it passes the movie's profile and the movie is
     available (v256: Settings > Movies availability). A title match that is not grabbed is logged with why.
@@ -17,8 +17,8 @@ Every TICK_S, when LUMA_INSTANCE is test and Settings > Movies monitoring is on 
     qBittorrent add) with the movie category and tag ('movie'; LUMA_MOVIE_CATEGORY). Recorded in movies.db
     movie_grabs; a movie with a grab is never grabbed again.
 
-Only test's own watchlist (movies.db) is read; Radarr is never read or written. 4K and Franchise Completer
-stay off (instance.MOVIE_AUTOMATIONS); Roulette follows LUMA_TEST_ALLOW. No import or rename here (piece 4).
+Only Luma's own watchlist (movies.db) is read; Radarr is never read or written. The Radarr builds of 4K and
+Franchise Completer stay off (instance.MOVIE_AUTOMATIONS). No import or rename here (piece 4).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ DEFAULT_RUNTIME = 110
 MOVIE_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
 SECTION = 'movies'
 AUTO_PURPOSE = 'backlog'            # search_log's label (LOG_PURPOSE); guard purpose is 'movie' via section
-JOB = 'movie_grab'                  # the instance job for a movie add on test (instance.scoped_add)
+JOB = 'movie_grab'                  # the job a movie add runs as (instance.scoped_add)
 CATEGORY_ENV = 'LUMA_MOVIE_CATEGORY'              # the same name piece 4's import watches
 DEFAULT_CATEGORY = 'movie'
 TZ = ZoneInfo('America/New_York')
@@ -73,15 +73,8 @@ def ensure(conn) -> None:
         conn.execute('ALTER TABLE movie_scan ADD COLUMN cinema_date TEXT')
 
 
-def on_test() -> bool:
-    """LUMA_INSTANCE is exactly 'test' (a fail-closed 'test' from a typo or an unset value does not count)."""
-    return instance.is_test() and instance.opt_ins_honored()
-
-
 def enabled() -> bool:
-    """Test only, and Settings > Movies monitoring on."""
-    if not on_test():
-        return False
+    """Settings > Movies monitoring on."""
     try:
         return bool(ms.view()['monitoring'])
     except Exception:                                 # noqa: BLE001
@@ -90,8 +83,7 @@ def enabled() -> bool:
 
 def category() -> str:
     """v324: the qBit category AND tag for every movie grab (Genre Roulette, monitoring, manual release):
-    exactly the one normal luma-test movie grabs use (qbit_owner.tag_name(), the tag the library mover
-    imports). The old default 'movie' (LUMA_MOVIE_CATEGORY) was watched by nothing, so GR grabs sat unimported."""
+    exactly the one manual movie grabs use (qbit_owner.tag_name(), the tag the library mover imports). The old default 'movie' (LUMA_MOVIE_CATEGORY) was watched by nothing, so GR grabs sat unimported."""
     from app import qbit_owner
     return qbit_owner.tag_name()
 
@@ -426,7 +418,7 @@ def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] =
     import requests
     from app import library_mover as mover, tracker_sources, tv_grab
     now = time.time() if now is None else now
-    if not on_test() or not instance.writes_allowed(JOB):
+    if not instance.writes_allowed(JOB):
         return {'ok': False, 'error': OFF, 'blocked': True}
     with ms.connect() as conn:
         ensure(conn)
@@ -695,8 +687,8 @@ def tick(now: Optional[float] = None) -> Dict[str, Any]:
 
 
 def start() -> bool:
-    """The background loop (test only). Prod never starts it."""
-    if _started['on'] or not on_test():
+    """The background loop."""
+    if _started['on']:
         return False
     _started['on'] = True
 
@@ -708,7 +700,7 @@ def start() -> bool:
                 logger.exception('Movie scanner pass failed')
             time.sleep(TICK_S)
     threading.Thread(target=loop, name='movie-scanner', daemon=True).start()
-    logger.info('Movie scanner started (test install)')
+    logger.info('Movie scanner started')
     return True
 
 

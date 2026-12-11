@@ -664,8 +664,7 @@ def _loop() -> None:
 
 
 def start() -> bool:
-    from app import movie_scanner
-    if _started['on'] or not movie_scanner.on_test():     # test install only, like Genre Roulette
+    if _started['on']:
         return False
     _started['on'] = True
     _boot['at'] = time.time()

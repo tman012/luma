@@ -57,7 +57,7 @@ ALLOWED_PATHS = frozenset({
     '/api/rooms',
     # v237: Settings > Home screen hero source and count (PUT is admin-only; the route checks).
     '/api/settings/hero',
-    # v202 the native movie watchlist (test instance only; the routes check).
+    # v202 the native movie watchlist.
     '/api/movies/watchlist',
     # v252 Settings > Automation > Genre Roulette (owner only; changes and runs the signed-in owner; the routes check).
     '/api/settings/automation/genre-roulette',
@@ -121,7 +121,7 @@ DETAIL_READ_PREFIXES = (
     # v217: prod 1b4ea74's reviews (the popup's 'Cast & Reviews' and the RT score fill). Keyless RT reads.
     '/api/reviews/top', '/api/rt/reviews',
 )
-# v180: prod's library ownership (Plex match) on test. These are the routes the
+# v180: library ownership (Plex match). These are the routes the
 # owned Play/Watch and Home's owned orbs read; every one was already on above
 # (no new allowance). All are reads: GET, plus the batch check's POST body query.
 # tests/test_v180_ownership_routes.py keeps them reads and off the gated list.
@@ -191,7 +191,7 @@ def enabled() -> bool:
     return True
 
 
-# v265: prod's legacy room/device test and pair routes (main.py) have no owner check; test's Pair is
+# v265: prod's legacy room/device test and pair routes (main.py) have no owner check; Luma's Pair is
 # rooms_setup's owner-only POST /api/rooms/<id>/connect, so these stay closed.
 _ROOMS_LEGACY = re.compile(r'^/api/rooms/[^/]+/(?:devices/[^/]+/)?(?:test|pair)/?$')
 # v265: prod's Rooms sheet (Now Playing: a Plex read) and its remote (the route checks the signed-in owner).

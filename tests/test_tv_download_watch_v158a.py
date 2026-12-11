@@ -1,4 +1,4 @@
-"""v158a TV download watch: only luma-test-tv torrents, through the mover's transfer
+"""v158a TV download watch: only luma-tv torrents, through the mover's transfer
 (hardlink/copy, never overwrite, never delete), linked in tv.db on the same pass."""
 import datetime as dt
 import os
@@ -52,9 +52,8 @@ def _release_names(monkeypatch):
 def dl(scanned, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(lm, 'STABLE_WAIT_S', 0)
     monkeypatch.setattr(lm, 'MIN_VIDEO_BYTES', 10)
-    monkeypatch.delenv('LUMA_TEST_TV_TAG', raising=False)
     monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')              # v158b: on prod the watch is a setting (off)
+    monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     monkeypatch.setenv('LUMA_REMOTE_MOVER', '0')             # local mover: the temp library is not /media
     from app import tv_plex                                   # v158c: no Plex keys left by an earlier test
     monkeypatch.setattr(tv_plex, '_have', set())
@@ -73,7 +72,7 @@ def dl(scanned, tmp_path, monkeypatch):  # noqa: F811
     return e
 
 
-def grab(e, h, name, files, tags='luma-test-tv', progress=1.0):
+def grab(e, h, name, files, tags='luma-tv', progress=1.0):
     d = e.root / name
     d.mkdir(parents=True, exist_ok=True)
     for f in files:
@@ -103,7 +102,7 @@ def _on(season, episode):
 def test_imports_only_the_tv_tag_and_links_the_card_on_the_same_pass(dl):
     _on(2, 3)
     src = grab(dl, H1, 'Severance.S02E03.1080p.WEB-DL.DDP5.1-GRP', ['Severance.S02E03.1080p.WEB-DL.DDP5.1-GRP.mkv'])
-    other = grab(dl, H2, 'Severance.S02E04.1080p.WEB-DL-GRP', ['Severance.S02E04.1080p.WEB-DL-GRP.mkv'], tags='luma-test')
+    other = grab(dl, H2, 'Severance.S02E04.1080p.WEB-DL-GRP', ['Severance.S02E04.1080p.WEB-DL-GRP.mkv'], tags='luma-movies')
     prod = grab(dl, H3, 'Severance.S02E06.1080p.WEB-DL-GRP', ['Severance.S02E06.1080p.WEB-DL-GRP.mkv'], tags='sonarr')
     assert _down(2, 3) is False
     before_src = {p: p.stat().st_mtime_ns for d in (src, other, prod) for p in d.iterdir()}
@@ -115,8 +114,8 @@ def test_imports_only_the_tv_tag_and_links_the_card_on_the_same_pass(dl):
     assert {p: p.stat().st_mtime_ns for d in (src, other, prod) for p in d.iterdir()} == before_src   # sources untouched
     assert not (dl.lib / 'Severance (2022)' / 'Season 02' / 'Severance.S02E04.1080p.WEB-DL-GRP.mkv').exists()
     assert all(m == 'GET' or u.endswith('/api/v2/auth/login') for m, u, _ in dl.q.calls)    # reads only (+ sign-in)
-    assert [c[2] for c in dl.q.calls if c[1].endswith('/torrents/info')] == [{'category': 'luma-test-tv', 'filter': 'completed'},
-                                                                          {'tag': 'luma-test-tv', 'filter': 'completed'}]
+    assert [c[2] for c in dl.q.calls if c[1].endswith('/torrents/info')] == [{'category': 'luma-tv', 'filter': 'completed'},
+                                                                          {'tag': 'luma-tv', 'filter': 'completed'}]
     st = tv_downloads.status(H1)
     assert st['state'] == 'imported' and st['files'][0]['linked'] is True
     assert tv_downloads.status(H2) is None and tv_downloads.status(H3) is None
@@ -142,61 +141,22 @@ def test_never_overwrites_and_waits_while_incomplete_or_unwritable(dl, monkeypat
     assert tv_downloads.status(H1)['files'][0]['how'] == 'exists'
 
 
-def test_off_on_test_unless_allowed_by_default_and_unknown_shows_wait(dl, monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    assert instance.writes_allowed('tv_import')                                          # allowed by default (tag-scoped)
+def test_unknown_shows_wait(dl, monkeypatch):
+    assert instance.writes_allowed('tv_import')
     grab(dl, H1, 'Nobody.Knows.This.S01E01.1080p.WEB-DL-GRP', ['Nobody.Knows.This.S01E01.1080p.WEB-DL-GRP.mkv'])
     dl.tick()
     assert tv_downloads.status(H1)['state'] == 'waiting' and tv_downloads.status(H1)['error'] == tv_downloads.NO_SHOW
-    monkeypatch.setattr(instance, 'TEST_DEFAULT_ALLOWED', frozenset({'mover'}))
-    dl.q.calls.clear()
-    assert dl.tick() == {'checked': 0, 'imported': 0} and dl.q.calls == []
 
 
 def test_the_tv_tag_can_never_be_the_movie_tag_or_an_app_category(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    for bad in ('luma-test', 'sonarr', 'tv', 'bad,tag', ''):
-        monkeypatch.setenv('LUMA_TEST_TV_TAG', bad)
-        assert tv_downloads.tag_name() == 'luma-test-tv'
-    monkeypatch.setenv('LUMA_TEST_TV_TAG', 'my-tv')
+    for bad in ('luma-movies', 'sonarr', 'tv', 'bad,tag', ''):
+        monkeypatch.setenv('LUMA_TV_CATEGORY', bad)
+        assert tv_downloads.tag_name() == 'luma-tv'
+    monkeypatch.setenv('LUMA_TV_CATEGORY', 'my-tv')
     assert tv_downloads.tag_name() == 'my-tv'
 
 
 # ------------------------------------------------------------------ v158b (PM rulings 2 and 4, Reviewer M2)
-
-def test_v158b_category_comes_from_the_instance_and_never_takes_the_others(monkeypatch):
-    monkeypatch.delenv('LUMA_TEST_TV_TAG', raising=False)
-    monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    assert (tv_downloads.category(), tv_downloads.other_category()) == ('luma-test-tv', 'luma-tv')
-    mine = {'category': 'luma-test-tv', 'tags': ''}
-    assert tv_downloads.is_mine(mine) and tv_downloads.is_mine({'category': '', 'tags': 'luma-test-tv'})
-    assert not tv_downloads.is_mine({'category': 'luma-tv', 'tags': 'luma-test-tv'})       # carries prod's
-    assert not tv_downloads.is_mine({'category': 'luma-test-tv', 'tags': 'luma-tv'})
-    assert not tv_downloads.is_mine({'category': 'tv', 'tags': 'sonarr'})
-    monkeypatch.setenv('LUMA_INSTANCE', 'prod')
-    assert (tv_downloads.category(), tv_downloads.other_category()) == ('luma-tv', 'luma-test-tv')
-    assert not tv_downloads.is_mine(mine) and tv_downloads.is_mine({'category': 'luma-tv', 'tags': ''})
-    monkeypatch.setenv('LUMA_TV_CATEGORY', 'luma-test-tv')                                 # may never be test's
-    assert tv_downloads.category() == 'luma-tv'
-    monkeypatch.setenv('LUMA_TV_CATEGORY', 'house-tv')
-    assert tv_downloads.category() == 'house-tv'
-
-
-def test_v158b_prod_watch_is_off_unless_the_setting_is_on(dl, monkeypatch):
-    from app import tv_settings
-    _on(2, 3)
-    monkeypatch.setenv('LUMA_INSTANCE', 'prod')
-    grab(dl, H1, 'Severance.S02E03.1080p.WEB-DL-GRP', ['Severance.S02E03.1080p.WEB-DL-GRP.mkv'], tags='luma-tv')
-    assert not tv_downloads.watch_enabled()
-    assert dl.tick() == {'checked': 0, 'imported': 0} and dl.q.calls == []
-    assert tv_downloads.start() is False
-    st = tv_settings.load()
-    st['automation']['import_enabled'] = True
-    tv_settings.save(st)
-    assert tv_downloads.watch_enabled()
-    assert dl.tick() == {'checked': 1, 'imported': 1}
-    assert {c[2].get('category') or c[2].get('tag') for c in dl.q.calls if c[0] == 'GET' and 'info' in c[1]} == {'luma-tv'}
 
 
 def test_v158b_no_space_uses_the_movers_rule_once_then_retry(dl, monkeypatch):

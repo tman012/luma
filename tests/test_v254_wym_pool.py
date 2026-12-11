@@ -344,13 +344,11 @@ def test_refresh_now_is_single_flight(svc):
 # ---------------------------------------------------------------- the exemption
 
 def test_daily_missing_is_data_dir_only_not_gated():
-    assert 'daily_missing' not in instance.GATED and instance.data_dir_only('daily_missing')
+    assert instance.writes_allowed('daily_missing') and instance.data_dir_only('daily_missing')
     assert all(job != 'daily_missing' for _, job in instance.ENDPOINTS)
 
 
-def test_the_refresher_starts_on_test(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
+def test_the_refresher_starts(monkeypatch):
     from app.automation import wym_full
     monkeypatch.setattr(dm, '_thread_started', False)
     monkeypatch.setattr(wym_full, '_thread_started', False)

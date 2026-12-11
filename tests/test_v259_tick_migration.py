@@ -3,7 +3,7 @@ never blocks scheduling, the feed poll or the due searches. Trackers are fakes (
 import logging
 
 from app import tv_search, tv_settings, tv_store
-from tests.test_tv_search_v158b import allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 
 
@@ -19,7 +19,6 @@ def _bad_row(env):
 
 
 def test_a_bad_row_in_the_migration_never_blocks_scheduling_or_the_feed(env, monkeypatch, caplog):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto()
     monkeypatch.setattr(tv_search, 'refresh', lambda now: 0)
     feeds = []
@@ -36,7 +35,6 @@ def test_a_bad_row_in_the_migration_never_blocks_scheduling_or_the_feed(env, mon
 
 
 def test_the_migration_is_not_retried_on_every_tick(env, monkeypatch):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto()
     monkeypatch.setattr(tv_search, 'refresh', lambda now: 0)
     monkeypatch.setattr(tv_search, 'feed', lambda now: {'grabbed': 0})
@@ -50,7 +48,6 @@ def test_the_migration_is_not_retried_on_every_tick(env, monkeypatch):  # noqa: 
     tv_search.tick(now=2_000_000_000.0)
     assert tv_store.get_meta(tv_search.MIGRATED_KEY)
     monkeypatch.undo()
-    allow_grabs(monkeypatch)
     real = []
     monkeypatch.setattr(tv_search, 'refresh', lambda now: 0)
     monkeypatch.setattr(tv_search, 'feed', lambda now: {'grabbed': 0})
@@ -61,7 +58,6 @@ def test_the_migration_is_not_retried_on_every_tick(env, monkeypatch):  # noqa: 
 
 
 def test_even_when_marking_fails_the_tick_still_schedules(env, monkeypatch, caplog):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto()
     monkeypatch.setattr(tv_search, 'refresh', lambda now: 0)
     monkeypatch.setattr(tv_search, 'feed', lambda now: {'grabbed': 0})

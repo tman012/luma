@@ -21,7 +21,6 @@ H3 = 'd' * 40
 
 @pytest.fixture
 def rec(env, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     monkeypatch.setitem(ir._cfg, 'db_path', str(tmp_path / 'store' / ir.DB_NAME))
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
@@ -56,7 +55,7 @@ def _heat(env):  # noqa: F811
 # ------------------------------------------------------------------ matching
 
 def test_owned_names_come_from_the_code_not_a_hardcoded_list(rec, monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'qa-box')
     monkeypatch.setenv('LUMA_MOVIE_CATEGORY', 'films')
     names = {n.casefold() for n in ir.owned_names()}
     assert {'qa-box', 'films', tv_downloads.category().casefold()} <= names
@@ -64,7 +63,6 @@ def test_owned_names_come_from_the_code_not_a_hardcoded_list(rec, monkeypatch):
     assert ir.is_owned({'hash': H2, 'category': 'films'}, set())
     assert not ir.is_owned({'hash': H2, 'category': 'radarr', 'tags': ''}, set())
     assert ir.is_owned({'hash': H2, 'category': 'radarr', 'tags': ''}, {H2})          # a hash a mover job tracks
-    assert not ir.is_owned({'hash': H2, 'category': tv_downloads.other_category()}, {H2})  # the other install's
 
 
 def test_done_job_is_already_imported_and_untouched(rec, caplog):
@@ -85,7 +83,7 @@ def test_matched_by_file_in_library_and_by_tmdb_of_another_grab(rec, tmp_path):
     movie_grabs.mark_imported(H2, path=str(f), now=NOW)
     movie_grabs.record(3082, 'Heat.1995.1080p', H3, now=NOW)
     movie_grabs.set_state(H3, 'failed', error=HOST_500, now=NOW - 3600)
-    t = {'hash': H3, 'name': 'Heat.1995.1080p', 'tags': 'luma-test', 'category': 'luma-test', 'progress': 1,
+    t = {'hash': H3, 'name': 'Heat.1995.1080p', 'tags': 'luma-movies', 'category': 'luma-movies', 'progress': 1,
          'state': 'stalledUP'}
     out = rec.run(ts=[t])
     assert out['already_imported'] == 1 and movie_grabs.by_hash(H3)['state'] == 'failed'
@@ -119,7 +117,7 @@ def test_only_imported_dismissed_or_qa_disposable_are_terminal(rec):
     _skip_job(H1, 'episode not monitored')                     # a user dismissal
     assert rec.run(now=NOW + 3600)['requeued'] == 0 and job(H1)['state'] == 'skipped'
     _skip_job(H1, 'ENOENT')
-    rec.q.torrents[H1]['tags'] = 'luma-test, qa-disposable'    # a QA disposable
+    rec.q.torrents[H1]['tags'] = 'luma-movies, qa-disposable'    # a QA disposable
     out = rec.run(now=NOW + 7200)
     assert out['requeued'] == 0 and job(H1)['state'] == 'skipped'
 
@@ -153,7 +151,7 @@ def test_failed_movie_grab_is_requeued_for_movie_import(rec, tmp_path):
     assert mi.save_settings({'root': str(lib)}) == {}
     movie_grabs.record(3082, 'Heat.1995', H2, now=NOW)
     movie_grabs.set_state(H2, 'failed', error='helper socket unreachable', now=NOW - 3600)
-    t = {'hash': H2, 'name': 'Heat.1995', 'tags': 'luma-test', 'category': 'luma-test', 'progress': 1,
+    t = {'hash': H2, 'name': 'Heat.1995', 'tags': 'luma-movies', 'category': 'luma-movies', 'progress': 1,
          'state': 'stalledUP', 'amount_left': 0}
     assert rec.run(ts=[t])['requeued'] == 1 and movie_grabs.by_hash(H2)['state'] == 'grabbed'
     assert rec.run(ts=[t], now=NOW + 1)['skipped'] == 1                       # now queued in movie import
@@ -390,7 +388,7 @@ def test_young_or_present_grab_or_empty_qbit_is_not_lost(rec):
     _tv_grab_row(H2, at=NOW - 60)                                               # < 5 min old
     _tv_grab_row(H3)
     assert rec.run(ts=[])['lost'] == 0                                          # qBit lists nothing: restarting
-    present = {'hash': H3, 'name': 'x', 'category': 'luma-test-tv', 'tags': '', 'progress': 0.4, 'state': 'downloading'}
+    present = {'hash': H3, 'name': 'x', 'category': 'luma-tv', 'tags': '', 'progress': 0.4, 'state': 'downloading'}
     assert rec.run(ts=[present])['lost'] == 0
     assert _grab_state(H2)['state'] == _grab_state(H3)['state'] == 'downloading'
 

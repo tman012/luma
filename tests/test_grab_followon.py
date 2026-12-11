@@ -3,7 +3,7 @@ added nothing new (every file already there) sends no push."""
 import pytest
 
 from app import tv_downloads, tv_grab, tv_safety, tv_search
-from tests.test_tv_search_v158b import _auto, allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, fake_tmdb, lib, owner, scanned, store, tv_env  # noqa: F401 (fixtures)
 
 
@@ -16,7 +16,6 @@ def _two_trackers(monkeypatch):
 
 @pytest.mark.parametrize('reply', [{'ok': False, 'error': 'qBittorrent refused the torrent'}, {'ok': True, 'hash': 'x'}])
 def test_feed_second_tracker_cannot_regrab_episode_in_same_run(env, monkeypatch, reply):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto(feed=True)
     _two_trackers(monkeypatch)
     env.results = [item('Severance.S02E04.1080p.WEB-DL-B')]
@@ -29,7 +28,6 @@ def test_feed_second_tracker_cannot_regrab_episode_in_same_run(env, monkeypatch,
 
 
 def test_feed_blocked_or_no_client_does_not_claim(env, monkeypatch):  # noqa: F811
-    allow_grabs(monkeypatch)
     _auto(feed=True)
     _two_trackers(monkeypatch)
     env.results = [item('Severance.S02E04.1080p.WEB-DL-B')]

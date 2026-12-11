@@ -14,7 +14,7 @@ from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
-from tests.test_tv_search_v158b import T, allow_grabs, env, eps, item, sev  # noqa: F401
+from tests.test_tv_search_v158b import T, env, eps, item, sev  # noqa: F401
 
 SITE = {'id': 1, 'name': 'IPT', 'type': 'iptorrents', 'url': 'https://iptorrents.com'}
 GEN = {'id': 2, 'name': 'Indexer', 'type': 'torznab', 'url': 'https://idx.example.org'}
@@ -159,9 +159,7 @@ class FakeQbit:
 
 @pytest.fixture
 def qenv(scanned, monkeypatch):  # noqa: F811
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-    monkeypatch.delenv('LUMA_TEST_TV_TAG', raising=False)
+    monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     monkeypatch.delenv('LUMA_TV_CATEGORY', raising=False)
     lm.init(settings=Settings())
     tv_grab._have_category.clear()
@@ -182,8 +180,8 @@ def test_first_grab_creates_the_missing_category_then_adds(qenv):
     ops = [c[1] for c in q.calls if c[1] != 'auth/login']
     assert ops == ['torrents/categories', 'torrents/createCategory', 'torrents/add']
     create = [c for c in q.calls if c[1] == 'torrents/createCategory'][0][2]
-    assert create == {'category': 'luma-test-tv'}                             # no save path
-    assert q.torrents[0]['category'] == q.torrents[0]['tags'] == 'luma-test-tv'
+    assert create == {'category': 'luma-tv'}                             # no save path
+    assert q.torrents[0]['category'] == q.torrents[0]['tags'] == 'luma-tv'
     q.calls.clear()                                                           # checked once per run
     out = _grab(q, qenv, 'Severance.S02E04.1080p.WEB-DL-B', payload=T2, ep=4)   # RC-MOBLAND: E03 is claimed now
     assert out['ok'] and not out.get('existing') and len(q.torrents) == 2
@@ -191,7 +189,7 @@ def test_first_grab_creates_the_missing_category_then_adds(qenv):
 
 
 def test_an_existing_category_is_not_created_again(qenv):
-    q = FakeQbit({'luma-test-tv': {}})
+    q = FakeQbit({'luma-tv': {}})
     assert _grab(q, qenv)['ok']
     assert 'torrents/createCategory' not in [c[1] for c in q.calls]
 
@@ -204,7 +202,7 @@ def test_category_failure_adds_nothing_and_shows_on_the_job(qenv, fail):
         want = tv_grab.CATEGORY_UNREAD
     else:
         q.fail_create = fail
-        want = "Couldn't create the qBittorrent category luma-test-tv"
+        want = "Couldn't create the qBittorrent category luma-tv"
     out = _grab(q, qenv)
     assert out == {'ok': False, 'error': want}
     assert q.torrents == [] and 'torrents/add' not in [c[1] for c in q.calls]   # no half-added torrent
@@ -227,7 +225,7 @@ def test_a_409_race_where_the_category_now_exists_is_fine(qenv):
 
         def p(url, data=None, files=None, **kw):
             if url.endswith('/torrents/createCategory'):
-                q.cats['luma-test-tv'] = {}
+                q.cats['luma-tv'] = {}
                 return Resp(409, 'Fails.')
             return post(url, data, files, **kw)
         s.post = p
@@ -241,43 +239,6 @@ def test_an_unexpected_error_in_the_category_step_never_crashes(qenv, monkeypatc
     q = FakeQbit()
     out = _grab(q, qenv)
     assert out['ok'] is False and 'category' in out['error'] and q.torrents == []
-
-
-def test_write_guard_lets_only_this_category_be_created(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-    sent = []
-
-    def fake_send(self, request, **kw):
-        sent.append(request.url)
-        r = requests.Response()
-        r.status_code = 200
-        r._content = b'Ok.'
-        return r
-    monkeypatch.setattr(requests.Session, 'send', fake_send)
-    instance.uninstall_write_guard()
-    monkeypatch.setattr(instance, '_installed', {'on': False})
-    instance.install_write_guard()
-    try:
-        s = requests.Session()
-        cc = 'http://qbit/api/v2/torrents/createCategory'
-        with pytest.raises(instance.WritesBlocked):
-            s.post(cc, data={'category': 'luma-test-tv'})                    # no scope
-        with instance.scoped_add('tv_grab', 'luma-test-tv'):
-            s.post(cc, data={'category': 'luma-test-tv'})
-            for bad in ({'category': 'luma-tv'}, {'category': 'luma-test-tv', 'savePath': '/data'}):
-                with pytest.raises(instance.WritesBlocked):
-                    s.post(cc, data=bad)
-            for other in ('editCategory', 'removeCategories'):
-                with pytest.raises(instance.WritesBlocked):
-                    s.post(f'http://qbit/api/v2/torrents/{other}', data={'category': 'luma-test-tv'})
-        monkeypatch.setenv('LUMA_TEST_ALLOW', '')
-        with instance.scoped_add('tv_grab', 'luma-test-tv'):
-            with pytest.raises(instance.WritesBlocked):                       # tv_grab off
-                s.post(cc, data={'category': 'luma-test-tv'})
-        assert len(sent) == 1
-    finally:
-        instance.uninstall_write_guard()
 
 
 # ------------------------------------------------------------------ ruling 2: the job list
@@ -330,7 +291,7 @@ BODY = {'download_url': '/api/trackers/release/' + 'x' * 20, 'title': 'Severance
 def test_popup_grab_goes_through_luma_with_the_tv_category(popup, qenv, owner):  # noqa: F811
     r = _post(owner, BODY)
     assert r.status_code == 200 and r.get_json()['ok'] is True
-    assert popup.torrents[0]['category'] == popup.torrents[0]['tags'] == 'luma-test-tv'
+    assert popup.torrents[0]['category'] == popup.torrents[0]['tags'] == 'luma-tv'
     g = rows('SELECT * FROM grabs')[0]
     assert (g['series_id'], g['origin'], g['season_number']) == (qenv, 'manual', 2)
     assert json.loads(g['episode_ids']) == [eps(qenv, 2)[3]]
@@ -346,13 +307,6 @@ def test_popup_grab_goes_through_luma_with_the_tv_category(popup, qenv, owner): 
     assert r.get_json()['ok'] is True, r.get_json()                                        # a season: every episode of it
     g = rows('SELECT * FROM grabs')[0]
     assert sorted(json.loads(g['episode_ids'])) == sorted(eps(qenv, 2).values())
-
-
-def test_popup_grab_is_off_on_test_by_default_and_never_falls_back(popup, owner, monkeypatch):  # noqa: F811
-    monkeypatch.delenv('LUMA_TEST_ALLOW')
-    out = _post(owner, BODY).get_json()
-    assert out == {'ok': False, 'error': tv_grab.OFF, 'blocked': True, 'fallback': False}
-    assert popup.calls == []
 
 
 def test_popup_grab_link_failure_offers_the_sonarr_fallback(qenv, owner, monkeypatch, known_token):  # noqa: F811
@@ -459,41 +413,12 @@ def test_v9_keeps_none_when_the_owner_picked_episodes_by_hand(tv_env):  # noqa: 
 
 @pytest.fixture
 def bare_env(monkeypatch, tmp_path):
-    for k in ('LUMA_INSTANCE', 'LUMA_TEST_QBIT_TAG', 'LUMA_TEST_TV_TAG', 'LUMA_TEST_ALLOW', 'LUMA_PORT', 'PORT', 'LUMA_BIND'):
+    for k in ('LUMA_QBIT_TAG', 'LUMA_TV_CATEGORY', 'LUMA_PORT', 'PORT', 'LUMA_BIND'):
         monkeypatch.delenv(k, raising=False)
     d = tmp_path / 'data'
     d.mkdir()
     monkeypatch.setenv('LUMA_DATA_DIR', str(d))
     return d
-
-
-@pytest.mark.parametrize('sign', ['marker', 'port', 'bind', 'env', 'dir'])
-def test_unset_instance_that_looks_like_test_is_treated_as_test(bare_env, monkeypatch, tmp_path, sign, caplog):
-    assert instance.name() == 'prod' and instance.test_signs() == []
-    if sign == 'marker':
-        (bare_env / instance.MARKER).write_text('')
-    elif sign == 'port':
-        monkeypatch.setenv('LUMA_PORT', '5002')
-    elif sign == 'bind':
-        monkeypatch.setenv('LUMA_BIND', '0.0.0.0:5002')
-    elif sign == 'env':
-        monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'luma-test')
-    else:
-        d = tmp_path / 'luma-test-data'
-        d.mkdir()
-        monkeypatch.setenv('LUMA_DATA_DIR', str(d))
-    assert instance.test_signs() and instance.assumed_test() and instance.is_test()
-    for job in ('tv_grab', 'tv_delete_files', 'storage_cleanup', 'qbit', 'arr', 'downloads_guard'):
-        assert not instance.writes_allowed(job)                      # grabs and deletes refused
-    assert tv_grab.allowed() is False and tv_downloads.category() == 'luma-test-tv'
-    monkeypatch.setattr(instance, '_logged', [False])
-    import logging
-    with caplog.at_level(logging.WARNING, logger='app.instance'):
-        instance.log_blocked_once()
-    assert any('LUMA_INSTANCE is not set but this looks like the TEST install' in r.getMessage() for r in caplog.records)
-    monkeypatch.setenv('LUMA_INSTANCE', 'prod')                       # v175 (PM): prod on a test-like host fails closed
-    assert instance.is_test() and not instance.assumed_test() and instance.prod_conflict()
-    assert not any(instance.writes_allowed(j) for j in instance.GATED)
 
 
 @pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')

@@ -1,4 +1,4 @@
-/** v260 Settings > Automation > Downloads guard: prod 1b4ea74's DownloadsGuardCard on the test install. Keeps free
+/** v260 Settings > Automation > Downloads guard: prod 1b4ea74's DownloadsGuardCard. Keeps free
  * space above a floor by deleting finished downloads through qBittorrent (with their files), oldest first, from the
  * chosen trackers in order. Owner only; turning it on, widening what it may delete, Clean up now and the folder
  * need the signed-in owner. Settings save as they change. */
@@ -31,7 +31,7 @@ const rowBtn: CSSProperties = { ...glassBtn, height: 30, width: 30, padding: 0, 
 export const SIGN_IN_TO_CHANGE = 'Sign in to make this change';
 export const SCOPES: { id: Scope; label: string }[] = [
   { id: 'all', label: 'All finished downloads' },
-  { id: 'test_tagged', label: "Only this install's downloads" },
+  { id: 'luma_only', label: "Only Luma's downloads" },
 ];
 /** Keep downloads newer than: days (prod's 48 hours is the 2-day default); 0 keeps none back. */
 export const AGE_DAYS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30, 60, 90];
@@ -207,7 +207,7 @@ function FolderField({ value, placeholder, bad, onCommit }: { value: string; pla
 
 function StatusPanel({ status, allowed }: { status: DgStatus | null; allowed: boolean }) {
   const ev = status?.evaluation;
-  const st = !allowed ? { text: 'Off on the test instance', color: RED }
+  const st = !allowed ? { text: 'Not available', color: RED }
     : status?.running ? { text: 'Running', color: '#60a5fa' }
       : !ev?.enabled ? { text: 'Off', color: W50 }
         : ev.available === false ? { text: "Can't read the folder", color: RED }

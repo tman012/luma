@@ -1,4 +1,4 @@
-/** Settings > Library paths API (owner only, luma-test builds). */
+/** Settings > Library paths API (owner only). */
 import { apiFetch } from '@/apiClient';
 import { SAVE_FAILED } from '@/utils/messages';
 

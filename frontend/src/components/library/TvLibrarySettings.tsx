@@ -1,4 +1,4 @@
-/** Settings > TV (owner only, luma-test builds), docs/design/tv.md: the "TV"
+/** Settings > TV (owner only), docs/design/tv.md: the "TV"
  * title row with Series | Calendar | Import | Libraries | Options (in the URL as ?view=,
  * so Back works), Search under it, and the view. Calendar (the default) shows
  * the week's episodes by air date; Search finds library shows and TMDB shows

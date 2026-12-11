@@ -96,8 +96,6 @@ def test_every_redirect_hop_is_charged_and_a_refusal_stops_the_fetch(signed_in, 
 # ------------------------------------------------------------------ (2) the scoped add
 
 def _guarded(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
     sent = []
 
     def fake_send(self, request, **kw):
@@ -111,32 +109,6 @@ def _guarded(monkeypatch):
     monkeypatch.setattr(instance, '_installed', {'on': False})
     instance.install_write_guard()
     return sent
-
-
-def test_scoped_add_refuses_duplicated_keys_and_a_query_string(monkeypatch):
-    sent = _guarded(monkeypatch)
-    try:
-        s = requests.Session()
-        add = 'http://qbit/api/v2/torrents/add'
-        ok = {'urls': 'magnet:?', 'category': 'luma-test-tv', 'tags': 'luma-test-tv', 'autoTMM': 'false'}
-        with instance.scoped_add('tv_grab', 'luma-test-tv'):
-            s.post(add, data=ok)
-            for bad in ([('urls', 'magnet:?'), ('category', 'luma-test-tv'), ('category', 'luma-tv'), ('tags', 'luma-test-tv')],
-                        [('urls', 'magnet:?'), ('category', 'luma-test-tv'), ('tags', 'luma-test-tv'), ('tags', 'luma-tv')]):
-                with pytest.raises(instance.WritesBlocked):
-                    s.post(add, data=bad)
-            with pytest.raises(instance.WritesBlocked):
-                s.post(add + '?category=luma-tv', data=ok)
-            with pytest.raises(instance.WritesBlocked):
-                s.post(add, params={'savepath': '/x'}, data=ok)
-            with pytest.raises(instance.WritesBlocked):                               # multipart duplicate too
-                s.post(add, files={'torrents': ('r.torrent', b'd'), 'category': (None, 'luma-tv')},
-                       data={'category': 'luma-test-tv', 'tags': 'luma-test-tv'})
-            with pytest.raises(instance.WritesBlocked):
-                s.post('http://qbit/api/v2/torrents/createCategory?savePath=/x', data={'category': 'luma-test-tv'})
-        assert len(sent) == 1
-    finally:
-        instance.uninstall_write_guard()
 
 
 def test_tv_grab_marks_its_own_auto_grabs_automatic(monkeypatch):

@@ -1,4 +1,4 @@
-"""v252 Settings > Automation > Genre Roulette routes (luma-test builds; owner only; changes, runs and
+"""v252 Settings > Automation > Genre Roulette routes (owner only; changes, runs and
 previews need the signed-in owner: the implicit LAN owner gets 401).
 
 GET  /api/settings/automation/genre-roulette           {settings, genres, profiles, imdb_active, status, history, list_size}

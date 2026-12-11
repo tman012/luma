@@ -2,7 +2,7 @@
  * widening needs the signed-in owner) and prod's /api/downloads-guard/* status, trackers, preview and run. */
 import { apiFetch } from '@/apiClient';
 
-export type Scope = 'all' | 'test_tagged';
+export type Scope = 'all' | 'luma_only';
 export interface DgSettings {
   enabled: boolean; check_interval_minutes: number; min_free_gb: number; reclaim_gb: number; daily_cap_gb: number;
   max_run_gb: number; trackers: string[]; pill_gb: number; min_age_days: number; min_seed_hours: number;

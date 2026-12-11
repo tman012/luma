@@ -90,7 +90,7 @@ def test_movie_grab_on_native_release_token_only(signed_in, env, hosts, kind):  
         assert s not in body
     added = env['qbit'].added[-1]
     assert added['files']['torrents'][1] == torrent_bytes()          # the server fetched it; qBit fetched nothing
-    assert added['data']['category'] == app.main._qbit_app_category()             # Luma's own category
+    assert added['data']['category'] == added['data']['tags'] == 'luma-movies'   # Luma's movie tag
     assert env['qbit'].fetched == []
     assert env['tracked'][-1][1]['tmdb_id'] == TMDB['tmdb_id'] and env['tracked'][-1][1]['media_type'] == 'movie'
     assert env['origins'][-1][1]['download_url'] == rels[0]['download_url']

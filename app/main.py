@@ -150,8 +150,7 @@ static_folder = os.environ.get('FLASK_STATIC_FOLDER') or '/app/static'
 # basename, so FLASK_STATIC_FOLDER=/x/assets would move /static/* to /assets/*.
 app = Flask(__name__, static_folder=static_folder, static_url_path='/static')
 
-# LUMA_INSTANCE=test: writer jobs off by default; the write-call gate and the
-# manual-endpoint gate (app/instance.py). Prod: no-op.
+# What Luma may change: the write-call gate and the manual-endpoint gate (app/instance.py).
 from app import instance as _instance  # noqa: E402
 _instance.init_app(app)
 
@@ -690,7 +689,7 @@ def start_services(app_instance):
         except Exception as e:
             logger.error(f"Failed to start the Trakt rails warm-up: {type(e).__name__}")
         # v260 Downloads guard: the instance gate decides whether the scheduler runs at all
-        # (LUMA_INSTANCE=test: off unless LUMA_TEST_ALLOW names downloads_guard); then each pass
+        # (instance.writes_allowed); then each pass
         # does anything only while Settings > Automation > Downloads guard is on.
         try:
             from app.downloads_guard import startup_seed_and_log
@@ -2467,7 +2466,7 @@ def cleanup_downloads_storage():
 
     Body: {"target_bytes": <int>} — defaults to 100 GiB. Destructive and not
     undoable; the UI gates it behind an explicit confirm. Owner only, and
-    nothing is deleted while qBittorrent can't be read (the test install's
+    nothing is deleted while qBittorrent can't be read (Luma's
     downloads in a shared client can't be told apart without it).
 
     A destructive file action (PM ruling): only the owner signed in with a
@@ -5183,8 +5182,8 @@ def _signup_open() -> bool:
     return False
 
 
-MOVIE_GRAB_JOB = 'movie_grab'          # v171+: instance job for a movie add on the test instance
-MOVIE_GRAB_OFF = 'Grabs are off on the test instance'
+MOVIE_GRAB_JOB = 'movie_grab'          # v171+: the job a movie add runs as
+MOVIE_GRAB_OFF = 'Grabs are off'
 
 
 def _qbit_app_category() -> str:
@@ -10213,7 +10212,7 @@ def _track_grab(torrent_hash, tmdb_data, torrent_name=None):
 
     v300: never hand TV to library_mover / AutoRenamer — that path hard-skips
     TV (error=tv) and leaves packs orphaned under the movie tag. TV grabs go
-    through tv_grab (luma-test-tv / luma-tv) instead.
+    through tv_grab (luma-tv) instead.
     """
     mt = ((tmdb_data or {}).get('media_type') or '').lower()
     if mt in ('tv', 'show', 'series'):
@@ -10226,7 +10225,7 @@ def _track_grab(torrent_hash, tmdb_data, torrent_name=None):
 def _downloads_add_tv(data):
     """Route a Sources TV grab that landed on /api/downloads/add through tv_grab.
 
-    Sets qBit category+tag to this instance's TV name (luma-test-tv on test),
+    Sets qBit category+tag to Luma's TV name (luma-tv),
     ensures the series exists, writes a tv.db grabs row. Never calls
     library_mover (which would skip with error=tv).
     """
@@ -10325,22 +10324,18 @@ def add_torrent_to_qbittorrent():
 
         if not torrent_url:
             return jsonify({'error': 'Missing torrent_url'}), 400
-        # v300: TV titles must use tv_grab (luma-test-tv), never the movie tag + library_mover
+        # v300: TV titles must use tv_grab (luma-tv), never the movie tag + library_mover
         # skip path (error=tv). Route here when Sources still posts TV to this endpoint.
         mt = ((tmdb_data or {}).get('media_type') or '').lower()
         if mt in ('tv', 'show', 'series'):
             return _downloads_add_tv(data)
-        # v171+ (Reviewer, test must not steal from prod): on the test instance a movie add is the
-        # 'movie_grab' job and goes through instance.scoped_add with the test tag as category and
-        # tag, like TV grabs, so it can only ever create a luma-test torrent. Prod: unchanged.
-        # Refused before any link is fetched or qBit is contacted.
-        test_tag = None
-        if _instance.is_test():
-            if not _instance.writes_allowed(MOVIE_GRAB_JOB):
-                return jsonify({'error': MOVIE_GRAB_OFF}), 403
-            from app.qbit_owner import tag_name
-            test_tag = tag_name()
-        add_category = test_tag or _qbit_app_category()
+        # A movie add is the 'movie_grab' job: Luma's movie tag as category and tag, so the library mover
+        # files it and nothing else in qBittorrent is touched. Refused before any link is fetched.
+        if not _instance.writes_allowed(MOVIE_GRAB_JOB):
+            return jsonify({'error': MOVIE_GRAB_OFF}), 403
+        from app.qbit_owner import tag_name
+        luma_tag = tag_name()
+        add_category = luma_tag
 
         is_src_link, real_url = _resolve_source_link(torrent_url)
         if is_src_link:
@@ -10504,15 +10499,8 @@ def add_torrent_to_qbittorrent():
         # Add to qBit — upload the validated bytes when we have them, otherwise
         # hand over the magnet URI (qBit resolves magnets via DHT itself).
         add_fields = _qbit_add_fields()
-        if test_tag:
-            add_fields.update(category=test_tag, tags=test_tag)
-        else:
-            # The test install's own torrents carry its tag (shared qBittorrent,
-            # see app/qbit_owner): it moves only those; prod skips them.
-            from app.qbit_owner import tag_name
-            add_fields['tags'] = tag_name()
-        import contextlib as _ctx
-        scope = _instance.scoped_add(MOVIE_GRAB_JOB, test_tag) if test_tag else _ctx.nullcontext()
+        add_fields.update(category=luma_tag, tags=luma_tag)
+        scope = _instance.scoped_add(MOVIE_GRAB_JOB, luma_tag)
 
         # Already in this category: do not upload again. A payload that carries
         # trackers the session is missing gets those URLs added; a private
@@ -10567,7 +10555,7 @@ def add_torrent_to_qbittorrent():
                             session, qbit_url, expected_hash, submit_kind, submit_payload,
                             duplicate=True, sent=True, permit=permit)
         except _instance.WritesBlocked:
-            logger.info('Instance test: movie add refused by the write guard')
+            logger.info('Movie add refused by the write guard')
             return jsonify({'error': MOVIE_GRAB_OFF}), 403
         except Exception as e:
             logger.error(f"qBittorrent add request failed: {type(e).__name__}")
@@ -11821,7 +11809,7 @@ def room_remote(room_id):
         host = (device.get('host', '') if device else '') or room.get('host') or room.get('ip') or ''
         port = (device.get('connectPort') if device else None) or room.get('connectPort') or room.get('adb_port', 5555)
 
-        # v265b / v285: when LUMA_ADB_COMMANDS is set (test), skip Kodi / HA / WoL side
+        # v265b / v285: when LUMA_ADB_COMMANDS is set, skip Kodi / HA / WoL side
         # channels so Remote cannot wake a TV via those paths. Pair/Connect stays.
         # v285: Harmony Hub is direct local API by room IP — keep it open whenever the
         # room has a Hub configured (do not leave volume / transport inert on LIVE).
@@ -12444,7 +12432,7 @@ _tracker_routes.init(get_current_user=_get_current_user, get_owner=lambda: _acce
                      update_settings=settings.update)   # v174: Trackers > Search (owner only, validated)
 app.register_blueprint(_tracker_routes.bp)
 
-# TV (luma-test builds; owner only): per-section tracker lists and TV settings.
+# TV (owner only): per-section tracker lists and TV settings.
 from app import tv_settings as _tv_settings
 _section_trackers.init(owner_or_error=_start_flow._owner_or_error)
 app.register_blueprint(_section_trackers.bp)
@@ -12460,7 +12448,7 @@ _rooms_setup.init(settings=settings, get_current_user=lambda: _get_current_user(
 app.register_blueprint(_rooms_setup.bp)
 from app import rooms_options as _rooms_options  # noqa: E402  premium pass: Rooms pickers (HA entities, Harmony, MAC)
 app.register_blueprint(_rooms_options.bp)
-from app import movie_watchlist as _movie_watchlist  # noqa: E402  v202: the native movie watchlist (test only)
+from app import movie_watchlist as _movie_watchlist  # noqa: E402  v202: the native movie watchlist
 app.register_blueprint(_movie_watchlist.bp)
 from app.automation import gr_routes as _gr_routes  # noqa: E402  v252: Settings > Automation > Genre Roulette
 app.register_blueprint(_gr_routes.bp)
@@ -12474,15 +12462,16 @@ from app.automation import wym_routes as _wym_routes  # noqa: E402  v254: What y
 app.register_blueprint(_wym_routes.bp)
 from app.automation import dg_routes as _dg_routes  # noqa: E402  v260: Settings > Automation > Downloads guard
 app.register_blueprint(_dg_routes.bp)
-from app import movie_import as _movie_import  # noqa: E402  v204: movie import and rename (test only)
+from app import movie_import as _movie_import  # noqa: E402  v204: movie import and rename
 app.register_blueprint(_movie_import.bp)
 try:
-    _movie_import.start()       # v204: 1-min movie import pass (test only)
+    if app.config['START_BACKGROUND_THREADS']:
+        _movie_import.start()   # v204: 1-min movie import pass
 except Exception:  # noqa: BLE001
     logger.exception("Movie import not started")
 try:
     from app import import_reconciler as _import_reconciler
-    _import_reconciler.start()  # P0: completed Luma downloads that never imported are re-queued (test only)
+    _import_reconciler.start()  # P0: completed Luma downloads that never imported are re-queued
 except Exception:  # noqa: BLE001
     logger.exception("Import reconciler not started")
 _tv_settings.migrate_on_start()   # TV paths of earlier builds become Library path selections
@@ -12529,31 +12518,32 @@ except Exception as _e:  # noqa: BLE001
 try:
     from app import tv_search as _tv_search
     _tv_search.start()         # feed (15 min tick), after-air and on-add searches, 12 h series refresh
-    try:
-        from app import movie_scanner as _movie_scanner
-        _movie_scanner.start()     # v203: the movie scanner (test install only; never prod)
-    except Exception:
-        logger.exception('Movie scanner did not start')
-    try:
-        from app.automation import gr_scheduler as _gr_scheduler
-        _gr_scheduler.start()      # v252: Genre Roulette (native, no Radarr; test install only; off until turned on)
-    except Exception:
-        logger.exception('Genre Roulette scheduler did not start')
-    try:
-        from app.automation import antic as _antic
-        _antic.start()             # v253: Anticipated shows and movies (native; test install only; off until turned on)
-    except Exception:
-        logger.exception('Anticipated scheduler did not start')
-    try:
-        from app.automation import ttv as _ttv
-        _ttv.start()               # v279: Trending TV (native; test install only; on by default)
-    except Exception:
-        logger.exception('Trending TV scheduler did not start')
-    try:
-        from app.automation import remux4k as _remux4k
-        _remux4k.start()           # v359: 4K Remux auto-grab (native, no Radarr; test install only)
-    except Exception:
-        logger.exception('4K Remux auto-grab scheduler did not start')
+    if app.config['START_BACKGROUND_THREADS']:   # the native schedulers (tests and tools turn them off)
+        try:
+            from app import movie_scanner as _movie_scanner
+            _movie_scanner.start()     # v203: the movie scanner
+        except Exception:
+            logger.exception('Movie scanner did not start')
+        try:
+            from app.automation import gr_scheduler as _gr_scheduler
+            _gr_scheduler.start()      # v252: Genre Roulette (native, no Radarr; off until turned on)
+        except Exception:
+            logger.exception('Genre Roulette scheduler did not start')
+        try:
+            from app.automation import antic as _antic
+            _antic.start()             # v253: Anticipated shows and movies (native; off until turned on)
+        except Exception:
+            logger.exception('Anticipated scheduler did not start')
+        try:
+            from app.automation import ttv as _ttv
+            _ttv.start()               # v279: Trending TV (native; off by default since v385)
+        except Exception:
+            logger.exception('Trending TV scheduler did not start')
+        try:
+            from app.automation import remux4k as _remux4k
+            _remux4k.start()           # v359: 4K Remux auto-grab (native, no Radarr)
+        except Exception:
+            logger.exception('4K Remux auto-grab scheduler did not start')
 except Exception as _e:  # noqa: BLE001
     logger.error('TV search not started: %s', type(_e).__name__)
 from app import tv_scan as _tv_scan_boot  # noqa: E402

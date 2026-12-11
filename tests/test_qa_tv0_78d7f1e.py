@@ -157,8 +157,8 @@ def test_one_oserror_and_one_crash_do_not_stop_a_third_job(env, monkeypatch):
 # ----------------------------------------------------------------- tag-only (item 5 on the mover)
 
 def test_tag_luma_falls_back_and_the_mover_drops_prod_luma_category(env, monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'luma')
-    assert qbit_owner.tag_name() == 'luma-test'
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'luma')
+    assert qbit_owner.tag_name() == 'luma-movies'
     add_path('Movies', env.media / 'Movies')
     movie_file(env, 'Heat.1995.mkv', b'x' * 200)
     lm.track(H1, TMDB, 'Heat.1995')

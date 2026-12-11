@@ -1,6 +1,6 @@
 """Posters on :5002 404'd: Home asks /api/img/plex with w only, and Plex's
 photo transcoder needs both width and height. These use the exact URL shapes
-seen in the luma-test log."""
+seen in the luma-movies log."""
 
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -46,7 +46,7 @@ def plex(test_app, monkeypatch):
     return test_app.test_client(), calls, state
 
 
-# Exact query strings from the luma-test log (Home poster and Continue art).
+# Exact query strings from the luma-movies log (Home poster and Continue art).
 REAL = [
     'url=%2Flibrary%2Fmetadata%2F91164%2Fthumb%2F1792125159&w=300',
     'url=%2Flibrary%2Fmetadata%2F91160%2Fthumb%2F1792119905&w=300',

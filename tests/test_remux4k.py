@@ -290,12 +290,8 @@ def test_schedule_first_run_after_boot_then_interval(w, monkeypatch):
 # ------------------------------------------------------------------ gates and shared paths
 
 def test_native_gate_opens_only_the_native_job(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'upgrade_4k,movie_grab')
     assert instance.native_allowed('upgrade_4k') is True
     assert instance.writes_allowed('upgrade_4k') is False                 # the legacy Radarr job stays off
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
-    assert instance.native_allowed('upgrade_4k') is False
 
 
 def test_4k_scope_dupes_count_only_4k_copies(tmp_path, monkeypatch, mv):  # noqa: F811

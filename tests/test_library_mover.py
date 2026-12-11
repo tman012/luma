@@ -15,7 +15,7 @@ from app import library_mover as lm
 H1 = 'a' * 40
 H2 = 'b' * 40
 PROD = 'c' * 40
-TAG = 'luma-test'
+TAG = 'luma-movies'
 TMDB = {'tmdb_id': 3082, 'media_type': 'movie', 'title': 'Heat', 'year': 1995}
 
 
@@ -79,7 +79,7 @@ class FakeQbit:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setitem(fm._cfg, 'store_path', str(tmp_path / 'store' / fm.STORE_NAME))
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     monkeypatch.setattr(lm, 'STABLE_WAIT_S', 0)
     monkeypatch.setattr(lm, 'MIN_VIDEO_BYTES', 10)
     settings = Settings()
@@ -209,7 +209,7 @@ def test_tracked_but_untagged_is_production_s_and_is_dropped(env):
 
 def test_a_category_named_like_the_tag_is_not_ours(env, monkeypatch):
     """Only the tag counts, never the category."""
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'qa-box')
     add_path('Movies', env.media / 'Movies')
     movie_file(env, 'Heat.1995.mkv')
     lm.track(H1, TMDB, 'Heat.1995')
@@ -219,7 +219,7 @@ def test_a_category_named_like_the_tag_is_not_ours(env, monkeypatch):
 
 
 def test_the_tag_is_matched_casefolded(env, monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'qa-box')
     add_path('Movies', env.media / 'Movies')
     movie_file(env, 'Heat.1995.mkv')
     lm.track(H1, TMDB, 'Heat.1995')
@@ -228,11 +228,11 @@ def test_the_tag_is_matched_casefolded(env, monkeypatch):
 
 
 def test_another_tag_name_is_not_ours(env, monkeypatch):
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
+    monkeypatch.setenv('LUMA_QBIT_TAG', 'qa-box')
     add_path('Movies', env.media / 'Movies')
     movie_file(env, 'Heat.1995.mkv')
     lm.track(H1, TMDB, 'Heat.1995')
-    torrent(env, H1, 'Heat.1995.mkv', tags='luma-test')
+    torrent(env, H1, 'Heat.1995.mkv', tags='luma-movies')
     assert env.tick()['dropped'] == 1
 
 

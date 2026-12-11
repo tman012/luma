@@ -16,7 +16,7 @@ from tests.test_file_management import HDR, minimal as minimal_app, store  # noq
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import _auto, allow_grabs, env, item  # noqa: F401
+from tests.test_tv_search_v158b import _auto, env, item  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
 NOW = 1_800_000_000.0                                    # 2027-01-15 03:00 ET
@@ -43,13 +43,11 @@ def grab(env, n, origin='auto', title='Severance.S02E03.1080p.WEB-DL-B', ids=Non
 
 @pytest.mark.parametrize('ago', [23 * 3600, 3600, -6 * 3600, 24 * 3600 + 60, 30 * 86400, 400 * 86400])
 def test_no_air_date_floor_any_age_is_grabbed(env, monkeypatch, ago):
-    allow_grabs(monkeypatch)                                     # v253: the 24 h floor is gone
     air(env.e2[3], NOW - ago)
     assert grab(env, 3).get('ok') and len(adds(env)) == 1
 
 
 def test_no_air_date_is_never_grabbed(env, monkeypatch):
-    allow_grabs(monkeypatch)
     air(env.e2[3], None, date='')
     with tv_store.write() as conn:
         conn.execute('UPDATE episodes SET air_date = NULL, airstamp = NULL WHERE id = ?', (env.e2[3],))
@@ -57,7 +55,6 @@ def test_no_air_date_is_never_grabbed(env, monkeypatch):
 
 
 def test_an_automatic_grab_needs_a_monitored_show_and_episode(env, monkeypatch, caplog):
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 3 * 86400)
     for show, ep in ((1, 0), (0, 1)):
         with tv_store.write() as conn:
@@ -71,7 +68,6 @@ def test_an_automatic_grab_needs_a_monitored_show_and_episode(env, monkeypatch, 
 
 
 def test_a_pack_with_one_old_episode_is_grabbed(env, monkeypatch):
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 3600)
     air(env.e2[4], NOW - 5 * 86400)
     g = grab(env, 3, title='Severance.S02.1080p.WEB-DL-B', ids=[env.e2[3], env.e2[4]])
@@ -79,7 +75,6 @@ def test_a_pack_with_one_old_episode_is_grabbed(env, monkeypatch):
 
 
 def test_a_date_only_episode_of_any_age_is_grabbed(env, monkeypatch):
-    allow_grabs(monkeypatch)
     today = dt.datetime.fromtimestamp(NOW).date()
     air(env.e2[3], None, date=(today - dt.timedelta(days=1)).isoformat())
     assert grab(env, 3).get('ok')
@@ -94,7 +89,6 @@ def _linked_episode(sid):
 
 @pytest.mark.parametrize('origin', ['auto', 'manual', 'upgrade'])
 def test_never_an_episode_that_has_a_file(env, monkeypatch, origin):
-    allow_grabs(monkeypatch)
     if origin == 'upgrade':                                      # even with upgrades switched on
         from app import tv_settings
         st = tv_settings.load()
@@ -107,7 +101,6 @@ def test_never_an_episode_that_has_a_file(env, monkeypatch, origin):
 
 
 def test_a_manual_grab_is_not_held_to_the_floor(env, monkeypatch):
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 30 * 86400)
     assert grab(env, 3, origin='manual').get('ok') and len(adds(env)) == 1
 
@@ -121,7 +114,6 @@ def _fill(n, origin='auto', at=NOW - 3600):
 
 @pytest.mark.skip(reason='v204b (PM, Taylor): daily ceiling of automatic TV grabs removed; see test_v204b_grab_retry')
 def test_the_daily_ceiling_is_30_automatic_grabs_in_a_rolling_24h(env, monkeypatch, caplog):
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 3600)
     _fill(29)
     _fill(40, 'manual')                                          # manual grabs don't count
@@ -136,7 +128,6 @@ def test_the_daily_ceiling_is_30_automatic_grabs_in_a_rolling_24h(env, monkeypat
 
 
 def test_old_missing_episodes_are_scheduled_too(env, monkeypatch):
-    allow_grabs(monkeypatch)
     _auto(backlog=False)                                         # backlog_enabled is ignored
     air(env.e2[3], NOW - 3 * 86400)                              # v253: old missing: scheduled too
     air(env.e2[4], NOW - 3600)
@@ -150,7 +141,6 @@ def test_old_missing_episodes_are_scheduled_too(env, monkeypatch):
 def test_a_due_search_past_the_old_floor_is_searched_and_grabbed(env, monkeypatch):
     import time
     now = time.time()                                            # wanted() compares air dates with today
-    allow_grabs(monkeypatch)
     _auto()
     air(env.e2[3], now - 3 * 86400)
     with tv_store.write() as conn:
@@ -164,7 +154,6 @@ def test_a_due_search_past_the_old_floor_is_searched_and_grabbed(env, monkeypatc
 def test_an_automatic_search_asks_for_old_episodes_too(env, monkeypatch):
     import time
     now = time.time()                                            # wanted() compares air dates with today
-    allow_grabs(monkeypatch)
     before = tv_search.search_show(env.sid, origin='auto', now=now, do_grab=False)['wanted']
     for n in (3, 4, 6):
         air(env.e2[n], now - 10 * 86400)
@@ -177,7 +166,6 @@ def test_an_automatic_search_asks_for_old_episodes_too(env, monkeypatch):
 def test_search_on_add_queues_every_wanted_episode(env, monkeypatch):
     import time
     now = time.time()
-    allow_grabs(monkeypatch)
     _auto()
     for n, ago in ((3, 10 * 86400), (4, 3600), (6, 2 * 86400)):
         air(env.e2[n], now - ago)
@@ -191,7 +179,6 @@ def test_search_on_add_queues_every_wanted_episode(env, monkeypatch):
 def test_the_feed_grabs_an_old_missing_episode(env, monkeypatch):
     import time
     now = time.time()                                            # wanted() compares air dates with today
-    allow_grabs(monkeypatch)
     _auto(feed=True)
     air(env.e2[4], now - 5 * 86400)                              # v253: no floor for the feed either
     env.results = [item('Severance.S02E04.1080p.WEB-DL-B')]
@@ -275,7 +262,6 @@ def test_the_dry_run_calls_out_the_4pm_episode_with_its_reason(env, tmp_path):
 
 def test_an_upgrade_grab_needs_the_upgrades_switch(env, monkeypatch):
     from app import tv_settings
-    allow_grabs(monkeypatch)
     air(env.e2[3], NOW - 3600)
     assert grab(env, 3, origin='upgrade')['refused'] == tv_safety.UPGRADES_OFF and adds(env) == []
     st = tv_settings.load()

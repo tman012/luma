@@ -1,5 +1,5 @@
 /** v158a: Luma's own TV monitoring on the show detail (series / season / episode toggles), when the show
- * is in a Luma TV library (owner, luma-test). Off (nothing rendered) anywhere else. Bookmark = monitored;
+ * is in a Luma TV library (owner). Off (nothing rendered) anywhere else. Bookmark = monitored;
  * no labels or helper text, aria only. */
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { isMinimal } from '@/minimal';

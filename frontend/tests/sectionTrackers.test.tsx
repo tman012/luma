@@ -179,7 +179,7 @@ describe('Settings > TV', () => {
       <Routes><Route path="/settings/:section?" element={<SettingsPage />} /><Route path="/settings/:section/*" element={<SettingsPage />} /></Routes>
     </MemoryRouter>);
 
-  it('shows on luma-test builds for the owner, with the TV tracker list under Options', async () => {
+  it('shows on luma-movies builds for the owner, with the TV tracker list under Options', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/settings/sections/tv/trackers')) return server()(url, init);

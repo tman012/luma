@@ -38,8 +38,8 @@ The card goes away when everything is done, or when you hide it once Plex and TM
 | `/downloads` | `LUMA_DOWNLOADS_DIR` | qBittorrent's download folder (read-only is enough). |
 | `/media` | `LUMA_MEDIA_DIR` | The folder that holds your library folders. |
 
-Unset, each is a named Docker volume. Luma only moves or deletes torrents it added itself (qBittorrent tag
-`luma-test`).
+Unset, each is a named Docker volume. Luma only moves or deletes torrents it added itself (qBittorrent tags
+`luma-movies` and `luma-tv`).
 
 ## Access
 

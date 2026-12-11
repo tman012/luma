@@ -1,4 +1,4 @@
-"""TV settings for luma-test (minimal) builds: tv_settings.json in the data
+"""TV settings for Luma: tv_settings.json in the data
 dir (0600), separate from file_management.json (whose path map and transfer
 mode TV shares).
 
@@ -27,7 +27,7 @@ PUT /api/settings/tv             {"naming": {...}, "upgrades": {...}, "automatio
 GET /api/settings/tv/libraries   every Library path, with "selected"
 PUT /api/settings/tv/libraries   {"selected": [Library path ids]} (signed-in owner)
 
-Owner only, luma-test builds only.
+Owner only.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ _TV_ID_RE = re.compile(r'^t_[0-9a-f]{8}$')      # an earlier build's own TV path
 _LIB_ID_RE = re.compile(r'^p_[0-9a-f]{8}$')     # Library path ids (file_management)
 UPGRADE_MODES = ('keep_both', 'replace_verified')
 # v185: naming is Sonarr-style (app/tv_naming), seeded from Taylor's Sonarr NamingConfig
-# import_enabled: the TV download watch on prod (off by default; on test it follows the instance's
+# import_enabled: no longer read (v385: the TV download watch is always on, as it ran before).
 # tv_import job, see tv_downloads.watch_enabled).
 # v256 (PM, Sonarr-style searching): air_searches: an aired episode is searched at air, +1 h and +3 h;
 # sweep_enabled: a missing one is then searched 1, 2 and 4 days after that window, then weekly, until it is

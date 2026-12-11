@@ -1,27 +1,24 @@
-# File management (luma-test / minimal builds)
+# File management
 
 Movies only for now. Luma copies (or hardlinks) finished downloads into library
 folders the owner adds in Settings > Library paths. It is a separate, empty
 store (`file_management.json` in the data dir, mode 0600). The seeded
 `media.*` settings and `*_ROOT` defaults are never read or shown.
 
-## Isolation from prod (one shared qBittorrent)
+## Which torrents are Luma's
 
-- A grab on a minimal build is added to qBit with the tag `LUMA_TEST_QBIT_TAG`
-  (default `luma-test`) and tracked by hash in Luma's own store.
+- A movie grab is added to qBittorrent with Luma's tag (`LUMA_QBIT_TAG`, default `luma-movies`) as its
+  category and tag, and tracked by hash in Luma's own store. A TV grab uses `luma-tv` (`LUMA_TV_CATEGORY`).
 - The mover asks qBit only for hashes it tracks (`torrents/info?hashes=`); it
   never lists the whole client. A tracked torrent without the tag is dropped,
-  never copied (for example, a release prod grabbed first).
-- Only the tag counts, never a category. A `LUMA_TEST_QBIT_TAG` equal to an
-  app's category (`luma`, `radarr`, `sonarr`, ...) is refused and `luma-test`
+  never copied.
+- Only the tag counts, never a category. A `LUMA_QBIT_TAG` equal to an
+  app's category (`luma`, `radarr`, `sonarr`, ...) is refused and `luma-movies`
   used instead, with a warning in the log.
-- Prod's AutoRenamer skips torrents carrying the tag, in both its tracked-download path and its Radarr category scan. Nothing
-  else in prod changed. Edge case: if prod grabs a release luma-test already
-  grabbed (same hash, now tagged), prod drops it rather than copying it.
 - A torrent removed from qBit is dropped after 3 consecutive misses. qBit
   being unreachable is not a miss.
-- Prod's Downloads Guard and the storage pill's manual cleanup skip each tagged
-  torrent's own entry. A folder that holds one (a category folder) is never
+- Downloads Guard and the storage pill's manual cleanup can be limited to Luma's own torrents
+  (scope "Only Luma's downloads"). A folder that holds one (a category folder) is never
   deleted whole; its other entries are offered one by one. Both delete nothing
   while qBittorrent can't be read, and the manual cleanup is owner only.
 - Destructive file actions need the owner signed in with a session, even
@@ -65,7 +62,7 @@ store (`file_management.json` in the data dir, mode 0600). The seeded
   after a 401 and opens /login; a new edit to that card brings Save back.
 - Tracker routes (`/api/trackers*`) answer the service key with 401
   `"sign_in": true` too, like the routes above.
-- `LUMA_TEST_QBIT_TAG` is refused (falls back to `luma-test`) when it equals an
+- `LUMA_QBIT_TAG` is refused (falls back to `luma-movies`) when it equals an
   app's category: Radarr/Sonarr/..., `LUMA_QBIT_APP_CATEGORY`, or the
   `qbittorrent.app_category` setting.
 - qBittorrent bans an IP after 5 failed sign-ins. The mover stops after 3
@@ -76,24 +73,23 @@ store (`file_management.json` in the data dir, mode 0600). The seeded
 
 ## Mounts (Ops)
 
-`docker-compose.test.yml` reads, with nothing hard-coded:
+`docker-compose.yml` reads, with nothing hard-coded:
 
 | Variable | Container path | Notes |
 |---|---|---|
-| `LUMA_TEST_DOWNLOADS_DIR` | `/downloads` (read-only) | Same path qBit saves to; `/downloads/incomplete` is skipped |
-| `LUMA_TEST_MEDIA_DIR` | `/media` | Parent of the library folders; any subfolder can be added, spaces included |
-| `LUMA_TEST_QBIT_TAG` | env | Default `luma-test`; set the same value on prod |
+| `LUMA_DOWNLOADS_DIR` | `/downloads` (read-only) | Same path qBit saves to; `/downloads/incomplete` is skipped |
+| `LUMA_MEDIA_DIR` | `/media` | Parent of the library folders; any subfolder can be added, spaces included |
+| `LUMA_QBIT_TAG` | env | Default `luma-movies` |
 | `LUMA_BROWSE_ROOTS` | env | Folders the library-path picker may browse, `:` or `,` separated (default `/media`); the downloads folder and every configured library path are always added. Nothing outside them is listed or opened, symlinks pointing out included |
 | `LUMA_DOWNLOADS_ROOT` | env | Any absolute path (default `/downloads`); the only folder the mover reads from, and the folder storage cleanup measures. When qBittorrent reports another path (e.g. `/downloads` while this container sees `/storage/downloads`), the Library paths path map is required; a grab whose save path doesn't map under it shows "Path not mapped" in Settings > Library paths and Activity right away |
 
 Unset, both fall back to empty named volumes so the app still starts with zero
-paths. `docs/examples/docker-compose.library-paths.yml` is a generic override
-with placeholder host variables. The optional path map (Settings) translates
+paths. The optional path map (Settings) translates
 qBit's paths to Luma's when they differ.
 
 Hardlink falls back to copy whenever linking fails. With `/downloads` mounted
-read-only and as a separate mount from `/media`, that is always the case on
-:5002 (EXDEV), so Copy is the effective mode there.
+read-only and as a separate mount from `/media`, that is always the case
+(EXDEV), so Copy is the effective mode there.
 
 ## Copying
 
@@ -129,34 +125,6 @@ read-only and as a separate mount from `/media`, that is always the case on
   qBittorrent at all; waiting grabs are listed as `files not found` after an
   hour. Settings > Library paths shows the downloads folder (Missing) and the
   grabs whose files are not found.
-
-# TV scoping note (later pass)
-
-Prod's TV handling (`auto_rename.generate_destination_path`, TV branch, and
-`process_tv_season_pack`):
-
-- Root by quality: 4K to `tv_4k_root`, 1080p remux to `tv_remux_root`, else `tv_root`.
-- `Show/Season NN/Show - SxxEyy - Episode Title.ext`, with the episode title from TMDB.
-- Season packs: every video file goes through the same path; files without
-  SxxEyy keep their original name in `Season NN`; with no season at all, they
-  go loose in the show folder.
-
-Proposed for luma-test:
-
-1. Rules gain a media type (Movies / TV). TV rules reuse resolution and source
-   (no release window: first-air dates don't map cleanly). A separate TV fallback.
-2. Naming: `Show (Year)/Season NN/Show (Year) - SxxEyy[-Eyy] - Title.ext`;
-   multi-episode files (S01E01E02, S01E01-02) handled; specials to `Season 00`.
-   Unknown episode numbers are skipped and recorded (`unrecognized`), never dropped loose.
-3. Episode titles: one TMDB season call per pack (not one per episode), cached;
-   title optional, sanitized with `safe_component`.
-4. Season packs: per-file `exists` handling so a re-grab fills only gaps; the
-   space precheck sums the whole pack.
-5. Same isolation (tag + tracked hash), path safety, 664/775 and root chown.
-6. Tests: pack with mixed SxxEyy and extras, multi-episode, specials, Unicode
-   and colon titles, partial overlap with existing episodes, insufficient space.
-
-Estimate: about 1.5 days including UI (Movies/TV switch on rules, TV fallback).
 
 ## TV libraries
 

@@ -1,4 +1,4 @@
-"""v260 Settings > Automation > Downloads guard routes (luma-test builds; owner only).
+"""v260 Settings > Automation > Downloads guard routes (owner only).
 
 GET /api/settings/automation/downloads-guard    {settings, defaults, folder, trackers, allowed, protected_names}
 PUT /api/settings/automation/downloads-guard    partial settings -> the same view (400 {errors})

@@ -1,6 +1,4 @@
-"""/api/downloads/add hands minimal builds' grabs to the library mover with
-the test install's qBittorrent tag, and production's grabs to AutoRenamer
-exactly as before (no tag)."""
+"""/api/downloads/add hands grabs to the library mover with Luma's qBittorrent tag."""
 
 import sys
 import time
@@ -16,7 +14,7 @@ H = 'd' * 40
 MAGNET = f'magnet:?xt=urn:btih:{H}&dn=Heat.1995.1080p.BluRay'
 TMDB = {'tmdb_id': 949, 'media_type': 'movie', 'title': 'Heat', 'year': 1995}
 QBIT = {'qbittorrent.url': 'http://qbit.invalid:8080', 'qbittorrent.username': 'u',
-        'qbittorrent.password': 'p', 'qbittorrent.app_category': 'luma-test'}
+        'qbittorrent.password': 'p', 'qbittorrent.app_category': 'luma-movies'}
 
 
 class Resp:
@@ -66,28 +64,12 @@ def _grab(c):
 
 def test_minimal_grab_is_tagged_and_goes_to_the_library_mover(env, monkeypatch):
     monkeypatch.setenv('LUMA_MINIMAL', '1')
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     r = _grab(_client(env.app))
     assert r.status_code == 200, r.get_json()
-    assert env.added[0]['tags'] == 'luma-test' and env.added[0]['category'] == 'luma-test'
+    assert env.added[0]['tags'] == 'luma-movies' and env.added[0]['category'] == 'luma-movies'
     assert env.tracked == [(H, TMDB, 'Heat.1995.1080p.BluRay')]
     assert env.renamed == []
-
-
-def test_minimal_tag_follows_the_environment(env, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
-    monkeypatch.setenv('LUMA_TEST_QBIT_TAG', 'qa-box')
-    # v171+ (Reviewer): a LUMA_TEST_* variable makes this the test instance (fail closed), where a
-    # movie add is the movie_grab job (off by default) and is scoped to the test tag, category too.
-    assert _grab(_client(env.app)).status_code == 403
-    assert env.added == []
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
-    # v176 (PM): opt-ins count only when LUMA_INSTANCE is exactly 'test'; an assumed test instance ignores them
-    assert _grab(_client(env.app)).status_code == 403
-    assert env.added == []
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    assert _grab(_client(env.app)).status_code == 200
-    assert env.added[0]['tags'] == 'qa-box' and env.added[0]['category'] == 'qa-box'
 
 
 def test_minimal_regrab_of_an_existing_torrent_is_tracked_not_retagged(env, monkeypatch):

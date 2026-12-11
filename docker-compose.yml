@@ -26,11 +26,6 @@ services:
       # Pairing a TV: adb keeps its key on the data volume.
       - LUMA_ADB_HOME=/app/data/adb
       - LUMA_ADB_COMMANDS=connect,disconnect,devices,pair,shell,tcpip
-      # Which jobs may change files, torrents or the library. Luma only ever touches torrents it added itself
-      # (qBittorrent tag luma-test). The names are historical; drop a job from the list to keep it read-only.
-      - LUMA_INSTANCE=test
-      - LUMA_TEST_QBIT_TAG=luma-test
-      - LUMA_TEST_ALLOW=auto_rename,downloads_guard,roulette,movie_night,anticipated_watchlist,now_available_watchlist,trending_watchlist,trending_tv_watchlist,latest_auto_grab,upgrade_4k,qbit,storage_cleanup,tv_delete_files,tv_grab,movie_grab
     volumes:
       - ${LUMA_DATA_HOST_DIR:-luma-data}:/app/data       # settings, databases, keys: back this up
       - ${LUMA_CACHE_HOST_DIR:-luma-cache}:/app/cache    # rebuildable caches

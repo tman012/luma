@@ -1,4 +1,4 @@
-"""v359 Settings > Automation > 4K Remux auto-grab routes (luma-test builds; owner only; changes, runs and
+"""v359 Settings > Automation > 4K Remux auto-grab routes (owner only; changes, runs and
 previews need the signed-in owner: the implicit LAN owner gets 401).
 
 GET  /api/settings/automation/4k-remux           {settings, libraries, status, history, grabs}

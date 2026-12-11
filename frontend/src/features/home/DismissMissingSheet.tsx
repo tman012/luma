@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 /**
  * Light confirm sheet for permanently dismissing a What you're missing title (prod 1b4ea74; v254 also on the
- * luma-test Home, which passes a Home card's title and year).
+ * Luma's Home, which passes a Home card's title and year).
  */
 export function DismissMissingSheet({
   item,

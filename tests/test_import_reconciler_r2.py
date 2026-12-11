@@ -253,7 +253,6 @@ def test_loop_reconnect_check_uses_reachable_not_checked(monkeypatch):
 
 def test_movie_grab_caches_only_after_the_dedupe(rec, monkeypatch):
     from app import grab_cache, instance, movie_dupes, movie_scanner
-    monkeypatch.setattr(movie_scanner, 'on_test', lambda: True)
     monkeypatch.setattr(instance, 'writes_allowed', lambda job: True)
     monkeypatch.setattr(movie_dupes, 'check', lambda *a, **k: None)
     movie_grabs.record(999, 'Other.Movie.2020', H2, now=NOW)            # the same hash, active for another movie

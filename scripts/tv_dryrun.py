@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     ap.add_argument('--db', help='tv.db to read (default: this install\'s)')
     ap.add_argument('--now', help='ISO time (ET when no zone) or epoch seconds')
     ap.add_argument('--until', help='ISO time (ET when no zone); default 6 AM ET after --now')
-    ap.add_argument('--qbit', metavar='URL', help='also list the luma-test / TV-category torrents in this qBittorrent'
+    ap.add_argument('--qbit', metavar='URL', help="also list Luma's movie / TV-category torrents in this qBittorrent"
                     ' (read-only: login, torrents/info; user and password from QBIT_USER / QBIT_PASSWORD)')
     ap.add_argument('--at', action='append', default=[], metavar='HH:MM',
                     help='call out every episode airing within 30 min of this ET time today (repeatable)')

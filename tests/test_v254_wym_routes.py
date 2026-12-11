@@ -103,7 +103,6 @@ def test_settings_view_and_put(wym):
 
 @pytest.fixture
 def home(plex, svc, test_app, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(instance, 'is_test', lambda: True)
     monkeypatch.setitem(home_rails._cfg, 'trakt_connected', lambda: False)
     monkeypatch.setattr(dm, 'rail_on', lambda: home_rails.WYM_ID not in home_rails.load_prefs()['hidden'])
     from app import movie_watchlist

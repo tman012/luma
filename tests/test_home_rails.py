@@ -42,6 +42,14 @@ class FakePlex:
         return ET.fromstring(RECENT.get(sid, '<MediaContainer/>'))
 
 
+
+@pytest.fixture(autouse=True)
+def _library_rails_only(monkeypatch):
+    """These tests are about the Plex library and Trakt rails; the native Watchlist and What you're missing
+    rails (always on since v386, tests/test_v208_home_watchlist_rail.py) are left out."""
+    from app import home_rails as _hr
+    monkeypatch.setattr(_hr, 'extra_rails', _hr.trakt_rails)
+
 @pytest.fixture
 def plex(test_app):
     from app import home_rails

@@ -1,4 +1,4 @@
-"""TMDB calls for TV import (luma-test builds): show details, seasons, search
+"""TMDB calls for TV import: show details, seasons, search
 and /find by an outside id. The base URL is LUMA_TMDB_BASE_URL or TMDB
 (app/connectors.tmdb_base_url), so tests and the Connectors Test use the same
 server. The key comes from Settings > Connectors (apis.tmdb.api_key) and is

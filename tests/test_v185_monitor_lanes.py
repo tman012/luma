@@ -9,7 +9,7 @@ from tests.test_home_rails import _client
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import allow_grabs, env, item  # noqa: F401
+from tests.test_tv_search_v158b import env, item  # noqa: F401
 from tests.test_v182_series_detail import _req
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
@@ -84,7 +84,6 @@ def test_background_lane_searches_are_background_requests_never_tv_slots(owner, 
     monkeypatch.setattr(tv_search, 'MS_REFILL_S', 0.0)
     monkeypatch.setattr(tv_search, 'BG_GAP_S', 0.0)
     monkeypatch.setattr(tv_search, 'MS_BURST', 2)
-    allow_grabs(monkeypatch)
     with __import__('app.tv_store', fromlist=['x']).write() as c:
         c.execute('UPDATE episodes SET monitored = 0 WHERE series_id = ? AND season_number = 2', (env.sid,))
     r = _req(owner, 'put', f'/api/settings/tv/shows/{env.sid}/seasons/2/monitored', {'monitored': True})

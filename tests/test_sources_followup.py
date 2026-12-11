@@ -67,10 +67,10 @@ def test_qbit_unreachable_is_generic_503(client, net, qbit, monkeypatch):
 def test_add_uses_configured_category_and_optional_paused(client, net, qbit, paused):
     _owner_client(client)
     app.main.settings.update({'qbittorrent': {'url': 'http://qbit.test', 'username': 'u', 'password': 'p',
-                                              'app_category': 'luma-test', 'add_paused': paused}})
+                                              'app_category': 'luma-movies', 'add_paused': paused}})
     assert _post(client, 'magnet:?xt=urn:btih:' + 'cd' * 20).status_code == 200
     data = qbit.added[0]['data']
-    assert data['category'] == 'luma-test'
+    assert data['category'] == 'luma-movies'
     assert (data.get('paused'), data.get('stopped')) == (('true', 'true') if paused else (None, None))
 
 

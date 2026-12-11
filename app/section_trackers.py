@@ -26,7 +26,7 @@ PUT /api/settings/sections/<section>/trackers   {"trackers": [{"id", "enabled"},
     Each row: id, name, type_name, enabled (saved), active (enabled and usable),
     global_enabled, has_category, budget.
 
-Owner only, luma-test (minimal) builds only.
+Owner only.
 """
 
 from __future__ import annotations

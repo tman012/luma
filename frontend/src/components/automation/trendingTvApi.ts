@@ -1,4 +1,4 @@
-/** v279 Settings > Automation > Trending TV: /api/settings/automation/trending-tv (automation.db on the test install; owner only). */
+/** v279 Settings > Automation > Trending TV: /api/settings/automation/trending-tv (automation.db; owner only). */
 import { call, json } from './genreRouletteApi';
 import type { MonitorOption } from '@/components/library/tvCalendarApi';
 

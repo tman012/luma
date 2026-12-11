@@ -71,19 +71,11 @@ def test_players_list_excludes_configured_offline(rs):
     assert not any(p['host'] == '192.168.1.108' for p in ps)
 
 
-def test_entrypoint_starts_adb_under_minimal_when_commands_set():
+def test_entrypoint_starts_adb_when_commands_set_and_never_connects_at_boot():
     text = open(os.path.join(os.path.dirname(__file__), '..', 'entrypoint.sh')).read()
-    assert 'LUMA_DISABLE_ADB' in text
-    # Must not treat MINIMAL alone as DISABLE
-    assert 'LUMA_MINIMAL' in text and 'LUMA_ADB_COMMANDS' in text
-    assert 'ADB server ready (LUMA_ADB_HOME/COMMANDS)' in text
-    # Misleading log only when DISABLE is actually set
     assert 'LUMA_DISABLE_ADB is set: skipping ADB server' in text
-    # MINIMAL must not print that DISABLE line by itself — DISABLE branch is separate
-    disable_block = text.split('Starting Luma application')[0]
-    # The DISABLE echo is inside the DISABLE-only if, not the MINIMAL connect skip
-    assert 'tr \'[:upper:]\'' in disable_block or "tr '[:upper:]'" in disable_block
-    assert 'no boot auto-connect' in text
+    assert 'LUMA_ADB_COMMANDS' in text and 'ADB server ready (LUMA_ADB_HOME/COMMANDS)' in text
+    assert 'no boot auto-connect' in text and 'adb connect' not in text
 
 
 def test_sw_v272():

@@ -55,8 +55,6 @@ def rel(title, gb=10.0, seeders=20, **k):
 @pytest.fixture
 def mv(tmp_path, monkeypatch, guard, tv_env):  # noqa: F811
     from app import tracker_search
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'movie_grab')
     monkeypatch.delenv('LUMA_MOVIE_CATEGORY', raising=False)
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(tmp_path / 'no-seed.json'))
@@ -111,15 +109,6 @@ def _grabs():
         return [dict(r) for r in conn.execute('SELECT * FROM movie_grabs')]
 
 
-def test_off_on_prod_and_on_by_default_on_test(mv, monkeypatch):
-    assert movie_settings.view()['monitoring'] is True and sc.enabled()
-    monkeypatch.setenv('LUMA_INSTANCE', 'prod')
-    assert not sc.enabled() and sc.tick(NOW) == {'skipped': 'off'}
-    assert sc.grab({'title': 'Dune.Part.Two.2024.1080p.WEB-DL-NTb'}, 693134, 'auto', NOW)['blocked']
-    assert sc.start() is False
-    assert mv.calls == []
-
-
 def test_dates_from_tmdb_release_dates_mark_it_released():
     d = sc.dates_of({'runtime': 166, 'release_dates': {'results': [
         {'iso_3166_1': 'GB', 'release_dates': [{'type': 4, 'release_date': '2024-03-01T00:00:00.000Z'}]},
@@ -167,7 +156,7 @@ def test_picks_by_profile_size_priority_and_groups_and_grabs_once(mv):
     # blocklisted; tracker priority (IPT first) beats the indexer's FLUX with more seeders
     assert [x['release_title'] for x in g] == ['Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1-NTb']
     assert g[0]['tmdb_id'] == 693134 and g[0]['state'] == 'grabbed' and len(g[0]['hash']) == 40
-    assert mv.q.torrents[0]['category'] == mv.q.torrents[0]['tags'] == qbit_owner.tag_name() == 'luma-test'
+    assert mv.q.torrents[0]['category'] == mv.q.torrents[0]['tags'] == qbit_owner.tag_name() == 'luma-movies'
     assert _scan()['next_search_at'] is None
     mv.calls.clear()
     assert sc.run_due(NOW + 3600)['movies'] == 0 and sc.feed(NOW + 3600)['grabbed'] == 0     # never twice

@@ -298,7 +298,7 @@ def test_an_open_automatic_row_is_not_a_manual_request(dl, time_show, monkeypatc
     sid, eps = time_show
     _off(sid, [eps[3]])
     _grab_row(H1, sid, [eps[3]], origin='auto')
-    grab(dl, H1, NAME, [NAME + '.mkv'], tags='luma-test-tv')
+    grab(dl, H1, NAME, [NAME + '.mkv'], tags='luma-tv')
     _forbid(monkeypatch)
     assert tv_downloads._no_import(H1, NAME) == tv_downloads.UNMONITORED
     assert dl.tick()['imported'] == 0

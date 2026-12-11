@@ -1,4 +1,4 @@
-/** v252 Settings > Automation > Genre Roulette: /api/settings/automation/genre-roulette (automation.db on the test install; owner only). */
+/** v252 Settings > Automation > Genre Roulette: /api/settings/automation/genre-roulette (automation.db; owner only). */
 import { apiFetch } from '@/apiClient';
 
 export interface GrSettings {

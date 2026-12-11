@@ -1,4 +1,4 @@
-/** Per-section tracker lists (owner only, luma-test builds). */
+/** Per-section tracker lists (owner only). */
 import { apiFetch } from '@/apiClient';
 import { SAVE_FAILED } from '@/utils/messages';
 

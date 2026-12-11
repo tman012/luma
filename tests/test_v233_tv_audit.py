@@ -6,7 +6,7 @@ import json
 import pytest
 
 from app import tv_grab, tv_search, tv_store
-from tests.test_tv_search_v158b import allow_grabs, env, item, rows  # noqa: F401
+from tests.test_tv_search_v158b import env, item, rows  # noqa: F401
 from tests.test_tv_search_v158b import aired, owner, scanned, store, tv_env, lib, fake_tmdb, minimal_app  # noqa: F401
 
 _real_query_trackers = tv_search.query_trackers   # before any fixture mocks it
@@ -77,7 +77,6 @@ def test_daily_shows_search_by_date_and_by_sxxeyy_when_numbered():
 
 @pytest.mark.parametrize('series_type', ['standard', 'daily'])
 def test_judy_justice_e117_e118_found_and_grabbed(env, monkeypatch, series_type):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = make_show(env, 'Judy Justice', series_type, 4, (117, 118), '2026-10-20', '2026-10-20T07:00:00Z', 30)
     names = ['Judy Justice S04E117 1080p WEB h264-EDITH', 'Judy Justice S04E118 1080p WEB h264-EDITH']
@@ -107,7 +106,6 @@ def _per_query(env, monkeypatch, answers):
 
 
 def test_love_is_blind_e06_e08_found_after_a_capped_season_search(env, monkeypatch):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = make_show(env, 'Love Is Blind', 'standard', 11, (6, 8), '2026-10-21', '2026-10-21T07:00:00Z', 60)
     # the season query: 50 rows (IPT's cap) of other seasons and episodes, none of E06 or E08
@@ -169,7 +167,6 @@ def test_new_episodes_are_searched_at_air_then_1_and_3_hours_later(env, monkeypa
 
 
 def test_found_mid_window_is_grabbed_and_stops(env, monkeypatch):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = make_show(env, 'Love Is Blind', 'standard', 11, (6, 8), '2026-10-21', '2026-10-21T07:00:00Z', 60)
     aired = ts(2026, 10, 21, 4)
@@ -233,7 +230,6 @@ def test_no_air_time_and_no_usual_time_starts_at_the_air_date_in_et(env):
 
 
 def test_no_air_time_still_gets_the_air_searches_and_a_grab(env, monkeypatch):
-    allow_grabs(monkeypatch)
     distinct_torrents(env, monkeypatch)
     sid, ids = _vpr(env)
     start = ts(2026, 10, 21, 0)

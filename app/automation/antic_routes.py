@@ -1,4 +1,4 @@
-"""v253 Settings > Automation > Anticipated routes (luma-test builds; owner only; changes and Run now need the
+"""v253 Settings > Automation > Anticipated routes (owner only; changes and Run now need the
 signed-in owner: the implicit LAN owner gets 401).
 
 GET  /api/settings/automation/anticipated          {settings, profiles, movie_profiles, libraries, monitor, languages,

@@ -33,7 +33,7 @@ describe('Settings > Trackers: search settings (v173, v174)', () => {
     expect(container.textContent).toBe('SearchMovie categories');          // no helper text
   });
 
-  it('v174 (FF-8): reads and writes the trackers API, never /api/settings (404 on the luma-test build)', async () => {
+  it('v174 (FF-8): reads and writes the trackers API, never /api/settings (404 on the luma-movies build)', async () => {
     const onSaved = vi.fn();
     render(<SearchSettings wide onSaved={onSaved} />);
     const cats = await screen.findByLabelText('Movie categories');

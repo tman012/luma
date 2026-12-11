@@ -355,14 +355,6 @@ def _is_upgrade(arr: Dict[str, Any], g: Dict[str, Any], did: str) -> bool:
     return False
 
 
-def _test_instance() -> bool:
-    try:
-        from app import instance
-        return instance.is_test()
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _added_by(table: str, col: str, val, grab_ts: float, extra: str = '') -> bool:
     """An automation.db log row (ttv_log / antic_log) for *val* added before *grab_ts* (adder window)."""
     from app.automation import gr_store
@@ -376,7 +368,7 @@ def _added_by(table: str, col: str, val, grab_ts: float, extra: str = '') -> boo
 
 
 def _native(did: str, item: Dict[str, Any]) -> Optional[tuple]:
-    """luma-test's own grab rows (no Radarr/Sonarr): tv.db grabs.origin, movies.db movie_grabs."""
+    """Luma's own grab rows (no Radarr/Sonarr): tv.db grabs.origin, movies.db movie_grabs."""
     if not did:
         return None
     try:
@@ -424,8 +416,8 @@ def resolve_one(item: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, str]:
     if nat:
         return out(*nat)
 
-    if ctx['arr'] is None and _test_instance():
-        ctx['arr'] = {'grabs': {}, 'by_guid': {}, 'movie_grabs': {}, 'ep_imports': {}, 'added': {}}  # no *arr on test
+    if ctx['arr'] is None:
+        ctx['arr'] = {'grabs': {}, 'by_guid': {}, 'movie_grabs': {}, 'ep_imports': {}, 'added': {}}  # Luma reads no *arr
     if ctx['arr'] is None:
         a = _cache.get('arr')
         if not a or time.time() - a['at'] > _CACHE_TTL:

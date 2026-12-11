@@ -1,4 +1,4 @@
-"""v260 Downloads guard on the test install (PM): prod 1b4ea74's cleaner, deleting only through qBittorrent's
+"""v260 Downloads guard (PM): prod 1b4ea74's cleaner, deleting only through qBittorrent's
 torrents/delete with deleteFiles=true. Every outside service is replaced: qBittorrent (fetch_torrents,
 delete_with_files, the HTTP session), Plex (plex_playing_files, requests.get) and statvfs (shutil.disk_usage)."""
 import shutil
@@ -81,7 +81,7 @@ def test_defaults_match_prod():
     assert d['max_run_gb'] * GIB == sc.MAX_TARGET_BYTES == 2 * 1024 ** 4
     assert d['min_seed_hours'] == 0 and d['min_ratio'] == 0
     assert d['scope'] == 'all' and d['folder'] == ''
-    assert d['protected_tags'] == ['luma-keep']                     # PM: not luma-test-tv (test grabs all TV)
+    assert d['protected_tags'] == ['luma-keep']                     # PM: not luma-tv
 
 
 def test_unreadable_settings_file_reads_as_defaults(env, tmp_path):
@@ -173,7 +173,7 @@ def test_scope_only_this_installs_downloads(env):
     fm.save(data)
     env.torrents = [tor('x1', 'Ours', tags=qbit_owner.tag_name()), tor('x2', 'Theirs')]
     assert sorted(names(sc.plan_cleanup(1000 * GIB))) == ['Ours', 'Theirs']
-    dg_store.save({'scope': 'test_tagged'})
+    dg_store.save({'scope': 'luma_only'})
     p = sc.plan_cleanup(1000 * GIB)
     assert names(p) == ['Ours'] and p['held']['out of scope'] == 1
 
@@ -272,22 +272,6 @@ def _prepared(hashes, delete_files='true', path='/api/v2/torrents/delete'):
                             data={'hashes': hashes, 'deleteFiles': delete_files}).prepare()
 
 
-def test_the_write_gate_lets_only_the_scoped_delete_through(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'downloads_guard')
-    assert instance.writes_allowed('downloads_guard') and not instance.writes_allowed('qbit')
-    assert not instance._scoped_delete_ok(_prepared('aa'))                  # outside the scope
-    with instance.scoped_delete('downloads_guard', ['AA', 'bb']):
-        assert instance._scoped_delete_ok(_prepared('aa|bb'))
-        assert not instance._scoped_delete_ok(_prepared('aa|cc'))           # a hash not asked for
-        assert not instance._scoped_delete_ok(_prepared('all'))
-        assert not instance._scoped_delete_ok(_prepared('aa', 'false'))
-        assert not instance._scoped_delete_ok(_prepared('aa', path='/api/v2/torrents/pause'))
-    monkeypatch.setenv('LUMA_TEST_ALLOW', '')
-    with instance.scoped_delete('downloads_guard', ['aa']):
-        assert not instance._scoped_delete_ok(_prepared('aa'))              # the job itself is off
-
-
 # ------------------------------------------------------------------ the guard
 
 def test_guard_trigger_daily_limit_and_force(env):
@@ -306,18 +290,6 @@ def test_guard_trigger_daily_limit_and_force(env):
 def test_disabled_guard_never_triggers(env):
     env.torrents = [tor('a1', 'A')]
     assert dg.evaluate()['triggered'] is False and dg.run_cycle()['freed_bytes'] == 0 and env.deleted == []
-
-
-def test_scheduler_needs_the_instance_gate(monkeypatch):
-    started = []
-    monkeypatch.setattr(dg.threading, 'Thread', lambda **kw: type('T', (), {'start': lambda s: started.append(1)})())
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', '')
-    dg.start_downloads_guard_thread()
-    assert started == []
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'downloads_guard')
-    dg.start_downloads_guard_thread()
-    assert started == [1]
 
 
 # ------------------------------------------------------------------ routes and owner gates
@@ -352,7 +324,7 @@ def test_get_and_round_trip(site):
     d = _req(site, 'get', API).get_json()
     assert d['settings'] == dg_store.defaults() and d['defaults'] == dg_store.defaults()
     assert [t['key'] for t in d['trackers']][:2] == ['ipt', 'beyondhd']
-    r = _req(site, 'put', API, {'trackers': ['beyondhd', 'ipt'], 'enabled': True, 'scope': 'test_tagged'})
+    r = _req(site, 'put', API, {'trackers': ['beyondhd', 'ipt'], 'enabled': True, 'scope': 'luma_only'})
     assert r.status_code == 200 and r.get_json()['settings']['trackers'] == ['beyondhd', 'ipt']
     for bad in ({'reclaim_gb': 0}, {'trackers': ['ipt', 'ipt']}, {'scope': 'mine'}, {'folder': 'rel'},
                 {'min_ratio': -1}, {'radarr': 1}, {'enabled': 'yes'}, [1]):
@@ -362,7 +334,7 @@ def test_get_and_round_trip(site):
 @pytest.mark.parametrize('change', [
     {'enabled': True}, {'reclaim_gb': 101}, {'max_run_gb': 4096}, {'pill_gb': 200}, {'daily_cap_gb': 0},
     {'daily_cap_gb': 600}, {'min_age_days': 1}, {'check_interval_minutes': 5}, {'min_free_gb': 200},
-    {'trackers': ['ipt', 'beyondhd']}, {'scope': 'test_tagged'}, {'folder': '/tmp'}])
+    {'trackers': ['ipt', 'beyondhd']}, {'scope': 'luma_only'}, {'folder': '/tmp'}])
 def test_widening_needs_the_signed_in_owner(site, change):
     _sign_in_401()
     try:
@@ -417,14 +389,6 @@ def test_pill_cleanup_is_capped_at_the_pill_amount(site, monkeypatch):
     dg_store.save({'trackers': ['ipt']})
     r = _req(site, 'post', '/api/storage/downloads/cleanup', {'target_bytes': 10 ** 15})
     assert r.status_code == 200 and seen == [(100 * GIB, ['ipt'])]       # the guard's trackers, not prod's none
-
-
-def test_off_on_the_test_instance_until_opted_in(site, monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', '')
-    assert _req(site, 'get', API).get_json()['allowed'] is False
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'downloads_guard')
-    assert _req(site, 'get', API).get_json()['allowed'] is True
 
 
 def test_status_and_trackers_read_qbit_only(site, env):
@@ -522,11 +486,11 @@ def test_the_ordering_function_alone():
 # ------------------------------------------------------------------ Never delete (Ops / PM)
 
 KEEP_TORRENTS = ORDER_TORRENTS + [
-    tor('k1', 'KeepOldestIpt', done=NOW - 400 * DAY, tags='luma-test, LUMA-KEEP'),       # oldest, delete-first tracker
+    tor('k1', 'KeepOldestIpt', done=NOW - 400 * DAY, tags='luma-movies, LUMA-KEEP'),       # oldest, delete-first tracker
     tor('k2', 'KeepTwin', tracker=BHD, done=NOW - 300 * DAY),                              # cross-seed of k3's data
     tor('k3', 'KeepTwin', done=NOW - 300 * DAY, tags='luma-keep'),
     tor('n1', 'NotQuite', tracker=UNKNOWN, done=NOW - 200 * DAY, tags='luma-keeper,keep'),  # exact match only
-    tor('tv', 'TvOldest', done=NOW - 500 * DAY, tags='luma-test-tv')]                      # eligible by default
+    tor('tv', 'TvOldest', done=NOW - 500 * DAY, tags='sonarr-tv')]                    # another app's: eligible by default
 KEEP_ORDER = ['BhdNew', 'TvOldest', 'IptOld', 'IptNew', 'NotQuite', 'UnknownOldest', 'UnknownNew']   # BeyondHD, then IPT
 
 
@@ -545,7 +509,7 @@ def test_tags_are_comma_separated_exact_and_any_case():
     assert sc.torrent_tags({'tags': ' a, LUMA-Keep ,,b'}) == ['a', 'luma-keep', 'b']
     assert sc.is_protected({'tags': 'x,Luma-Keep'}, ['luma-keep'])
     assert not sc.is_protected({'tags': 'luma-keeper'}, ['luma-keep'])
-    assert not sc.is_protected({'tags': 'luma-test-tv'}, dg_store.defaults()['protected_tags'])
+    assert not sc.is_protected({'tags': 'luma-tv'}, dg_store.defaults()['protected_tags'])
     assert not sc.is_protected({'tags': 'luma-keep'}, [])
 
 
@@ -572,7 +536,7 @@ def test_preview_leaves_out_never_delete(keep):
 
 
 def test_a_tag_added_to_never_delete_protects_at_once(keep, site):
-    assert _req(site, 'put', API, {'protected_tags': ['luma-keep', 'LUMA-TEST-TV']}).status_code == 200
+    assert _req(site, 'put', API, {'protected_tags': ['luma-keep', 'SONARR-TV']}).status_code == 200
     p = _req(site, 'get', '/api/downloads-guard/preview').get_json()
     assert 'TvOldest' not in [e['name'] for e in p['entries']]
 
@@ -617,8 +581,8 @@ def test_seed_ships_off_and_never_flips_enabled(env, tmp_path, monkeypatch):
 
 
 def test_startup_logs_the_never_delete_torrents_after_the_seed(env, tmp_path, monkeypatch, caplog):
-    env.torrents = [tor('aaaaEFB6', 'AHS', tags='luma-test-tv,luma-keep'), tor('bbbb1a2b', 'Other', tags='Luma-Keep'),
-                    tor('cccc9999', 'Free', tags='luma-test-tv')]
+    env.torrents = [tor('aaaaEFB6', 'AHS', tags='luma-tv,luma-keep'), tor('bbbb1a2b', 'Other', tags='Luma-Keep'),
+                    tor('cccc9999', 'Free', tags='luma-tv')]
 
     class Now:
         def __init__(self, target=None, **kw):
@@ -664,7 +628,7 @@ def test_the_seed_migration_protects_ahs_by_hash(env, tmp_path):
     assert dg_store.defaults()['protected_hashes'] == []
     s = dg_store.seed()
     assert s['protected_hashes'] == ['7224bfad84076c0a76c36fb891d3b91ac226efb6'] and s['enabled'] is False
-    env.torrents = [tor(AHS, 'American Horror Story S01', done=NOW - 900 * DAY, tags='luma-test-tv'), tor('dddd0001', 'Old')]
+    env.torrents = [tor(AHS, 'American Horror Story S01', done=NOW - 900 * DAY, tags='luma-tv'), tor('dddd0001', 'Old')]
     assert names(sc.plan_cleanup(10 ** 15)) == ['Old']
     sc.run_cleanup(10 ** 15)
     assert env.deleted == [['dddd0001']]

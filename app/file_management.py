@@ -1,4 +1,4 @@
-"""Settings > Library paths for LUMA_MINIMAL builds (luma-test, owner only).
+"""Settings > Library paths (owner only).
 
 Named library folders, ordered rules (first enabled match wins) plus one
 fallback, an optional qBittorrent-to-Luma path map and the transfer mode. The
@@ -241,7 +241,7 @@ def downloads_root() -> str:
     """Real path of the downloads folder.
 
     Settings ``media.downloads_root`` wins when set to a non-empty absolute
-    path; otherwise ``LUMA_DOWNLOADS_ROOT`` (compose ``LUMA_TEST_DOWNLOADS_DIR``
+    path; otherwise ``LUMA_DOWNLOADS_ROOT`` (compose ``LUMA_DOWNLOADS_DIR``
     mounts into the container as that path); else ``/downloads``.
     Does not use ``LUMA_REMOTE_DOWNLOADS_ROOT`` (remote mover host map).
     """

@@ -59,15 +59,6 @@ def test_no_route_is_a_gated_write(method, path):
     assert hit is None, (path, hit.group(0) if hit else None)
 
 
-def test_guard_stays_tv_grab_only_with_20_gated_jobs(monkeypatch):
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
-    monkeypatch.setattr(instance, 'prod_conflict', lambda: [])
-    assert set(instance.GATED) == GATED_20 and len(instance.GATED) == 20   # v254: daily_missing is DATA_DIR_ONLY
-    assert instance.allowed() & set(instance.GATED) == {'tv_grab'}
-    assert set(instance.blocked_jobs()) == GATED_20 - {'tv_grab'}
-
-
 def test_no_write_route_was_opened():
     for p in ('/api/check-ownership', '/api/radarr/add', '/api/sonarr/series', '/api/plex/play',
               '/api/plex/stream/7', '/api/watchlist', '/api/request/x'):
@@ -90,8 +81,6 @@ class _Plex:
 @pytest.fixture
 def test_minimal(test_app, monkeypatch):
     monkeypatch.setenv('LUMA_MINIMAL', '1')
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'tv_grab')
     monkeypatch.setattr(app.main, 'get_plex_for_request', lambda *a, **k: _Plex())
     ps = app.main.plex_service
     monkeypatch.setattr(ps, 'find_movie_copies', lambda *a, **k: [], raising=False)
@@ -113,7 +102,7 @@ def test_minimal(test_app, monkeypatch):
     return test_app
 
 
-def test_ownership_reads_answer_on_test_without_touching_the_gate(test_minimal):
+def test_ownership_reads_answer_without_touching_the_gate(test_minimal):
     c = _client(test_minimal)
     h = {'Origin': 'http://localhost', 'Host': 'localhost'}
     r = c.get('/api/plex/lookup?title=Inception&year=2010', environ_base=REMOTE, headers=h)

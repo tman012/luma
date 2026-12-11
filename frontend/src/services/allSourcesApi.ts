@@ -13,7 +13,7 @@ import { apiFetch } from '../apiClient';
  *       (title may be a plain-text override; tmdb_id is identity-only)
  *   GET  /api/tmdb/match-search?query=&media_type=
  *   POST /api/downloads/add          (movies)
- *   POST /api/settings/tv/grab       (TV → tv_grab / luma-test-tv)
+ *   POST /api/settings/tv/grab       (TV → tv_grab / luma-tv)
  */
 
 export type MediaType = 'movie' | 'tv';
@@ -177,8 +177,8 @@ export interface GrabToLibraryArgs {
  * the backend renamer cannot place the file (risk R8), so we refuse rather than
  * downloading something that lands unnamed.
  *
- * v300: TV goes to /api/settings/tv/grab (tv_grab → luma-test-tv), never the
- * movie /api/downloads/add path (that tagged luma-test and library_mover skipped error=tv).
+ * v300: TV goes to /api/settings/tv/grab (tv_grab → luma-tv), never the
+ * movie /api/downloads/add path (that tagged luma-movies and library_mover skipped error=tv).
  */
 export async function grabToLibrary(
   args: GrabToLibraryArgs,

@@ -66,7 +66,7 @@ export const testSavedTracker = (id: number) => send<TestBody>(`${BASE_API}/${id
 export const testTrackerForm = (p: Payload) => send<TestBody>(`${BASE_API}/test`, 'POST', p);
 
 // ---------------------------------------------------------------- Trackers > Search (v174)
-// Owner only and validated on the server; the luma-test build has no /api/settings.
+// Owner only and validated on the server; Luma has no /api/settings.
 export const SEARCH_SETTINGS_API = `${BASE_API}/search-settings`;
 export interface SearchSettingsBody { movie_categories: string; known_categories: number[] }
 export const fetchSearchSettings = () => call<SearchSettingsBody>(SEARCH_SETTINGS_API);

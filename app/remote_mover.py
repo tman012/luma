@@ -10,7 +10,7 @@ Locked call (HTTP over AF_UNIX):
   {"mode":"cp|mv","src":"/scratch/downloads/...","dest":"/media/...",
    "tmp":"/media/.../.luma-<hex16>.luma-partial"}     (v324: tmp, same dir as dest)
 
-Socket (in luma-test): host /home/tbosley02/luma-mover/mover.sock mounted
+Socket (in the luma container): host /home/tbosley02/luma-mover/mover.sock mounted
 under /run/luma-mover. Defaults try:
   1) LUMA_REMOTE_MOVER_SOCK (if set)
   2) /run/luma-mover/mover.sock   (sock file inside mounted dir)
@@ -142,11 +142,11 @@ def _truthy(raw: str) -> bool:
 
 
 def enabled() -> bool:
-    """Remote mode: explicit LUMA_REMOTE_MOVER, else ON when LUMA_INSTANCE=test."""
+    """Remote mode: explicit LUMA_REMOTE_MOVER, else ON when LUMA_REMOTE_MOVER_SOCK is set."""
     raw = os.environ.get(ENV_ENABLE)
     if raw is not None and str(raw).strip() != '':
         return _truthy(str(raw))
-    return (os.environ.get('LUMA_INSTANCE') or '').strip().lower() == 'test'
+    return bool((os.environ.get(ENV_SOCK) or '').strip())
 
 
 def resolve_sock() -> str:

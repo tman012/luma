@@ -1,4 +1,4 @@
-/** v200 Settings > Movies: /api/settings/movies (movies.db on the test install; owner only). */
+/** v200 Settings > Movies: /api/settings/movies (movies.db; owner only). */
 import { apiFetch } from '@/apiClient';
 
 export interface MovieQuality { id: string; name: string }

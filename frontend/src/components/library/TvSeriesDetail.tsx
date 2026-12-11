@@ -431,7 +431,7 @@ export function InteractiveModal({ seriesId, target, title, wide, phone = false,
             const k = `${r.tracker}|${r.title}|${r.size}`;
             const g = grabs[k] || {};
             const can = r.grabbable && !g.done;
-            // v185 (Designer): grabs off (test instance): no Grab button, like the search chips; no notice line
+            // v185 (Designer): grabs off: no Grab button, like the search chips; no notice line
             const btn = off ? null : (
               <button type="button" className="lp-focus tve-primary" data-testid="tv-interactive-grab" disabled={!can || g.busy}
                 aria-label={`Grab ${r.title}`} onClick={() => void grab(r, k)}

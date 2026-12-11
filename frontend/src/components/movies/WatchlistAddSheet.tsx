@@ -1,4 +1,4 @@
-/** v202: Add to watchlist on the test install (the native watchlist): pick a quality profile (the default
+/** v202: Add to watchlist (the native watchlist): pick a quality profile (the default
  * one first) and add. Never Radarr. */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';

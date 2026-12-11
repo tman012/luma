@@ -1,4 +1,4 @@
-"""v300: Sources TV grabs route through tv_grab (luma-test-tv), never movie add / library_mover."""
+"""v300: Sources TV grabs route through tv_grab (luma-tv), never movie add / library_mover."""
 import json
 import types
 
@@ -21,7 +21,7 @@ TV_TMDB = {'tmdb_id': 95396, 'media_type': 'tv', 'title': 'Severance', 'year': 2
 
 
 def test_downloads_add_tv_routes_through_tv_grab_not_library_mover(popup, qenv, owner, monkeypatch):  # noqa: F811
-    """POST /api/downloads/add with media_type=tv → tv_grab / luma-test-tv + tv.db grab; no mover."""
+    """POST /api/downloads/add with media_type=tv → tv_grab / luma-tv + tv.db grab; no mover."""
     tracked = []
     monkeypatch.setattr(lm, 'track', lambda *a, **k: tracked.append(a))
     body = {
@@ -39,7 +39,7 @@ def test_downloads_add_tv_routes_through_tv_grab_not_library_mover(popup, qenv, 
     out = r.get_json()
     assert out['success'] is True and out.get('tv') is True
     assert tracked == []
-    assert popup.torrents[0]['category'] == popup.torrents[0]['tags'] == 'luma-test-tv'
+    assert popup.torrents[0]['category'] == popup.torrents[0]['tags'] == 'luma-tv'
     g = rows('SELECT * FROM grabs')[0]
     assert (g['series_id'], g['origin'], g['season_number']) == (qenv, 'manual', 2)
     assert json.loads(g['episode_ids']) == [eps(qenv, 2)[3]]
@@ -64,7 +64,7 @@ def test_downloads_add_tv_season_pack_registers_tv_grab(popup, qenv, owner, monk
     r = owner.post('/api/downloads/add', json=body, environ_base=REMOTE, headers=ORIGIN)
     assert r.status_code == 200 and r.get_json()['success'] is True, r.get_json()
     assert tracked == []
-    assert popup.torrents[0]['category'] == 'luma-test-tv'
+    assert popup.torrents[0]['category'] == 'luma-tv'
     g = rows('SELECT * FROM grabs')[0]
     assert sorted(json.loads(g['episode_ids'])) == sorted(eps(qenv, 2).values())
 
@@ -91,7 +91,7 @@ def test_downloads_add_movie_still_uses_movie_tag_and_library_mover(env_movie):
         headers=ORIGIN,
     )
     assert r.status_code == 200, r.get_json()
-    assert env_movie.added[0]['tags'] == 'luma-test' and env_movie.added[0]['category'] == 'luma-test'
+    assert env_movie.added[0]['tags'] == 'luma-movies' and env_movie.added[0]['category'] == 'luma-movies'
     assert env_movie.tracked == [(H, TMDB, 'Heat.1995.1080p.BluRay')]
 
 
@@ -128,8 +128,7 @@ def env_movie(test_app, monkeypatch, tmp_path):
     from app import start_flow
     monkeypatch.setattr(start_flow, '_load_state', lambda: {})
     monkeypatch.setenv('LUMA_MINIMAL', '1')
-    monkeypatch.delenv('LUMA_TEST_QBIT_TAG', raising=False)
-    monkeypatch.delenv('LUMA_INSTANCE', raising=False)
+    monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, renamed=renamed, app=test_app)
 
 

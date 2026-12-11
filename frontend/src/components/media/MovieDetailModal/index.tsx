@@ -65,7 +65,7 @@ export function MovieDetailModal({
     const id = resolvedTmdbId;
     if (!id) return;
     let cancelled = false;
-    // v202: minimal (test) builds read the native watchlist; never Radarr
+    // v202: Luma reads the native watchlist; never Radarr
     apiFetch(isMinimal() ? `${NATIVE_WATCHLIST_URL}/tmdb-ids` : '/api/radarr/watchlist/tmdb-ids')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {

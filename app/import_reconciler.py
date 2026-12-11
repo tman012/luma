@@ -1,8 +1,8 @@
 """Import reconciler (P0): no completed Luma download is left unimported.
 
 Every INTERVAL_S (10 min; first pass STARTUP_DELAY_S after start, so a restart or reboot is reconciled right
-away) on the test install, one pass lists the COMPLETED torrents in qBittorrent that Luma owns: any category or
-tag Luma assigns (the test tag qbit_owner.tag_name(), the movie names movie_import.categories(), the TV
+away), one pass lists the COMPLETED torrents in qBittorrent that Luma owns: any category or
+tag Luma assigns (the movie tag qbit_owner.tag_name(), the movie names movie_import.categories(), the TV
 category tv_downloads.category(); never the other install's TV category) plus every hash a library_mover job
 tracks. Each is matched against the library and the import jobs, and one INFO line is logged per decision:
 
@@ -243,17 +243,8 @@ def owned_names() -> List[str]:
     return out
 
 
-def _other_install(t: Dict[str, Any]) -> bool:
-    try:
-        from app import tv_downloads
-        other = tv_downloads.other_category().casefold()
-    except Exception:                                   # noqa: BLE001
-        return False
-    return str(t.get('category') or '').strip().casefold() == other or other in qbit_owner.torrent_tags(t)
-
-
 def is_owned(t: Dict[str, Any], tracked: Set[str]) -> bool:
-    if not isinstance(t, dict) or _other_install(t):
+    if not isinstance(t, dict):
         return False
     if str(t.get('hash') or '').lower() in tracked:
         return True
@@ -706,7 +697,7 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
             has_root = False
         if has_root and movie_import._is_movie(t):
             return _log(out, 'skipped', name, h, f"queued in movie import ({g['state']})")
-        if qbit_owner.is_test_torrent(t):
+        if qbit_owner.is_luma_torrent(t):
             # Nothing would ever import it (no Movies import folder): the library mover files it by the
             # Library paths rules, like any /api/downloads/add grab. It marks this grab imported when done.
             m = movie_import._watch(int(g['tmdb_id'])) if g.get('tmdb_id') else None
@@ -721,7 +712,7 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
         return _log(out, 'skipped', name, h, 'movie import folder not set and not tagged for the library mover')
     if not j:
         snap = _snapshot(h)
-        if snap and snap.get('media_type', 'movie') == 'movie' and snap.get('title') and qbit_owner.is_test_torrent(t):
+        if snap and snap.get('media_type', 'movie') == 'movie' and snap.get('title') and qbit_owner.is_luma_torrent(t):
             why = claim(h, 'movie', now)
             if why:
                 return _refused(out, name, h, why, f'mover job lost: {why}', now)
@@ -840,8 +831,6 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
          fetch: Optional[Callable[[], Any]] = None) -> Dict[str, int]:
     now = time.time() if now is None else now
     empty = _counts()
-    if not instance.is_test():
-        return empty
     if not _lock.acquire(blocking=False):
         logger.info('Import reconcile: pass skipped (another pass is running)')
         return empty
@@ -884,7 +873,7 @@ def poke() -> None:
 
 
 def start() -> bool:
-    if _started['on'] or os.environ.get('LUMA_SKIP_BACKGROUND_THREADS') or not instance.is_test():
+    if _started['on'] or os.environ.get('LUMA_SKIP_BACKGROUND_THREADS'):
         return False
     _started['on'] = True
     try:

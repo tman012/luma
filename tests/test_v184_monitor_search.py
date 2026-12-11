@@ -9,7 +9,7 @@ from tests.test_file_management import minimal as minimal_app, store  # noqa: F4
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
-from tests.test_tv_search_v158b import allow_grabs, env, item  # noqa: F401
+from tests.test_tv_search_v158b import env, item  # noqa: F401
 from tests.test_v182_series_detail import _req
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
@@ -18,7 +18,6 @@ from tests.tv_fake import fake_tmdb  # noqa: F401
 def ms(env, monkeypatch):  # noqa: F811
     monkeypatch.setattr(tv_search, 'MS_REFILL_S', 0.0)
     monkeypatch.setattr(tv_search, 'BG_GAP_S', 0.0)
-    allow_grabs(monkeypatch)
     return env
 
 

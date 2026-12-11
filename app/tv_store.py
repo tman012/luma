@@ -1,5 +1,5 @@
 """tv.db: TV series, episodes, files, grabs, history and the search log for
-luma-test (minimal) builds.
+Luma.
 
 SQLite in the data dir (never on a media share), WAL, foreign keys on, one
 writer at a time (a process lock plus SQLite's busy timeout), short

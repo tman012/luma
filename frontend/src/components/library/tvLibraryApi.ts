@@ -1,4 +1,4 @@
-/** Settings > TV API (owner only, luma-test builds): the selected TV libraries, Import
+/** Settings > TV API (owner only): the selected TV libraries, Import
  * and its progress, the review rows and Import all, the shows, fix-match and Upgrades. */
 import { apiFetch } from '@/apiClient';
 import type { Naming } from './TvNaming';

@@ -6,7 +6,7 @@ Backs the Home storage pill and the Downloads guard:
     POST /api/storage/downloads/cleanup  -> permanently delete the oldest downloads
                                             until `target_bytes` is reclaimed
 
-v260 (PM): ported from prod 1b4ea74 to the test install, whose downloads folder is mounted read-only.
+v260 (PM): ported from prod 1b4ea74 to Luma, whose downloads folder is mounted read-only.
 Nothing here deletes a file itself: every delete is qBittorrent's torrents/delete with deleteFiles=true, so
 only data qBittorrent tracks can go (files qBittorrent doesn't know about are out of scope). The unit is a
 download: every torrent whose data sits at the same path (a cross-seed is one unit, deleted together).
@@ -249,7 +249,7 @@ def log_never_delete_now(cfg: Optional[Dict[str, Any]] = None) -> str:
 def _is_ours(t: Dict[str, Any]) -> bool:
     from app import qbit_owner, tv_downloads
     try:
-        return qbit_owner.is_test_torrent(t) or tv_downloads.is_mine(t)
+        return qbit_owner.is_luma_torrent(t) or tv_downloads.is_mine(t)
     except Exception:                                   # noqa: BLE001
         return False
 
@@ -315,7 +315,7 @@ def _units(torrents: List[Dict[str, Any]], cfg: Dict[str, Any], root: str, now: 
             return 'library'
         if not all(_finished(t) for t in ts):
             return 'unfinished'
-        if cfg['scope'] == 'test_tagged' and not all(_is_ours(t) for t in ts):
+        if cfg['scope'] == 'luma_only' and not all(_is_ours(t) for t in ts):
             return 'out of scope'
         done = [_num(t.get('completion_on')) for t in ts]
         if any(d <= 0 for d in done):

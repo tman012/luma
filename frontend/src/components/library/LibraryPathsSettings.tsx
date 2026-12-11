@@ -1,4 +1,4 @@
-/** Settings > Library paths (owner only, luma-test builds): where finished
+/** Settings > Library paths (owner only): where finished
  * movie downloads are copied. Paths, ordered rules (first match wins, drag or
  * arrow keys to reorder, switch on/off, instant save), the fallback, Copy or
  * Hardlink, and an optional qBittorrent-to-Luma path map. */
