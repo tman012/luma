@@ -66,10 +66,6 @@ export interface MediaDetail {
   isOwned: boolean;
   libraries?: string[];
   libraryKeys?: Record<string, number>;
-  /** TMDb franchise collection id when belongs_to_collection is set. */
-  collectionId?: number | null;
-  /** TMDb franchise collection name (e.g. "Twilight Collection"). */
-  collectionName?: string | null;
 }
 
 export interface TvShowDetail {
@@ -272,23 +268,6 @@ export function parsePlexResponse(data: Record<string, unknown>): MediaDetail {
   };
 }
 
-
-/** Pull TMDb belongs_to_collection id/name from a raw movie payload. */
-export function extractBelongsToCollection(
-  data: Record<string, unknown> | null | undefined,
-): { collectionId: number | null; collectionName: string | null } {
-  const coll = data?.belongs_to_collection;
-  if (!coll || typeof coll !== 'object') {
-    return { collectionId: null, collectionName: null };
-  }
-  const raw = coll as Record<string, unknown>;
-  const id = raw.id;
-  const collectionId =
-    typeof id === 'number' ? id : typeof id === 'string' && /^\d+$/.test(id) ? parseInt(id, 10) : null;
-  const collectionName = typeof raw.name === 'string' ? raw.name : null;
-  return { collectionId, collectionName };
-}
-
 export function parseTmdbResponse(data: Record<string, unknown>): MediaDetail {
   const credits = (data.credits ?? {}) as Record<string, unknown>;
 
@@ -348,10 +327,6 @@ export function parseTmdbResponse(data: Record<string, unknown>): MediaDetail {
     directors,
     tmdbId: (data.id as number) ?? undefined,
     isOwned: false,
-    ...(() => {
-      const { collectionId, collectionName } = extractBelongsToCollection(data);
-      return { collectionId, collectionName };
-    })(),
   };
 }
 

@@ -4,12 +4,11 @@ import { useDetailMounted } from '@/loading/sheetOpenGate';
 import { useTvDetail } from '@/hooks/useTvDetail';
 import { useEpisodeData } from '@/hooks/useEpisodeData';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
-import { checkSonarrStatus, type SonarrStatus } from '@/services/sonarrApi';
+import { lumaTvStatus, type SonarrStatus } from '@/services/sonarrApi';
 import { fetchPlexSeasons, type PlexSeason } from '@/services/playbackApi';
 import type { TvDetailModalProps, SourcesTarget } from './types';
 import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
-import { OngoingShowPrompt } from './OngoingShowPrompt';
 import { useAuth } from '@/contexts/AuthContext';
 import { SonarrStatusContext, useSonarrSeriesStatus } from './SonarrStatus';
 import { FocusZone } from '@/components/tv/FocusZone';
@@ -67,7 +66,7 @@ export function TvDetailModal({
     localEpisodeContext, resolvedTmdbId, gridEpisode,
   );
 
-  // Local override for Sonarr status — refreshed after adding to Sonarr
+  // Refreshed after adding the show or a season
   const [sonarrStatusOverride, setSonarrStatusOverride] = useState<SonarrStatus | null>(null);
   const sonarrStatus = sonarrStatusOverride ?? hookSonarrStatus;
 
@@ -98,7 +97,6 @@ export function TvDetailModal({
     }
   }, [initialSeason, seasons, selectedSeason, localEpisodeContext]);
   const [showSources, setShowSources] = useState<SourcesTarget | null>(null);
-  const [showOngoingPrompt, setShowOngoingPrompt] = useState(false);
   const [showAddToSonarr, setShowAddToSonarr] = useState(false);
   const [showFullPlot, setShowFullPlot] = useState(false);
   const [showPlayback, setShowPlayback] = useState(false);
@@ -124,10 +122,10 @@ export function TvDetailModal({
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
   // mounted sheet, and Escape / Back only while this sheet is the top one.
   const { mode } = useLayoutMode();
-  const nestedOpen = !!showSources || showOngoingPrompt || showAddToSonarr || showFullPlot || showPlayback;
+  const nestedOpen = !!showSources || showAddToSonarr || showFullPlot || showPlayback;
   const { phase, requestClose: handleClose } = useSurfacePresence({
     kind: mode === 'compact' ? 'sheet' : 'modal', onExited: onClose, active, escapeBlocked: nestedOpen,
-    onClosing: () => { setShowSources(null); setShowOngoingPrompt(false); setShowAddToSonarr(false); setShowFullPlot(false); onLeave?.(); },
+    onClosing: () => { setShowSources(null); setShowAddToSonarr(false); setShowFullPlot(false); onLeave?.(); },
   });
 
   // Navigate to episode detail view from an episode row click
@@ -236,16 +234,12 @@ export function TvDetailModal({
   };
 
 
-  // Handle Sonarr add success
   const handleSonarrAdded = useCallback(() => {
-    // Refresh Sonarr status
-    if (tvdbId) {
-      checkSonarrStatus(tvdbId, resolvedTmdbId ?? undefined).then(setSonarrStatusOverride);
-    }
+    if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setSonarrStatusOverride);
     refreshSonarrSeriesStatus(180_000);
     setWatchlistToast(true);
     setTimeout(() => setWatchlistToast(false), 2000);
-  }, [tvdbId, resolvedTmdbId, refreshSonarrSeriesStatus]);
+  }, [resolvedTmdbId, refreshSonarrSeriesStatus]);
 
   // Whole-show "Add to Watchlist" routing: ALWAYS open the monitoring modal so
   // the user explicitly picks what to monitor (All / First Season / Latest /
@@ -272,20 +266,6 @@ export function TvDetailModal({
     ? <CompactLayout {...extendedProps} />
     : <ExpandedLayout {...extendedProps} />;
 
-  const ongoingPrompt = showOngoingPrompt && show && tvdbId ? (
-    <OngoingShowPrompt
-      show={show}
-      seasons={seasons}
-      tvdbId={tvdbId}
-      tmdbId={resolvedTmdbId}
-      onClose={() => setShowOngoingPrompt(false)}
-      onAdded={() => {
-        setShowOngoingPrompt(false);
-        handleSonarrAdded();
-      }}
-    />
-  ) : null;
-
   const withStatus = (node: React.ReactNode) => (
     <SonarrStatusContext.Provider value={sonarrCtx}>{node}</SonarrStatusContext.Provider>
   );
@@ -299,7 +279,6 @@ export function TvDetailModal({
         onEscape={handleClose}
       >
         {layout}
-        {ongoingPrompt}
       </FocusZone>
     );
   }
@@ -307,7 +286,6 @@ export function TvDetailModal({
   return withStatus(
     <>
       {layout}
-      {ongoingPrompt}
     </>
   );
 }

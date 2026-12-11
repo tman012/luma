@@ -6,7 +6,6 @@ import { backdropUrl as tmdbBackdrop, plexBackdrop, plexSheetArt, finalBackdropU
 import {
   parsePlexResponse,
   parseTmdbResponse,
-  extractBelongsToCollection,
   type MediaDetail,
   type Ratings,
   type UltraBlurColors,
@@ -159,12 +158,6 @@ export function useMovieDetail(
             }
             const videos = (tmdbData.videos as Record<string, unknown> | undefined)?.results;
             setTrailerKey(pickBestTrailer(videos as unknown as Parameters<typeof pickBestTrailer>[0]));
-
-            const coll = extractBelongsToCollection(tmdbData);
-            if (coll.collectionId != null) {
-              parsed.collectionId = coll.collectionId;
-              parsed.collectionName = coll.collectionName;
-            }
 
             // Enrich cast with TMDb person IDs
             const tmdbCredits = tmdbData.credits as Record<string, unknown> | undefined;
@@ -457,15 +450,6 @@ export function useMovieDetail(
           setDetail((prev) => prev && !prev.backdropUrl ? { ...prev, backdropUrl: resolvedBackdrop, backdropPending: false } : prev);
         }
         settled();
-
-        const coll = extractBelongsToCollection(data as Record<string, unknown>);
-        if (coll.collectionId != null) {
-          setDetail((prev) =>
-            prev
-              ? { ...prev, collectionId: coll.collectionId, collectionName: coll.collectionName }
-              : prev,
-          );
-        }
 
         // Enrich Plex-sourced cast with TMDb person IDs for direct filmography navigation
         const tmdbCredits = data.credits as Record<string, unknown> | undefined;

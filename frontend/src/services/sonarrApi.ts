@@ -1,11 +1,9 @@
 import { apiFetch } from '../apiClient';
+import { getSeriesByTmdb } from '@/components/library/tvCalendarApi';
 /**
  * Sonarr TV API — shared service for kiosk TV modal.
  *
  * Endpoints:
- *   GET  /api/sonarr/status/<tvdb_id>       → check if show exists in Sonarr
- *   POST /api/sonarr/add                     → add show to Sonarr
- *   GET  /api/sonarr/quality-profiles         → quality profiles
  *   GET  /api/sonarr/season/search            → season pack releases
  *   GET  /api/sonarr/episode/search           → episode releases
  *   POST /api/sonarr/episode/download         → grab a release
@@ -24,9 +22,7 @@ export interface SonarrStatus {
   series?: {
     id: number;
     title: string;
-    tvdbId: number;
     tmdbId?: number;
-    qualityProfileId?: number;
     monitored?: boolean;
     seasons?: { seasonNumber: number; monitored: boolean }[];
   };
@@ -100,81 +96,26 @@ export interface SonarrRelease {
 type SeasonsResult = { success: boolean; tmdb_id: number; tvdb_id: number | null; seasons: TvSeason[] };
 const TV_DATA_TTL = 60 * 1000;
 const TV_DATA_MAX = 60;
-const _statusCache = new Map<string, CacheEntry<SonarrStatus>>();
-const _statusInflight = new Map<string, Promise<SonarrStatus>>();
 const _seasonsCache = new Map<string, CacheEntry<SeasonsResult>>();
 const _seasonsInflight = new Map<string, Promise<SeasonsResult>>();
 const _tvOwnCache = new Map<string, CacheEntry<TvOwnershipResult>>();
 const _tvOwnInflight = new Map<string, Promise<TvOwnershipResult>>();
 
-/** Clear Sonarr-status + ownership caches after a mutation so the UI's refresh
+/** Clear the ownership cache after a mutation so the UI's refresh
  *  reflects the new state immediately (seasons are static, left intact). */
 function invalidateTvCaches(): void {
-  _statusCache.clear();
   _tvOwnCache.clear();
 }
 
-export async function checkSonarrStatus(
-  tvdbId: number,
-  tmdbId?: number,
-): Promise<SonarrStatus> {
-  const key = `${tvdbId}:${tmdbId ?? ''}`;
-  const cached = _statusCache.get(key);
-  if (cached && Date.now() - cached.ts < TV_DATA_TTL) return cached.data;
-  const inflight = _statusInflight.get(key);
-  if (inflight) return inflight;
-
-  const params = tmdbId ? `?tmdb_id=${tmdbId}` : '';
-  const promise = (async (): Promise<SonarrStatus> => {
-    try {
-      const resp = await apiFetch(`/api/sonarr/status/${tvdbId}${params}`);
-      if (!resp.ok) return { exists: false, enabled: false };
-      const data: SonarrStatus = await resp.json();
-      _statusCache.set(key, { data, ts: Date.now() });
-      evictOldest(_statusCache, TV_DATA_MAX);
-      return data;
-    } catch {
-      return { exists: false, enabled: false };
-    } finally {
-      _statusInflight.delete(key);
-    }
-  })();
-  _statusInflight.set(key, promise);
-  return promise;
-}
-
-export async function addToSonarr(
-  tvdbId: number,
-  title: string,
-  monitor: string = 'all',
-  searchMissing: boolean = true,
-  seasons?: number[],
-  qualityProfileId?: number,
-): Promise<{ success: boolean; message: string; series?: Record<string, unknown> }> {
-  const resp = await apiFetch('/api/sonarr/add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      tvdb_id: tvdbId,
-      title,
-      monitor,
-      search_missing: searchMissing,
-      ...(seasons && seasons.length ? { seasons } : {}),
-      ...(qualityProfileId ? { quality_profile_id: qualityProfileId } : {}),
-    }),
-  });
-  invalidateTvCaches();
-  return resp.json();
-}
-
-export async function fetchQualityProfiles(): Promise<QualityProfile[]> {
-  try {
-    const resp = await apiFetch('/api/sonarr/quality-profiles');
-    if (!resp.ok) return [];
-    return resp.json();
-  } catch {
-    return [];
-  }
+/** Whether Luma's TV has the show, and which seasons it monitors. */
+export async function lumaTvStatus(tmdbId: number): Promise<SonarrStatus> {
+  const r = await getSeriesByTmdb(tmdbId);
+  if (!r.ok) return { exists: false, enabled: false };
+  const { id, title, monitored, seasons } = r.data;
+  return {
+    exists: true, enabled: false,
+    series: { id, title, tmdbId, monitored, seasons: seasons.map((x) => ({ seasonNumber: x.season, monitored: x.monitored })) },
+  };
 }
 
 // ---------------------------------------------------------------------------

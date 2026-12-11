@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import { addToSonarr, fetchQualityProfiles, type QualityProfile } from '@/services/sonarrApi';
+import { addToTv, loadProfiles, type Profile } from '@/components/library/tvCalendarApi';
+import type { LibPath } from '@/components/library/libraryPathsApi';
+import { loadTv } from '@/components/library/tvLibraryApi';
 import { FocusZone } from '@/components/tv/FocusZone';
 import { useFocusable } from '@/hooks/useFocusable';
 
@@ -11,9 +13,8 @@ interface PickableSeason {
   episode_count?: number;
 }
 
-interface AddToSonarrModalProps {
-  tvdbId: number;
-  title: string;
+interface AddShowModalProps {
+  tmdbId: number;
   seasons?: PickableSeason[];
   onClose: () => void;
   onAdded: () => void;
@@ -29,7 +30,7 @@ function DropdownOption({ focusKey, label, sub, checkbox, active, onSelect }: {
 }) {
   const { ref, focusProps } = useFocusable({
     focusKey,
-    zoneId: 'add-to-sonarr-modal',
+    zoneId: 'add-show-modal',
     onEnter: onSelect,
   });
   return (
@@ -70,7 +71,7 @@ function DropdownTrigger({ focusKey, value, open, onToggle }: {
   open: boolean;
   onToggle: () => void;
 }) {
-  const { ref, focusProps } = useFocusable({ focusKey, zoneId: 'add-to-sonarr-modal', onEnter: onToggle });
+  const { ref, focusProps } = useFocusable({ focusKey, zoneId: 'add-show-modal', onEnter: onToggle });
   return (
     <button
       ref={ref}
@@ -102,28 +103,30 @@ const fieldLabelStyle: React.CSSProperties = {
   marginBottom: '8px', letterSpacing: '0.4px',
 };
 
-export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: AddToSonarrModalProps) {
+export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModalProps) {
   const pickableSeasons = (seasons ?? []).filter((s) => s.season_number > 0);
   const allSeasonNumbers = pickableSeasons.map((s) => s.season_number);
 
   // Seasons default to "all" (every season selected).
   const [chosenSeasons, setChosenSeasons] = useState<number[]>(() => allSeasonNumbers);
-  const [profiles, setProfiles] = useState<QualityProfile[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profileId, setProfileId] = useState<number | null>(null);
-  const [openMenu, setOpenMenu] = useState<null | 'profile' | 'seasons'>(null);
+  const [libraries, setLibraries] = useState<LibPath[]>([]);
+  const [libraryId, setLibraryId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<null | 'profile' | 'seasons' | 'library'>(null);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState(false);
 
-  // Load quality profiles; default to the first one.
+  // The quality profiles (the default one picked), and the TV libraries (asked for only when there are several).
   useEffect(() => {
     let cancelled = false;
-    fetchQualityProfiles().then((list) => {
-      if (cancelled) return;
-      setProfiles(list);
-      const first = list[0];
-      if (first) setProfileId((prev) => prev ?? first.id);
+    void loadProfiles().then((r) => {
+      if (cancelled || !r.ok) return;
+      setProfiles(r.data.profiles);
+      setProfileId((prev) => prev ?? (r.data.profiles.find((p) => p.default) ?? r.data.profiles[0])?.id ?? null);
     });
+    void loadTv().then((r) => { if (!cancelled && r.ok) setLibraries(r.data.paths); });
     return () => { cancelled = true; };
   }, []);
 
@@ -150,26 +153,20 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
   const profileName = profiles.find((p) => p.id === profileId)?.name
     || (profiles.length ? 'Select profile' : 'Default');
 
-  const canAdd = chosenSeasons.length > 0 || allSeasonNumbers.length === 0;
+  const needsLibrary = libraries.length > 1 && !libraryId;
+  const canAdd = (chosenSeasons.length > 0 || allSeasonNumbers.length === 0) && !needsLibrary;
 
   const handleAdd = async () => {
     if (adding || added || !canAdd) return;
     setAdding(true);
     setError(false);
-    try {
-      // Whole show → 'all'; otherwise monitor exactly the chosen seasons.
-      const monitor = allSelected || allSeasonNumbers.length === 0 ? 'all' : 'seasons';
-      const seasonsArg = monitor === 'all' ? undefined : chosenSeasons;
-      const result = await addToSonarr(tvdbId, title, monitor, true, seasonsArg, profileId ?? undefined);
-      if (result.success || (result.message && result.message.includes('already'))) {
-        setAdded(true);
-        setTimeout(() => { onAdded(); onClose(); }, 1500);
-      } else {
-        setAdding(false);
-        setError(true);
-        setTimeout(() => setError(false), 3000);
-      }
-    } catch {
+    // The whole show, or exactly the chosen seasons.
+    const result = await addToTv(tmdbId, allSelected || allSeasonNumbers.length === 0 ? null : chosenSeasons,
+      { profile_id: profileId, ...(libraryId ? { path_id: libraryId } : {}) });
+    if (result.ok) {
+      setAdded(true);
+      setTimeout(() => { onAdded(); onClose(); }, 1500);
+    } else {
       setAdding(false);
       setError(true);
       setTimeout(() => setError(false), 3000);
@@ -177,8 +174,8 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
   };
 
   const addButtonFocus = useFocusable({
-    focusKey: 'sonarr-add',
-    zoneId: 'add-to-sonarr-modal',
+    focusKey: 'add-show-add',
+    zoneId: 'add-show-modal',
     onEnter: handleAdd,
   });
 
@@ -187,7 +184,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.98)', zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <FocusZone zoneId="add-to-sonarr-modal" orientation="vertical" trapFocus onEscape={onClose}>
+      <FocusZone zoneId="add-show-modal" orientation="vertical" trapFocus onEscape={onClose}>
         <div style={{ background: 'var(--color-kiosk-black)', borderRadius: '20px', padding: '30px 28px', maxWidth: '420px', width: '100%' }} onClick={(e) => e.stopPropagation()}>
           <h2 style={{ marginBottom: '24px', fontSize: '22px', fontWeight: 700, textAlign: 'center', color: 'white' }}>
             Add to watchlist
@@ -197,7 +194,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
           <div style={{ marginBottom: '18px', position: 'relative' }}>
             <label style={fieldLabelStyle}>Quality profile</label>
             <DropdownTrigger
-              focusKey="sonarr-profile-trigger"
+              focusKey="add-show-profile-trigger"
               value={profileName}
               open={openMenu === 'profile'}
               onToggle={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
@@ -207,7 +204,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
                 {profiles.map((p) => (
                   <DropdownOption
                     key={p.id}
-                    focusKey={`sonarr-profile-${p.id}`}
+                    focusKey={`add-show-profile-${p.id}`}
                     label={p.name}
                     active={profileId === p.id}
                     onSelect={() => { setProfileId(p.id); setOpenMenu(null); }}
@@ -221,7 +218,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
           <div style={{ marginBottom: '24px', position: 'relative' }}>
             <label style={fieldLabelStyle}>Seasons</label>
             <DropdownTrigger
-              focusKey="sonarr-seasons-trigger"
+              focusKey="add-show-seasons-trigger"
               value={seasonSummary}
               open={openMenu === 'seasons'}
               onToggle={() => setOpenMenu((m) => (m === 'seasons' ? null : 'seasons'))}
@@ -230,7 +227,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
               <div style={panelStyle}>
                 {allSeasonNumbers.length > 0 && (
                   <DropdownOption
-                    focusKey="sonarr-season-all"
+                    focusKey="add-show-season-all"
                     label="All seasons"
                     checkbox
                     active={allSelected}
@@ -240,7 +237,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
                 {pickableSeasons.map((s) => (
                   <DropdownOption
                     key={s.season_number}
-                    focusKey={`sonarr-season-${s.season_number}`}
+                    focusKey={`add-show-season-${s.season_number}`}
                     label={s.name || `Season ${s.season_number}`}
                     sub={(s.episode_count ?? 0) > 0 ? `${s.episode_count} ep${s.episode_count !== 1 ? 's' : ''}` : undefined}
                     checkbox
@@ -251,6 +248,32 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
               </div>
             )}
           </div>
+
+          {/* TV library — only when there is a choice */}
+          {libraries.length > 1 && (
+            <div style={{ marginBottom: '24px', position: 'relative' }}>
+              <label style={fieldLabelStyle}>Library</label>
+              <DropdownTrigger
+                focusKey="add-show-library-trigger"
+                value={libraries.find((l) => l.id === libraryId)?.name || 'Select library'}
+                open={openMenu === 'library'}
+                onToggle={() => setOpenMenu((m) => (m === 'library' ? null : 'library'))}
+              />
+              {openMenu === 'library' && (
+                <div style={panelStyle}>
+                  {libraries.map((l) => (
+                    <DropdownOption
+                      key={l.id}
+                      focusKey={`add-show-library-${l.id}`}
+                      label={l.name}
+                      active={libraryId === l.id}
+                      onSelect={() => { setLibraryId(l.id); setOpenMenu(null); }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Add button */}
           <button
@@ -275,6 +298,7 @@ export function AddToSonarrModal({ tvdbId, title, seasons, onClose, onAdded }: A
           >
             {added ? 'Added!' : adding ? 'Adding...' : error ? 'Failed - try again'
               : chosenSeasons.length === 0 && allSeasonNumbers.length > 0 ? 'Select a season'
+              : needsLibrary ? 'Select a library'
               : 'Add to watchlist'}
           </button>
         </div>

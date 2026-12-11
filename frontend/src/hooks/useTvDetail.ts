@@ -8,7 +8,7 @@ import {
   type UltraBlurColors,
 } from '@/utils/modalParsers';
 import {
-  checkSonarrStatus,
+  lumaTvStatus,
   fetchTvSeasons,
   fetchTvOwnership,
   type SonarrStatus,
@@ -433,20 +433,14 @@ export function useTvDetail(
   }, [tvdbId, show?.title, show?.year, ratingKey]);
 
   // -------------------------------------------------------------------------
-  // Fetch Sonarr status (once we have tvdbId)
+  // Is the show in Luma's TV, and which seasons are monitored
   // -------------------------------------------------------------------------
   useEffect(() => {
-    if (!tvdbId) return;
+    if (!resolvedTmdbId) return;
     let cancelled = false;
-
-    async function fetchStatus() {
-      const status = await checkSonarrStatus(tvdbId!, resolvedTmdbId ?? undefined);
-      if (!cancelled) setSonarrStatus(status);
-    }
-
-    fetchStatus();
+    void lumaTvStatus(resolvedTmdbId).then((status) => { if (!cancelled) setSonarrStatus(status); });
     return () => { cancelled = true; };
-  }, [tvdbId, resolvedTmdbId]);
+  }, [resolvedTmdbId]);
 
   // -------------------------------------------------------------------------
   // Color blur: cached per item, settled before the popup leaves its loading

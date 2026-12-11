@@ -55,7 +55,6 @@ export function MovieDetailModal({
   const [showReviews, setShowReviews] = useState(false);
   const [showPlayback, setShowPlayback] = useState(false);
   const [showSimilar, setShowSimilar] = useState(restoreSimilar);
-  const [showCollection, setShowCollection] = useState(false);
   const [grabToast, setGrabToast] = useState(false);
   const [watchlistToast, setWatchlistToast] = useState(false);
   const [inWatchlist, setInWatchlist] = useState(false);
@@ -81,10 +80,10 @@ export function MovieDetailModal({
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
   // mounted sheet, and Escape / Back only while this sheet is the top one.
   const { mode } = useLayoutMode();
-  const nestedOpen = showSources || showUpgrade || showFullPlot || showTrailer || showReviews || showPlayback || showSimilar || showCollection;
+  const nestedOpen = showSources || showUpgrade || showFullPlot || showTrailer || showReviews || showPlayback || showSimilar;
   const { phase, requestClose: handleClose } = useSurfacePresence({
     kind: mode === 'compact' ? 'sheet' : 'modal', onExited: onClose, active, escapeBlocked: nestedOpen,
-    onClosing: () => { setShowSources(false); setShowCollection(false); onLeave?.(); },
+    onClosing: () => { setShowSources(false); onLeave?.(); },
   });
 
   // Build view-model props
@@ -108,7 +107,6 @@ export function MovieDetailModal({
     showReviews,
     showPlayback,
     showSimilar,
-    showCollection,
     onClose: handleClose,
     setShowSources,
     setShowTrailer,
@@ -117,7 +115,6 @@ export function MovieDetailModal({
     setShowReviews,
     setShowPlayback,
     setShowSimilar,
-    setShowCollection,
     onPersonSearch,
     origin,
     inWatchlist,

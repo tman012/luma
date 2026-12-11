@@ -30,7 +30,6 @@ export interface MovieModalViewProps {
   showReviews: boolean;
   showPlayback: boolean;
   showSimilar: boolean;
-  showCollection: boolean;
   // Handlers
   onClose: () => void;
   setShowSources: (v: boolean) => void;
@@ -40,7 +39,6 @@ export interface MovieModalViewProps {
   setShowReviews: (v: boolean) => void;
   setShowPlayback: (v: boolean) => void;
   setShowSimilar: (v: boolean) => void;
-  setShowCollection: (v: boolean) => void;
   onPersonSearch?: (name: string, personId?: number) => void;
   origin?: ModalSource;
   // Watchlist state

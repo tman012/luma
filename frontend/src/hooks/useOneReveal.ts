@@ -49,5 +49,4 @@ export function useRevealFreeze<T extends object>(v: T | null, revealed: boolean
   return out;
 }
 export const TV_TEXT = ['title', 'year', 'summary', 'contentRating', 'rating', 'genres', 'network', 'numberOfSeasons', 'numberOfEpisodes', 'status', 'inProduction', 'creators'] as const;
-// collectionId: the Collection button is decided at the reveal (a late TMDb answer never adds it; v341l).
-export const MOVIE_TEXT = ['title', 'year', 'summary', 'contentRating', 'rating', 'durationMs', 'genres', 'directors', 'collectionId'] as const;
+export const MOVIE_TEXT = ['title', 'year', 'summary', 'contentRating', 'rating', 'durationMs', 'genres', 'directors'] as const;

@@ -7,11 +7,10 @@
 
 import type { TvProcessedRelease } from './useTvSourcesData';
 import { NEUTRAL_GLASS, type ChipColor } from '@/components/media/chipGlass';
-import type { TvShowDetail } from '@/utils/modalParsers';
-import type { TvSeason, SonarrStatus } from '@/services/sonarrApi';
+import type { SonarrStatus } from '@/services/sonarrApi';
 import { SOURCE_TYPE_SEGMENT_ORDER, orderResolutions } from '@/components/media/sourcesShared';
 
-/** Whether a given season is currently monitored in Sonarr. */
+/** Whether a given season is currently monitored. */
 export function isSeasonMonitored(
   sonarrStatus: SonarrStatus | null,
   seasonNumber: number,
@@ -19,82 +18,6 @@ export function isSeasonMonitored(
   const seasons = sonarrStatus?.series?.seasons;
   if (!seasons) return false;
   return seasons.some((s) => s.seasonNumber === seasonNumber && s.monitored);
-}
-
-// ---------------------------------------------------------------------------
-// Ongoing-show detection (drives the "in progress" Sources prompt)
-// ---------------------------------------------------------------------------
-
-/**
- * A show is "ongoing" when TMDb still expects more episodes — either its status
- * is a returning/in-production state or it has a scheduled next episode. Ended
- * and canceled shows are treated as complete (browse their sources directly).
- */
-export function isShowOngoing(show: TvShowDetail | null): boolean {
-  if (!show) return false;
-  if (show.nextEpisodeToAir?.airDate) return true;
-  const status = (show.status ?? '').toLowerCase();
-  if (status === 'returning series' || status === 'in production' || status === 'pilot') {
-    return true;
-  }
-  // Fallback for parsers that only set inProduction (no status string).
-  if (show.inProduction && !status) return true;
-  return false;
-}
-
-/**
- * Count episodes that have already aired across regular seasons (excludes
- * specials / season 0). Used to tell the user how much exists to grab.
- */
-export function countAiredEpisodes(seasons: TvSeason[]): number {
-  const today = new Date();
-  today.setHours(23, 59, 59, 999);
-  let count = 0;
-  for (const season of seasons) {
-    if (season.season_number === 0) continue;
-    for (const ep of season.episodes ?? []) {
-      if (!ep.air_date) continue;
-      const aired = new Date(ep.air_date);
-      if (!Number.isNaN(aired.getTime()) && aired <= today) count++;
-    }
-  }
-  return count;
-}
-
-/**
- * Earliest not-yet-aired episode across regular seasons, derived from the
- * per-episode air dates. Used as a fallback when TMDb's top-level
- * `next_episode_to_air` is null (e.g. a show on a between-seasons break) even
- * though the next episode date is actually known at the episode level.
- */
-export function findNextEpisode(
-  seasons: TvSeason[],
-): { airDate: string; seasonNumber: number; episodeNumber: number } | null {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  let best: { date: Date; airDate: string; seasonNumber: number; episodeNumber: number } | null = null;
-  for (const season of seasons) {
-    if (season.season_number === 0) continue;
-    for (const ep of season.episodes ?? []) {
-      if (!ep.air_date) continue;
-      const d = new Date(ep.air_date);
-      if (Number.isNaN(d.getTime())) continue;
-      if (d >= now && (!best || d < best.date)) {
-        best = { date: d, airDate: ep.air_date, seasonNumber: season.season_number, episodeNumber: ep.episode_number };
-      }
-    }
-  }
-  return best
-    ? { airDate: best.airDate, seasonNumber: best.seasonNumber, episodeNumber: best.episodeNumber }
-    : null;
-}
-
-/** Format an ISO air date as a friendly label, e.g. "Jun 12, 2026". */
-export function formatAirDate(airDate: string | null | undefined): string | null {
-  if (!airDate) return null;
-  const d = new Date(airDate);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 // ---------------------------------------------------------------------------

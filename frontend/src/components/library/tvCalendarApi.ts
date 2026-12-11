@@ -141,6 +141,25 @@ export const confirmMonitorSearch = (seriesId: number, season?: number | null) =
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(season == null ? { confirm: true } : { season, confirm: true }) },
     d => typeof d.started === 'number');
 
+export type AddToTv = { ok: true } | { ok: false; error: string; chooseLibrary: boolean };
+/** Add a show to Luma's TV (or find it there), monitor `seasons` (null: all of it) and search what has aired.
+ *  chooseLibrary: there are several TV libraries and none was given. */
+export async function addToTv(tmdbId: number, seasons: number[] | null, opts: { path_id?: string; profile_id?: number | null } = {}): Promise<AddToTv> {
+  const known = await getSeriesByTmdb(tmdbId);
+  let id = known.ok ? known.data.id : null;
+  if (id == null) {
+    const added = await addShow(tmdbId, opts.path_id, { monitor: seasons ? 'none' : 'all', profile_id: opts.profile_id });
+    if (!added.ok) return { ok: false, error: added.error, chooseLibrary: added.status === 400 && !opts.path_id };
+    id = added.data.series_id;
+  }
+  for (const season of seasons ?? []) {
+    const r = await setSeasonMonitored(id, season, true);
+    if (!r.ok) return { ok: false, error: r.error, chooseLibrary: false };
+    if (r.data.search?.confirm) await confirmMonitorSearch(id, season);      // the owner just asked for this season
+  }
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- series edit + profiles (v158a)
 
 export type SeriesType = 'standard' | 'daily' | 'anime';

@@ -16,7 +16,6 @@ import {
 import {
   type TvEpisode,
   type OwnershipMap,
-  autoSearchSeason,
 } from '@/services/sonarrApi';
 import { UltraBlurOverlay } from '@/components/media/UltraBlurOverlay';
 import { RATINGS_SLOT_LG } from '@/components/media/RatingsBar';
@@ -30,7 +29,8 @@ import { useTabletPerf } from '@/hooks/useTabletPerf';
 import { posterUrl, finalBackdropUrl } from '@/utils/image';
 import { FullPlotModal } from '@/components/media/MovieDetailModal/FullPlotModal';
 import { PlaybackModal } from '@/components/media/PlaybackModal';
-import { AddToSonarrModal } from './AddToSonarrModal';
+import { AddShowModal } from './AddShowModal';
+import { addToTv } from '@/components/library/tvCalendarApi';
 import { isSeasonMonitored } from './tvSourcesUtils';
 import { TvSourcesPanel } from './TvSourcesPanel';
 import { EpisodeHeader } from './EpisodeHeader';
@@ -1041,7 +1041,7 @@ function SeasonDetailModal({
                     label="Monitoring season"
                     onClick={() => {}}
                   />
-                ) : (
+                ) : onAddSeasonToWatchlist && (
                   <PillButton
                     focusKey="sd-watchlist" zoneId="season-detail-modal" tone="blue" testid="tv-add-season-watchlist-desktop"
                     padding={t.pill.padding} fontSize={t.pill.fontSize}
@@ -1052,7 +1052,7 @@ function SeasonDetailModal({
                       setAddFailed(false);
                       setAddInFlight(true);
                       // Only flip to "Monitoring Season" once the add truly succeeds.
-                      const ok = await onAddSeasonToWatchlist?.(season.season_number);
+                      const ok = await onAddSeasonToWatchlist(season.season_number);
                       setAddInFlight(false);
                       if (ok) setJustAdded(true);
                       else setAddFailed(true);
@@ -1287,22 +1287,15 @@ export function ExpandedLayout(props: TvModalViewProps) {
     setShowSeasonGrid(true);
   }, []);
 
-  // Add a single season as monitored + immediately search Sonarr for it.
-  // Returns whether it actually succeeded so the button doesn't falsely flip
-  // to "Monitoring Season" when Sonarr is down / the add failed.
+  // Monitor one season and search it now; false when that failed, so the button never falsely
+  // says "Monitoring season". With several TV libraries the dialog asks where a new show goes.
   const handleAddSeasonToWatchlist = useCallback(async (season: number): Promise<boolean> => {
-    if (!tvdbId) return false;
-    try {
-      const result = await autoSearchSeason(tvdbId, season, resolvedTmdbId ?? undefined);
-      if (result?.success) {
-        onSonarrAdded?.();
-        return true;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }, [tvdbId, resolvedTmdbId, onSonarrAdded]);
+    if (!resolvedTmdbId) return false;
+    const r = await addToTv(resolvedTmdbId, [season]);
+    if (r.ok) onSonarrAdded?.();
+    else if (r.chooseLibrary) { setSeasonDetailTarget(null); setShowAddToSonarr(true); }
+    return r.ok;
+  }, [resolvedTmdbId, onSonarrAdded, setShowAddToSonarr]);
 
   // Close shelf on Escape
   useEffect(() => {
@@ -1720,10 +1713,10 @@ export function ExpandedLayout(props: TvModalViewProps) {
                                   <polyline points="20 6 9 17 4 12" />
                                 </svg>
                               }
-                              label="In Sonarr"
+                              label="In watchlist"
                               onClick={() => {}}
                             />
-                          ) : (
+                          ) : isOwner && resolvedTmdbId && (
                             /* v158b: the blue Add to watchlist with a + (the phone's button, on desktop) */
                             <span data-modal-keep="" style={{ display: 'contents' }}>
                             <PillButton
@@ -1857,11 +1850,10 @@ export function ExpandedLayout(props: TvModalViewProps) {
             />
           )}
 
-          {/* Add to Sonarr modal */}
-          {showAddToSonarr && tvdbId && show && (
-            <AddToSonarrModal
-              tvdbId={tvdbId}
-              title={show.title}
+          {/* Add to watchlist dialog */}
+          {showAddToSonarr && resolvedTmdbId && show && (
+            <AddShowModal
+              tmdbId={resolvedTmdbId}
               seasons={seasons}
               onClose={() => setShowAddToSonarr(false)}
               onAdded={() => { setShowAddToSonarr(false); onSonarrAdded?.(); }}
@@ -1916,7 +1908,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
               boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
               animation: 'tvToastIn var(--m-dur-selected) var(--m-ease-standard)', whiteSpace: 'nowrap', zIndex: 100,
             }}>
-              Added to Sonarr!
+              Added to watchlist
             </div>
           )}
 
@@ -1992,7 +1984,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
             setShowSources(target);
           } : undefined}
           onEpisodeSources={isOwner ? (s, e) => setShowSources({ type: 'episode', season: s, episode: e }) : undefined}
-          onAddSeasonToWatchlist={(s) => handleAddSeasonToWatchlist(s)}
+          onAddSeasonToWatchlist={isOwner ? handleAddSeasonToWatchlist : undefined}
           onClose={() => setSeasonDetailTarget(null)}
         />
       );

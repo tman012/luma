@@ -24,7 +24,6 @@ import { MobilePlaybackSheet } from './MobilePlaybackSheet';
 import { MobileUpgradeSheet } from './MobileUpgradeSheet';
 import { UltraBlurOverlay } from '@/components/media/UltraBlurOverlay';
 import { SimilarPanel } from './SimilarPanel';
-import { CollectionsSheet } from '@/components/collections/CollectionsSheet';
 import { useEffectiveRatingsState } from './effectiveRatings';
 import { RATINGS_SLOT_SM } from '@/components/media/RatingsBar';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
@@ -134,13 +133,11 @@ export function CompactLayout(props: MovieModalViewProps) {
     showTrailer,
     showPlayback,
     showSimilar,
-    showCollection,
     onClose,
     setShowSources,
     setShowTrailer,
     setShowPlayback,
     setShowSimilar,
-    setShowCollection,
     onPersonSearch,
     inWatchlist,
     grabToast,
@@ -223,7 +220,6 @@ export function CompactLayout(props: MovieModalViewProps) {
   const [removingWatchlist, setRemovingWatchlist] = useState(false);
   const [removeWatchlistError, setRemoveWatchlistError] = useState<string | null>(null);
 
-  const collectionId = detail?.collectionId ?? null;
   const modalHost = useModalHost();
   const { registerBackHandler } = modalHost;
 
@@ -250,13 +246,6 @@ export function CompactLayout(props: MovieModalViewProps) {
       });
       return () => registerBackHandler(null);
     }
-    if (showCollection) {
-      registerBackHandler(() => {
-        setShowCollection(false);
-        return true;
-      });
-      return () => registerBackHandler(null);
-    }
     if (!showSources) {
       registerBackHandler(null);
       return;
@@ -266,13 +255,13 @@ export function CompactLayout(props: MovieModalViewProps) {
       return true;
     });
     return () => registerBackHandler(null);
-  }, [showSources, showCollection, showFileInfo, fixMatchKey, openReview, setShowSources, setShowCollection, registerBackHandler]);
+  }, [showSources, showFileInfo, fixMatchKey, openReview, setShowSources, registerBackHandler]);
 
   // Swipe-to-dismiss: drag down from top to close modal
   const { handlers: swipeHandlers } = useSwipeToDismiss({
     scrollRef,
     onDismiss: onClose,
-    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showUpgrade && !showSimilar && !showCollection && !showFileInfo && !openReview,
+    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showUpgrade && !showSimilar && !showFileInfo && !openReview,
   });
 
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
@@ -351,7 +340,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   // Action row sizing — count must mirror the conditional buttons below.
   const actionCount =
     (trailerKey && reveal.trailer ? 1 : 0) + (isOwned ? 1 : 0) + (isOwner ? 1 : 0) /* Sources: admins only, grabs are admin-only */ +
-    (similarTmdbId ? 1 : 0) + (collectionId != null ? 1 : 0);
+    (similarTmdbId ? 1 : 0);
   const denseActions = actionCount >= 6;
   const actionCircle = denseActions ? 'min(46px, 11.8vw)' : actionCount === 5 ? 'min(50px, 12.8vw)' : '50px';
   const actionFont = denseActions ? 'min(11px, 2.72vw)' : '11px';
@@ -836,33 +825,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                       onClick={() => setShowSimilar(true)}
                     />
                   )}
-
-                  {/* Collection — TMDb franchise when belongs_to_collection is set */}
-                  {collectionId != null && (
-                    <ActionButton
-                      circle={actionCircle}
-                      fontSize={actionFont}
-                      icon={
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <rect x="3" y="3" width="7" height="7" rx="1" />
-                          <rect x="14" y="3" width="7" height="7" rx="1" />
-                          <rect x="3" y="14" width="7" height="7" rx="1" />
-                          <rect x="14" y="14" width="7" height="7" rx="1" />
-                        </svg>
-                      }
-                      label="Collection"
-                      onClick={() => setShowCollection(true)}
-                    />
-                  )}
                 </div>
 
                 {/* Plot summary */}
@@ -1246,16 +1208,6 @@ export function CompactLayout(props: MovieModalViewProps) {
           variant="compact"
           onClose={() => setFixMatchKey(null)}
           onMatched={handleFixMatched}
-        />
-      )}
-
-      {/* Collection ownership sheet — swipe returns to this movie modal */}
-      {showCollection && collectionId != null && (
-        <CollectionsSheet
-          open={showCollection}
-          initialCollectionId={collectionId}
-          overlayZIndex={10050}
-          onClose={() => setShowCollection(false)}
         />
       )}
 

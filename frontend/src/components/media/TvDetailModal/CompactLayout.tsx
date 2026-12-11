@@ -28,7 +28,8 @@ import { useOneReveal, useEndPriorityOnError, useRevealFreeze, TV_TEXT } from '@
 import { BackdropHero } from '../BackdropHero';
 import { useBackdropEffects } from '@/hooks/useBackdropEffects';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
-import { AddToSonarrModal } from './AddToSonarrModal';
+import { AddShowModal } from './AddShowModal';
+import { addToTv } from '@/components/library/tvCalendarApi';
 import { TvSourcesPanel } from './TvSourcesPanel';
 import { EpisodeHeader } from './EpisodeHeader';
 import { MobilePlaybackSheet } from '../MovieDetailModal/MobilePlaybackSheet';
@@ -332,7 +333,7 @@ export function CompactLayout(props: TvModalViewProps) {
   const [, setSentToSonarr] = useState<Set<string>>(new Set());
 
   // Show-level add confirmation. The parent flips `watchlistToast` true only on
-  // a successful Sonarr add, so mirror it into a persistent session flag to flip
+  // a successful add, so mirror it into a persistent session flag to flip
   // the primary action to an "In watchlist" state immediately (optimistic, and
   // it survives the 2s toast timeout until `sonarrStatus.exists` catches up).
   const [showAddedThisSession, setShowAddedThisSession] = useState(false);
@@ -354,19 +355,26 @@ export function CompactLayout(props: TvModalViewProps) {
     }, 800);
   }, [tvdbId, selectedSeason, resolvedTmdbId, autoSearchLoading]);
 
-  // Seasons the user just added (optimistic — reflects "monitored" instantly).
+  // Seasons the user just added (shows "monitored" before the refreshed status lands).
   const [addedSeasons, setAddedSeasons] = useState<Set<number>>(new Set());
+  const [addingSeason, setAddingSeason] = useState(false);
 
-  // Add a single season as monitored + immediately search Sonarr for it.
+  // Monitor one season and search it now. With several TV libraries the dialog asks where a new show goes.
   const handleAddSeasonToWatchlist = useCallback((season: number) => {
-    if (!tvdbId) return;
-    setAddedSeasons(prev => { const next = new Set(prev); next.add(season); return next; });
-    autoSearchSeason(tvdbId, season, resolvedTmdbId ?? undefined)
-      .then(() => onSonarrAdded?.())
-      .catch(() => {});
-    setAutoSearchToast({ msg: `Season ${season} added to Sonarr`, ok: true });
-    setTimeout(() => setAutoSearchToast(null), 1500);
-  }, [tvdbId, resolvedTmdbId, onSonarrAdded]);
+    if (!resolvedTmdbId || addingSeason) return;
+    setAddingSeason(true);
+    void addToTv(resolvedTmdbId, [season]).then((r) => {
+      if (r.ok) {
+        setAddedSeasons(prev => { const next = new Set(prev); next.add(season); return next; });
+        onSonarrAdded?.();
+      } else if (r.chooseLibrary) {
+        setShowAddToSonarr(true);
+      } else {
+        setAutoSearchToast({ msg: r.error, ok: false });
+        setTimeout(() => setAutoSearchToast(null), 2500);
+      }
+    }).finally(() => setAddingSeason(false));
+  }, [resolvedTmdbId, addingSeason, onSonarrAdded, setShowAddToSonarr]);
 
 
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
@@ -784,7 +792,7 @@ export function CompactLayout(props: TvModalViewProps) {
                         Monitoring Season
                       </div>
                     ) : (!activeSeasonData && (sonarrStatus?.exists || showAddedThisSession)) ? (
-                      /* Show already in the watchlist (Sonarr) — status, not an action */
+                      /* Show already in Luma's TV — status, not an action */
                       <div data-box="watchlist"
                         style={{
                           ...PILL,
@@ -800,19 +808,17 @@ export function CompactLayout(props: TvModalViewProps) {
                         </svg>
                         In watchlist
                       </div>
-                    ) : (
+                    ) : !isOwner ? null : (
                       /* Add to watchlist: full-width #3b82f6 primary button (v158a; was the white pill).
-                         Show-level add needs a resolved tvdbId (both the
-                         AddToSonarr modal and the fast-add path are keyed on it),
-                         so disable it until tvdbId lands to avoid a no-op tap. */
+                         Owner only, like the API. It needs the show's TMDb id: disabled until that lands. */
                       <button data-box="watchlist"
                         type="button"
                         data-testid="tv-add-watchlist"
-                        disabled={!activeSeasonData && !tvdbId}
+                        disabled={!resolvedTmdbId || addingSeason}
                         onClick={() => {
                           if (activeSeasonData) {
                             handleAddSeasonToWatchlist(seasonDetailMode!);
-                          } else if (tvdbId) {
+                          } else {
                             setShowAddToSonarr(true);
                           }
                         }}
@@ -821,8 +827,8 @@ export function CompactLayout(props: TvModalViewProps) {
                           background: '#3b82f6',
                           color: '#ffffff',
                           borderRadius: '12px',
-                          cursor: (!activeSeasonData && !tvdbId) ? 'default' : 'pointer',
-                          opacity: (!activeSeasonData && !tvdbId) ? 0.6 : 1,
+                          cursor: (!resolvedTmdbId || addingSeason) ? 'default' : 'pointer',
+                          opacity: (!resolvedTmdbId || addingSeason) ? 0.6 : 1,
                         }}
                       >
                         <svg
@@ -1193,11 +1199,10 @@ export function CompactLayout(props: TvModalViewProps) {
         />
       )}
 
-      {/* Add to Sonarr modal */}
-      {showAddToSonarr && tvdbId && show && (
-        <AddToSonarrModal
-          tvdbId={tvdbId}
-          title={show.title}
+      {/* Add to watchlist dialog */}
+      {showAddToSonarr && resolvedTmdbId && show && (
+        <AddShowModal
+          tmdbId={resolvedTmdbId}
           seasons={seasons}
           onClose={() => setShowAddToSonarr(false)}
           onAdded={() => { setShowAddToSonarr(false); onSonarrAdded?.(); }}

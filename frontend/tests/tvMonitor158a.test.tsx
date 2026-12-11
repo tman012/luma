@@ -284,7 +284,7 @@ describe('TV detail polish', () => {
     expect(btn).toContain("background: '#3b82f6'");
     expect(btn).toContain("color: '#ffffff'");
     expect(btn).not.toContain("borderRadius: '50px'");
-    expect(read('AddToSonarrModal.tsx')).not.toContain('Add to Watchlist');
+    expect(read('AddShowModal.tsx')).not.toContain('Add to Watchlist');
   });
   it('minimal builds keep the monitor toggle, Seasons and Cast (data-modal-keep, v217 as prod); Sonarr-only actions stay hidden', () => {
     const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
