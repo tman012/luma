@@ -253,8 +253,8 @@ _AUTH_EXEMPT = {
 _AUTH_EXEMPT_STATIC_PREFIXES = ("/static/request/", "/static/images/")
 _AUTH_EXEMPT_STATIC = {"/static/manifest.json", "/static/sw.js"}
 
-# Dev/test switch: when set, no automations, auto-grabs or scheduled jobs are
-# started (read-only caches still run). See docker-compose.dev.yml.
+# Dev/test switch: when set, nothing that searches, grabs, imports, moves or deletes
+# is started (read-only caches and library scans still run). See docker-compose.dev.yml.
 _AUTOMATIONS_DISABLED = os.environ.get('LUMA_DISABLE_AUTOMATIONS', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 # Service-to-service API key (used by companion apps)
@@ -655,11 +655,12 @@ def start_services(app_instance):
             logger.error(f"Failed to start fast search index: {e}")
         # Files finished grabs into Settings > Library paths; idle (no
         # qBittorrent calls) until a path is saved.
-        try:
-            from app import library_mover
-            library_mover.start()
-        except Exception as e:
-            logger.error(f"Failed to start the library mover: {type(e).__name__}")
+        if not _AUTOMATIONS_DISABLED:
+            try:
+                from app import library_mover
+                library_mover.start()
+            except Exception as e:
+                logger.error(f"Failed to start the library mover: {type(e).__name__}")
         # Rescans the TV library paths every rescan_interval_h (read-only);
         # idle until a TV path is saved.
         try:
@@ -12465,13 +12466,14 @@ app.register_blueprint(_dg_routes.bp)
 from app import movie_import as _movie_import  # noqa: E402  v204: movie import and rename
 app.register_blueprint(_movie_import.bp)
 try:
-    if app.config['START_BACKGROUND_THREADS']:
+    if app.config['START_BACKGROUND_THREADS'] and not _AUTOMATIONS_DISABLED:
         _movie_import.start()   # v204: 1-min movie import pass
 except Exception:  # noqa: BLE001
     logger.exception("Movie import not started")
 try:
     from app import import_reconciler as _import_reconciler
-    _import_reconciler.start()  # P0: completed Luma downloads that never imported are re-queued
+    if not _AUTOMATIONS_DISABLED:
+        _import_reconciler.start()  # P0: completed Luma downloads that never imported are re-queued
 except Exception:  # noqa: BLE001
     logger.exception("Import reconciler not started")
 _tv_settings.migrate_on_start()   # TV paths of earlier builds become Library path selections
@@ -12507,7 +12509,8 @@ _tracker_http_own.public_behind_tunnel = lambda: bool(settings.get('network.tunn
 _tv_watch.start()
 try:
     from app import tv_downloads as _tv_downloads
-    _tv_downloads.start()      # 1-min TV download watch (this instance's TV category only)
+    if not _AUTOMATIONS_DISABLED:
+        _tv_downloads.start()  # 1-min TV download watch (this instance's TV category only)
     try:
         from app import tv_grab as _tv_grab_links
         _tv_grab_links.register_link_resolver(_resolve_source_link)   # Sources links for the TV popup grab
@@ -12517,8 +12520,9 @@ except Exception as _e:  # noqa: BLE001
     logger.error('TV download watch not started: %s', type(_e).__name__)
 try:
     from app import tv_search as _tv_search
-    _tv_search.start()         # feed (15 min tick), after-air and on-add searches, 12 h series refresh
-    if app.config['START_BACKGROUND_THREADS']:   # the native schedulers (tests and tools turn them off)
+    if not _AUTOMATIONS_DISABLED:
+        _tv_search.start()     # feed (15 min tick), after-air and on-add searches, 12 h series refresh
+    if app.config['START_BACKGROUND_THREADS'] and not _AUTOMATIONS_DISABLED:   # the native schedulers (tests and tools turn them off)
         try:
             from app import movie_scanner as _movie_scanner
             _movie_scanner.start()     # v203: the movie scanner
