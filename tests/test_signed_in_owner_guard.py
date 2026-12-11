@@ -142,6 +142,53 @@ def test_deleting_files_denies_everyone_else(full, qbit):
     assert qbit.posts == []
 
 
+def test_removing_without_files_is_owner_only_too(full, qbit):
+    owner = _client(full)
+    for c in (_client(full, name='admin2'), _client(full, admin=False, name='viewer')):
+        for how in ('query', 'body'):
+            assert _remove(c, False, how=how).status_code == 403
+    assert _remove(full.test_client(), False, REMOTE).status_code == 401
+    assert _remove(full.test_client(), False, REMOTE, dict(HDR, **{'X-API-Key': KEY})).status_code == 401
+    assert qbit.posts == []
+    assert _remove(owner, False).status_code == 200
+    assert [d['deleteFiles'] for path, d in qbit.posts if path == 'torrents/delete'] == ['false']
+
+
+# ------------------------------------------------- /api/ha/service
+
+@pytest.fixture
+def ha(full, monkeypatch):
+    import app.main
+    from app import ha_service
+    sent = []
+    monkeypatch.setattr(app.main, '_ha_creds', lambda: ('http://ha.test:8123', 'token'))
+    monkeypatch.setattr(ha_service, 'call_service',
+                        lambda url, token, domain, service, data: (sent.append((domain, service)), {'ok': True})[1])
+    full.sent = sent
+    return full
+
+
+def _ha(c, env=REMOTE, headers=HDR):
+    return c.post('/api/ha/service', json={'domain': 'scene', 'service': 'turn_on', 'data': {}},
+                  environ_base=env, headers=headers)
+
+
+def test_home_assistant_calls_are_refused_for_everyone_else(ha):
+    _client(ha)
+    for c in (_client(ha, name='admin2'), _client(ha, admin=False, name='viewer')):
+        assert _ha(c).status_code == 403
+    assert _ha(ha.test_client()).status_code == 401
+    assert _ha(ha.test_client(), headers=dict(HDR, **{'X-API-Key': 'wrong'})).status_code == 401
+    assert ha.sent == []
+
+
+def test_home_assistant_calls_from_the_owner_and_the_service_key(ha):
+    """The service key is how Sports Hub turns a room on."""
+    assert _ha(_client(ha)).get_json() == {'ok': True}
+    assert _ha(ha.test_client(), headers={'X-API-Key': KEY}).get_json() == {'ok': True}
+    assert ha.sent == [('scene', 'turn_on')] * 2
+
+
 # ------------------------------------------------- /api/downloads-guard/run (prod blocker)
 
 GUARD_RUN = '/api/downloads-guard/run'
