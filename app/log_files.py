@@ -6,7 +6,8 @@ X-Api-Key / Authorization / X-Plex-Token style headers, "password"/"token"/"api_
 pairs, Bearer tokens). Log files are created 0600 and stay 0600 through rotation (opened with mode
 0600 under a 077 umask, then chmod'ed; rotated files chmod'ed in doRollover). At boot, existing
 luma.log* files are rewritten redacted (0600, atomic replace, invalid bytes kept as they were via
-surrogateescape) before the handler attaches.
+surrogateescape) before the handler attaches. That is done once per set of redaction rules (SCRUB_MARK):
+every later line was redacted as it was written, and re-reading 50 MB held up each start by over a minute.
 
 v158a (Reviewer): install() makes logging.Handler.format redact too, so handlers added after import
 (gunicorn.error / gunicorn.access, a library's own StreamHandler, a reopened log) are covered even
@@ -14,11 +15,12 @@ with a plain Formatter; gunicorn.conf.py also gives the gunicorn handlers Redact
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
 from logging.handlers import RotatingFileHandler
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Tuple
 
 LOG_DIR_ENV = 'LUMA_LOG_DIR'
 DEFAULT_DIR = '/app/data/logs'
@@ -28,6 +30,7 @@ BACKUPS = 5
 FORMAT = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 FILE_MODE = 0o600
 MASK = '***'
+SCRUB_MARK = '.scrubbed'       # in the log folder: the rules the files there were last scrubbed with
 
 _KEYS = (r'api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|passkey|password|passwd|pwd'
          r'|pin|secret|client[_-]?secret|session[_-]?id|sid|x[_-]?plex[_-]?token|plex[_-]?token|rsskey|authkey|torrent_pass')
@@ -96,13 +99,17 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
 
 
 def scrub(directory: Optional[str] = None) -> int:
-    """Boot: rewrite every existing luma.log* redacted (atomic, 0600). Returns how many files changed."""
-    d = directory or log_dir()
-    n = 0
+    """Rewrite every existing luma.log* redacted (atomic, 0600). Returns how many files changed."""
+    return _scrub(directory or log_dir())[0]
+
+
+def _scrub(d: str) -> Tuple[int, int]:
+    """(files changed, files that could not be cleaned)"""
+    n = failed = 0
     try:
         names = sorted(os.listdir(d))
     except OSError:
-        return 0
+        return 0, 1
     for name in names:
         if not (name == FILE_NAME or name.startswith(FILE_NAME + '.')) or '.scrub-' in name:
             continue
@@ -128,7 +135,33 @@ def scrub(directory: Optional[str] = None) -> int:
                 n += 1
             _private(path)
         except OSError as e:
+            failed += 1
             logging.getLogger(__name__).warning('Log scrub skipped %s: %s', name, type(e).__name__)
+    return n, failed
+
+
+def _rules() -> str:
+    return hashlib.sha256('\n'.join(p.pattern for p in _PATTERNS).encode()).hexdigest()
+
+
+def scrub_once(directory: Optional[str] = None) -> int:
+    """scrub(), unless these files were already scrubbed with the current rules."""
+    d = directory or log_dir()
+    mark = os.path.join(d, SCRUB_MARK)
+    try:
+        with open(mark, encoding='ascii') as f:
+            if f.read().strip() == _rules():
+                return 0
+    except (OSError, ValueError):
+        pass
+    n, failed = _scrub(d)
+    if not failed:                       # a file that couldn't be cleaned is tried again at the next start
+        try:
+            with open(mark, 'w', encoding='ascii') as f:
+                f.write(_rules())
+            _private(mark)
+        except OSError:
+            pass
     return n
 
 
@@ -181,7 +214,7 @@ def attach(filters: Iterable[logging.Filter] = (), root: Optional[logging.Logger
             os.chmod(log_dir(), 0o700)            # an older 0750 folder too
         except OSError:
             pass
-        scrub()
+        scrub_once()
         h = PrivateRotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding='utf-8', delay=True)
     except OSError as e:
         logging.getLogger(__name__).warning('File logs off (%s): %s', log_dir(), type(e).__name__)

@@ -95,6 +95,20 @@ def test_boot_scrubs_old_logs_redacted_and_0600(logdir, root):
     assert not [p for p in logdir.iterdir() if '.scrub-' in p.name]
 
 
+def test_old_logs_are_scrubbed_once_per_rule_set(logdir, monkeypatch):
+    logdir.mkdir(parents=True)
+    f = logdir / 'luma.log.1'
+    f.write_text('api_key=abc123SECRET\n')
+    assert log_files.scrub_once(str(logdir)) == 1
+    monkeypatch.setattr(log_files, 'redact', lambda t: pytest.fail('the files were read again'))
+    assert log_files.scrub_once(str(logdir)) == 0                 # the next start
+    monkeypatch.undo()
+    f.write_text('api_key=abc123SECRET\n')
+    monkeypatch.setattr(log_files, '_rules', lambda: 'new rules')
+    assert log_files.scrub_once(str(logdir)) == 1                 # changed rules: the files are cleaned again
+    assert 'abc123SECRET' not in f.read_text()
+
+
 def test_redact_keeps_ordinary_text():
     for t in ('tvsid: 5', 'Insider: x', '3 tokens left', 'Season 2 of Severance'):
         assert log_files.redact(t) == t
