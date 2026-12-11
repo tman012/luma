@@ -1137,7 +1137,8 @@ function SeasonDetailModal({
 
 export function ExpandedLayout(props: TvModalViewProps) {
   const { user } = useAuth();
-  const lumaMon = useLumaSeries(props.resolvedTmdbId);
+  const [tvAdds, setTvAdds] = useState(0);
+  const lumaMon = useLumaSeries(props.resolvedTmdbId, tvAdds);
   const isOwner = !!user?.is_admin;
   const {
     show: liveShow,
@@ -1279,7 +1280,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const handleAddSeasonToWatchlist = useCallback(async (season: number): Promise<boolean> => {
     if (!resolvedTmdbId) return false;
     const r = await addToTv(resolvedTmdbId, [season]);
-    if (r.ok) onSonarrAdded?.();
+    if (r.ok) { setTvAdds((n) => n + 1); onSonarrAdded?.(); }
     else if (r.chooseLibrary) { setSeasonDetailTarget(null); setShowAddToSonarr(true); }
     return r.ok;
   }, [resolvedTmdbId, onSonarrAdded, setShowAddToSonarr]);
@@ -1831,7 +1832,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
               tmdbId={resolvedTmdbId}
               seasons={seasons}
               onClose={() => setShowAddToSonarr(false)}
-              onAdded={() => { setShowAddToSonarr(false); onSonarrAdded?.(); }}
+              onAdded={() => { setShowAddToSonarr(false); setTvAdds((n) => n + 1); onSonarrAdded?.(); }}
             />
           )}
 

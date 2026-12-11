@@ -229,8 +229,8 @@ describe('TV quality profiles', () => {
 
 // ---------------------------------------------------------------- detail toggles
 
-function Detail({ tmdbId }: { tmdbId: number }) {
-  const m = useLumaSeries(tmdbId);
+function Detail({ tmdbId, adds }: { tmdbId: number; adds?: number }) {
+  const m = useLumaSeries(tmdbId, adds);
   return (
     <LumaMonitorContext.Provider value={m}>
       <SeriesMark /><SeasonMark season={1} />
@@ -240,6 +240,17 @@ function Detail({ tmdbId }: { tmdbId: number }) {
 }
 
 describe('detail toggles', () => {
+  it('a show added from the popup gets its bookmark without reopening', async () => {
+    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
+    let added = false;
+    handler = (url) => (url === '/api/settings/tv/shows/by-tmdb/700' && added ? res(VIEW) : null);
+    const { rerender } = render(<Detail tmdbId={700} adds={0} />);
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect(screen.queryByTestId('tv-mon-series')).toBeNull();
+    added = true;
+    rerender(<Detail tmdbId={700} adds={1} />);
+    expect(await screen.findByTestId('tv-mon-series')).toBeTruthy();
+  });
 
   it('series / season / episode bookmarks reflect tv.db and PUT their own route', async () => {
     (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;

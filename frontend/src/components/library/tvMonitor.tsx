@@ -13,15 +13,16 @@ export interface LumaMonitor {
 }
 export const LumaMonitorContext = createContext<LumaMonitor | null>(null);
 
-export function useLumaSeries(tmdbId: number | null | undefined): LumaMonitor | null {
+/** *adds*: raise it after adding the show or a season here, to read it again. */
+export function useLumaSeries(tmdbId: number | null | undefined, adds = 0): LumaMonitor | null {
   const [view, setView] = useState<SeriesView | null>(null);
+  useEffect(() => { setView(null); }, [tmdbId]);
   useEffect(() => {
-    setView(null);
     if (!tmdbId || !isMinimal()) return undefined;
     let live = true;
     void getSeriesByTmdb(tmdbId).then(r => { if (live && r.ok) setView(r.data); });
     return () => { live = false; };
-  }, [tmdbId]);
+  }, [tmdbId, adds]);
   const settle = useCallback((before: SeriesView, p: Promise<{ ok: boolean; data?: SeriesView }>) => {
     void p.then(r => setView(r.ok && r.data ? r.data : before));
   }, []);

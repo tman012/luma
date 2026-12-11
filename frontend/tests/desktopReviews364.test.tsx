@@ -232,7 +232,7 @@ describe('v364: the mobile and TV sheets are unchanged', () => {
     'hooks/useSimilarMovies.ts': '298b40c12ea1fb3ba767bfa84b12ecfa0f49b3b76349bb926d7dd2c83cf7ca88',
     'components/media/TvDetailModal/CompactLayout.tsx': '299618d222d6c9cce4524a62f34db771c45e1a033e0891571ffb91e3dc6a6102',
     'components/media/TvDetailModal/EpisodeHeader.tsx': '396780530372314dced2ab5636b4b983772459a132500e82d65442a5f771c6bd',
-    'components/media/TvDetailModal/ExpandedLayout.tsx': 'f3370786d6e5a2c84166c094606530c5c19684676ed3ab4fd66123a76e20b027',
+    'components/media/TvDetailModal/ExpandedLayout.tsx': '007d0b6dc7138e609704abbfda17a7c5999e9d9587bd40d9c90b3e8a3ed412c8',
     'components/media/TvDetailModal/ShowMonitorSheet.tsx': 'c8de7b0b09dc0bf9a4f156a2fbcfb45008bb1cf01ec9469a9dd25a5b551eee4c',
     'components/media/TvDetailModal/SonarrStatus.tsx': '5c413396c830e40a3b64a92a6dc76cc300ff806277001da822e744cedf96e64b',
     'components/media/TvDetailModal/TvSourcesPanel.tsx': 'd28a22b7af586d7d1e055b31555e6eb14b3146e0aec699a9e3f1efdf6c5d7c37',
