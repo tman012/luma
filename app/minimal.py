@@ -75,7 +75,7 @@ ALLOWED_PATHS = frozenset({
     # v254 What you're missing: the Home rail (signed in), dismiss, restore and refresh (the signed-in owner),
     # and Settings > Automation (owner only; changes the signed-in owner). The routes check. Not /dismissed (debug).
     '/api/rails/what-youre-missing', '/api/rails/what-youre-missing/dismiss',
-    '/api/rails/what-youre-missing/restore', '/api/rails/what-youre-missing/refresh',
+    '/api/rails/what-youre-missing/restore', '/api/rails/what-youre-missing/refresh', '/api/rails/what-youre-missing/all',
     '/api/settings/automation/what-youre-missing', '/api/settings/automation/what-youre-missing/status',
     # v260 Downloads guard: the Home storage pill (free space for the signed in; the delete the signed-in owner)
     # and Settings > Automation (owner only; widening changes, Clean up now and real runs the signed-in owner).

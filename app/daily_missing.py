@@ -313,6 +313,7 @@ def _fetch_tmdb_list(api_key: str, path: str, pages: int, extra: Optional[Dict[s
                     'original_language': (m.get('original_language') or '').lower(),
                     'tmdb_vote_count': m.get('vote_count') or 0,
                     'tmdb_vote_average': m.get('vote_average'),
+                    'popularity': m.get('popularity'),
                     'genre_ids': [int(g) for g in (m.get('genre_ids') or []) if isinstance(g, int)],
                     'adult': bool(m.get('adult')),
                     'media_type': 'movie',
@@ -865,6 +866,12 @@ def start_daily_missing_thread() -> bool:
             _wake.clear()
 
     threading.Thread(target=loop, name='daily-missing-pool', daemon=True).start()
+    # v379: the full list's own pool (automation/wym_full.py: TMDb Discover by decade, well-rated, released), once a day
+    try:
+        from app.automation import wym_full
+        wym_full.start_thread()
+    except Exception:                                    # noqa: BLE001
+        logger.exception("What you're missing (full): refresher didn't start")
     logger.info("What you're missing: pool refresher started (every %sh, Settings > Automation)",
                 wym_store.settings()['rebuild_hours'])
     return True

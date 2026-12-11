@@ -6,6 +6,7 @@ POST /api/rails/what-youre-missing/dismiss   {tmdb_id}   hide a film for good ->
 POST /api/rails/what-youre-missing/restore   {tmdb_id}   undo a dismissal -> {ok, ..., dismissed}
 POST /api/rails/what-youre-missing/refresh               rebuild the pool (minimal: in the background, 202)
 GET  /api/rails/what-youre-missing/dismissed             debug list (not on the minimal allowlist)
+GET  /api/rails/what-youre-missing/all                   v379: the full list (automation/wym_full.py), read-only
 
 Settings (minimal builds only, like Genre roulette):
 GET  /api/settings/automation/what-youre-missing         {settings, lists, genres, languages, status, dismissed, ...}
@@ -137,6 +138,20 @@ def rail_restore():
     except Exception as e:                               # noqa: BLE001
         logger.error("What you're missing restore error: %s", type(e).__name__)
         return jsonify({'ok': False, 'error': "Couldn't restore"}), 500
+
+
+@bp.route(RAIL + '/all', methods=['GET'])
+def all_get():
+    """v379: every acclaimed film the library doesn't have (wym_full); same sign-in rule as the rail."""
+    err = _signed_in()
+    if err:
+        return err
+    from app.automation import wym_full
+    try:
+        return jsonify(wym_full.serve(request.args))
+    except Exception as e:                               # noqa: BLE001
+        logger.error("What you're missing (full) error: %s", type(e).__name__)
+        return jsonify({'movies': [], 'total': 0, 'error': "Couldn't load"}), 500
 
 
 @bp.route(RAIL + '/refresh', methods=['POST'])

@@ -322,10 +322,13 @@ def test_daily_missing_is_data_dir_only_not_gated():
 def test_the_refresher_starts_on_test(monkeypatch):
     monkeypatch.setenv('LUMA_INSTANCE', 'test')
     monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
+    from app.automation import wym_full
     monkeypatch.setattr(dm, '_thread_started', False)
+    monkeypatch.setattr(wym_full, '_thread_started', False)
     started = []
     monkeypatch.setattr(dm.threading.Thread, 'start', lambda self: started.append(self.name))
-    assert dm.start_daily_missing_thread() is True and started == ['daily-missing-pool']
+    # v379: the full list's refresher starts with it
+    assert dm.start_daily_missing_thread() is True and started == ['daily-missing-pool', 'wym-full-pool']
     assert dm.start_daily_missing_thread() is False
 
 
