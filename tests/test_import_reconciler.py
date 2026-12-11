@@ -22,6 +22,7 @@ H3 = 'd' * 40
 @pytest.fixture
 def rec(env, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setitem(ir._cfg, 'db_path', str(tmp_path / 'store' / ir.DB_NAME))
+    monkeypatch.setattr(ir, '_last_logged', {})
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
     monkeypatch.setitem(tv_store._cfg, 'path', str(tmp_path / 'tvdb' / 'tv.db'))
@@ -97,6 +98,20 @@ def test_incomplete_paused_and_foreign_torrents_are_ignored(rec):
 
 
 # ------------------------------------------------------------------ requeue of stale terminal states
+
+def test_an_unchanged_decision_is_logged_once_and_still_counted(rec, caplog):
+    _heat(rec)
+    _skip_job(H1, 'tv')                                           # permanent: the same answer on every pass
+    caplog.set_level(logging.INFO, logger='app.import_reconciler')
+
+    def lines():
+        return [r.message for r in caplog.records if f'[{H1[:8]}]' in r.message]
+    assert [rec.run(now=NOW + i * 600)['skipped'] for i in range(3)] == [1, 1, 1]
+    assert len(lines()) == 1 and 'permanent' in lines()[0]
+    fm.update(lambda d: d['jobs'][H1].update(state='done', error=''))
+    rec.run(now=NOW + 1800)
+    assert len(lines()) == 2 and 'already_imported' in lines()[1]  # changed: logged again
+
 
 def test_refused_remote_copy_is_requeued_then_filed_once(rec, caplog):
     """The Watcher in the Woods / Smile 2 case: the old code skipped the job for a host mover refusal."""
@@ -321,6 +336,31 @@ def test_movie_import_cut_off_remote_copy_is_not_failed_for_good(monkeypatch, tm
     monkeypatch.setattr(rm, 'transfer', refuse)
     with pytest.raises(mi.Refused):
         mi.copy_verified(str(src), str(tmp_path / 'lib' / 'a.mkv'))
+
+
+def test_movie_import_checks_the_remote_hosts_exists_answer(monkeypatch, tmp_path):
+    """'exists' alone once marked movies imported that were never copied."""
+    from app import remote_mover as rm
+    src, dest = tmp_path / 'a.mkv', tmp_path / 'lib' / 'a.mkv'
+    src.write_bytes(b'movie')
+    dest.parent.mkdir()
+    monkeypatch.setattr(rm, 'enabled', lambda: True)
+
+    def answer(content):
+        def transfer(*a, **k):                                    # the file turns up after Luma's own check
+            if content is not None:
+                dest.write_bytes(content)
+            return 'exists'
+        dest.unlink(missing_ok=True)
+        monkeypatch.setattr(rm, 'transfer', transfer)
+    answer(None)
+    with pytest.raises(mi.Skip):                                  # nothing there: tried again later
+        mi.copy_verified(str(src), str(dest))
+    answer(b'other')
+    with pytest.raises(mi.Refused):
+        mi.copy_verified(str(src), str(dest))
+    answer(b'movie')
+    assert mi.copy_verified(str(src), str(dest)) == 'exists'
 
 
 def test_requeue_failed_is_atomic(rec):

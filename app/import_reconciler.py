@@ -4,7 +4,8 @@ Every INTERVAL_S (10 min; first pass STARTUP_DELAY_S after start, so a restart o
 away), one pass lists the COMPLETED torrents in qBittorrent that Luma owns: any category or
 tag Luma assigns (the movie tag qbit_owner.tag_name(), the movie names movie_import.categories(), the TV
 category tv_downloads.category(); never the other install's TV category) plus every hash a library_mover job
-tracks. Each is matched against the library and the import jobs, and one INFO line is logged per decision:
+tracks. Each is matched against the library and the import jobs, and a decision is logged at INFO when it is new
+for that torrent or has changed (the same answer every 10 minutes is only counted):
 
   already_imported: <how>       a mover job done/exists, the movie grab imported, its file (or another grab
                                 of the same TMDB id) in the library, or the TV watch's 'imported' record
@@ -581,8 +582,18 @@ def permanent(err: Any) -> bool:
     return any(p in e for p in PERMANENT if p != 'tv')
 
 
+_last_logged: Dict[str, tuple] = {}    # hash -> (decision, why); in memory, so a restart logs each once more
+_LAST_LOGGED_MAX = 20000
+_ACTIONS = ('requeued', 'readded', 'lost')      # something was done: always logged
+
+
 def _log(out: Dict[str, int], decision: str, name: Any, h: str, why: str) -> None:
     out[decision] = out.get(decision, 0) + 1
+    if _last_logged.get(h) == (decision, why) and decision not in _ACTIONS:
+        return
+    if len(_last_logged) >= _LAST_LOGGED_MAX:
+        _last_logged.clear()
+    _last_logged[h] = (decision, why)
     logger.info('Import reconcile: %s %s [%s]: %s', decision, name or '?', h[:8], why)
 
 
