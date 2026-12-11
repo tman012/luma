@@ -97,7 +97,7 @@ Home Assistant's **Model Context Protocol Client** integration only connects to
 a URL, so for it the server runs as a container in Streamable HTTP mode:
 
 ```sh
-docker compose -f luma_mcp/docker-compose.yml up -d --build
+docker compose -p luma-mcp -f luma_mcp/docker-compose.yml up -d --build
 ```
 
 The compose file points at Luma (`http://127.0.0.1:5002`) and reads the
