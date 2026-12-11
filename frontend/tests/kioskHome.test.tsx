@@ -13,9 +13,7 @@ const modals = { openMovie: vi.fn(), openTv: vi.fn(), registerBackHandler: vi.fn
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
 import { MinimalHomePage } from '@/pages/MinimalHomePage';
-import { TVModeProvider } from '@/contexts/TVModeContext';
 import { LayoutModeProvider } from '@/contexts/LayoutModeContext';
-import { SpatialNavProvider } from '@/components/tv/SpatialNavProvider';
 
 const movie = (i: number, art = true) => ({
   rating_key: 100 + i, title: `Movie ${i}`, year: 2026, summary: `Plot ${i}.`, content_rating: 'PG-13',
@@ -37,9 +35,9 @@ function stubMatchMedia() {
 function renderHome() {
   return render(
     <MemoryRouter>
-      <TVModeProvider><LayoutModeProvider><SpatialNavProvider>
+      <LayoutModeProvider>
         <MinimalHomePage />
-      </SpatialNavProvider></LayoutModeProvider></TVModeProvider>
+      </LayoutModeProvider>
     </MemoryRouter>,
   );
 }

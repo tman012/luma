@@ -10,8 +10,6 @@ import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import type { MovieDetailModalProps } from './types';
 import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
-import { FocusZone } from '@/components/tv/FocusZone';
-import { useTVMode } from '@/contexts/TVModeContext';
 import { NATIVE_WATCHLIST_URL, notifyWatchlistChanged } from '@/services/watchlistApi';
 import { apiFetch } from '../../../apiClient';
 
@@ -156,7 +154,6 @@ export function MovieDetailModal({
     onMatched: handleMatched,
   };
 
-  const { isTvMode } = useTVMode();
   useDetailMounted();
 
   if (phase === 'gone') return null;
@@ -200,7 +197,7 @@ export function MovieDetailModal({
       )
     : null;
 
-  const layout = (
+  return (
     <>
       {mode === 'compact'
         ? <CompactLayout {...extendedProps} />
@@ -208,20 +205,4 @@ export function MovieDetailModal({
       {matchToastEl}
     </>
   );
-
-  // In TV mode, wrap the modal in a FocusZone with trapFocus for DPAD containment
-  if (isTvMode) {
-    return (
-      <FocusZone
-        zoneId="movie-detail-modal"
-        orientation="vertical"
-        trapFocus
-        onEscape={handleClose}
-      >
-        {layout}
-      </FocusZone>
-    );
-  }
-
-  return layout;
 }

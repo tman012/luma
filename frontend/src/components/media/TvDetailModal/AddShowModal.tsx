@@ -2,8 +2,6 @@ import { useState, useEffect } from 'react';
 import { addToTv, loadProfiles, type Profile } from '@/components/library/tvCalendarApi';
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { loadTv } from '@/components/library/tvLibraryApi';
-import { FocusZone } from '@/components/tv/FocusZone';
-import { useFocusable } from '@/hooks/useFocusable';
 
 // Minimal shape the season selector needs — accepts both the full TvSeason
 // (CompactLayout) and the narrower season type used by ExpandedLayout.
@@ -20,23 +18,15 @@ interface AddShowModalProps {
   onAdded: () => void;
 }
 
-function DropdownOption({ focusKey, label, sub, checkbox, active, onSelect }: {
-  focusKey: string;
+function DropdownOption({ label, sub, checkbox, active, onSelect }: {
   label: string;
   sub?: string;
   checkbox?: boolean;
   active: boolean;
   onSelect: () => void;
 }) {
-  const { ref, focusProps } = useFocusable({
-    focusKey,
-    zoneId: 'add-show-modal',
-    onEnter: onSelect,
-  });
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       onClick={onSelect}
       style={{
@@ -65,17 +55,13 @@ function DropdownOption({ focusKey, label, sub, checkbox, active, onSelect }: {
   );
 }
 
-function DropdownTrigger({ focusKey, value, open, onToggle }: {
-  focusKey: string;
+function DropdownTrigger({ value, open, onToggle }: {
   value: string;
   open: boolean;
   onToggle: () => void;
 }) {
-  const { ref, focusProps } = useFocusable({ focusKey, zoneId: 'add-show-modal', onEnter: onToggle });
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       onClick={onToggle}
       style={{
@@ -173,136 +159,120 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
     }
   };
 
-  const addButtonFocus = useFocusable({
-    focusKey: 'add-show-add',
-    zoneId: 'add-show-modal',
-    onEnter: handleAdd,
-  });
 
   return (
     <div className="luma-fullscreen luma-bleed"
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.98)', zIndex: 100000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <FocusZone zoneId="add-show-modal" orientation="vertical" trapFocus onEscape={onClose}>
-        <div style={{ background: 'var(--color-kiosk-black)', borderRadius: '20px', padding: '30px 28px', maxWidth: '420px', width: '100%' }} onClick={(e) => e.stopPropagation()}>
-          <h2 style={{ marginBottom: '24px', fontSize: '22px', fontWeight: 700, textAlign: 'center', color: 'white' }}>
-            Add to watchlist
-          </h2>
+      <div style={{ background: 'var(--color-kiosk-black)', borderRadius: '20px', padding: '30px 28px', maxWidth: '420px', width: '100%' }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ marginBottom: '24px', fontSize: '22px', fontWeight: 700, textAlign: 'center', color: 'white' }}>
+          Add to watchlist
+        </h2>
 
-          {/* Quality profile — single select */}
-          <div style={{ marginBottom: '18px', position: 'relative' }}>
-            <label style={fieldLabelStyle}>Quality profile</label>
-            <DropdownTrigger
-              focusKey="add-show-profile-trigger"
-              value={profileName}
-              open={openMenu === 'profile'}
-              onToggle={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
-            />
-            {openMenu === 'profile' && profiles.length > 0 && (
-              <div style={panelStyle}>
-                {profiles.map((p) => (
-                  <DropdownOption
-                    key={p.id}
-                    focusKey={`add-show-profile-${p.id}`}
-                    label={p.name}
-                    active={profileId === p.id}
-                    onSelect={() => { setProfileId(p.id); setOpenMenu(null); }}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Seasons — multi select (menu stays open on click) */}
-          <div style={{ marginBottom: '24px', position: 'relative' }}>
-            <label style={fieldLabelStyle}>Seasons</label>
-            <DropdownTrigger
-              focusKey="add-show-seasons-trigger"
-              value={seasonSummary}
-              open={openMenu === 'seasons'}
-              onToggle={() => setOpenMenu((m) => (m === 'seasons' ? null : 'seasons'))}
-            />
-            {openMenu === 'seasons' && (
-              <div style={panelStyle}>
-                {allSeasonNumbers.length > 0 && (
-                  <DropdownOption
-                    focusKey="add-show-season-all"
-                    label="All seasons"
-                    checkbox
-                    active={allSelected}
-                    onSelect={toggleAll}
-                  />
-                )}
-                {pickableSeasons.map((s) => (
-                  <DropdownOption
-                    key={s.season_number}
-                    focusKey={`add-show-season-${s.season_number}`}
-                    label={s.name || `Season ${s.season_number}`}
-                    sub={(s.episode_count ?? 0) > 0 ? `${s.episode_count} ep${s.episode_count !== 1 ? 's' : ''}` : undefined}
-                    checkbox
-                    active={chosenSeasons.includes(s.season_number)}
-                    onSelect={() => toggleSeason(s.season_number)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* TV library — only when there is a choice */}
-          {libraries.length > 1 && (
-            <div style={{ marginBottom: '24px', position: 'relative' }}>
-              <label style={fieldLabelStyle}>Library</label>
-              <DropdownTrigger
-                focusKey="add-show-library-trigger"
-                value={libraries.find((l) => l.id === libraryId)?.name || 'Select library'}
-                open={openMenu === 'library'}
-                onToggle={() => setOpenMenu((m) => (m === 'library' ? null : 'library'))}
-              />
-              {openMenu === 'library' && (
-                <div style={panelStyle}>
-                  {libraries.map((l) => (
-                    <DropdownOption
-                      key={l.id}
-                      focusKey={`add-show-library-${l.id}`}
-                      label={l.name}
-                      active={libraryId === l.id}
-                      onSelect={() => { setLibraryId(l.id); setOpenMenu(null); }}
-                    />
-                  ))}
-                </div>
-              )}
+        {/* Quality profile — single select */}
+        <div style={{ marginBottom: '18px', position: 'relative' }}>
+          <label style={fieldLabelStyle}>Quality profile</label>
+          <DropdownTrigger
+            value={profileName}
+            open={openMenu === 'profile'}
+            onToggle={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
+          />
+          {openMenu === 'profile' && profiles.length > 0 && (
+            <div style={panelStyle}>
+              {profiles.map((p) => (
+                <DropdownOption
+                  key={p.id}
+                  label={p.name}
+                  active={profileId === p.id}
+                  onSelect={() => { setProfileId(p.id); setOpenMenu(null); }}
+                />
+              ))}
             </div>
           )}
-
-          {/* Add button */}
-          <button
-            ref={addButtonFocus.ref}
-            {...addButtonFocus.focusProps}
-            type="button"
-            onClick={handleAdd}
-            disabled={adding || added || !canAdd}
-            style={{
-              width: '100%',
-              padding: '16px',
-              borderRadius: '50px',
-              border: 'none',
-              background: added ? '#4ade80' : error ? '#ef4444' : '#3b82f6',   // v167 (Designer): #3b82f6 primary
-              color: added ? '#000' : '#ffffff',
-              fontSize: '16px',
-              fontWeight: 700,
-              cursor: adding || added || !canAdd ? 'default' : 'pointer',
-              transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
-              opacity: adding || !canAdd ? 0.6 : 1,
-            }}
-          >
-            {added ? 'Added!' : adding ? 'Adding...' : error ? 'Failed - try again'
-              : chosenSeasons.length === 0 && allSeasonNumbers.length > 0 ? 'Select a season'
-              : needsLibrary ? 'Select a library'
-              : 'Add to watchlist'}
-          </button>
         </div>
-      </FocusZone>
+
+        {/* Seasons — multi select (menu stays open on click) */}
+        <div style={{ marginBottom: '24px', position: 'relative' }}>
+          <label style={fieldLabelStyle}>Seasons</label>
+          <DropdownTrigger
+            value={seasonSummary}
+            open={openMenu === 'seasons'}
+            onToggle={() => setOpenMenu((m) => (m === 'seasons' ? null : 'seasons'))}
+          />
+          {openMenu === 'seasons' && (
+            <div style={panelStyle}>
+              {allSeasonNumbers.length > 0 && (
+                <DropdownOption
+                  label="All seasons"
+                  checkbox
+                  active={allSelected}
+                  onSelect={toggleAll}
+                />
+              )}
+              {pickableSeasons.map((s) => (
+                <DropdownOption
+                  key={s.season_number}
+                  label={s.name || `Season ${s.season_number}`}
+                  sub={(s.episode_count ?? 0) > 0 ? `${s.episode_count} ep${s.episode_count !== 1 ? 's' : ''}` : undefined}
+                  checkbox
+                  active={chosenSeasons.includes(s.season_number)}
+                  onSelect={() => toggleSeason(s.season_number)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* TV library — only when there is a choice */}
+        {libraries.length > 1 && (
+          <div style={{ marginBottom: '24px', position: 'relative' }}>
+            <label style={fieldLabelStyle}>Library</label>
+            <DropdownTrigger
+              value={libraries.find((l) => l.id === libraryId)?.name || 'Select library'}
+              open={openMenu === 'library'}
+              onToggle={() => setOpenMenu((m) => (m === 'library' ? null : 'library'))}
+            />
+            {openMenu === 'library' && (
+              <div style={panelStyle}>
+                {libraries.map((l) => (
+                  <DropdownOption
+                    key={l.id}
+                    label={l.name}
+                    active={libraryId === l.id}
+                    onSelect={() => { setLibraryId(l.id); setOpenMenu(null); }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Add button */}
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={adding || added || !canAdd}
+          style={{
+            width: '100%',
+            padding: '16px',
+            borderRadius: '50px',
+            border: 'none',
+            background: added ? '#4ade80' : error ? '#ef4444' : '#3b82f6',   // v167 (Designer): #3b82f6 primary
+            color: added ? '#000' : '#ffffff',
+            fontSize: '16px',
+            fontWeight: 700,
+            cursor: adding || added || !canAdd ? 'default' : 'pointer',
+            transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
+            opacity: adding || !canAdd ? 0.6 : 1,
+          }}
+        >
+          {added ? 'Added!' : adding ? 'Adding...' : error ? 'Failed - try again'
+            : chosenSeasons.length === 0 && allSeasonNumbers.length > 0 ? 'Select a season'
+            : needsLibrary ? 'Select a library'
+            : 'Add to watchlist'}
+        </button>
+      </div>
     </div>
   );
 }

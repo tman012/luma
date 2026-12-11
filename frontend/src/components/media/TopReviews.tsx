@@ -8,12 +8,10 @@
  * (critic "3/4" = 7.5 → 3.5★); critics without a score show Fresh/Rotten.
  *
  * The row hides itself when there are no reviews. Cards scroll horizontally
- * with snap (inner scroll only — the page never pans sideways) and are
- * DPAD-focusable in TV mode.
+ * with snap (inner scroll only — the page never pans sideways).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useFocusable } from '@/hooks/useFocusable';
 import { RATING_ICONS } from '@/utils/ratingIcons';
 import { apiFetch } from '../../apiClient';
 
@@ -233,18 +231,11 @@ function RatingLine({ review, starSize, fontSize, showScoreText }: { review: Top
 // Card + row
 // ---------------------------------------------------------------------------
 
-function ReviewCard({ review, index, variant, onOpen }: { review: TopReview; index: number; variant: Variant; onOpen: (r: TopReview) => void }) {
+function ReviewCard({ review, variant, onOpen }: { review: TopReview; variant: Variant; onOpen: (r: TopReview) => void }) {
   const open = useCallback(() => onOpen(review), [onOpen, review]);
-  const { ref, focused, focusProps } = useFocusable({ focusKey: `mm-review-${index}`, zoneId: 'movie-detail-modal', onEnter: open });
-  const elRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (focused) elRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-  }, [focused]);
   const big = variant === 'expanded';
   return (
     <button
-      ref={(n) => { elRef.current = n; ref(n); }}
-      {...focusProps}
       type="button"
       data-review-card
       onClick={open}
@@ -258,10 +249,10 @@ function ReviewCard({ review, index, variant, onOpen }: { review: TopReview; ind
         padding: big ? '18px 18px 20px' : '14px 14px 16px',
         borderRadius: big ? 16 : 14,
         // Semi-opaque slate-navy tint + light blur: some backdrop shows through, text stays readable on light backdrops
-        background: focused ? 'rgba(68,62,112,0.80)' : 'rgba(44,40,80,0.62)',
+        background: 'rgba(44,40,80,0.62)',
         backdropFilter: 'blur(10px)',
         WebkitBackdropFilter: 'blur(10px)',
-        border: focused ? '2px solid rgba(255,255,255,0.95)' : '1px solid rgba(255,255,255,0.14)',
+        border: '1px solid rgba(255,255,255,0.14)',
         boxShadow: '0 2px 8px rgba(0,0,0,0.22)',
         color: 'inherit',
         textAlign: 'left',
@@ -348,7 +339,7 @@ export function TopReviewsRow({
         }}
       >
         {reviews.map((r, i) => (
-          <ReviewCard key={r.id || i} review={r} index={i} variant={variant} onOpen={onOpen} />
+          <ReviewCard key={r.id || i} review={r} variant={variant} onOpen={onOpen} />
         ))}
       </div>
     </div>

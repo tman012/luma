@@ -293,7 +293,7 @@ describe('TV detail polish', () => {
     const src = read('ExpandedLayout.tsx');
     expect(src).toContain(`{lumaMon && <span data-modal-keep="" style={{ display: 'contents' }}><SeriesMark /></span>}`);
     expect(src).not.toContain(`{...(lumaMon ? { 'data-modal-keep': '' } : {})}`);
-    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton\s*focusKey="tm-seasons"/);
-    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton\s*focusKey="tm-cast"/);
+    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton(?:(?!<\/span>)[\s\S])*?label="Seasons"/);
+    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton(?:(?!<\/span>)[\s\S])*?label="Cast"/);
   });
 });

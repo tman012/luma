@@ -523,8 +523,6 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 
-@import "./styles/kiosk-tv.css";
-
 /* ==========================================================================
    Auth — Login, Setup, Admin pages
    ========================================================================== */

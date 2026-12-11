@@ -11,8 +11,6 @@
  *
  * Sets CSS classes on <html>: .layout-compact OR .layout-expanded
  * Sets data-platform on <body>: 'fully' | 'webview' | 'desktop'
- *
- * TV mode is orthogonal — handled by TVModeContext (unchanged).
  */
 
 import {

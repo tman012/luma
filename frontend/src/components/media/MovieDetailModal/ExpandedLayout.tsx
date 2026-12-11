@@ -37,7 +37,6 @@ import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
 import { TrackerStatusNotice } from '@/components/media/sourcesTrackerStatus';
 import { srcPanel, srcAbove, srcConfirmCard, srcPrimaryBtn, srcCancelBtn, SRC_ROW_BG, SRC_HEADING_COLOR, SRC_HOVER_CSS, NO_SOURCES } from '@/components/media/sourcesTheme';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
-import { useFocusable } from '@/hooks/useFocusable';
 import { useReviews } from '@/hooks/useReviews';
 import { TOKENS } from './expandedLayoutTokens';
 import { useModalHost } from '@/contexts/ModalHostContext';
@@ -252,8 +251,6 @@ function PillButton({
   testid,
   padding = '12px 24px',
   fontSize = '15px',
-  focusKey,
-  zoneId,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -264,16 +261,11 @@ function PillButton({
   testid?: string;
   padding?: string;
   fontSize?: string;
-  focusKey: string;
-  zoneId: string;
 }) {
-  const { ref, focusProps } = useFocusable({ focusKey, zoneId, onEnter: onClick });
   const [hovered, setHovered] = useState(false);
 
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       data-testid={testid}
       onClick={onClick}
@@ -308,15 +300,12 @@ function PillButton({
 
 // ---------------------------------------------------------------------------
 // FileInfoButton — circled-i in the top-right, just left of the close X
-// (same chip style/size as the X; DPAD-focusable in TV mode)
+// (same chip style/size as the X)
 // ---------------------------------------------------------------------------
 
 function FileInfoButton({ onClick, top, right, svgSize }: { onClick: () => void; top: string; right: string; svgSize: string }) {
-  const { ref, focusProps } = useFocusable({ focusKey: 'mm-info-fileinfo', zoneId: 'movie-detail-modal', onEnter: onClick });
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       data-file-info-button
       aria-label="File info"
@@ -1098,8 +1087,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                   {isOwned ? (
                     <span data-modal-keep="" data-owned-watch="" style={{ display: 'contents' }}>
                     <PillButton
-                      focusKey="mm-info-watch"
-                      zoneId="movie-detail-modal"
                       primary
                       padding={t.pill.padding}
                       fontSize={t.pill.fontSize}
@@ -1115,8 +1102,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                   ) : (
                     <span data-modal-keep="" style={{ display: 'contents' }}>
                     <PillButton
-                      focusKey="mm-info-watchlist"
-                      zoneId="movie-detail-modal"
                       primary
                       testid={inWatchlist ? 'movie-in-watchlist-desktop' : 'movie-add-watchlist-desktop'}
                       padding={t.pill.padding}
@@ -1140,8 +1125,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                   )}
                   {trailerKey && actionsTrailer && (
                     <PillButton
-                      focusKey="mm-info-trailer"
-                      zoneId="movie-detail-modal"
                       padding={t.pill.padding}
                       fontSize={t.pill.fontSize}
                       icon={
@@ -1164,8 +1147,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                   {isOwner && (
                   <span data-modal-sources="" style={{ display: 'contents' }}>
                   <PillButton
-                    focusKey="mm-info-sources"
-                    zoneId="movie-detail-modal"
                     padding={t.pill.padding}
                     fontSize={t.pill.fontSize}
                     icon={
@@ -1182,8 +1163,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                   )}
                   {!!castRow?.show && (
                     <PillButton
-                      focusKey="mm-info-cast"
-                      zoneId="movie-detail-modal"
                       padding={t.pill.padding}
                       fontSize={t.pill.fontSize}
                       icon={
@@ -1199,8 +1178,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                     />
                   )}
                   <PillButton
-                    focusKey="mm-info-reviews"
-                    zoneId="movie-detail-modal"
                     padding={t.pill.padding}
                     fontSize={t.pill.fontSize}
                     icon={

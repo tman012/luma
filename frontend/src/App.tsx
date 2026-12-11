@@ -1,9 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
-import { TVModeProvider } from '@/contexts/TVModeContext';
 import { LayoutModeProvider } from '@/contexts/LayoutModeContext';
-import { SpatialNavProvider } from '@/components/tv/SpatialNavProvider';
 import { AppModalHost } from '@/contexts/AppModalHost';
 import { MinimalSearchHost } from '@/components/search/MinimalSearchHost';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -44,9 +42,7 @@ function LumaApp() {
     <BrowserRouter basename={routerBasename()}>
       <AuthProvider>
         {/* Main's movie/TV popup, display-only here (html.luma-minimal hides its actions). */}
-        <TVModeProvider>
         <LayoutModeProvider>
-        <SpatialNavProvider>
         <AppModalHost>
         <StartupSplashGate />
         <MinimalSearchHost />
@@ -67,9 +63,7 @@ function LumaApp() {
         </Routes>
         </VoiceProvider>
         </AppModalHost>
-        </SpatialNavProvider>
         </LayoutModeProvider>
-        </TVModeProvider>
         <SetupToast />
       </AuthProvider>
     </BrowserRouter>

@@ -175,10 +175,9 @@ describe('v364: the Reviews view uses the shared motion tokens and no new litera
     expect(code).toContain("'castShelfBounce var(--m-dur-modal-enter) var(--m-ease-modal-enter)'");
     expect(code).not.toMatch(/\d+(\.\d+)?m?s\b|cubic-bezier|ease-in|ease-out|ease-in-out|\blinear\b(?!-gradient)|transition:/);
   });
-  it('the Reviews pill is a PillButton in the movie-detail-modal focus zone with the row tokens', () => {
-    const pillSrc = x.slice(x.indexOf('focusKey="mm-info-reviews"') - 40, x.indexOf('onClick={handleReviewsOpen}'));
+  it('the Reviews pill is a PillButton with the row tokens', () => {
+    const pillSrc = x.slice(x.lastIndexOf('<PillButton', x.indexOf('onClick={handleReviewsOpen}')), x.indexOf('onClick={handleReviewsOpen}'));
     expect(pillSrc).toMatch(/<PillButton/);
-    expect(pillSrc).toContain('zoneId="movie-detail-modal"');
     expect(pillSrc).toContain('padding={t.pill.padding}');
     expect(pillSrc).toContain('fontSize={t.pill.fontSize}');
     expect(pillSrc).toContain('width={t.pill.iconSize}');
@@ -223,22 +222,22 @@ describe('v364: the mobile and TV sheets are unchanged', () => {
   const sha = (p: string) => createHash('sha256').update(readFileSync(resolve(SRC, p))).digest('hex');
   // SHA-256 of each file as it shipped in SW 363 (5678619); the three sheet layouts re-pinned for SW 369 (sheet-ready open);
   // v386 re-pinned MobileUpgradeSheet, MovieDetailModal/index and TvSourcesPanel (comment wording only).
-  // Audit batch 1 re-pinned the files whose Collection button and Sonarr add dialog were replaced.
+  // Audit batch 1 re-pinned the files whose Collection button, Sonarr add dialog and TV mode hooks went.
   const PINNED: Record<string, string> = {
     'components/media/MovieDetailModal/CompactLayout.tsx': 'f700a495fda952e6fc8922bfcdb9ad04859821cdfb668a918ee81b8f875b1bb2',
     'components/media/MovieDetailModal/SimilarPanel.tsx': '0b6acd98f4510146457337e974635c9a341369ea935a586dac2b9fd4d80ea582',
     'components/media/MovieDetailModal/MobileUpgradeSheet.tsx': '3861b970aac8494d493b28ae77c9ab6c9415af78181e64fbd9a1a4d97669e286',
-    'components/media/MovieDetailModal/index.tsx': '99931af1ae5d689181872979676ebe473cd4144d14a0b4cd68f5db8a75349d60',
+    'components/media/MovieDetailModal/index.tsx': 'b42af631a5b06bf8394ce9d8d7167c76431a94dbcc9347a00b308a153aa6d539',
     'components/media/MovieDetailModal/types.ts': '19537505815c528f7acfc95525aefa3e7fc5cc27ac2ecb3fb00455a60841f4eb',
     'hooks/useSimilarMovies.ts': '298b40c12ea1fb3ba767bfa84b12ecfa0f49b3b76349bb926d7dd2c83cf7ca88',
     'components/media/TvDetailModal/CompactLayout.tsx': '299618d222d6c9cce4524a62f34db771c45e1a033e0891571ffb91e3dc6a6102',
     'components/media/TvDetailModal/EpisodeHeader.tsx': '396780530372314dced2ab5636b4b983772459a132500e82d65442a5f771c6bd',
-    'components/media/TvDetailModal/ExpandedLayout.tsx': '61fac04e972c55ea8fa34a367aea8eab7b8c35f97d486e19037e0079d24db445',
+    'components/media/TvDetailModal/ExpandedLayout.tsx': 'f3370786d6e5a2c84166c094606530c5c19684676ed3ab4fd66123a76e20b027',
     'components/media/TvDetailModal/ShowMonitorSheet.tsx': 'c8de7b0b09dc0bf9a4f156a2fbcfb45008bb1cf01ec9469a9dd25a5b551eee4c',
     'components/media/TvDetailModal/SonarrStatus.tsx': '5c413396c830e40a3b64a92a6dc76cc300ff806277001da822e744cedf96e64b',
     'components/media/TvDetailModal/TvSourcesPanel.tsx': 'd28a22b7af586d7d1e055b31555e6eb14b3146e0aec699a9e3f1efdf6c5d7c37',
     'components/media/TvDetailModal/expandedLayoutTokens.ts': '941e5d76260c404efb3dd153db800d10a2a2eb02678d549166d2f664097286e6',
-    'components/media/TvDetailModal/index.tsx': 'f413996a812976a03ce254355280265435276d4a25ec6020a6cf387573a6381f',
+    'components/media/TvDetailModal/index.tsx': '9bd738d414c9a80ba794df990f556c5d9eef636a5e84a3131804c0c7fc0d4cdf',
     'components/media/TvDetailModal/seasonLabels.ts': '64a8b8657552c982d730e06266ea2fbe652f972ef63d00c7701c32e70fd3ad52',
     'components/media/TvDetailModal/tvSourcesUtils.ts': 'c07fe768d2fcb5eb496dadb9c04ccd4aef6973a6aeca6e1e6dfe109d3ecf2cef',
     'components/media/TvDetailModal/types.ts': '7e076df77e0cb1f560afb35dd475638d438d5d858522ee17beebcc09b92f5b73',

@@ -4,8 +4,6 @@ import { TrackerStatusNotice } from '../sourcesTrackerStatus';
 import type { TrackerStatus } from '@/services/allSourcesApi';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { useMovieSourcesData } from './useMovieSourcesData';
-import { FocusZone } from '@/components/tv/FocusZone';
-import { useFocusable } from '@/hooks/useFocusable';
 import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
 import { grabToLibrary } from '@/services/allSourcesApi';
 import { useIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
@@ -48,21 +46,16 @@ function releaseKey(r: ProcessedRelease): string {
 }
 
 // ---------------------------------------------------------------------------
-// Expanded-mode sub-components (FocusZone / DPAD)
+// Expanded-mode sub-components
 // ---------------------------------------------------------------------------
 
-function SourcesBackButton({ onClick, large, focusKey, zoneId }: {
+function SourcesBackButton({ onClick, large }: {
   onClick: () => void;
   large?: boolean;
-  focusKey: string;
-  zoneId: string;
 }) {
-  const { ref, focusProps } = useFocusable({ focusKey, zoneId, onEnter: onClick });
   const iconSz = large ? 36 : 30;
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       onClick={onClick}
       style={{
@@ -109,7 +102,7 @@ function CompactSourcesBack({ onClick }: { onClick: () => void }) {
   );
 }
 
-function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, movieTitle, large, backFocusKey, backZoneId, isWeb }: {
+function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, movieTitle, large, isWeb }: {
   children: React.ReactNode;
   zIndex: number;
   onBack: () => void;
@@ -117,8 +110,6 @@ function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, mo
   clearLogoUrl?: string | null;
   movieTitle?: string;
   large?: boolean;
-  backFocusKey: string;
-  backZoneId: string;
   isWeb?: boolean;
 }) {
   return (
@@ -148,7 +139,7 @@ function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, mo
           }}
         />
       )}
-      <SourcesBackButton onClick={onBack} large={large} focusKey={backFocusKey} zoneId={backZoneId} />
+      <SourcesBackButton onClick={onBack} large={large} />
       <div
         style={{
           position: 'absolute', top: large ? '86px' : '74px', left: '20px', right: '20px',
@@ -180,21 +171,15 @@ function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, mo
   );
 }
 
-function FocusableQualityTile({ group, onClick, tileStyle, isTablet, isWeb, zoneId }: {
+function QualityTile({ group, onClick, tileStyle, isTablet, isWeb }: {
   group: QualitySegment;
   onClick: () => void;
   tileStyle: React.CSSProperties;
   isTablet: boolean;
   isWeb?: boolean;
-  zoneId: string;
 }) {
-  const { ref, focusProps } = useFocusable({
-    focusKey: `src-q-${group.quality}`,
-    zoneId,
-    onEnter: onClick,
-  });
   return (
-    <button ref={ref} {...focusProps} type="button" onClick={onClick} style={tileStyle} data-source-tile>
+    <button type="button" onClick={onClick} style={tileStyle} data-source-tile>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <span style={{ fontSize: (isTablet || isWeb) ? '24px' : '20px', fontWeight: 700, whiteSpace: 'nowrap' }}>{displayResolution(group.quality)}</span>
         <span style={{ fontSize: (isTablet || isWeb) ? '16px' : '14px', color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap' }}>{sourcesCount(group.totalCount)}</span>
@@ -204,21 +189,15 @@ function FocusableQualityTile({ group, onClick, tileStyle, isTablet, isWeb, zone
 }
 
 
-function FocusableSourceTile({ st, onClick, tileStyle, isTablet, isWeb, zoneId }: {
+function SourceTile({ st, onClick, tileStyle, isTablet, isWeb }: {
   st: SourceTypeGroup;
   onClick: () => void;
   tileStyle: React.CSSProperties;
   isTablet: boolean;
   isWeb?: boolean;
-  zoneId: string;
 }) {
-  const { ref, focusProps } = useFocusable({
-    focusKey: `src-st-${st.type}`,
-    zoneId,
-    onEnter: onClick,
-  });
   return (
-    <button ref={ref} {...focusProps} type="button" onClick={onClick} style={tileStyle} data-source-tile>
+    <button type="button" onClick={onClick} style={tileStyle} data-source-tile>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <span style={{ fontSize: (isTablet || isWeb) ? '24px' : '20px', fontWeight: 700, whiteSpace: 'nowrap' }}>{sourceTypeLabel(st.type)}</span>
         <span style={{ fontSize: (isTablet || isWeb) ? '16px' : '14px', color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap' }}>{sourcesCount(st.items.length)}</span>
@@ -228,26 +207,18 @@ function FocusableSourceTile({ st, onClick, tileStyle, isTablet, isWeb, zoneId }
   );
 }
 
-function FocusableReleaseRow({ release, onClick, index, zoneId, isWeb, recommended }: {
+function ReleaseRow({ release, onClick, isWeb, recommended }: {
   release: ProcessedRelease;
   onClick: () => void;
-  index: number;
-  zoneId: string;
   isWeb?: boolean;
   recommended?: boolean;
 }) {
-  const { ref, focusProps } = useFocusable({
-    focusKey: `src-rel-${index}`,
-    zoneId,
-    onEnter: onClick,
-  });
   const displayName = release.title;
   const ageDays = release.age != null ? Math.round(release.age) : null;
   return (
     <div
-      ref={ref}
-      {...focusProps}
       role="button"
+      tabIndex={0}
       onClick={onClick}
       style={{
         display: 'flex', flexDirection: 'column', gap: '10px',
@@ -296,25 +267,14 @@ function FocusableReleaseRow({ release, onClick, index, zoneId, isWeb, recommend
   );
 }
 
-function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, zoneId, error }: {
+function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, error }: {
   target: ProcessedRelease;
   confirmLoading: boolean;
   onCancel: () => void;
   onDownload: () => void;
-  zoneId: string;
   error?: string | null;
 }) {
   const disabledReason = grabDisabledReason(target);
-  const cancelFocus = useFocusable({
-    focusKey: 'src-confirm-cancel',
-    zoneId,
-    onEnter: onCancel,
-  });
-  const downloadFocus = useFocusable({
-    focusKey: 'src-confirm-download',
-    zoneId,
-    onEnter: onDownload,
-  });
   return (
     <>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '16px', position: 'relative', zIndex: 1 }}>
@@ -370,8 +330,6 @@ function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, zoneId, er
         )}
         <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>
           <button
-            ref={cancelFocus.ref}
-            {...cancelFocus.focusProps}
             type="button" onClick={onCancel} disabled={confirmLoading}
             style={{
               padding: '16px 36px', borderRadius: '50px',
@@ -383,8 +341,6 @@ function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, zoneId, er
             Cancel
           </button>
           <button
-            ref={downloadFocus.ref}
-            {...downloadFocus.focusProps}
             type="button" onClick={onDownload} disabled={confirmLoading || !!disabledReason}
             style={{
               padding: '16px 40px', borderRadius: '50px',
@@ -403,7 +359,7 @@ function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, zoneId, er
 }
 
 // ---------------------------------------------------------------------------
-// ExpandedSourcesView — full-screen overlay with FocusZone for DPAD
+// ExpandedSourcesView — full-screen overlay
 // ---------------------------------------------------------------------------
 
 function ExpandedSourcesView({
@@ -457,7 +413,6 @@ function ExpandedSourcesView({
   const [grabError, setGrabError] = useState<string | null>(null);
   const [matchPickerFor, setMatchPickerFor] = useState<ProcessedRelease | null>(null);
 
-  // Stable callbacks for FocusZone onEscape (avoid re-registering zone every render)
   const clearQuality = useCallback(() => {
     setSelectedQuality(null);
     setSelectedSourceType(null);
@@ -577,122 +532,114 @@ function ExpandedSourcesView({
   return (
     <>
       {/* Level 1: Quality selection */}
-      <FocusZone zoneId="sources-level-1" orientation="grid" trapFocus onEscape={onClose}>
-        <SourcesScreen zIndex={99} onBack={onClose} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} backFocusKey="src-back-1" backZoneId="sources-level-1" isWeb={isWeb}>
-          <div style={{ position: 'absolute', top: isTablet ? '88px' : '72px', left: 0, right: 0, zIndex: 2 }}>
-            <IndexerQueryOverride
-              mediaTitle={title}
-              defaultQuery={seedQuery}
-              appliedQuery={indexerQuery}
-              onApply={onIndexerQueryApply}
-              onClear={onIndexerQueryClear}
-              disabled={loading}
-            />
+      <SourcesScreen zIndex={99} onBack={onClose} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} isWeb={isWeb}>
+        <div style={{ position: 'absolute', top: isTablet ? '88px' : '72px', left: 0, right: 0, zIndex: 2 }}>
+          <IndexerQueryOverride
+            mediaTitle={title}
+            defaultQuery={seedQuery}
+            appliedQuery={indexerQuery}
+            onApply={onIndexerQueryApply}
+            onClear={onIndexerQueryClear}
+            disabled={loading}
+          />
+        </div>
+        {loading && (
+          <div data-sources-state="loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>
+            <div style={{ width: '40px', height: '40px', border: '3px solid rgba(255,255,255,0.15)', borderTopColor: 'rgba(255,255,255,0.7)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+            Searching for sources…
           </div>
-          {loading && (
-            <div data-sources-state="loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>
-              <div style={{ width: '40px', height: '40px', border: '3px solid rgba(255,255,255,0.15)', borderTopColor: 'rgba(255,255,255,0.7)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-              Searching for sources…
-            </div>
-          )}
-          {!loading && error && (
-            <div data-sources-state="error" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', ...srcAbove }}>
-              <span style={{ color: SRC_HEADING_COLOR, fontSize: '22px' }}>
-                {timedOut ? 'Search timed out' : 'Failed to load sources'}
-              </span>
-            </div>
-          )}
-          {!loading && !error && releases.length === 0 && (trackers.length > 0
-            ? <TrackerStatusNotice trackers={trackers} onRetry={onRetry} fontSize={22} />
-            : <div data-sources-state="empty" style={{ color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>{NO_SOURCES}</div>
-          )}
-          {!loading && !error && qualityGroups.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
-              {qualityGroups.map((group) => (
-                <FocusableQualityTile
-                  key={group.quality}
-                  group={group}
-                  onClick={() => { setSelectedQuality(group.quality); setSelectedSourceType(null); setSeeingAll(false); }}
-                  tileStyle={tileStyle}
-                  isTablet={isTablet}
-                  isWeb={isWeb}
-                  zoneId="sources-level-1"
-                />
-              ))}
-            </div>
-          )}
-          <style>{`
-            @keyframes spin { to { transform: rotate(360deg); } }
-            @media (hover: hover) {
-              [data-source-tile]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
-              [data-source-row]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
-            }
-          `}</style>
-        </SourcesScreen>
-      </FocusZone>
+        )}
+        {!loading && error && (
+          <div data-sources-state="error" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', ...srcAbove }}>
+            <span style={{ color: SRC_HEADING_COLOR, fontSize: '22px' }}>
+              {timedOut ? 'Search timed out' : 'Failed to load sources'}
+            </span>
+          </div>
+        )}
+        {!loading && !error && releases.length === 0 && (trackers.length > 0
+          ? <TrackerStatusNotice trackers={trackers} onRetry={onRetry} fontSize={22} />
+          : <div data-sources-state="empty" style={{ color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>{NO_SOURCES}</div>
+        )}
+        {!loading && !error && qualityGroups.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
+            {qualityGroups.map((group) => (
+              <QualityTile
+                key={group.quality}
+                group={group}
+                onClick={() => { setSelectedQuality(group.quality); setSelectedSourceType(null); setSeeingAll(false); }}
+                tileStyle={tileStyle}
+                isTablet={isTablet}
+                isWeb={isWeb}
+              />
+            ))}
+          </div>
+        )}
+        <style>{`
+          @keyframes spin { to { transform: rotate(360deg); } }
+          @media (hover: hover) {
+            [data-source-tile]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
+            [data-source-row]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
+          }
+        `}</style>
+      </SourcesScreen>
 
       {/* Level 2: Source type pills with inline recommended expand */}
       {selectedQuality && selectedGroup && !seeingAll && (
-        <FocusZone zoneId="sources-level-2" orientation="grid" trapFocus onEscape={clearQuality}>
-          <SourcesScreen zIndex={110} onBack={clearQuality} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} backFocusKey="src-back-2" backZoneId="sources-level-2" isWeb={isWeb}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
-              {selectedGroup.sourceTypes.map((st) => {
-                const open = selectedSourceType === st.type;
-                const recommended = open ? pickBestInGroup(st.items) : null;
-                return (
-                  <div key={st.type}>
-                    <FocusableSourceTile
-                      st={st}
-                      onClick={() => {
-                        setSelectedSourceType((prev) => prev === st.type ? null : st.type);
-                        setSeeingAll(false);
-                      }}
-                      tileStyle={tileStyle}
-                      isTablet={isTablet}
-                      isWeb={isWeb}
-                      zoneId="sources-level-2"
-                    />
-                    {open && recommended && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-                        <p style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: 0 }}>
-                          Recommended
-                        </p>
-                        <FocusableReleaseRow
-                          release={recommended}
-                          onClick={() => { setConfirmTarget(recommended); setGrabError(null); }}
-                          index={0}
-                          zoneId="sources-level-2"
-                          isWeb={isWeb}
-                          recommended
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 4px' }}>
-                          {st.items.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => setSeeingAll(true)}
-                              style={{
-                                display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                padding: 0, border: 'none', background: 'transparent',
-                                color: 'rgba(255,255,255,0.4)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
-                              }}
-                            >
-                              See all {st.items.length}
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <polyline points="9 18 15 12 9 6" />
-                              </svg>
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)' }}>{sourcesCount(st.items.length)}</span>
-                          )}
-                        </div>
+        <SourcesScreen zIndex={110} onBack={clearQuality} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} isWeb={isWeb}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
+            {selectedGroup.sourceTypes.map((st) => {
+              const open = selectedSourceType === st.type;
+              const recommended = open ? pickBestInGroup(st.items) : null;
+              return (
+                <div key={st.type}>
+                  <SourceTile
+                    st={st}
+                    onClick={() => {
+                      setSelectedSourceType((prev) => prev === st.type ? null : st.type);
+                      setSeeingAll(false);
+                    }}
+                    tileStyle={tileStyle}
+                    isTablet={isTablet}
+                    isWeb={isWeb}
+                  />
+                  {open && recommended && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+                      <p style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: 0 }}>
+                        Recommended
+                      </p>
+                      <ReleaseRow
+                        release={recommended}
+                        onClick={() => { setConfirmTarget(recommended); setGrabError(null); }}
+                        isWeb={isWeb}
+                        recommended
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 4px' }}>
+                        {st.items.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setSeeingAll(true)}
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '4px',
+                              padding: 0, border: 'none', background: 'transparent',
+                              color: 'rgba(255,255,255,0.4)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+                            }}
+                          >
+                            See all {st.items.length}
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="9 18 15 12 9 6" />
+                            </svg>
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)' }}>{sourcesCount(st.items.length)}</span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </SourcesScreen>
-        </FocusZone>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </SourcesScreen>
       )}
 
       {/* Level 4: See-all list for one source type */}
@@ -704,45 +651,38 @@ function ExpandedSourcesView({
           recommended,
         );
         return (
-          <FocusZone zoneId="sources-level-4" orientation="vertical" trapFocus onEscape={() => setSeeingAll(false)}>
-            <SourcesScreen zIndex={125} onBack={() => setSeeingAll(false)} backFocusKey="src-back-4" backZoneId="sources-level-4" isWeb={isWeb}>
-              <div data-scroll-container className="luma-scroll-y" style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y', width: '100%', maxWidth: '900px', paddingTop: '40px', position: 'relative', zIndex: 1 }}>
-                <h2 style={{ fontSize: '22px', fontWeight: 600, color: 'rgba(255,255,255,0.85)', textAlign: 'center', margin: '0 0 16px' }}>
-                  {displayResolution(selectedQuality)} · {sourceTypeLabel(selectedSourceType)}
-                </h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {rows.map((release, i) => (
-                    <FocusableReleaseRow
-                      key={release.guid || releaseKey(release)}
-                      release={release}
-                      onClick={() => { setConfirmTarget(release); setGrabError(null); }}
-                      index={i}
-                      zoneId="sources-level-4"
-                      isWeb={isWeb}
-                      recommended={!!recommended && isSameRelease(release, recommended)}
-                    />
-                  ))}
-                </div>
+          <SourcesScreen zIndex={125} onBack={() => setSeeingAll(false)} isWeb={isWeb}>
+            <div data-scroll-container className="luma-scroll-y" style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y', width: '100%', maxWidth: '900px', paddingTop: '40px', position: 'relative', zIndex: 1 }}>
+              <h2 style={{ fontSize: '22px', fontWeight: 600, color: 'rgba(255,255,255,0.85)', textAlign: 'center', margin: '0 0 16px' }}>
+                {displayResolution(selectedQuality)} · {sourceTypeLabel(selectedSourceType)}
+              </h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {rows.map((release) => (
+                  <ReleaseRow
+                    key={release.guid || releaseKey(release)}
+                    release={release}
+                    onClick={() => { setConfirmTarget(release); setGrabError(null); }}
+                    isWeb={isWeb}
+                    recommended={!!recommended && isSameRelease(release, recommended)}
+                  />
+                ))}
               </div>
-            </SourcesScreen>
-          </FocusZone>
+            </div>
+          </SourcesScreen>
         );
       })()}
 
       {/* Level 5: Confirm download */}
       {confirmTarget && (
-        <FocusZone zoneId="sources-level-5" orientation="horizontal" trapFocus onEscape={clearConfirm}>
-          <SourcesScreen zIndex={130} onBack={clearConfirm} backFocusKey="src-back-5" backZoneId="sources-level-5" isWeb={isWeb}>
-            <ConfirmPanel
-              target={confirmTarget}
-              confirmLoading={confirmLoading}
-              onCancel={clearConfirm}
-              onDownload={handleConfirmDownload}
-              zoneId="sources-level-5"
-              error={grabError}
-            />
-          </SourcesScreen>
-        </FocusZone>
+        <SourcesScreen zIndex={130} onBack={clearConfirm} isWeb={isWeb}>
+          <ConfirmPanel
+            target={confirmTarget}
+            confirmLoading={confirmLoading}
+            onCancel={clearConfirm}
+            onDownload={handleConfirmDownload}
+            error={grabError}
+          />
+        </SourcesScreen>
       )}
 
       {/* Manual match picker — blocks grab until an identity is confirmed */}

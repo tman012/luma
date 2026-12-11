@@ -4,8 +4,6 @@ import { formatRuntime } from '@/utils/image';
 import { KenBurnsBackdrop } from './KenBurnsBackdrop';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { HeroOrb } from '@/components/voice/HeroOrb';
-import { useFocusable } from '@/hooks/useFocusable';
-import { FocusZone } from '@/components/tv/FocusZone';
 import { useTabletPerf } from '@/hooks/useTabletPerf';
 import { useUiDensity } from '@/hooks/useUiDensity';
 import type { HeroMovie } from '@/services/types';
@@ -165,13 +163,6 @@ export function HeroSection({ movies, backdropSource = 'plex', className, displa
     }
   };
 
-  const { ref: heroRef, focusProps: heroFocusProps } = useFocusable({
-    focusKey: 'hero-content',
-    zoneId: 'home-hero',
-    onEnter: handleHeroClick,
-    disabled: displayOnly,
-  });
-
   const handleDragStart = (x: number) => {
     dragStartXRef.current = x;
   };
@@ -325,34 +316,29 @@ export function HeroSection({ movies, backdropSource = 'plex', className, displa
       <HeroOrb />
 
       {/* Content overlay — bottom left, entire area clickable */}
-      <FocusZone zoneId="home-hero" orientation="vertical">
-        <div
-          ref={heroRef as React.RefCallback<HTMLDivElement>}
-          data-hero-content
-          data-focus-key={heroFocusProps['data-focus-key']}
-          className={cn(
-            'absolute inset-x-0 bottom-0 z-10 cursor-pointer',
-            d.isTablet ? 'px-[24px] pb-[24px]' : 'px-[60px] pb-[60px]',
-            heroFocusProps.className,
-          )}
-          onClick={handleHeroClick}
-          role="button"
-          tabIndex={heroFocusProps.tabIndex}
-        >
-          {/* Tablet text legibility scrim — localized gradient behind text zone */}
-          {d.isTablet && (
-            <div
-              className="absolute -left-[24px] -right-[24px] bottom-0 h-full pointer-events-none -z-[1]"
-              style={{
-                background: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.12) 30%, rgba(0,0,0,0.45) 100%)',
-              }}
-            />
-          )}
+      <div
+        data-hero-content
+        className={cn(
+          'absolute inset-x-0 bottom-0 z-10 cursor-pointer',
+          d.isTablet ? 'px-[24px] pb-[24px]' : 'px-[60px] pb-[60px]',
+        )}
+        onClick={handleHeroClick}
+        role="button"
+        tabIndex={0}
+      >
+        {/* Tablet text legibility scrim — localized gradient behind text zone */}
+        {d.isTablet && (
+          <div
+            className="absolute -left-[24px] -right-[24px] bottom-0 h-full pointer-events-none -z-[1]"
+            style={{
+              background: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.12) 30%, rgba(0,0,0,0.45) 100%)',
+            }}
+          />
+        )}
 
-          {details}
+        {details}
 
-        </div>
-      </FocusZone>
+      </div>
     </section>
   );
 }

@@ -42,7 +42,6 @@ import {
 } from './SonarrStatus';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import type { TvModalViewProps } from './types';
-import { useFocusable } from '@/hooks/useFocusable';
 import { apiUrl } from '@/urlHelpers';
 import { seasonsLabel } from '@/utils/seasonsLabel';
 import { EpisodeMark, LumaMonitorContext, SearchMark, SeasonMark, SeriesMark, useLumaSeries } from '@/components/library/tvMonitor';
@@ -108,8 +107,6 @@ function PillButton({
   primary,
   padding = '12px 24px',
   fontSize = '15px',
-  focusKey,
-  zoneId,
   tone,
   testid,
 }: {
@@ -121,16 +118,11 @@ function PillButton({
   testid?: string;
   padding?: string;
   fontSize?: string;
-  focusKey: string;
-  zoneId: string;
 }) {
-  const { ref, focusProps } = useFocusable({ focusKey, zoneId, onEnter: onClick });
   const [hovered, setHovered] = useState(false);
 
   return (
     <button
-      ref={ref}
-      {...focusProps}
       type="button"
       data-testid={testid}
       onClick={onClick}
@@ -1027,7 +1019,6 @@ function SeasonDetailModal({
                 {/* Primary: Watch or Watchlist — only show Watch when season has episodes */}
                 {showOwned && season.episodes.length > 0 ? (
                   <PillButton
-                    focusKey="sd-watch" zoneId="season-detail-modal"
                     primary padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21" /></svg>}
                     label="Watch"
@@ -1035,7 +1026,6 @@ function SeasonDetailModal({
                   />
                 ) : seasonMonitored ? (
                   <PillButton
-                    focusKey="sd-sonarr" zoneId="season-detail-modal"
                     primary padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
                     label="Monitoring season"
@@ -1043,7 +1033,7 @@ function SeasonDetailModal({
                   />
                 ) : onAddSeasonToWatchlist && (
                   <PillButton
-                    focusKey="sd-watchlist" zoneId="season-detail-modal" tone="blue" testid="tv-add-season-watchlist-desktop"
+                    tone="blue" testid="tv-add-season-watchlist-desktop"
                     padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>}
                     label={addInFlight ? 'Adding…' : addFailed ? 'Retry — add failed' : 'Add season to watchlist'}
@@ -1063,7 +1053,6 @@ function SeasonDetailModal({
                 {/* Episodes — only show when season has episodes */}
                 {season.episodes.length > 0 && (
                   <PillButton
-                    focusKey="sd-episodes" zoneId="season-detail-modal"
                     padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2" /><polyline points="17 2 12 7 7 2" /></svg>}
                     label="Episodes"
@@ -1074,7 +1063,6 @@ function SeasonDetailModal({
                 {/* Sources (owner) */}
                 {onShowSources && (
                   <PillButton
-                    focusKey="sd-sources" zoneId="season-detail-modal"
                     padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg>}
                     label="Sources"
@@ -1085,7 +1073,6 @@ function SeasonDetailModal({
                 {/* Cast */}
                 {(castForDisplay.length > 0 || creatorsForDisplay.length > 0) && (
                   <PillButton
-                    focusKey="sd-cast" zoneId="season-detail-modal"
                     padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>}
                     label="Cast"
@@ -1683,8 +1670,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                           {showOwned ? (
                             <span data-modal-keep="" data-owned-watch="" style={{ display: 'contents' }}>
                             <PillButton
-                              focusKey="tm-watch"
-                              zoneId="tv-detail-modal"
                               primary
                               padding={t.pill.padding}
                               fontSize={t.pill.fontSize}
@@ -1703,8 +1688,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                             </span>
                           ) : sonarrStatus?.exists ? (
                             <PillButton
-                              focusKey="tm-sonarr-status"
-                              zoneId="tv-detail-modal"
                               primary
                               padding={t.pill.padding}
                               fontSize={t.pill.fontSize}
@@ -1720,8 +1703,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                             /* v158b: the blue Add to watchlist with a + (the phone's button, on desktop) */
                             <span data-modal-keep="" style={{ display: 'contents' }}>
                             <PillButton
-                              focusKey="tm-watchlist"
-                              zoneId="tv-detail-modal"
                               tone="blue"
                               testid="tv-add-watchlist-desktop"
                               padding={t.pill.padding}
@@ -1748,8 +1729,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                           {!!tvRow?.seasons && (
                             <span data-modal-keep="" style={{ display: 'contents' }}>
                             <PillButton
-                              focusKey="tm-seasons"
-                              zoneId="tv-detail-modal"
                               padding={t.pill.padding}
                               fontSize={t.pill.fontSize}
                               icon={
@@ -1769,8 +1748,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                           {isOwner && (
                           <span data-modal-sources="" style={{ display: 'contents' }}>
                           <PillButton
-                            focusKey="tm-sources"
-                            zoneId="tv-detail-modal"
                             padding={t.pill.padding}
                             fontSize={t.pill.fontSize}
                             icon={
@@ -1794,8 +1771,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
                           {!!tvRow?.cast && (castForDisplay.length > 0 || creatorsForDisplay.length > 0) && (
                             <span data-modal-keep="" style={{ display: 'contents' }}>
                             <PillButton
-                              focusKey="tm-cast"
-                              zoneId="tv-detail-modal"
                               padding={t.pill.padding}
                               fontSize={t.pill.fontSize}
                               icon={

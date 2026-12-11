@@ -11,8 +11,6 @@ import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
 import { useAuth } from '@/contexts/AuthContext';
 import { SonarrStatusContext, useSonarrSeriesStatus } from './SonarrStatus';
-import { FocusZone } from '@/components/tv/FocusZone';
-import { useTVMode } from '@/contexts/TVModeContext';
 
 export function TvDetailModal({
   ratingKey,
@@ -257,7 +255,6 @@ export function TvDetailModal({
     onSonarrAdded: handleSonarrAdded,
   };
 
-  const { isTvMode } = useTVMode();
   useDetailMounted();
 
   if (phase === 'gone') return null;
@@ -266,26 +263,5 @@ export function TvDetailModal({
     ? <CompactLayout {...extendedProps} />
     : <ExpandedLayout {...extendedProps} />;
 
-  const withStatus = (node: React.ReactNode) => (
-    <SonarrStatusContext.Provider value={sonarrCtx}>{node}</SonarrStatusContext.Provider>
-  );
-
-  if (isTvMode) {
-    return withStatus(
-      <FocusZone
-        zoneId="tv-detail-modal"
-        orientation="vertical"
-        trapFocus
-        onEscape={handleClose}
-      >
-        {layout}
-      </FocusZone>
-    );
-  }
-
-  return withStatus(
-    <>
-      {layout}
-    </>
-  );
+  return <SonarrStatusContext.Provider value={sonarrCtx}>{layout}</SonarrStatusContext.Provider>;
 }
