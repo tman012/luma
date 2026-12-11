@@ -36,10 +36,7 @@ import { TvSourcesPanel } from './TvSourcesPanel';
 import { EpisodeHeader } from './EpisodeHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { seasonTitle, seasonEyebrow, seasonShortLabel, sourcesTargetName } from './seasonLabels';
-import {
-  SonarrShowStatus, SonarrSeasonNote, SonarrSeasonLine, SonarrEpisodeNote, SonarrEpisodeBadges, SonarrSeasonBadges,
-  useSonarrStatusData, sonarrEpisode, sonarrSeason, seasonInFlight, isInFlight, orbWithSonarr,
-} from './SonarrStatus';
+import { SourcesBadge } from './SourcesBadge';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import type { TvModalViewProps } from './types';
 import { apiUrl } from '@/urlHelpers';
@@ -296,7 +293,6 @@ function EpisodeGridModal({
   showTitle?: string;
   onEpisodeSources?: (season: number, episode: number) => void;
 }) {
-  const sonarrSt = useSonarrStatusData();
   const activeSeason = seasons.find(s => s.season_number === selectedSeason);
   const episodes = activeSeason?.episodes ?? [];
   const isSingleSeason = seasons.length === 1;
@@ -308,7 +304,7 @@ function EpisodeGridModal({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) { e.stopImmediatePropagation(); onClose(); }
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopImmediatePropagation(); onClose(); }
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
@@ -356,7 +352,7 @@ function EpisodeGridModal({
               const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
               const isPartial = ownedCount > 0 && ownedCount < totalCount;
               const hasNone = ownedCount === 0;
-              const orbColor = orbWithSonarr(isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24', seasonInFlight(sonarrSeason(sonarrSt, season.season_number)) > 0);
+              const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
 
               return (
                 <button
@@ -415,7 +411,7 @@ function EpisodeGridModal({
               ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
               : null;
             const runtimeDisplay = ep.runtime ? `${ep.runtime}m` : null;
-            const orbColor = orbWithSonarr(epOwned ? '#4ade80' : '#ef4444', isInFlight(sonarrEpisode(sonarrSt, activeSeason!.season_number, ep.episode_number)?.state));
+            const orbColor = epOwned ? '#4ade80' : '#ef4444';
 
             return (
               <div
@@ -507,19 +503,12 @@ function EpisodeGridModal({
                     {/* Air date · Runtime */}
                     <p style={{
                       fontSize: isTablet ? '14px' : '16px',
-                      color: 'rgba(255,255,255,0.5)', margin: 0,
+                      color: 'rgba(255,255,255,0.5)', margin: '0 0 6px',
                     }}>
                       {[airDateDisplay, runtimeDisplay].filter(Boolean).join(' \u00B7 ')}
                     </p>
-                    <div style={{ marginTop: '6px' }}>
-                      <SonarrEpisodeNote season={activeSeason!.season_number} episode={ep.episode_number} fontSize={isTablet ? 13 : 14} />
-                    </div>
                   </div>
-                  <SonarrEpisodeBadges
-                    season={activeSeason!.season_number}
-                    episode={ep.episode_number}
-                    onSources={onEpisodeSources ? () => onEpisodeSources(activeSeason!.season_number, ep.episode_number) : undefined}
-                  />
+                  {onEpisodeSources && <SourcesBadge onOpen={() => onEpisodeSources(activeSeason!.season_number, ep.episode_number)} />}
                 </div>
               </div>
             );
@@ -557,12 +546,11 @@ function SeasonGridModal({
   onSeasonSources?: (seasonNumber: number) => void;
   onClose: () => void;
 }) {
-  const sonarrSt = useSonarrStatusData();
   const seasonOwnershipMap = computeSeasonOwnership(seasons, ownership);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) { e.stopImmediatePropagation(); onClose(); }
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopImmediatePropagation(); onClose(); }
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
@@ -609,10 +597,7 @@ function SeasonGridModal({
             const totalCount = so?.total ?? season.episode_count;
             const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
             const hasNone = ownedCount === 0;
-            const orbColor = orbWithSonarr(
-              isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24',
-              seasonInFlight(sonarrSeason(sonarrSt, season.season_number)) > 0,
-            );
+            const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
             const seasonYear = season.air_date ? season.air_date.slice(0, 4) : null;
             const seasonPosterSrc = season.poster_path
               ? (posterUrl(season.poster_path, 'w342')
@@ -671,12 +656,7 @@ function SeasonGridModal({
                     {seasonShortLabel(season.season_number)}
                   </div>
                   <div style={{ position: 'absolute', right: '8px', bottom: '8px' }}>
-                    <SonarrSeasonBadges
-                      season={season.season_number}
-                      size={34}
-                      overlay
-                      onSources={onSeasonSources ? () => onSeasonSources(season.season_number) : undefined}
-                    />
+                    {onSeasonSources && <SourcesBadge size={34} overlay onOpen={() => onSeasonSources(season.season_number)} />}
                   </div>
                 </div>
                 <p style={{
@@ -686,13 +666,12 @@ function SeasonGridModal({
                 }}>
                   {seasonTitle(season.name, season.season_number)}
                 </p>
-                {(seasonYear || seasonInFlight(sonarrSeason(sonarrSt, season.season_number)) > 0) && (
+                {seasonYear && (
                   <p style={{
                     fontSize: isTablet ? '13px' : '14px', margin: 0, textAlign: 'center',
                     color: 'rgba(255,255,255,0.5)', fontWeight: 500,
                   }}>
                     {seasonYear}
-                    <SonarrSeasonNote season={season.season_number} lead={!!seasonYear} />
                   </p>
                 )}
               </div>
@@ -770,7 +749,7 @@ function SeasonDetailModal({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) {
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) {
         e.stopImmediatePropagation();
         if (shelfOpen) { setShowCastShelf(false); return; }
         handleClose();
@@ -983,14 +962,7 @@ function SeasonDetailModal({
                     ))}
                   </div>
                 )}
-                <div style={{ margin: '-6px 0 16px' }}>
-                  <SonarrSeasonLine
-                    season={season.season_number}
-                    have={season.episodes.filter((e) => ownership[episodeKey(season.season_number, e.episode_number)]?.owned).length}
-                    total={season.episodes.length}
-                    fontSize={isTablet ? 14 : 15}
-                  />
-                </div>
+                <div style={{ margin: '-6px 0 16px' }} />
 
                 {/* Ratings */}
                 <RatingsSettle settle={seasonRatings} size="lg" reserve={seasonRatingsRow ? RATINGS_SLOT_LG : 0}
@@ -1630,9 +1602,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
                               ))}
                             </div>
                           )}
-                          <div style={{ marginTop: '-6px', marginBottom: '16px' }}>
-                            <SonarrShowStatus fontSize={isTablet ? 15 : 16} marginTop={0} />
-                          </div>
+                          <div style={{ margin: '-6px 0 16px' }} />
 
                           {/* Ratings */}
                           {ratingsRow && (

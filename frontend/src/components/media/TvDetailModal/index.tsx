@@ -9,8 +9,6 @@ import { fetchPlexSeasons, type PlexSeason } from '@/services/playbackApi';
 import type { TvDetailModalProps, SourcesTarget } from './types';
 import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
-import { useAuth } from '@/contexts/AuthContext';
-import { SonarrStatusContext, useSonarrSeriesStatus } from './SonarrStatus';
 
 export function TvDetailModal({
   ratingKey,
@@ -141,40 +139,12 @@ export function TvDetailModal({
     setShowSources(v);
   }, []);
 
-  // Owner-only, read-only Sonarr status (show / season / episode).
-  const { user } = useAuth();
-  const isOwner = !!user?.is_admin;
-  const {
-    data: sonarrSeriesStatus,
-    refresh: refreshSonarrSeriesStatus,
-    setEpisodeMonitored,
-    setSeasonMonitored,
-    setSeriesMonitored,
-    setSeriesMonitorMode,
-  } = useSonarrSeriesStatus(tvdbId, resolvedTmdbId, isOwner);
-  // Season names + have/total for the show-level monitor prompt.
-  const seasonInfo = useMemo(() => seasons.map((s) => {
-    const prefix = `s${s.season_number}e`;
-    let have = 0;
-    for (const k of Object.keys(ownership)) if (k.startsWith(prefix) && ownership[k]?.owned) have++;
-    return { season: s.season_number, name: s.name, have, total: s.episodes?.length || s.episode_count || have };
-  }), [seasons, ownership]);
-  const sonarrCtx = useMemo(
-    () => ({
-      data: sonarrSeriesStatus, setEpisodeMonitored, setSeasonMonitored, setSeriesMonitored, setSeriesMonitorMode,
-      owner: isOwner, showTitle: show?.title, seasonInfo,
-    }),
-    [sonarrSeriesStatus, setEpisodeMonitored, setSeasonMonitored, setSeriesMonitored, setSeriesMonitorMode, isOwner, show?.title, seasonInfo],
-  );
-
   // Handle sources grab success
   const handleSourcesGrabbed = useCallback(() => {
     setShowSources(null);
     setGrabToast(true);
     setTimeout(() => setGrabToast(false), 2000);
-    // Watch Sonarr's queue closely for the next couple of minutes.
-    refreshSonarrSeriesStatus(150_000);
-  }, [refreshSonarrSeriesStatus]);
+  }, []);
 
   // Build view-model props
   const viewProps = {
@@ -234,10 +204,9 @@ export function TvDetailModal({
 
   const handleSonarrAdded = useCallback(() => {
     if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setSonarrStatusOverride);
-    refreshSonarrSeriesStatus(180_000);
     setWatchlistToast(true);
     setTimeout(() => setWatchlistToast(false), 2000);
-  }, [resolvedTmdbId, refreshSonarrSeriesStatus]);
+  }, [resolvedTmdbId]);
 
   // Whole-show "Add to Watchlist" routing: ALWAYS open the monitoring modal so
   // the user explicitly picks what to monitor (All / First Season / Latest /
@@ -259,9 +228,7 @@ export function TvDetailModal({
 
   if (phase === 'gone') return null;
 
-  const layout = mode === 'compact'
+  return mode === 'compact'
     ? <CompactLayout {...extendedProps} />
     : <ExpandedLayout {...extendedProps} />;
-
-  return <SonarrStatusContext.Provider value={sonarrCtx}>{layout}</SonarrStatusContext.Provider>;
 }

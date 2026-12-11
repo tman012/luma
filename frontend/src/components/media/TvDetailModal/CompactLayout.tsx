@@ -45,10 +45,7 @@ import { RatingsSettle } from '@/components/media/RatingsSettle';
 import type { TvModalViewProps } from './types';
 import { useAuth } from '@/contexts/AuthContext';
 import { seasonTitle, seasonEyebrow, seasonShortLabel, sourcesTargetName } from './seasonLabels';
-import {
-  SonarrShowStatus, SonarrSeasonNote, SonarrSeasonLine, SonarrEpisodeNote, SonarrEpisodeBadges, SonarrSeasonBadges,
-  useSonarrStatusData, sonarrEpisode, sonarrSeason, seasonInFlight, isInFlight, orbWithSonarr,
-} from './SonarrStatus';
+import { SourcesBadge } from './SourcesBadge';
 import { apiUrl, withBase } from '@/urlHelpers';
 
 function resolveEpisodeThumbnail(ep: TvEpisode): string | null {
@@ -727,17 +724,7 @@ export function CompactLayout(props: TvModalViewProps) {
                     {/* Ratings bar — centered icons (same slot as the movie sheet) */}
                     <RatingsSettle settle={ratingsSettle} size="sm" reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />
 
-                    {activeSeasonData ? (
-                      <div style={{ marginTop: '10px' }}>
-                        <SonarrSeasonLine
-                          season={seasonDetailMode!}
-                          have={seasonOwnership[seasonDetailMode!]?.owned ?? 0}
-                          total={seasonOwnership[seasonDetailMode!]?.total ?? 0}
-                        />
-                      </div>
-                    ) : (
-                      <SonarrShowStatus fontSize={13} />
-                    )}
+                    {activeSeasonData && <div style={{ marginTop: '10px' }} />}
 
                     {/* Primary action area */}
                     <div data-modal-actions>
@@ -1430,7 +1417,6 @@ function SeasonActionSheet({
   onClose: () => void;
   onEpisodeSources?: (season: number, episode: number) => void;
 }) {
-  const sonarrSt = useSonarrStatusData();
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -1449,7 +1435,7 @@ function SeasonActionSheet({
   // ESC to close
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) { e.stopPropagation(); handleDismiss(); }
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopPropagation(); handleDismiss(); }
     }
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
@@ -1688,7 +1674,7 @@ function SeasonActionSheet({
                         height: '7px',
                         borderRadius: '50%',
                         flexShrink: 0,
-                        background: orbWithSonarr(epOwned ? '#4ade80' : '#ef4444', isInFlight(sonarrEpisode(sonarrSt, seasonNumber, ep.episode_number)?.state)),
+                        background: epOwned ? '#4ade80' : '#ef4444',
                       }} />
                       <span style={{
                         fontSize: '15px',
@@ -1708,13 +1694,7 @@ function SeasonActionSheet({
                     </div>
                   </div>
 
-                  <SonarrEpisodeBadges
-                    season={seasonNumber}
-                    episode={ep.episode_number}
-                    size={32}
-                    direction="row"
-                    onSources={onEpisodeSources ? () => onEpisodeSources(seasonNumber, ep.episode_number) : undefined}
-                  />
+                  {onEpisodeSources && <SourcesBadge size={32} onOpen={() => onEpisodeSources(seasonNumber, ep.episode_number)} />}
 
                   {/* Chevron */}
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
@@ -1791,7 +1771,6 @@ function SeasonsShelf({
   onSeasonSources?: (seasonNumber: number) => void;
   onClose: () => void;
 }) {
-  const sonarrSt = useSonarrStatusData();
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -1809,7 +1788,7 @@ function SeasonsShelf({
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) { e.stopPropagation(); handleDismiss(); }
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopPropagation(); handleDismiss(); }
     }
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
@@ -1932,10 +1911,7 @@ function SeasonsShelf({
                 const totalCount = sOwn?.total ?? season.episode_count;
                 const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
                 const hasNone = ownedCount === 0;
-                const orbColor = orbWithSonarr(
-                  isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24',
-                  seasonInFlight(sonarrSeason(sonarrSt, season.season_number)) > 0,
-                );
+                const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
 
                 const plexSeason = plexSeasons.find(ps => ps.index === season.season_number);
                 const plexThumbUrl = plexSeason?.thumbPath
@@ -2034,13 +2010,8 @@ function SeasonsShelf({
                         {airYear}
                       </p>
                       )}
-                      <SonarrSeasonActivity season={season.season_number} />
                     </div>
-                    <SonarrSeasonBadges
-                      season={season.season_number}
-                      onSources={onSeasonSources ? () => onSeasonSources(season.season_number) : undefined}
-                    />
-
+                    {onSeasonSources && <SourcesBadge onOpen={() => onSeasonSources(season.season_number)} />}
                   </SeasonRow>
                 );
               })}
@@ -2071,7 +2042,6 @@ function EpisodesBrowsingSheet({
   onEpisodeSources?: (season: number, episode: number) => void;
   onClose: () => void;
 }) {
-  const sonarrSt = useSonarrStatusData();
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
@@ -2089,7 +2059,7 @@ function EpisodesBrowsingSheet({
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title],[data-show-monitor-sheet]')) { e.stopPropagation(); handleDismiss(); }
+      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopPropagation(); handleDismiss(); }
     }
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
@@ -2274,7 +2244,7 @@ function EpisodesBrowsingSheet({
                         width: '10px',
                         height: '10px',
                         borderRadius: '50%',
-                        background: orbWithSonarr(epOwned ? '#4ade80' : '#ef4444', isInFlight(sonarrEpisode(sonarrSt, seasonNumber, ep.episode_number)?.state)),
+                        background: epOwned ? '#4ade80' : '#ef4444',
                         boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
                       }} />
                     </div>
@@ -2316,14 +2286,9 @@ function EpisodesBrowsingSheet({
                         {airDate && runtime && <span>{' \u00b7 '}</span>}
                         {runtime && <span style={{ whiteSpace: 'nowrap' }}>{runtime}</span>}
                       </p>
-                      <SonarrEpisodeNote season={seasonNumber} episode={ep.episode_number} />
                     </div>
 
-                    <SonarrEpisodeBadges
-                      season={seasonNumber}
-                      episode={ep.episode_number}
-                      onSources={onEpisodeSources ? () => onEpisodeSources(seasonNumber, ep.episode_number) : undefined}
-                    />
+                    {onEpisodeSources && <SourcesBadge onOpen={() => onEpisodeSources(seasonNumber, ep.episode_number)} />}
                   </div>
                 );
               })}
@@ -2336,17 +2301,6 @@ function EpisodesBrowsingSheet({
       </div>
     </div>,
     document.body,
-  );
-}
-
-/** Purple "2 downloading" line under a season row (renders nothing when idle). */
-function SonarrSeasonActivity({ season }: { season: number }) {
-  const x = sonarrSeason(useSonarrStatusData(), season);
-  if (!x || seasonInFlight(x) === 0) return null;
-  return (
-    <p style={{ margin: 0, fontSize: '13px', fontWeight: 500, lineHeight: 1.25 }}>
-      <SonarrSeasonNote season={season} lead={false} />
-    </p>
   );
 }
 

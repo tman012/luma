@@ -12,7 +12,6 @@
 
 import { useRef, useState } from 'react';
 import type { EpisodeData } from './types';
-import { SonarrEpisodeNote } from './SonarrStatus';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -293,15 +292,6 @@ export function EpisodeHeader({
               </span>
             ))}
           </div>
-        )}
-
-        {seasonNumber != null && episodeNumber != null && (
-          <SonarrEpisodeNote
-            season={seasonNumber}
-            episode={episodeNumber}
-            variant="header"
-            fontSize={size === 'sm' ? 13 : 16}
-          />
         )}
       </div>
 

@@ -100,11 +100,11 @@ describe('Designer must-fix', () => {
     expect(s).toContain("background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)'");
     expect(s).toContain("const PLACEHOLDER_GLASS = 'rgba(255,255,255,0.04)';");
     expect(s).toContain("background: 'rgba(255,255,255,0.10)', backdropFilter: 'blur(12px)'");
-    expect(src('components/media/TvDetailModal/SonarrStatus.tsx')).toContain("background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.08)'");
+    expect(src('components/media/TvDetailModal/SourcesBadge.tsx')).toContain("background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.08)'");
   });
 
   it('no #000/#111/#1a1a/#222/#252525/#0a0a left in the touched components', () => {
-    for (const p of ['components/media/TvDetailModal/ExpandedLayout.tsx', 'components/media/TvDetailModal/SonarrStatus.tsx',
+    for (const p of ['components/media/TvDetailModal/ExpandedLayout.tsx', 'components/media/TvDetailModal/SourcesBadge.tsx',
       'components/library/tvMonitor.tsx', 'components/library/TvEdit.tsx', 'components/library/TvCalendar.tsx']) {
       expect(src(p)).not.toMatch(/#(000|111|1a1a|222|252525|0a0a)\b/i);
     }
