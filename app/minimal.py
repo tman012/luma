@@ -83,9 +83,6 @@ ALLOWED_PATHS = frozenset({
     # Connectors qBittorrent client (same settings keys as Downloads Guard / storage cleanup).
     # Remove stays gated by instance.writes_allowed('qbit') and the owner session check.
     '/api/downloads/queue', '/api/downloads/history',
-    # v279: legacy trending-tv-watchlist status/run/log (Sonarr job; native UI uses /api/settings/automation/trending-tv).
-    '/api/automation/trending-tv-watchlist/status', '/api/automation/trending-tv-watchlist/run',
-    '/api/automation/trending-tv-watchlist/log',
     # Voice / Home Assistant bot wrappers (auth required; the routes check).
     '/api/bot/play', '/api/bot/watch-game', '/api/bot/watch-channel', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
     # Fast in-memory library search used by /api/bot/search and /api/bot/play.

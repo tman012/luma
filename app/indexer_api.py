@@ -116,7 +116,7 @@ def _parse_title(name: str) -> Dict[str, Any]:
 
     # Source — check REMUX first (torrent names like "BluRay.REMUX" must
     # classify as REMUX, but the regex captures the leftmost match which
-    # would be "BluRay").  Matches torrent_api.py priority order.
+    # would be "BluRay").
     name_upper = name.upper()
     if 'REMUX' in name_upper:
         result['source'] = 'REMUX'

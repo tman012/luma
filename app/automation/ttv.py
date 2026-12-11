@@ -1,6 +1,6 @@
 """v279 Trending TV (prod 1b4ea74 app/trending_tv_watchlist.py, native): every few hours Trakt's
 trending shows are added through Luma's TV Add (tv.db only; TV search grabs episodes as they air).
-No Sonarr. Prod's Sonarr job (app/trending_tv_watchlist.py) is left alone for non-minimal installs.
+No Sonarr.
 
 Every value prod hard-codes is a setting here, with prod's value as the default: shows per run 10,
 every 2 hours (automation.interval_hours), page 1, monitor All episodes, search on add, English

@@ -230,8 +230,8 @@ def _budget_path() -> Optional[str]:
     if 'PYTEST_CURRENT_TEST' in os.environ:
         return None
     try:
-        from app.canon_index import _data_dir
-        d = _data_dir()
+        from app.paths import data_dir
+        d = data_dir()
         d.mkdir(parents=True, exist_ok=True)
         return str(d / 'omdb_budget.db')
     except Exception:                  # noqa: BLE001
