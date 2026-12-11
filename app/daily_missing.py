@@ -832,48 +832,41 @@ def wake() -> None:
 
 
 def status(now: Optional[float] = None) -> Dict[str, Any]:
-    cfg = wym_store.settings()
-    pool = _read_pool()
-    nxt = next_rebuild(cfg, pool, now)
-    built = float(pool.get('built_at') or 0) if pool else 0.0
+    """v384: the rail deals from the Missing movies list, so its status is the list's (automation/wym_full):
+    pool_size is how many films the rail can deal from today. next_rebuild stays for old clients (None)."""
+    from app.automation import wym_full
+    st = wym_full.status()
+    size = 0
+    try:
+        listed = wym_full.serve({})                      # like the list's card: reads Plex once if the index is cold
+        size = len([c for c in listed.get('movies') or [] if _rail_ok(c, wym_store.settings())])
+    except Exception:                                    # noqa: BLE001
+        logger.warning("What you're missing: list size unknown")
     return {
         'on_home': rail_on(),
-        'building': bool(_state['building']),
-        'last_rebuilt': datetime.fromtimestamp(built, NY).isoformat() if built else None,
-        'pool_size': len(pool.get('candidates') or []) if pool else 0,
-        'next_rebuild': datetime.fromtimestamp(nxt, NY).isoformat() if nxt else None,
-        'error': _state['last_error'],
+        'building': bool(st.get('building')),
+        'last_rebuilt': st.get('built_at_iso'),
+        'pool_size': size,
+        'next_rebuild': None,
+        'error': st.get('error'),
     }
 
 
 def start_daily_missing_thread() -> bool:
-    """The pool refresher. Runs on every instance, minimal builds included: it only reads Plex, Trakt,
-    TMDb and OMDb and writes its own JSON in the data dir (instance.DATA_DIR_ONLY)."""
+    """The Missing movies list's refresher (automation/wym_full), which the Home rail deals from. Runs on every
+    instance, minimal builds included: it only reads Plex, IMDb's datasets and TMDb and writes its own JSON in the
+    data dir (instance.DATA_DIR_ONLY). v384: the old Trakt/TMDb pool is no longer built on a schedule."""
     global _thread_started
     from app import instance
     if _thread_started or not instance.data_dir_only('daily_missing'):
         return False
     _thread_started = True
-
-    def loop():
-        time.sleep(STARTUP_DELAY_S)
-        while True:
-            try:
-                tick()
-            except Exception:                            # noqa: BLE001
-                logger.exception("What you're missing: scheduler pass failed")
-            _wake.wait(sleep_s())
-            _wake.clear()
-
-    threading.Thread(target=loop, name='daily-missing-pool', daemon=True).start()
-    # v379: the full list's own pool (automation/wym_full.py: TMDb Discover by decade, well-rated, released), once a day
     try:
         from app.automation import wym_full
         wym_full.start_thread()
     except Exception:                                    # noqa: BLE001
         logger.exception("What you're missing (full): refresher didn't start")
-    logger.info("What you're missing: pool refresher started (every %sh, Settings > Automation)",
-                wym_store.settings()['rebuild_hours'])
+    logger.info("What you're missing: list refresher started (Settings > Automation > Missing movies list)")
     return True
 
 

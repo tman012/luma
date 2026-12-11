@@ -51,7 +51,7 @@ describe("v263 What you're missing card is null-safe", () => {
     mount();
     await waitFor(() => screen.getByTestId('whats-missing'));
     expect(screen.getByTestId('wym-state').textContent).toContain('Idle');
-    expect(screen.getByTestId('wym-refresh').textContent).toBe('Refresh now');
+    expect(screen.queryByTestId('wym-refresh')).toBeNull();          // v384: Refresh now is Missing movies list's
     expect(errors).toEqual([]);
   });
 

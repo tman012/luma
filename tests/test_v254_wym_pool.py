@@ -313,7 +313,7 @@ def test_display_only_changes_do_not_rebuild(svc):
 
 def test_a_failed_rebuild_backs_off_until_an_edit(svc, monkeypatch):
     svc['plex'] = {}
-    assert dm.rebuild() is None and dm.status()['error'] == "Can't reach Plex"
+    assert dm.rebuild() is None and dm._state['last_error'] == "Can't reach Plex"
     t = dm._state['last_attempt']
     assert dm.next_rebuild(now=t + 1) == t + dm.RETRY_S
     monkeypatch.setattr(ws.time, 'time', lambda: t + 5)
@@ -321,11 +321,15 @@ def test_a_failed_rebuild_backs_off_until_an_edit(svc, monkeypatch):
     assert dm.next_rebuild(now=t + 6) == t + 5 + dm.SETTLE_S
 
 
-def test_status_in_et(svc):
+def test_status_is_the_lists(svc, monkeypatch):
+    """v384: the rail deals from the Missing movies list, so its status is the list's; pool_size is what it can deal."""
     dm.build_pool(force=True)
+    monkeypatch.setattr(wym_full, 'status', lambda: {'building': True, 'error': None, 'built_at_iso': '2026-12-11T06:00:00-05:00'})
     s = dm.status()
-    assert s['pool_size'] == 6 and s['building'] is False and s['error'] is None
-    assert s['last_rebuilt'].endswith(('-04:00', '-05:00')) and s['next_rebuild'].endswith(('-04:00', '-05:00'))
+    assert s == {'on_home': True, 'building': True, 'last_rebuilt': '2026-12-11T06:00:00-05:00', 'pool_size': 6,
+                 'next_rebuild': None, 'error': None}
+    ws.save({'exclude_genres': ['Horror']})
+    assert dm.status()['pool_size'] == 5                          # the rail's own filters count
 
 
 def test_refresh_now_is_single_flight(svc):
@@ -352,8 +356,8 @@ def test_the_refresher_starts_on_test(monkeypatch):
     monkeypatch.setattr(wym_full, '_thread_started', False)
     started = []
     monkeypatch.setattr(dm.threading.Thread, 'start', lambda self: started.append(self.name))
-    # v379: the full list's refresher starts with it
-    assert dm.start_daily_missing_thread() is True and started == ['daily-missing-pool', 'wym-full-pool']
+    # v384: only the Missing movies list's refresher; the old Trakt/TMDb pool is no longer built on a schedule
+    assert dm.start_daily_missing_thread() is True and started == ['wym-full-pool']
     assert dm.start_daily_missing_thread() is False
 
 

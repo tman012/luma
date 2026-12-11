@@ -74,29 +74,29 @@ def test_non_owners_get_no_settings(wym, monkeypatch):
     assert _req(wym, 'get', API).status_code == 403 and _req(wym, 'get', API + '/status').status_code == 403
 
 
-def test_refresh_starts_a_background_rebuild(wym):
+def test_refresh_rebuilds_the_missing_movies_list(wym, monkeypatch):
+    from app.automation import wym_full
+    answers = [True, False]
+    monkeypatch.setattr(wym_full, 'rebuild_soon', lambda: answers.pop(0))
     r = _req(wym, 'post', RAIL + '/refresh')
-    assert r.status_code == 202 and r.get_json()['ok'] and len(wym.svc['started']) == 1
-    dm._build_lock.acquire()
-    try:
-        assert _req(wym, 'post', RAIL + '/refresh').status_code == 409
-    finally:
-        dm._build_lock.release()
-    wym.svc['started'][0]()
-    assert _req(wym, 'get', API + '/status').get_json()['status']['pool_size'] == 6
+    assert r.status_code == 202 and r.get_json()['ok']
+    assert _req(wym, 'post', RAIL + '/refresh').status_code == 409
+    assert wym.svc['started'] == []                               # never the old pool
 
 
-def test_settings_view_and_put(wym, monkeypatch):
-    woke = []
-    monkeypatch.setattr(dm, 'wake', lambda: woke.append(1))
+def test_settings_view_and_put(wym):
+    """v384: only the rail's own settings; the old pool's filters are refused (they are Missing movies list's)."""
     v = _req(wym, 'get', API).get_json()
-    assert v['settings'] == ws.defaults() and len(v['trakt_lists']) == 8 and len(v['genres']) == 14
-    assert v['languages'][0] == {'id': 'en', 'label': 'English'} and v['rebuild_hours'] == [2, 4, 6, 8, 12, 24]
-    assert v['imdb_active'] is False and v['status']['on_home'] is True and v['dismissed'] == []
-    r = _req(wym, 'put', API, {'exclude_genres': ['Horror'], 'year_to': 2020})
-    assert r.status_code == 200 and r.get_json()['settings']['exclude_genres'] == ['Horror'] and woke == [1]
-    r = _req(wym, 'put', API, {'year_from': 2021})
-    assert r.status_code == 400 and r.get_json()['errors'] == {'year_from': 'Invalid'}
+    assert v['settings'] == {'movies_shown': 20, 'no_repeat_days': 3, 'exclude_genres': [], 'require_poster': True}
+    assert len(v['genres']) == 14 and v['status']['on_home'] is True and v['dismissed'] == []
+    assert not {'trakt_lists', 'tmdb_lists', 'languages', 'rebuild_hours', 'imdb_active', 'sources'} & set(v)
+    r = _req(wym, 'put', API, {'exclude_genres': ['Horror'], 'movies_shown': 12})
+    assert r.status_code == 200 and r.get_json()['settings']['exclude_genres'] == ['Horror'] and r.get_json()['settings']['movies_shown'] == 12
+    r = _req(wym, 'put', API, {'year_from': 2000, 'min_tmdb_votes': 10})
+    assert r.status_code == 400 and r.get_json()['errors'] == {'min_tmdb_votes': 'Set this in Missing movies list',
+                                                             'year_from': 'Set this in Missing movies list'}
+    r = _req(wym, 'put', API, {'movies_shown': 'x'})
+    assert r.status_code == 400 and 'movies_shown' in r.get_json()['errors']
 
 
 def test_settings_are_minimal_only(test_app, svc, monkeypatch):

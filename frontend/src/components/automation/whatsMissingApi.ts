@@ -2,12 +2,9 @@
  * changes need the signed-in owner) and the rail's restore and refresh routes. */
 import { apiFetch } from '@/apiClient';
 
+/** v384: the rail's own settings. Which films it can show is Missing movies list's (WymListSettings). */
 export interface WymSettings {
-  movies_shown: number; rebuild_hours: number; no_repeat_days: number;
-  year_from: number; year_to: number | null; languages: string[];
-  min_tmdb_votes: number; min_imdb_votes: number; min_trakt_watchers: number;
-  trakt_lists: string[]; tmdb_lists: string[]; exclude_genres: string[];
-  include_adult: boolean; require_poster: boolean;
+  movies_shown: number; no_repeat_days: number; exclude_genres: string[]; require_poster: boolean;
 }
 export interface WymStatus {
   on_home: boolean; building: boolean; last_rebuilt: string | null; pool_size: number;
@@ -16,9 +13,7 @@ export interface WymStatus {
 export interface WymDismissed { tmdb_id: number; title: string; year: number | null; poster_path: string | null; at: number }
 export interface Opt { id: string; label: string }
 export interface WymView {
-  settings: WymSettings; trakt_lists: Opt[]; tmdb_lists: Opt[]; genres: string[]; languages: Opt[];
-  rebuild_hours: number[]; movies_min: number; movies_max: number; no_repeat_max: number;
-  imdb_active: boolean; sources: { trakt: boolean; tmdb: boolean; omdb: boolean };
+  settings: WymSettings; genres: string[]; movies_min: number; movies_max: number; no_repeat_max: number;
   status: WymStatus; dismissed: WymDismissed[];
 }
 
@@ -64,14 +59,10 @@ export function normalizeView(raw: unknown): WymView | null {
   const r = obj(raw);
   const s = obj(r?.settings);
   if (!r || !s) return null;
-  const settings = { ...s, languages: arr<string>(s.languages), trakt_lists: arr<string>(s.trakt_lists),
-    tmdb_lists: arr<string>(s.tmdb_lists), exclude_genres: arr<string>(s.exclude_genres) } as unknown as WymSettings;
-  const src = obj(r.sources) ?? {};
+  const settings = { ...s, exclude_genres: arr<string>(s.exclude_genres) } as unknown as WymSettings;
   return {
     ...(r as unknown as WymView), settings,
-    trakt_lists: arr<Opt>(r.trakt_lists), tmdb_lists: arr<Opt>(r.tmdb_lists), genres: arr<string>(r.genres),
-    languages: arr<Opt>(r.languages), rebuild_hours: arr<number>(r.rebuild_hours), dismissed: arr<WymDismissed>(r.dismissed),
-    imdb_active: r.imdb_active === true, sources: { trakt: src.trakt === true, tmdb: src.tmdb === true, omdb: src.omdb === true },
+    genres: arr<string>(r.genres), dismissed: arr<WymDismissed>(r.dismissed),
     status: normalizeStatus(r.status),
   };
 }
@@ -87,7 +78,6 @@ export const loadWym = () => view(URL);
 export const saveWym = (patch: Partial<WymSettings>) => view(URL, json('PUT', patch));
 /** status is undefined when the answer has none (keep the last known). */
 export const loadWymStatus = () => call<{ status?: unknown }>(`${URL}/status`);
-export const refreshWym = () => call<{ ok?: boolean; status?: unknown }>(`${RAIL}/refresh`, { method: 'POST' });
 export const restoreWym = (tmdbId: number) => call<{ ok: boolean; dismissed: WymDismissed[] }>(`${RAIL}/restore`, json('POST', { tmdb_id: tmdbId }));
 
 /** v382 Missing movies list: the full list's rules (app/automation/wym_full; Genre Roulette and SmartHome use it). */

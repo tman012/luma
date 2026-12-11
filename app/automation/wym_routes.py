@@ -4,7 +4,7 @@ Rail (prod 1b4ea74 main.py:6974-7042, moved here):
 GET  /api/rails/what-youre-missing                       today's slate (signed-in user on minimal builds)
 POST /api/rails/what-youre-missing/dismiss   {tmdb_id}   hide a film for good -> {ok, ..., rail}
 POST /api/rails/what-youre-missing/restore   {tmdb_id}   undo a dismissal -> {ok, ..., dismissed}
-POST /api/rails/what-youre-missing/refresh               rebuild the pool (minimal: in the background, 202)
+POST /api/rails/what-youre-missing/refresh               v384: rebuild the Missing movies list (background, 202)
 GET  /api/rails/what-youre-missing/dismissed             debug list (not on the minimal allowlist)
 GET  /api/rails/what-youre-missing/all                   v379: the full list (automation/wym_full.py), read-only
 
@@ -77,18 +77,17 @@ def _tmdb_id() -> Optional[int]:
     return tid if tid > 0 else None
 
 
+RAIL_KEYS = ('movies_shown', 'no_repeat_days', 'exclude_genres', 'require_poster')
+
+
 def view() -> Dict[str, Any]:
+    """v384: only the rail's own settings. Which films it can show is the Missing movies list's (wym_full)."""
+    s = wym_store.settings()
     return {
-        'settings': wym_store.settings(),
-        'trakt_lists': [{'id': k, 'label': v} for k, v in wym_store.TRAKT_LISTS.items()],
-        'tmdb_lists': [{'id': k, 'label': v} for k, v in wym_store.TMDB_LISTS.items()],
+        'settings': {k: s[k] for k in RAIL_KEYS},
         'genres': list(wym_store.GENRES),
-        'languages': [{'id': k, 'label': wym_store.LANGUAGE_NAMES[k]} for k in wym_store.LANGUAGES],
-        'rebuild_hours': list(wym_store.REBUILD_HOURS),
         'movies_min': wym_store.MOVIES_MIN, 'movies_max': wym_store.MOVIES_MAX,
         'no_repeat_max': wym_store.NO_REPEAT_MAX,
-        'imdb_active': daily_missing.omdb_on(),
-        'sources': daily_missing.sources_sig(),
         'status': daily_missing.status(),
         'dismissed': daily_missing.list_dismissed()['items'],
     }
@@ -159,20 +158,14 @@ def all_get():
 
 @bp.route(RAIL + '/refresh', methods=['POST'])
 def rail_refresh():
+    """v384: rebuilds the Missing movies list the rail deals from (in the background, 202; 409 when running)."""
     err = _signed_in_owner()
     if err:
         return err
-    if _minimal():
-        if not daily_missing.rebuild_async():
-            return _out({'ok': False, 'error': 'Already rebuilding', 'status': daily_missing.status()}, 409)
-        return _out({'ok': True, 'status': daily_missing.status()}, 202)
-    try:                                                 # prod: synchronous (ops / smoke)
-        payload = daily_missing.refresh_now()
-        return jsonify({'ok': True, 'pool_size': len(payload.get('candidates') or []),
-                        'built_at_iso': payload.get('built_at_iso'), 'note': payload.get('note')})
-    except Exception as e:                               # noqa: BLE001
-        logger.error("What you're missing refresh error: %s", type(e).__name__)
-        return jsonify({'ok': False, 'error': str(e) if isinstance(e, daily_missing.PoolError) else "Couldn't rebuild"}), 500
+    from app.automation import wym_full
+    if not wym_full.rebuild_soon():
+        return _out({'ok': False, 'error': 'Already rebuilding', 'status': daily_missing.status()}, 409)
+    return _out({'ok': True, 'status': daily_missing.status()}, 202)
 
 
 @bp.route(RAIL + '/dismissed', methods=['GET'])
@@ -200,10 +193,13 @@ def wym_put():
     if err:
         return err
     try:
-        wym_store.save(request.get_json(silent=True))
+        body = request.get_json(silent=True)
+        gone = sorted(k for k in body or {} if k not in RAIL_KEYS) if isinstance(body, dict) else []
+        if gone:                                         # v384: the old pool's filters are the list's now
+            raise wym_store.Invalid({k: 'Set this in Missing movies list' for k in gone})
+        wym_store.save(body)
     except wym_store.Invalid as e:
         return _out({'error': 'Invalid', 'errors': e.errors}, 400)
-    daily_missing.wake()
     return _out(view())
 
 
