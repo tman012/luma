@@ -99,14 +99,6 @@ describe('watchlist button guard (v169): by role and text', () => {
     }
   });
 
-  it('v169 (Tester): watchlist toasts are sentence case', () => {
-    for (const f of walk(SRC)) {
-      const code = readFileSync(f, 'utf8');
-      expect(code, relative(SRC, f)).not.toMatch(/[Aa]dded to Watchlist/);
-    }
-    expect(readFileSync(join(SRC, 'components/media/TvDetailModal/CompactLayout.tsx'), 'utf8')).toContain('Added to watchlist');
-    expect(readFileSync(join(SRC, 'components/upgrades/UpgradesSheet.tsx'), 'utf8')).toContain('added to watchlist`');
-  });
 
   // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
   it.skip("v171 (Tester): 'In watchlist' states and 'Remove from watchlist' are sentence case", () => {

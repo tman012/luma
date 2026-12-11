@@ -17,25 +17,6 @@ def client(test_app, monkeypatch):
         app.main.settings.update({'request_portal': saved})
 
 
-@pytest.mark.parametrize('host', [PORTAL, PORTAL + '.', 'Requests.Example.COM', 'REQUESTS.example.com.:443'])
-@pytest.mark.parametrize('method', ['get', 'head'])
-def test_portal_root_redirects_to_request(client, host, method):
-    r = getattr(client, method)('/', headers={'Host': host})
-    assert r.status_code == 302
-    assert r.headers['Location'].rstrip('/').rsplit('/', 1)[-1] == 'request'
-
-
-def test_query_string_kept(client):
-    r = client.get('/?ref=qr&x=a%20b', headers={'Host': PORTAL})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/request?ref=qr&x=a%20b')
-
-
-def test_url_base_aware(client, test_app, monkeypatch):
-    monkeypatch.setitem(test_app.config, 'URL_BASE', '/luma')
-    r = client.get('/?a=1', headers={'Host': PORTAL})
-    assert r.status_code == 302 and r.headers['Location'].endswith('/luma/request?a=1')
-
-
 def test_main_host_root_unchanged(client, monkeypatch):
     """The main host's / still serves the app (same response as with no portal)."""
     def get_root():

@@ -15,7 +15,7 @@ import json
 import unicodedata
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, List
 from werkzeug.security import generate_password_hash, check_password_hash
 
 logger = logging.getLogger(__name__)
@@ -330,34 +330,6 @@ def create_user(name: str, pin: str, is_admin: bool = False, status: str = 'acti
             "is_admin": is_admin, "status": status}
 
 
-def set_user_status(user_id: int, status: str) -> None:
-    """Set a user's status (active/pending/denied)."""
-    with _get_db() as conn:
-        conn.execute(
-            "UPDATE users SET status = ? WHERE id = ?",
-            (status, user_id),
-        )
-
-
-def approve_user(user_id: int) -> bool:
-    """Approve a pending user. Returns False if not found."""
-    user = get_user_by_id(user_id)
-    if not user:
-        return False
-    set_user_status(user_id, 'active')
-    return True
-
-
-def deny_user(user_id: int) -> bool:
-    """Deny and delete a pending user. Returns False if not found."""
-    user = get_user_by_id(user_id)
-    if not user:
-        return False
-    with _get_db() as conn:
-        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    return True
-
-
 PASSWORD_SPACE_ERROR = "Password can't start or end with a space"
 
 
@@ -389,24 +361,6 @@ def update_pin(user_id: int, new_pin: str) -> None:
             "UPDATE users SET pin_hash = ? WHERE id = ?",
             (generate_password_hash(new_pin), user_id),
         )
-
-
-def delete_user(user_id: int) -> bool:
-    """Delete a user. Returns False if the user is the sole admin."""
-    user = get_user_by_id(user_id)
-    if not user:
-        return False
-    # Prevent deleting the last admin
-    if user["is_admin"]:
-        with _get_db() as conn:
-            count = conn.execute(
-                "SELECT COUNT(*) FROM users WHERE is_admin = 1"
-            ).fetchone()[0]
-            if count <= 1:
-                raise ValueError("Cannot delete the last admin account")
-    with _get_db() as conn:
-        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    return True
 
 
 # ---------------------------------------------------------------------------
@@ -503,12 +457,6 @@ def delete_session(token: str) -> None:
         conn.execute("DELETE FROM user_sessions WHERE token = ?", (token,))
 
 
-def delete_all_sessions(user_id: int) -> None:
-    """Invalidate all sessions for a user."""
-    with _get_db() as conn:
-        conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
-
-
 # ---------------------------------------------------------------------------
 # Per-user settings
 # ---------------------------------------------------------------------------
@@ -522,22 +470,6 @@ def get_user_settings(user_id: int) -> Dict:
         if not row:
             return {}
         return json.loads(row["settings_json"] or "{}")
-
-
-def save_user_settings(user_id: int, new_settings: Dict) -> None:
-    """Merge and persist user-specific settings."""
-    from app.err_text import unmask
-    current = get_user_settings(user_id)
-    current.update(unmask(new_settings, current))      # never store the /api backstop's mask
-    with _get_db() as conn:
-        conn.execute(
-            """
-            INSERT INTO user_settings (user_id, settings_json)
-            VALUES (?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET settings_json = excluded.settings_json
-            """,
-            (user_id, json.dumps(current)),
-        )
 
 
 def is_plex_approved(user: Optional[Dict]) -> bool:
@@ -554,3 +486,19 @@ def is_plex_approved(user: Optional[Dict]) -> bool:
     if us.get("plex_access_status") == "denied":
         return False
     return us.get("use_shared_server") is True or us.get("plex_access_status") == "approved"
+
+
+def save_user_settings(user_id: int, new_settings: Dict) -> None:
+    """Merge and persist user-specific settings."""
+    from app.err_text import unmask
+    current = get_user_settings(user_id)
+    current.update(unmask(new_settings, current))      # never store the /api backstop's mask
+    with _get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO user_settings (user_id, settings_json)
+            VALUES (?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET settings_json = excluded.settings_json
+            """,
+            (user_id, json.dumps(current)),
+        )

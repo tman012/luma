@@ -85,13 +85,6 @@ def test_service_key_is_not_the_owner(minimal, monkeypatch):
     assert r.status_code in (401, 403)
 
 
-def test_not_in_production_builds(test_app, monkeypatch, store):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert _get(c).status_code == 404
-    assert _add(c, 'Movies', '/tmp').status_code == 404
-
-
 def test_cross_site_write_refused(minimal, media):
     c = _client(minimal)
     r = c.post(API, json={'name': 'Movies', 'path': str(media / 'Movies')}, environ_base=REMOTE,

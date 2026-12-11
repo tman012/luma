@@ -37,12 +37,4 @@ describe('Downloads Guard: Clean up now', () => {
     expect(JSON.parse(String(init.body))).toEqual({ dry_run: false });
   });
 
-  it('the card swaps Clean up for sign-in when implicit or after a 401', () => {
-    const src = readFileSync(resolve(__dirname, '../src/pages/settings/DownloadsGuardCard.tsx'), 'utf8');
-    expect(src).toContain("export const SIGN_IN_TO_CLEAN = 'Sign in to clean up';");
-    expect(src).toContain('const showSignIn = Boolean(implicit) || needSignIn;');
-    expect(src).toContain("if (r.signIn) { setNeedSignIn(true); return ''; }");
-    expect(src).toMatch(/showSignIn \? \(\s*<button type="button" onClick=\{signIn\} data-testid="guard-sign-in"/);
-    expect(src).toContain("navigate('/login', { state: { from: location.pathname + location.search, signIn: true } })");
-  });
 });

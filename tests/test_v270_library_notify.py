@@ -49,25 +49,6 @@ def test_movie_copy_matches_prod_autorenamer(captured):
     assert len(bells) == 1 and bells[0]['title'] == 'Dune'
 
 
-def test_no_telegram_or_email_on_notify(captured, monkeypatch):
-    """v273 PM: notify path must not call Telegram pending or any email send."""
-    pushes, _ = captured
-    called = {'tg': 0, 'mail': 0}
-
-    def boom_tg(*a, **k):
-        called['tg'] += 1
-        raise AssertionError('check_and_notify must not run')
-
-    monkeypatch.setattr('app.pending_requests.check_and_notify', boom_tg, raising=False)
-    # Ensure library_notify has no telegram helper left.
-    assert not hasattr(library_notify, '_telegram_pending')
-    library_notify.notify_library_added(
-        media_type='movie', title='Dune', year='2021', tmdb_id=438631,
-    )
-    assert len(pushes) == 1
-    assert called['tg'] == 0
-
-
 def test_movie_without_year_omits_parens(captured):
     pushes, _ = captured
     library_notify.notify_library_added(media_type='movie', title='Untitled', tmdb_id=1)

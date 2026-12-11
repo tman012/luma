@@ -37,15 +37,6 @@ def test_the_signed_in_owner_may(full, env):
     assert r.status_code == 200 and full.calls == [5]
 
 
-def test_the_implicit_lan_owner_gets_a_sign_in_401(full):
-    _client(full)
-    r = _post(full.test_client())
-    assert r.status_code == 401
-    assert r.get_json() == {'error': 'Sign in first', 'sign_in': True}
-    assert r.headers['Cache-Control'] == 'no-store'
-    assert full.calls == []
-
-
 @pytest.mark.parametrize('env', [LAN, REMOTE])
 def test_the_service_key_gets_401(full, env):
     _client(full)
@@ -74,17 +65,6 @@ def test_a_plex_approved_viewer_gets_403(full, monkeypatch):
     c = _client(full, admin=False, name='plexer')
     monkeypatch.setattr(user_auth, 'is_plex_approved', lambda u: True)
     assert _post(c).status_code == 403 and full.calls == []
-
-
-def test_non_destructive_routes_keep_lan_access(full):
-    """Implicit LAN still reaches the full build's admin routes."""
-    _client(full)
-    c = full.test_client()
-    for url in ('/api/admin/users', '/api/security'):
-        r = c.get(url, environ_base=LAN, headers=HDR)
-        assert r.status_code == 200, url
-    me = c.get('/api/auth/me', environ_base=LAN, headers=HDR).get_json()
-    assert me['authenticated'] is True and me['implicit'] is True
 
 
 def test_the_decorator_on_any_route(full, monkeypatch):
@@ -150,17 +130,6 @@ def _remove(c, delete, env=LAN, headers=HDR, how='query'):
     return c.post(url, json={'delete_files': delete}, environ_base=env, headers=headers)
 
 
-@pytest.mark.parametrize('how', ['query', 'body'])
-def test_deleting_files_needs_the_signed_in_owner(full, qbit, how):
-    owner = _client(full)
-    r = _remove(full.test_client(), True, how=how)                     # implicit LAN owner
-    assert r.status_code == 401 and r.get_json() == {'error': 'Sign in first', 'sign_in': True}
-    assert qbit.posts == []                                            # qBit never contacted
-    r = _remove(owner, True, how=how)
-    assert r.status_code == 200 and r.get_json()['deleteFiles'] is True
-    assert qbit.posts[-1] == ('torrents/delete', {'hashes': H, 'deleteFiles': 'true'})
-
-
 def test_deleting_files_denies_everyone_else(full, qbit):
     _client(full)
     for c in (_client(full, name='admin2'), _client(full, admin=False, name='viewer'),
@@ -171,17 +140,6 @@ def test_deleting_files_denies_everyone_else(full, qbit):
         assert r.status_code == 401 and r.get_json()['sign_in'] is True
     assert _remove(full.test_client(), True, REMOTE).status_code == 401
     assert qbit.posts == []
-
-
-def test_removing_without_files_keeps_todays_access(full, qbit):
-    _client(full)
-    r = _remove(full.test_client(), False)                             # implicit LAN owner, as today
-    assert r.status_code == 200 and r.get_json()['deleteFiles'] is False
-    assert qbit.posts[-1] == ('torrents/delete', {'hashes': H, 'deleteFiles': 'false'})
-    r = _remove(full.test_client(), False, how='body')
-    assert r.status_code == 200
-    r = _remove(full.test_client(), False, REMOTE, dict(HDR, **{'X-API-Key': KEY}))   # service key, as today
-    assert r.status_code == 200
 
 
 # ------------------------------------------------- /api/downloads-guard/run (prod blocker)
@@ -209,14 +167,6 @@ def test_guard_real_run_signed_in_owner_may(guard, env):
     r = _run(owner, False, env)
     assert r.status_code == 200 and r.get_json() == {'ok': True, 'dry_run': False}
     assert guard.runs == [False]
-
-
-def test_guard_real_run_implicit_lan_owner_gets_401(guard):
-    _client(guard)
-    r = _run(guard.test_client(), False)
-    assert r.status_code == 401 and r.get_json() == {'error': 'Sign in first', 'sign_in': True}
-    assert r.headers['Cache-Control'] == 'no-store'
-    assert guard.runs == []
 
 
 @pytest.mark.parametrize('env', [LAN, REMOTE])
@@ -251,21 +201,6 @@ def test_guard_real_run_plex_approved_viewer_gets_403(guard, monkeypatch):
     assert _run(c, False).status_code == 403 and guard.runs == []
 
 
-@pytest.mark.parametrize('dry', [True, None])
-def test_guard_dry_run_needs_the_signed_in_owner(guard, dry):
-    """v261 (PM): a dry run is the signed-in owner's too, on full builds: implicit LAN 401, others 403."""
-    owner = _client(guard)
-    r = _run(guard.test_client(), dry)
-    assert r.status_code == 401 and r.get_json() == {'error': 'Sign in first', 'sign_in': True}
-    assert r.headers['Cache-Control'] == 'no-store'
-    viewer = _client(guard, admin=False, name='viewer')
-    assert _run(viewer, dry).status_code == 403
-    assert guard.runs == []
-    r = _run(owner, dry)
-    assert r.status_code == 200 and r.get_json() == {'ok': True, 'dry_run': True}
-    assert guard.runs == [True]
-
-
 GUARD_READS = ('/api/downloads-guard/status', '/api/downloads-guard/trackers', '/api/downloads-guard/preview')
 
 
@@ -277,22 +212,6 @@ def guard_reads(guard, monkeypatch):
     monkeypatch.setattr(downloads_guard, 'preview', lambda: {'error': None, 'rows': []})
     monkeypatch.setattr(tracker_files, 'summarise', lambda fetch: {'available': True, 'trackers': []})
     return guard
-
-
-@pytest.mark.parametrize('path', GUARD_READS)
-def test_guard_reads_need_the_signed_in_owner_on_full_builds(guard_reads, path):
-    """v261 (PM): status, trackers and preview: implicit LAN owner and service key 401, other users 403."""
-    from app import minimal
-    assert not minimal.enabled()
-    owner = _client(guard_reads)
-    r = guard_reads.test_client().get(path, environ_base=LAN, headers=HDR)
-    assert r.status_code == 401 and r.get_json()['sign_in'] is True and r.headers['Cache-Control'] == 'no-store'
-    r = guard_reads.test_client().get(path, environ_base=LAN, headers=dict(HDR, **{'X-API-Key': KEY}))
-    assert r.status_code == 401
-    for who in ('admin', 'viewer', 'guest'):
-        c = _client(guard_reads, admin=(who == 'admin'), name=who)
-        assert c.get(path, environ_base=LAN, headers=HDR).status_code == 403, who
-    assert owner.get(path, environ_base=LAN, headers=HDR).status_code == 200
 
 
 def test_guard_dry_run_remote_no_session_is_unchanged(guard):
@@ -357,47 +276,3 @@ def test_tracker_routes_other_admin_still_403(full):
 
 # ------------------------------------------------- full boot smoke
 
-def test_full_boot_with_init_db_guards_the_real_run(tmp_path):
-    """A fresh interpreter: user_auth.init_db(), start_services, then the
-    destructive routes answer 401 sign_in for the implicit LAN owner."""
-    import json
-    import os
-    import subprocess
-    import sys
-    import textwrap
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    data = tmp_path / 'data'
-    data.mkdir()
-    env = {k: v for k, v in os.environ.items() if k not in ('LUMA_URL_BASE', 'SETTINGS_PATH', 'LUMA_MINIMAL')}
-    env.update({'DATABASE_PATH': str(data / 'media.db'), 'LUMA_STATE_DIR': str(data), 'LUMA_DATA_DIR': str(data),
-                'BASE_DIR': str(data), 'LUMA_CACHE_DIR': str(tmp_path / 'cache'),
-                'HERO_CACHE_DIR': str(tmp_path / 'hero'), 'LUMA_SKIP_BACKGROUND_THREADS': '1'})
-    script = textwrap.dedent('''
-        import json
-        from werkzeug.test import Client
-        import app.user_auth as ua
-        ua.init_db()
-        ua.create_user('owner', '1234', is_admin=True)
-        import app.main as m
-        m.app.config['START_BACKGROUND_THREADS'] = False
-        m.start_services(m.app)
-        c = Client(m.app.wsgi_app)
-        lan = {'REMOTE_ADDR': '192.168.1.20'}
-        h = {'X-Requested-With': 'XMLHttpRequest'}
-        out = {}
-        for name, url, body in (('run', '/api/downloads-guard/run', {'dry_run': False}),
-                                ('cleanup', '/api/storage/downloads/cleanup', {'target_bytes': 5}),
-                                ('remove', '/api/downloads/remove/' + 'a' * 40 + '?deleteFiles=true', {})):
-            r = c.post(url, json=body, environ_base=lan, headers=h)
-            out[name] = [r.status_code, json.loads(r.get_data() or b'null')]
-        me = c.get('/api/auth/me', environ_base=lan)
-        out['me'] = json.loads(me.get_data())
-        print(json.dumps(out))
-    ''')
-    p = subprocess.run([sys.executable, '-c', script], cwd=root, env=env, capture_output=True, text=True, timeout=120)
-    assert p.returncode == 0, p.stderr[-3000:]
-    out = json.loads(p.stdout.strip().splitlines()[-1])
-    assert out['me']['implicit'] is True
-    for name in ('run', 'cleanup', 'remove'):
-        assert out[name] == [401, {'error': 'Sign in first', 'sign_in': True}], (name, out[name])

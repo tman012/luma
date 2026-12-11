@@ -76,18 +76,6 @@ def test_watchlist_cards_have_no_ownership_dot():
     assert "!c.key.startsWith('watchlist-') ? own[c.key] : undefined" in src
 
 
-def test_v212_date_label_all_caps_like_prod_with_guard_exemption():
-    """Prod 1b4ea74 upper-cases the rail's digital-date label ('NOV 3'); test matches, exempted in the guard."""
-    from pathlib import Path
-    root = Path(__file__).resolve().parent.parent
-    r = (root / 'frontend/src/components/home/Rails.tsx').read_text()
-    i = r.index('const wlLabel')
-    assert "textTransform: 'uppercase'" in r[i:r.index('};', i)]
-    assert r.count("textTransform: 'uppercase'") == 1
-    g = (root / 'frontend/tests/sentenceCaseGuard.test.ts').read_text()
-    assert 'PROD_MATCHED_UPPERCASE' in g and 'prodUpper' in g
-
-
 def test_v213_watchlist_rail_is_prods_card_flat_navy_and_font():
     """Designer: prod 1b4ea74's AuthenticatedHomePage poster card values, no border, flat navy page, prod's font stack."""
     from pathlib import Path

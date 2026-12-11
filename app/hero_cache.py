@@ -207,7 +207,7 @@ class HeroCache:
     def get_rt_score_from_plex(self, rating_key: int) -> Optional[int]:
         """Get Rotten Tomatoes critic score from Plex metadata."""
         try:
-            import xml.etree.ElementTree as ET
+            pass
 
             url = f"{self.plex_url}/library/metadata/{rating_key}"
             headers = {'X-Plex-Token': self.plex_token}

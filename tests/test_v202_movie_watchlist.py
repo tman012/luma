@@ -1,4 +1,4 @@
-"""v202 the native movie watchlist (test only), movies.db created 0600, TFlix default + one-time migration."""
+"""v202 the native movie watchlist (test only), movies.db created 0600, HD-1080p default."""
 import json
 import os
 import sqlite3
@@ -26,7 +26,7 @@ def test_add_list_and_remove_with_the_default_profile(ms):
     r = _req(ms, 'post', W, {'tmdb_id': 438631, 'title': 'Dune', 'year': 2021})
     assert r.status_code == 201, r.get_json()
     profiles = {p['id']: p['name'] for p in _req(ms, 'get', '/api/settings/movies').get_json()['profiles']}
-    assert profiles[r.get_json()['movie']['profile_id']] == 'TFlix'
+    assert profiles[r.get_json()['movie']['profile_id']] == 'HD-1080p'
     pid = next(i for i, n in profiles.items() if n == '2160p Remux')
     assert _req(ms, 'post', W, {'tmdb_id': 693134, 'title': 'Dune: Part Two', 'profile_id': pid}).status_code == 201
     assert sorted(_req(ms, 'get', W + '/tmdb-ids').get_json()['tmdb_ids']) == [438631, 693134]
@@ -92,12 +92,6 @@ def _old_store(tmp_path, monkeypatch, changed=False):
     c.close()
 
 
-def test_an_old_store_s_any_default_becomes_tflix_once(tmp_path, monkeypatch):
-    _old_store(tmp_path, monkeypatch)
-    assert [p['name'] for p in movie_settings.profiles() if p['default']] == ['TFlix']
-    anyp = next(p for p in movie_settings.profiles() if p['name'] == 'Any')
-    movie_settings.save_profile({'name': 'Any', 'items': anyp['items'], 'cutoff': anyp['cutoff'], 'default': True}, anyp['id'])
-    assert [p['name'] for p in movie_settings.profiles() if p['default']] == ['Any']       # never redone
 
 
 def test_the_owner_s_own_default_is_never_migrated(tmp_path, monkeypatch):

@@ -23,8 +23,8 @@ from app.bot_watch_game import _post_watch, resolve_hub_room
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GUIDE = "http://192.168.1.62:5095"
-DEFAULT_HUB = "http://192.168.1.62:5090"
+DEFAULT_GUIDE = ""        # v385: set TV_GUIDE_URL (the house TV guide)
+DEFAULT_HUB = ""          # v385: set SPORTS_HUB_URL (the house sports hub); unset, the watch commands say it is not set up
 MAX_DIGITS = 4
 MAX_INDEX = 10**MAX_DIGITS - 1  # 9999
 CACHE_TTL = 10 * 60

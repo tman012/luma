@@ -56,21 +56,6 @@ describe('Settings > Trackers wiring', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('desktop: Trackers is the last section and draws its own title row', async () => {
-    wide = true; stubMatchMedia();
-    renderAt('/settings/trackers');
-    const nav = screen.getByTestId('settings-nav');
-    await waitFor(() => expect(within(nav).getAllByRole('link').map(a => a.textContent)).toEqual(['Home screen', 'Rooms', 'Connectors', 'Notifications', 'Trackers']));
-    expect(within(nav).getByRole('link', { name: 'Trackers' }).getAttribute('aria-current')).toBe('page');
-    await screen.findByText('Idx');
-    expect(screen.getAllByRole('heading', { level: 2, name: 'Trackers' })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Add tracker' })).toBeTruthy();
-    fireEvent.click(screen.getByText('Idx'));
-    await waitFor(() => expect(where()).toBe('/settings/trackers/3'));
-    expect(await screen.findByTestId('tracker-form')).toBeTruthy();
-    expect(within(screen.getByTestId('settings-nav')).getByRole('link', { name: 'Trackers' }).getAttribute('aria-current')).toBe('page');
-    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('');
-  });
 
   it('desktop: /settings/trackers/new opens the picker over the list', async () => {
     wide = true; stubMatchMedia();

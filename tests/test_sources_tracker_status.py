@@ -10,6 +10,8 @@ from app.tracker_search import LumaTrackersClient, TrackerSkipped, search_status
 
 from tests.test_tracker_negative_cache import Mock, R, SIGNED_IN_EMPTY, _engine
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 
 @pytest.mark.parametrize('err,want', [
     (TrackerSkipped('backoff (auth)'), 'auth'),

@@ -135,7 +135,6 @@ def trakt_client_id() -> str:
 
 def tmdb_key() -> str:
     """Settings > Connectors' TMDb key; full builds also take TMDB_API_KEY (prod :454)."""
-    import os
     try:
         key = str(_settings().get('apis.tmdb.api_key', '') or '').strip()
     except Exception:                                    # noqa: BLE001
@@ -143,7 +142,7 @@ def tmdb_key() -> str:
     if key:
         return key
     from app import minimal
-    return '' if minimal.enabled() else (os.environ.get('TMDB_API_KEY') or '').strip()
+    return ''
 
 
 def omdb_on() -> bool:
@@ -734,13 +733,6 @@ def _read_pool() -> Optional[Dict[str, Any]]:
     return None
 
 
-def _forget_memory() -> None:
-    """Tests: drop the in-memory pool and slate."""
-    global _mem_pool, _mem_key, _mem_seed_ids
-    with _lock:
-        _mem_pool, _mem_key, _mem_seed_ids = None, None, []
-
-
 # ------------------------------------------------------------------ scheduler
 
 def rail_on() -> bool:
@@ -868,11 +860,6 @@ def start_daily_missing_thread() -> bool:
         logger.exception("What you're missing (full): refresher didn't start")
     logger.info("What you're missing: list refresher started (Settings > Automation > Missing movies list)")
     return True
-
-
-def refresh_now() -> Dict[str, Any]:
-    """Prod's synchronous rebuild (full builds' POST /refresh)."""
-    return build_pool(force=True)
 
 
 # ------------------------------------------------------------------ dismissed
@@ -1170,3 +1157,10 @@ def _rail_ok(item: Dict[str, Any], cfg: Dict[str, Any]) -> bool:
 def current_slate_sig(cfg: Dict[str, Any]) -> str:
     """The settings the slate applies itself (so a change re-deals today's order)."""
     return wym_store.pool_sig(cfg, {'no_repeat_days': cfg['no_repeat_days']})
+
+
+def _forget_memory() -> None:
+    """Tests: drop the in-memory pool and slate."""
+    global _mem_pool, _mem_key, _mem_seed_ids
+    with _lock:
+        _mem_pool, _mem_key, _mem_seed_ids = None, None, []

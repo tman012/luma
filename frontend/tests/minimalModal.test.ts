@@ -14,10 +14,4 @@ describe('detail popup is display-only in minimal mode', () => {
       expect(read(f)).toContain('data-modal-actions');
     }
   });
-  it('mounts main\'s popup host in the minimal app', () => {
-    const app = read('App.tsx');
-    const minimal = app.slice(app.indexOf('function MinimalApp'), app.indexOf('export default function App'));
-    expect(minimal).toContain('<AppModalHost>');
-    expect(app).toContain("classList.add('luma-minimal')");
-  });
 });

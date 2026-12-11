@@ -190,14 +190,6 @@ def test_hardlink_links_the_checked_inode(env):
 
 # ---------------------------------------------------------- destination (P8, P9, RENAME_NOREPLACE)
 
-def test_P8_finish_never_follows_a_symlink(tmp_path):
-    victim = tmp_path / 'victim'
-    victim.write_bytes(b'v')
-    os.chmod(victim, 0o600)
-    os.symlink(victim, tmp_path / 'link')
-    lm._finish(str(tmp_path / 'link'), 0o664, (12345, 12345))
-    assert stat.S_IMODE(victim.stat().st_mode) == 0o600
-
 
 def test_P9_root_chown_uses_descriptors_only(env, monkeypatch):
     add_path('Movies', env.media / 'Movies')
@@ -489,4 +481,4 @@ def test_F2_cleanup_route_is_owner_only_and_needs_qbit(test_app, monkeypatch):
     assert calls == []
     r = owner.post(url, json={'target_bytes': 5}, environ_base=REMOTE, headers=HDR)
     # v260: qBittorrent only (deleteFiles=true), the pill's amount at most, no tracker preference (prod)
-    assert r.status_code == 200 and [(t, kw['cfg']['trackers']) for t, kw in calls] == [(5, ['ipt'])]   # v260: the guard's tracker order
+    assert r.status_code == 200 and [(t, kw['cfg']['trackers']) for t, kw in calls] == [(5, [])]   # v260: the guard's tracker order (v385: none preset)

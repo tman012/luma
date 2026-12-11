@@ -86,14 +86,6 @@ def test_entrypoint_starts_adb_under_minimal_when_commands_set():
     assert 'no boot auto-connect' in text
 
 
-def test_compose_test_keeps_minimal_and_adb_pair_env():
-    y = open(os.path.join(os.path.dirname(__file__), '..', 'docker-compose.test.yml')).read()
-    assert 'LUMA_MINIMAL=1' in y
-    assert 'LUMA_ADB_HOME=/app/data/adb' in y
-    assert 'LUMA_ADB_COMMANDS=connect,disconnect,devices,pair' in y
-    assert 'LUMA_DISABLE_ADB=1' not in y
-
-
 def test_sw_v272():
     sw = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'sw.js')).read()
     import re

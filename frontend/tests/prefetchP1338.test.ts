@@ -67,15 +67,6 @@ describe('background warm limits', () => {
 });
 
 describe('details + ratings warmed together, in memory', () => {
-  it('a warm-up fetches the title ratings the sheet will ask for', async () => {
-    const calls: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (u: string) => { calls.push(String(u)); return String(u).includes('/api/movie/') ? json({ title: 'Arrival', release_date: '2016-11-11' }) : json({}); }));
-    await warmDetail('movie', 5003, 329865, { images: false, ratings: true });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(calls.some((u) => u.includes('/api/movie/329865'))).toBe(true);
-    expect(calls.some((u) => u.includes('/api/plex/ratings/5003'))).toBe(true);
-    expect(calls.some((u) => u.includes('/api/ratings/Arrival?year=2016'))).toBe(true);
-  });
   it('the sheet hooks read ratings through the shared in-memory detailFetch; nothing is persisted', () => {
     expect(src('hooks/useMovieDetail.ts')).toMatch(/detailFetch\(plexRatingsPath\(ratingKey\)/);
     expect(src('hooks/useMovieDetail.ts')).toMatch(/detailFetch\(\s*titleRatingsPath\(/);
@@ -121,17 +112,3 @@ describe('search warms after results settle', () => {
   });
 });
 
-describe('every search surface opens through Home\'s sheet-open path', () => {
-  it('search taps use openResult (openWhenReady), the same path as Home cards', () => {
-    for (const f of ['components/search/SearchShelf.tsx', 'components/search/HomeSearchR3.tsx', 'components/search/HomeSearchPalette.tsx',
-      'components/search/KioskSearch.tsx', 'components/mobile/MobileSearchOverlay.tsx']) {
-      const s = src(f);
-      expect(s, f).toMatch(/void openResult\(/);
-      // No direct open outside openResult's callback.
-      const direct = s.split('\n').filter((l) => /\bopen(Movie|Tv)\(opts\)/.test(l) && !/openResult/.test(l));
-      expect(direct.filter((l) => !/=>\s*\{?\s*if \(item\.media_type|\? openTv\(opts\) : openMovie\(opts\)|else openMovie\(opts\)/.test(l)), f).toEqual([]);
-    }
-    expect(src('services/searchApi.ts')).toMatch(/return openWhenReady\(kind, ratingKey, tmdbId/);
-    expect(src('pages/MinimalHomePage.tsx')).toMatch(/openWhenReady\(kind, ratingKey, tmdbId, el \?\? null/);
-  });
-});

@@ -84,8 +84,8 @@ def export_settings_to_env() -> None:
     for env, path in _SETTINGS_ENV.items():
         if os.environ.get(env):
             continue
-        if env == 'TMDB_API_KEY' and minimal.enabled():
-            continue   # minimal builds: only the Connectors key, read from settings
+        if env == 'TMDB_API_KEY':
+            continue   # only the Connectors key, read from settings
         cur = data
         for k in path:
             cur = cur.get(k) if isinstance(cur, dict) else None

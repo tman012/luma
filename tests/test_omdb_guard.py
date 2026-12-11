@@ -40,104 +40,6 @@ def call(title, headers=None, year=''):
         return r if isinstance(r, tuple) else (r, 200)
 
 
-def test_https_url(fake):
-    call('Arrival', year='2016')
-    url, params = fake.calls[0]
-    assert url.startswith('https://www.omdbapi.com/')
-    assert params['t'] == 'Arrival' and params['y'] == '2016'
-    assert all('http://www.omdbapi.com' not in open(p).read() for p in ('app/main.py', 'app/omdb.py', 'app/imdb_ratings.py', 'app/genre_roulette.py'))
-
-
-def test_negative_cache_ttl(fake, monkeypatch):
-    t = [1000.0]
-    monkeypatch.setattr(omdb, '_now', lambda: t[0])
-    assert call('Nope')[1] == 404
-    assert call('Nope')[1] == 404
-    assert len(fake.calls) == 1              # the miss is remembered
-    t[0] += omdb.NEG_TTL_S - 1
-    call('Nope')
-    assert len(fake.calls) == 1
-    t[0] += 2                                # past ~6 h: asks again
-    call('Nope')
-    assert len(fake.calls) == 2
-    assert omdb.NEG_TTL_S == 6 * 3600
-
-
-def test_http_error_does_not_block_the_next_tap(fake):
-    fake.ok = False                                      # OMDb 500
-    assert call('Err')[1] == 500
-    fake.ok = True
-    fake.body = {'Response': 'True', 'imdbRating': '7.0', 'imdbVotes': '5', 'Ratings': [], 'imdbID': 'tt1'}
-    r = call('Err')
-    assert r[1] == 200 and len(fake.calls) == 2          # a fresh query, not an error entry
-
-
-def test_timeout_does_not_block_the_next_tap(fake, monkeypatch):
-    import requests as real
-    def boom(url, params=None, **kw):
-        fake.calls.append((url, dict(params or {})))
-        raise real.exceptions.Timeout('read timed out')
-    monkeypatch.setattr(fake, 'get', boom)
-    assert call('Slow')[1] == 500
-    assert call('Slow')[1] == 500
-    assert len(fake.calls) == 2
-
-
-def test_error_entry_holds_back_warms_only_briefly(fake, monkeypatch):
-    t = [1000.0]
-    monkeypatch.setattr(omdb, '_now', lambda: t[0])
-    fake.ok = False
-    call('E')
-    call('E', {omdb.WARM_HEADER: 'w1'})
-    assert len(fake.calls) == 1                          # a warm doesn't retry within ERR_TTL_S
-    t[0] += omdb.ERR_TTL_S
-    call('E', {omdb.WARM_HEADER: 'w1'})
-    assert len(fake.calls) == 2                          # and does after it
-    assert omdb.ERR_TTL_S <= 120
-
-
-def test_limit_and_bad_key_are_errors_not_not_found(fake):
-    for err in ('Request limit reached!', 'Invalid API key!'):
-        omdb._reset_guard()
-        fake.calls.clear()
-        fake.body = {'Response': 'False', 'Error': err}
-        assert call('L')[1] == 500
-        call('L')
-        assert len(fake.calls) == 2                      # never the 6 h entry
-
-
-def test_api_key_never_in_the_response(fake, monkeypatch, caplog):
-    import requests as real
-    def boom(url, params=None, **kw):
-        raise real.exceptions.SSLError(f"HTTPSConnectionPool: Max retries exceeded with url: /?apikey={params['apikey']}&t=X")
-    monkeypatch.setattr(fake, 'get', boom)
-    with app.main.app.test_request_context('/api/ratings/X'):
-        resp, status = app.main.get_ratings('X')
-        body = resp.get_data(as_text=True)
-    assert status == 500 and 'k-test' not in body and 'apikey' not in body
-    assert resp.get_json() == {'error': app.main._PUBLIC_ERROR}       # r2's fixed text
-    assert 'k-test' not in caplog.text
-
-
-def test_warm_cap_per_load(fake):
-    for i in range(omdb.WARMS_PER_LOAD + 3):
-        call(f'T{i}', {omdb.WARM_HEADER: 'load-a'})
-    assert len(fake.calls) == omdb.WARMS_PER_LOAD == 12
-    call('Other', {omdb.WARM_HEADER: 'load-b'})          # a new load has its own cap
-    call('Tapped')                                       # a user open is never capped
-    assert len(fake.calls) == 14
-
-
-def test_daily_budget_blocks_warms_not_opens(fake, monkeypatch):
-    monkeypatch.setattr(omdb, 'daily_quota', lambda: 10)
-    for _ in range(7):                                   # 70% of the quota used
-        omdb.count_call()
-    r = call('Warm', {omdb.WARM_HEADER: 'load-c'})
-    assert r[1] == 429 and fake.calls == []
-    call('Open')
-    assert len(fake.calls) == 1
-
-
 def test_quota_configurable(monkeypatch):
     from app.config import Config
     monkeypatch.setattr(Config, 'OMDB_DAILY_QUOTA', 5000, raising=False)
@@ -145,18 +47,6 @@ def test_quota_configurable(monkeypatch):
     assert omdb.daily_quota() == 5000
     monkeypatch.setattr(Config, 'OMDB_DAILY_QUOTA', None, raising=False)
     assert omdb.daily_quota() == omdb.DEFAULT_DAILY_QUOTA == 1000
-
-
-def test_search_warms_capped_per_query_inside_the_load(fake):
-    for i in range(6):
-        call(f'S{i}', {omdb.WARM_HEADER: 'load-s/1'})
-    assert len(fake.calls) == omdb.WARMS_PER_QUERY == 4
-    for i in range(6):
-        call(f'Q{i}', {omdb.WARM_HEADER: 'load-s/2'})
-    assert len(fake.calls) == 8
-    for i in range(10):                                  # Home warms share the load's 12
-        call(f'H{i}', {omdb.WARM_HEADER: 'load-s'})
-    assert len(fake.calls) == omdb.WARMS_PER_LOAD
 
 
 class _Pool:

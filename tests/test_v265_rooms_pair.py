@@ -140,12 +140,6 @@ def test_adb_commands_allowlist_blocks_shell(monkeypatch, tmp_path):
     assert adb_utils.run_adb(['adb', 'devices'])['ok'] is True
 
 
-def test_test_compose_keeps_the_adb_key_on_the_data_volume():
-    y = open(os.path.join(os.path.dirname(__file__), '..', 'docker-compose.test.yml')).read()
-    assert 'LUMA_ADB_HOME=/app/data/adb' in y and 'luma-test-data:/app/data' in y
-    assert 'LUMA_ADB_COMMANDS=connect,disconnect,devices,pair' in y and 'LUMA_DISABLE_ADB=1' not in y
-
-
 # ---------------------------------------------------------------- Remote side channels under ADB allowlist (Tester MED)
 
 def test_remote_skips_kodi_ha_wol_when_allowlist_active_but_harmony_opens(minimal_app, owner, monkeypatch):

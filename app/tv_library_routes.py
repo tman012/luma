@@ -148,7 +148,7 @@ BAD_DATE = 'Pick a date'
 def tv_calendar_get():
     from app import minimal, start_flow
     # a read: the service key (SmartHome's Coming Soon rail) is accepted too, as on the watchlist reads
-    err = None if (minimal.enabled() and start_flow.service_key_request()) else tv_settings._guard()
+    err = None if start_flow.service_key_request() else tv_settings._guard()
     if err:
         return err
     start = tv_calendar.parse_day(request.args.get('start'))

@@ -92,35 +92,6 @@ def test_is_seedable(name, ok):
     assert lan_hosts.is_seedable(name) is ok
 
 
-def test_recording_only_from_lan_non_portal(test_app, tmp_path, monkeypatch):
-    monkeypatch.setattr(app.main, '_LAN_HOSTS_DIR', tmp_path)
-    user_auth.create_user('owner', '1234', is_admin=True)
-    app.main.settings.update({'request_portal': {'hostname': 'req.lan'}})
-    try:
-        c = test_app.test_client()
-        c.get('/api/auth/me', headers={'Host': 'kiosk.lan:5001'}, environ_base=LAN)
-        c.get('/api/auth/me', headers={'Host': 'remote-only.lan'}, environ_base=WAN)
-        c.get('/request', headers={'Host': 'req.lan'}, environ_base=LAN)
-        c.get('/api/auth/me', headers={'Host': '192.168.1.62:5001'}, environ_base=LAN)
-        c.get('/api/auth/me', headers={'Host': 'relayed.lan', 'X-Forwarded-For': '192.168.1.30'},
-              environ_base={'REMOTE_ADDR': '10.0.0.1'})   # untrusted relay counts as remote
-    finally:
-        app.main.settings.update({'request_portal': {'hostname': ''}})
-    assert set(lan_hosts.load(tmp_path)) == {'kiosk.lan'}
-    data = {}
-    _migrate_seed_hostnames(data, tmp_path)
-    assert data['security']['hostnames'] == 'kiosk.lan'
-
-
-def test_security_api_lists_unlisted_lan_names(test_app, tmp_path, monkeypatch):
-    monkeypatch.setattr(app.main, '_LAN_HOSTS_DIR', tmp_path)
-    _history(tmp_path, kiosk_lan=1, tv_lan=3)
-    user_auth.create_user('owner', '1234', is_admin=True)
-    app.main.settings.update({'security': {'hostnames': 'tv.lan'}})
-    got = test_app.test_client().get('/api/security', environ_base=LAN).get_json()
-    assert got['seen_hostnames'] == ['kiosk.lan']
-
-
 def test_record_is_throttled_and_capped(tmp_path, monkeypatch):
     lan_hosts.record('a.lan', tmp_path)
     first = lan_hosts.load(tmp_path)['a.lan']

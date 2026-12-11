@@ -27,6 +27,7 @@ import { HomeSearchR3 } from '@/components/search/HomeSearchR3';
 import { HomeLogo } from '@/components/home/HomeLogo';
 import { HomePills } from '@/components/home/HomePills';
 import { MobilePushBanner } from '@/components/mobile/MobilePushBanner';
+import { SetupChecklist } from '@/components/home/SetupChecklist';
 
 export function MinimalHomePage() {
   const { authenticated, loading, needsStart, startInProgress, pinUnlock, user, implicit, logout } = useAuth();
@@ -160,6 +161,8 @@ export function MinimalHomePage() {
           {menu(48)}
         </header>
         <HomeSearchR3 />
+        {/* v385: a new install's "Finish setting up" card, centered over the (empty) kiosk */}
+        <div style={kioskSetup}><SetupChecklist owner={!!user?.is_admin && !implicit} /></div>
         </div>
       </div>
     );
@@ -224,6 +227,7 @@ export function MinimalHomePage() {
             <style>{phoneFirstRailCss}</style>
             {/* v280: prod MobilePushBanner — permission + push subscribe on MINIMAL phone Home. */}
             <MobilePushBanner />
+            <div style={{ padding: '0 16px', marginBottom: 8 }}><SetupChecklist owner={!!user?.is_admin && !implicit} /></div>
             <main data-phone-rails>
               {homeView(withMissing(data, wymOverride), failed || slow, () => setAttempt(a => a + 1), openCard, setDismissTarget, railGate.current!)}
             </main>
@@ -425,4 +429,10 @@ function ProdSearchIcon() {
 export const iconBtn: React.CSSProperties = {
   width: 40, height: 40, borderRadius: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer',
+};
+
+/** v385: the setup checklist on the kiosk: centered under the top bar, above the slideshow. */
+const kioskSetup: React.CSSProperties = {
+  position: 'fixed', top: 120, left: 0, right: 0, zIndex: 40, display: 'flex', justifyContent: 'center', padding: '0 24px',
+  pointerEvents: 'none',
 };

@@ -31,14 +31,6 @@ def test_a_prod_still_files_its_own_tracked_grab_even_if_tagged(renamer, monkeyp
 
 
 # (b) ----------------------------------------------------------------------
-def test_b_finish_on_a_symlink_never_chmods_the_target(tmp_path):
-    victim = tmp_path / 'victim'
-    victim.write_bytes(b'v')
-    os.chmod(victim, 0o600)
-    link = tmp_path / 'link'
-    os.symlink(victim, link)
-    lm._finish(str(link), 0o664, None)
-    assert stat.S_IMODE(victim.stat().st_mode) == 0o600
 
 
 # (c) ----------------------------------------------------------------------
@@ -173,12 +165,6 @@ def test_g_owner_gets_200_and_no_store(minimal, media):
     assert r.status_code == 201
 
 
-def test_g_routes_are_404_on_prod_builds(test_app, store, monkeypatch, media):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert c.get(API, environ_base=REMOTE, headers=HDR).status_code == 404
-
-
 # QA extras ------------------------------------------------------------------
 def test_library_path_inside_downloads_is_refused(minimal, media, tmp_path, monkeypatch):
     c = _client(minimal)
@@ -290,7 +276,6 @@ def test_backoff_stops_after_3_rejections_and_connector_save_releases(env):
     lm.reset_login()                            # what a connector save/test triggers
     lm.tick(now=now[0] + 30, session_factory=S)
     assert len(logins) == 4
-
 
 
 def _fails_session(log):

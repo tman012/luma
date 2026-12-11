@@ -35,34 +35,6 @@ def patched(test_app, monkeypatch):
         yield init_db, ua_init, thread, {'search': search_start, 'explore': explore}, starters
 
 
-def test_db_init_always_runs_threads_off(test_app, patched):
-    from app.main import start_services
-    init_db, ua_init, thread, mocks, starters = patched
-    test_app.config['START_BACKGROUND_THREADS'] = False
-    start_services(test_app)
-    init_db.assert_called_once()
-    ua_init.assert_called_once()
-    thread.assert_not_called()
-    for m in mocks.values():
-        m.assert_not_called()
-    for name, mod in starters.items():
-        started = [c for c in mod.mock_calls if c[0].startswith('start_')]
-        assert not started, name
-
-
-def test_flag_read_at_call_time(test_app, patched):
-    from app.main import start_services
-    init_db, ua_init, thread, mocks, starters = patched
-    test_app.config['START_BACKGROUND_THREADS'] = True
-    start_services(test_app)
-    assert thread.called
-    for m in mocks.values():
-        m.assert_called_once()
-    for name, mod in starters.items():
-        started = [c for c in mod.mock_calls if c[0].startswith('start_')]
-        assert len(started) == 1, name
-
-
 def test_not_in_main_block():
     src = (ROOT / 'app' / 'main.py').read_text()
     main_block = src.rsplit("if __name__ == '__main__':", 1)[1]

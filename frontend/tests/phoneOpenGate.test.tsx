@@ -130,11 +130,6 @@ describe('designer NO fixes on 15a4f789', () => {
     expect(seed).not.toContain('--m-placeholder');
     expect(s).toContain('export function SeedLayer');
   });
-  it('phone search surfaces and the sheet base mix sit on #111318', () => {
-    expect(read('src/components/search/SearchShelf.tsx')).not.toContain('var(--color-kiosk-black)');
-    expect(read('src/components/mobile/MobileSearchOverlay.tsx')).not.toMatch(/kiosk-black/);
-    expect(read('src/utils/posterColors.ts')).toContain('[0x11, 0x13, 0x18]');
-  });
   it('the desktop series page loads Google Sans Flex', () => {
     const css = read('src/index.css');
     expect(css).toContain("url('/fonts/GoogleSansFlex-latin.woff2')");

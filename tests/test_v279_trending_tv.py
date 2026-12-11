@@ -66,9 +66,9 @@ def on(**kw):
 
 # ------------------------------------------------------------------ settings
 
-def test_defaults_match_prod_native_on(w):
+def test_defaults_new_install_off(w):
     s = ttv.settings()
-    assert s['enabled'] is True
+    assert s['enabled'] is False                         # v385: new installs start with Trending TV off
     assert s['limit'] == 10 and s['search_on_add'] is True and s['languages'] == ['en']
     assert s['one_season_only'] is True and s['interval_hours'] == 2
     assert s['monitor'] == 'all' and s['require_tvdb'] is True and s['skip_plex'] is True
@@ -99,7 +99,7 @@ def test_legacy_prod_keys_import_keeps_enabled_true(tmp_path, monkeypatch):
 
     monkeypatch.setattr('app.settings_manager.SettingsFile', Fake)
     s = ttv.settings()
-    assert s['enabled'] is True and s['limit'] == 7 and s['search_on_add'] is False
+    assert s['enabled'] is False and s['limit'] == 7 and s['search_on_add'] is False   # v385: never imports enabled
     assert s['languages'] == ['en', 'fr'] and s['interval_hours'] == 3
 
 
@@ -172,6 +172,7 @@ def test_no_readd(w):
 
 
 def test_status_next_run_when_enabled(w):
+    ttv.save({'enabled': True})
     st = ttv.status()
     assert st['enabled'] is True and st['next_run'] is not None and st['running'] is False
     ttv.save({'enabled': False})
@@ -210,6 +211,7 @@ def test_allowlisted_in_minimal_mode():
 
 
 def test_get_put_and_run(api):
+    ttv.save({'enabled': True})
     r = _req(api, 'get', API)
     assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'
     d = r.get_json()
@@ -229,3 +231,13 @@ def test_get_put_and_run(api):
 def test_run_while_running_is_409(api, monkeypatch):
     monkeypatch.setattr(ttv, 'running', lambda: True)
     assert _req(api, 'post', API + '/run').status_code == 409
+
+
+def test_v385_an_install_that_ran_on_the_old_default_keeps_it_on(w):
+    """Before v385 Trending TV was on by default and never saved; an install that already ran keeps it on."""
+    with ttv.connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key='ttv_settings'")
+        ttv._set_meta(conn, 'ttv_state', {'last_run': 1})
+    assert ttv.settings()['enabled'] is True
+    with ttv.connect() as conn:
+        assert ttv._meta(conn, 'ttv_settings', None)['enabled'] is True   # saved once, so later defaults can't flip it

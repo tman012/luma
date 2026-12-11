@@ -18,7 +18,6 @@ Do not invent alternate playback/download behavior here.
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -404,21 +403,6 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         data = _library_search(app, q)
         return jsonify({"success": True, **data})
 
-    @app.route("/api/bot/library", methods=["GET"])
-    def bot_library():
-        """Thin alias for fast ownership lookup. Query: title= or q=.
-
-        Same payload as /api/bot/search. Use for instant do-I-have-X.
-        """
-        err = _require_user()
-        if err:
-            return err
-        q = (request.args.get("title") or request.args.get("q") or "").strip()
-        if not q:
-            return jsonify({"success": False, "error": "title or q is required"}), 400
-        data = _library_search(app, q)
-        owned = bool(data.get("movies") or data.get("tv_shows"))
-        return jsonify({"success": True, "owned": owned, "title": q, **data})
 
 
     @app.route("/api/bot/resolve", methods=["POST"])
@@ -706,63 +690,5 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         payload, status = handle_watch_channel(body, room)
         return jsonify(payload), status
 
-    @app.route("/api/bot/download", methods=["POST"])
-    def bot_download():
-        """Queue media into the library the same way the SPA Download button does.
-
-        Movies → POST /api/watchlist
-        TV     → POST /api/tv/watchlist when media_type is tv/show/series
-        """
-        err = _require_user()
-        if err:
-            return err
-
-        body = request.get_json(silent=True) or {}
-        title = (body.get("title") or "").strip()
-        tmdb_id = body.get("tmdb_id")
-        year = body.get("year")
-        profile = body.get("quality_profile") or body.get("profile") or "TFlix"
-        media_type = (body.get("media_type") or "movie").lower()
-
-        if not title and not tmdb_id:
-            return jsonify({"success": False, "error": "title or tmdb_id is required"}), 400
-
-        if media_type in ("tv", "show", "series"):
-            payload: Dict[str, Any] = {
-                "title": title or f"TMDb {tmdb_id}",
-                "quality_profile": profile,
-            }
-            if tmdb_id is not None:
-                payload["tmdb_id"] = tmdb_id
-            if year is not None:
-                payload["year"] = year
-            if body.get("season") is not None:
-                payload["season"] = body.get("season")
-            if body.get("episode") is not None:
-                payload["episode"] = body.get("episode")
-            if body.get("tvdb_id") is not None:
-                payload["tvdb_id"] = body.get("tvdb_id")
-            resp = _local(app, "POST", "/api/tv/watchlist", payload)
-        else:
-            payload = {
-                "title": title or f"TMDb {tmdb_id}",
-                "media_type": "movie",
-                "quality_profile": profile,
-            }
-            if tmdb_id is not None:
-                payload["tmdb_id"] = tmdb_id
-            if year is not None:
-                payload["year"] = year
-            resp = _local(app, "POST", "/api/watchlist", payload)
-
-        meta = resp.get_json(silent=True) or {"error": resp.get_data(as_text=True)[:300]}
-        ok = resp.status_code < 400 and bool(meta.get("success", resp.status_code < 400))
-        return jsonify({
-            "success": ok,
-            "media_type": media_type,
-            "request": payload,
-            "result": meta,
-            "message": meta.get("message") or meta.get("error"),
-        }), (resp.status_code if resp.status_code >= 400 else 200)
 
     logger.info("Luma Bot API routes registered under /api/bot/*")

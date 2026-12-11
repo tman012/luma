@@ -429,7 +429,6 @@ def test_v9_labels_kept_v6_choices_from_their_episodes_without_changing_them(tv_
     del before, sqlite3
 
 
-
 def test_v9_keeps_none_when_the_owner_picked_episodes_by_hand(tv_env):  # noqa: F811
     """Tester (v165): None chosen, then one episode switched on by hand -> still 'none', not 'pilot'."""
     from tests.test_tv_monitor_v158a import _mon, _v6_db
@@ -516,25 +515,6 @@ def test_v185_2a_feed_polls_are_exempt_from_every_cap_but_not_from_backoff(engin
         assert guard.take(gk, False, True, now=now + k * 900, purpose='feed') is None
     guard.failure(gk, 'rate', retry_after=3600, status=429)                  # a 429 with Retry-After
     assert guard.take(gk, False, True, purpose='feed') is not None           # the feed backs off too
-
-
-def test_v185_2a_feeds_never_starve_a_post_air_search(engine, guard):
-    """(a) the feed due every 15 min plus an aired no-runtime episode: its search gets the first slot;
-    (b) after 24 h of feeds the capped tracker still has its whole post-air budget."""
-    from app.tracker_guard import guard_key
-    t = 2e9
-    gk = guard_key(SITE)
-    for k in range(96):                                                      # 24 h of 15-min feed polls
-        assert guard.take(gk, False, True, now=t + k * 900, purpose='feed') is None
-    end = t + 96 * 900
-    assert tv_budget.usage(SITE, end, guard=guard)['used'] == 0
-    assert tv_budget.slot_free(SITE, end, guard=guard)
-    engine.now = end                                                         # (a) the episode search goes now
-    engine.calls.clear()
-    tv_search.query_trackers('Show S01E03', 'episode', None, False, end, [SITE])
-    assert engine.calls == [(1, 'Show S01E03', False, 'tv')]
-    for i in range(1, 8):                                                    # (b) the rest of the day's budget
-        assert tv_budget.take(SITE, end + i * 7200, guard=guard) is None
 
 
 def test_v196c_past_the_daily_cap_ipt_is_skipped_and_logged(engine, monkeypatch):

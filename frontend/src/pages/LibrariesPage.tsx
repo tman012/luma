@@ -24,7 +24,7 @@ import { UserMenu } from '@/components/nav/UserMenu';
 import { HomeLogo } from '@/components/home/HomeLogo';
 import { NoticeToast } from '@/components/start/SetupToast';
 import { usePlexOwner } from '@/components/home/PlexSettings';
-import { ConnectorsSettings } from '@/components/home/ConnectorsSettings';
+import { ConnectorsSettings, type ConnectorId } from '@/components/home/ConnectorsSettings';
 import { NotificationsSettings } from '@/components/home/NotificationsSettings';
 import { TrackersSettings, useTrackersAccess } from '@/components/trackers/TrackersSettings';
 import { LibraryPathsSettings } from '@/components/library/LibraryPathsSettings';
@@ -61,6 +61,13 @@ export { SAVE_FAILED };
 /** /settings/libraries is now /settings/home-screen. */
 export function LibrariesRedirect() {
   return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
+}
+
+/** v385: /settings/connectors#tmdb (the setup checklist's links) opens that connector's sheet. */
+const CONNECTOR_IDS: readonly ConnectorId[] = ['plex', 'qbittorrent', 'homeassistant', 'tmdb', 'omdb', 'tvdb', 'trakt'];
+export function connectorFromHash(hash: string): ConnectorId | undefined {
+  const id = hash.replace(/^#/, '') as ConnectorId;
+  return CONNECTOR_IDS.includes(id) ? id : undefined;
 }
 
 export function SettingsPage() {
@@ -100,7 +107,7 @@ export function SettingsPage() {
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk
     : s.slug === 'library-paths' || s.slug === 'tv' || s.slug === 'movies' || s.slug === 'automation' ? owner && isMinimal() : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
-      ? (owner ? <ConnectorsSettings initial={hash === '#plex' ? 'plex' : undefined} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
+      ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
       : slug === 'notifications'
         ? (owner ? <NotificationsSettings /> : null)
       : slug === 'trackers'

@@ -39,7 +39,7 @@ describe("v254 Home: What you're missing", () => {
   });
 
   it('its posters count in the poster decode hold like any rail', () => {
-    expect(firstPosterUrls(HOME() as never, 390).filter(u => u.includes('/p10'))).toHaveLength(2);
+    expect(firstPosterUrls(HOME() as never, 390).filter(u => u.includes('%2Fp10'))).toHaveLength(2);
   });
 
   it('long press (450 ms) opens the dismiss sheet; confirming removes it at once, then takes the server top-up', async () => {

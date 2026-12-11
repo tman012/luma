@@ -160,14 +160,6 @@ def test_grab_wrong_password_still_says_sign_in_failed(server, grab):
     assert r.status_code == 502 and r.get_json() == {'error': 'Download client sign-in failed'}
 
 
-@pytest.mark.parametrize('status', [307, 308])
-def test_active_downloads_login_redirect_is_not_followed(server, grab, status):
-    s = server(login_status=status)
-    app.main.settings.update({'qbittorrent': {'url': s.url, 'username': 'u', 'password': PASSWORD}})
-    r = grab.get('/api/downloads/active', environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.get_json() == {'count': 0} and not s.caught
-
-
 def test_every_qbit_session_in_main_is_the_safe_one():
     import inspect
     import re

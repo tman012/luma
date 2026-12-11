@@ -64,7 +64,7 @@ def show_get(sid):
 def show_by_tmdb(tmdb_id):
     from app import minimal, start_flow
     # v378: a read; the service key (SmartHome's Movies page) may ask whether a show is in Luma's TV
-    err = None if (minimal.enabled() and start_flow.service_key_request()) else tv_settings._guard()
+    err = None if start_flow.service_key_request() else tv_settings._guard()
     if err:
         return err
     with tv_store.connect() as conn:

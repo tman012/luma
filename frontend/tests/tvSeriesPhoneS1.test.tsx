@@ -55,7 +55,7 @@ describe('v226 S1 phone Series list', () => {
     const [a, b] = screen.getAllByTestId('tv-phone-row');
     const img = within(a!).getByTestId('tv-phone-poster') as HTMLImageElement;
     expect([img.style.width, img.style.height]).toEqual(['40px', '60px']);
-    expect(img.getAttribute('src')).toContain('/p1.jpg');
+    expect(img.getAttribute('src')).toContain('%2Fp1.jpg');
     const empty = within(b!).getByTestId('tv-phone-poster-empty');
     expect([empty.style.width, empty.style.height]).toEqual(['40px', '60px']);
     expect(within(a!).getByTestId('tv-phone-title').textContent).toBe('Abbott Elementary');

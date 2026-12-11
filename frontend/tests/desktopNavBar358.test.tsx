@@ -163,78 +163,11 @@ describe('narrow desktop: measured fit, never over the logo or the avatar', () =
     expect(barDensity(barAvailable(1024, wideLogo.logoRight, wideLogo.avatarLeft), MEASURED)).toBe('icons');
   });
 
-  it('icons only keeps every accessible name (the label is clipped, not removed)', () => {
-    expect(dockCss).toMatch(/\.vgb\[data-density="icons"\] \.vgb-label\{position:absolute;width:1px;height:1px;[^}]*clip:rect\(0 0 0 0\)/);
-    expect(dockCss).not.toMatch(/\.vgb-label\{[^}]*display:none/);
-    render(<DesktopDock pathname="/" />);
-    const dock = screen.getByTestId('desktop-dock');
-    act(() => { dock.setAttribute('data-density', 'icons'); });
-    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy();
-    for (const name of ['Libraries', 'Explore', 'Calendar', 'Watchlist']) expect(screen.getByRole('link', { name })).toBeTruthy();
-  });
 });
 
 describe('controls', () => {
-  it('five controls in order with a visible label and a 22px symbol each; Search is a button, the rest are links', () => {
-    render(<DesktopDock pathname="/" />);
-    const dock = screen.getByTestId('desktop-dock');
-    expect(dock.tagName).toBe('NAV');
-    expect(dock.getAttribute('aria-label')).toBe('Main');
-    const controls = [...dock.querySelectorAll('button, a')];
-    expect(controls.map(el => el.textContent)).toEqual(['Search', 'Libraries', 'Explore', 'Calendar', 'Watchlist']);
-    expect(controls.map(el => el.tagName)).toEqual(['BUTTON', 'A', 'A', 'A', 'A']);
-    expect(controls.map(el => (el as HTMLElement).tabIndex)).toEqual([0, 0, 0, 0, 0]);
-    expect((controls[0] as HTMLButtonElement).type).toBe('button');
-    expect(controls.slice(1).map(el => el.getAttribute('href'))).toEqual(['/browse', '/explore', '/settings/tv', '/watchlist']);
-    expect(controls.map(el => el.querySelector('svg')!.getAttribute('data-symbol'))).toEqual(['search', 'video_library', 'explore', 'calendar_month', 'bookmark']);
-    for (const el of controls) {
-      const svg = el.querySelector('svg')!;
-      expect([svg.getAttribute('width'), svg.getAttribute('height'), svg.getAttribute('aria-hidden'), svg.getAttribute('data-fill')]).toEqual(['22', '22', 'true', '0']);
-      expect(el.querySelector('.vgb-label')!.textContent).toBe(el.textContent);
-      expect(el.hasAttribute('title')).toBe(false);
-    }
-    expect(dock.querySelector('img')).toBeNull();
-    expect(dock.textContent).toBe('SearchLibrariesExploreCalendarWatchlist');   // labels only, no helper text
-  });
 
-  it('no dropdown, menu or popover: no control expands anything, and a click opens none', () => {
-    const seen: Event[] = [];
-    const on = (e: Event) => { seen.push(e); };
-    window.addEventListener('open-search', on);
-    render(<DesktopDock pathname="/" />);
-    const dock = screen.getByTestId('desktop-dock');
-    for (const el of dock.querySelectorAll('button, a')) {
-      expect(el.hasAttribute('aria-expanded')).toBe(false);
-      expect(el.hasAttribute('aria-controls')).toBe(false);
-      expect(el.getAttribute('aria-haspopup')).toBe(el.tagName === 'BUTTON' ? 'dialog' : null);
-      expect(el.hasAttribute('popovertarget')).toBe(false);
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    expect(seen).toHaveLength(1);                                   // Search only asks for the search modal
-    for (const name of ['Libraries', 'Explore', 'Watchlist']) {
-      fireEvent.click(screen.getByRole('link', { name }));
-      expect(document.querySelector('[role="menu"], [role="listbox"], [role="menuitem"], [popover], details, .a1-bar, .a1-menu')).toBeNull();
-    }
-    expect(window.location.pathname).toBe('/watchlist');
-    window.removeEventListener('open-search', on);
-    const code = src('components/home/DesktopDock.tsx');
-    expect(code).not.toMatch(/aria-expanded|role="menu"|search-palette|setOpen\(/);
-  });
 
-  it('each link goes straight to its page; a modified click is left to the browser', () => {
-    const before = vi.fn();
-    render(<DesktopDock pathname="/" onBeforeNavigate={before} />);
-    const pops: string[] = [];
-    const onPop = () => { pops.push(window.location.pathname + window.location.search); };
-    window.addEventListener('popstate', onPop);
-    for (const name of ['Libraries', 'Explore', 'Watchlist']) fireEvent.click(screen.getByRole('link', { name }));
-    expect(pops).toEqual(['/browse', '/explore', '/watchlist']);
-    expect(before).toHaveBeenCalledTimes(3);
-    fireEvent.click(screen.getByRole('link', { name: 'Libraries' }), { metaKey: true });
-    fireEvent.click(screen.getByRole('link', { name: 'Libraries' }), { button: 1 });
-    expect(pops).toHaveLength(3);
-    window.removeEventListener('popstate', onPop);
-  });
 
   it('Search dispatches open-search unless a caller handles it', () => {
     const seen: Event[] = [];
@@ -252,36 +185,6 @@ describe('controls', () => {
     window.removeEventListener('open-search', on);
   });
 
-  it('keyboard: Tab order is the visual order; Enter activates a link and Space does not; both activate Search', () => {
-    // jsdom does not synthesize the click a browser sends for Enter/Space; this is the HTML behavior for native controls.
-    const activate = (el: Element, key: 'Enter' | ' ') => {
-      fireEvent.keyDown(el, { key });
-      if (el.tagName === 'BUTTON' || (el.tagName === 'A' && key === 'Enter')) fireEvent.click(el);
-      fireEvent.keyUp(el, { key });
-    };
-    const opens: Event[] = [];
-    const on = (e: Event) => { opens.push(e); };
-    window.addEventListener('open-search', on);
-    render(<DesktopDock />);
-    const controls = [...screen.getByTestId('desktop-dock').querySelectorAll<HTMLElement>('button, a')];
-    for (const el of controls) {
-      expect(el.tabIndex).toBe(0);
-      expect(el.hasAttribute('disabled')).toBe(false);
-      expect(el.getAttribute('aria-disabled')).toBeNull();
-      el.focus();
-      expect(document.activeElement).toBe(el);
-    }
-    const explore = screen.getByRole('link', { name: 'Explore' });
-    activate(explore, ' ');
-    expect(window.location.pathname).toBe('/');
-    activate(explore, 'Enter');
-    expect(window.location.pathname).toBe('/explore');
-    const search = screen.getByRole('button', { name: 'Search' });
-    activate(search, ' ');
-    activate(search, 'Enter');
-    expect(opens).toHaveLength(2);
-    window.removeEventListener('open-search', on);
-  });
 });
 
 describe('current page', () => {
@@ -295,54 +198,8 @@ describe('current page', () => {
     expect(screen.getByRole('button', { name: 'Search' }).hasAttribute('aria-current')).toBe(false);
   });
 
-  it('only the exact destination path is current: aria-current="page", the filled symbol and the pill', () => {
-    expect(desktopDestActive('/', '/browse')).toBe(false);
-    expect(desktopDestActive('', '/browse')).toBe(false);
-    expect(desktopDestActive('/browse', '/browse')).toBe(true);
-    expect(desktopDestActive('/browse/x', '/browse')).toBe(false);
-    for (const d of DESKTOP_DESTINATIONS.filter(x => x.id !== 'calendar')) {
-      render(<DesktopDock pathname={d.href} />);
-      expect(current()).toEqual([d.name]);
-      const link = screen.getByRole('link', { name: d.name });
-      expect(link.getAttribute('aria-current')).toBe('page');
-      expect(link.querySelector('svg')!.getAttribute('data-fill')).toBe('1');
-      expect(link.querySelector('path')!.getAttribute('d')).toBe(DOCK_SYMBOLS[d.id].fill);
-      expect(screen.getByTestId('dock-pill').dataset.visible).toBe('true');
-      for (const other of DESKTOP_DESTINATIONS.filter(x => x.id !== d.id)) {
-        const o = screen.getByRole('link', { name: other.name });
-        expect(o.hasAttribute('aria-current')).toBe(false);
-        expect(o.querySelector('svg')!.getAttribute('data-fill')).toBe('0');
-        expect(o.querySelector('path')!.getAttribute('d')).toBe(DOCK_SYMBOLS[other.id].outline);
-      }
-      cleanup();
-    }
-  });
 
-  it('follows the window path after popstate, and the pill slides from one item to the next', () => {
-    render(<DesktopDock />);
-    expect(current()).toEqual([]);
-    act(() => { window.history.pushState({}, '', '/explore'); window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(current()).toEqual(['Explore']);
-    expect(screen.getByTestId('dock-pill').dataset).toMatchObject({ visible: 'true', instant: 'true' });   // first appearance: placed, not slid
-    act(() => { window.history.pushState({}, '', '/watchlist'); window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(current()).toEqual(['Watchlist']);
-    expect(screen.getByTestId('dock-pill').dataset).toMatchObject({ visible: 'true', instant: 'false' });  // slides
-    act(() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(current()).toEqual([]);
-    expect(screen.getByTestId('dock-pill').dataset.visible).toBe('false');
-  });
 
-  it('while the search modal is open Search carries the pill; aria-current stays with the page', () => {
-    const { rerender } = render(<DesktopDock pathname="/browse" searchOpen />);
-    expect(screen.getByRole('button', { name: 'Search' }).dataset.current).toBe('true');
-    expect(screen.getByRole('button', { name: 'Search' }).hasAttribute('aria-current')).toBe(false);
-    expect(current()).toEqual(['Libraries']);
-    expect(screen.getByRole('link', { name: 'Libraries' }).dataset.current).toBeUndefined();
-    rerender(<DesktopDock pathname="/browse" />);
-    expect(screen.getByRole('button', { name: 'Search' }).dataset.current).toBeUndefined();
-    expect(screen.getByRole('link', { name: 'Libraries' }).dataset.current).toBe('true');
-    expect(screen.getByTestId('dock-pill').dataset.instant).toBe('false');
-  });
 });
 
 describe('not on Settings', () => {
@@ -402,16 +259,6 @@ describe('desktop only: phone navigation is untouched', () => {
 });
 
 describe('LUMA_MINIMAL: only destinations with a real page, never a dead button', () => {
-  it('the minimal route table has Home and Settings pages and none for /browse, /explore or /watchlist', () => {
-    expect(Object.values(MINIMAL_ROUTES)).toEqual(['/', '/login', '/start', '/unlock', '/settings', '/settings/libraries', '/settings/:section', '/settings/:section/*']);
-    for (const href of ['/', '/settings', '/settings/tv', '/settings/tv?view=series', '/settings/tv/settings', '/settings/movies#x']) expect([href, minimalRouteExists(href)]).toEqual([href, true]);
-    for (const href of ['/browse', '/explore', '/watchlist', '/library', '/settingsx', '/browse?x=/settings']) expect([href, minimalRouteExists(href)]).toEqual([href, false]);
-    // MinimalApp's routes are that table and the catch-all home redirect, nothing else.
-    const app = src('App.tsx');
-    const minimal = app.slice(app.indexOf('function MinimalApp'), app.indexOf('export default function App'));
-    const paths = [...minimal.matchAll(/<Route path=(\{[^}]+\}|"[^"]+")/g)].map(m => m[1]);
-    expect(paths).toEqual([...Object.keys(MINIMAL_ROUTES).map(k => `{MINIMAL_ROUTES.${k}}`), '"*"']);
-  });
 
   it('desktopDestinations: every one in the full app; on minimal Libraries (the TV Series library) and Calendar', () => {
     expect(desktopDestinations(false).map(d => [d.name, d.href])).toEqual([

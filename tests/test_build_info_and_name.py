@@ -120,9 +120,3 @@ def test_api_version_reports_sha_without_subprocess(test_app, monkeypatch):
     monkeypatch.setattr(app.main, '_app_version', None)
 
 
-def test_dockerfile_and_compose_pass_git_sha():
-    docker = (ROOT / 'Dockerfile').read_text()
-    assert 'ARG GIT_SHA=unknown' in docker and '/app/GIT_SHA' in docker
-    compose = (ROOT / 'docker-compose.test.yml').read_text()
-    assert 'GIT_SHA: ${GIT_SHA:-unknown}' in compose
-    assert 'git rev-parse HEAD' in (ROOT / 'DEPLOY.md').read_text()

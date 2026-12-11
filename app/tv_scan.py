@@ -166,9 +166,6 @@ def video_files(show_dir: str, root_real: str) -> Iterator[Tuple[str, os.stat_re
 
 # --------------------------------------------------------------------------- tv.db
 
-def _series_row(conn, path_id: str, folder: str):
-    return conn.execute('SELECT * FROM series WHERE path_id = ? AND folder = ?', (path_id, folder)).fetchone()
-
 
 def fetch_show(tmdb_id: int, details: Optional[Dict[str, Any]] = None, hints: Optional[tv_match.Hints] = None,
                group_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -999,13 +996,6 @@ def _set_skipped(pid: str, on: bool) -> None:
 
 class EmptyRoot(FileNotFoundError):
     """A library path with no show folders where tv.db has rows for it: skipped, nothing hidden."""
-
-
-def _has_rows(pid: str) -> bool:
-    """tv.db knows folders under library path *pid* (shows or review rows)."""
-    with tv_store.connect() as conn:
-        return bool(conn.execute('SELECT 1 FROM series WHERE path_id = ? AND folder IS NOT NULL LIMIT 1', (pid,)).fetchone()
-                    or conn.execute('SELECT 1 FROM unmatched WHERE path_id = ? LIMIT 1', (pid,)).fetchone())
 
 
 def _prior_folders(pid: str) -> set:

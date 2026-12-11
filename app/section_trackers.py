@@ -238,8 +238,7 @@ def _no_store(resp, status=200):
 
 
 def _guard(section: str):
-    from app import minimal
-    if not minimal.enabled() or section not in SECTIONS:
+    if section not in SECTIONS:
         return jsonify({'error': 'Not found'}), 404
     _user, err = _cfg['owner_or_error']()
     return err

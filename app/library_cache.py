@@ -3,15 +3,13 @@ Library Cache Module - Caches frequently accessed library data for fast loading
 Similar to the ExploreCache but for library browsing, continue watching, and recent items.
 """
 
-import os
 import sqlite3
 import json
-import os
 import threading
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 import time
 
 logger = logging.getLogger(__name__)

@@ -127,15 +127,3 @@ def test_the_import_get_goes_to_the_vetted_address_not_a_second_lookup(owner, en
 
 # ------------------------------------------------------------------ 4) the news feed via outbound_guard
 
-def test_the_news_feed_to_a_private_address_is_refused(client, monkeypatch):  # noqa: F811
-    import requests
-    app.main._news_cache.clear()
-    app.main.settings.update({'ui': {'daily_kiosk': {'news': {'enabled': True, 'feed_url': 'http://127.0.0.1:5002/api/settings',
-                                                               'feed_name': 'N'}}}})
-    monkeypatch.setattr(requests, 'get', lambda *a, **k: pytest.fail('news must not use requests.get'))
-    try:
-        r = _owner_client(client).get('/api/news', environ_base={'REMOTE_ADDR': '192.168.1.20'})
-        assert r.status_code == 502 and r.get_json()['error'] == 'Feed address not allowed'
-    finally:
-        app.main.settings.update({'ui': {'daily_kiosk': {'news': {'enabled': False, 'feed_url': ''}}}})
-        app.main._news_cache.clear()

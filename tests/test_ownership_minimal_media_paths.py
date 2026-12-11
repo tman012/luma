@@ -53,10 +53,3 @@ def test_minimal_ignores_legacy_media_paths(legacy, monkeypatch):
     assert legacy.legacy_paths == LEGACY
 
 
-def test_full_build_still_filters_by_media_paths(legacy, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    r = _ask(legacy)
-    assert r.status_code == 200, r.get_data()
-    res = r.get_json()['results']
-    assert res['movie:inception_2010'] == {'owned': False}
-    assert res['tv:severance_2022'] == {'owned': False}

@@ -102,10 +102,6 @@ def _release(episode_ids: List[int], h: str) -> None:
                 _inflight.pop(int(e), None)
 
 
-class GrabFailed(Exception):
-    pass
-
-
 def allowed() -> bool:
     return instance.writes_allowed(JOB)
 

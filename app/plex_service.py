@@ -14,7 +14,6 @@ import threading
 import logging
 import xml.etree.ElementTree as ET
 from typing import List, Dict, Optional, Any
-from urllib.parse import quote
 
 import requests
 

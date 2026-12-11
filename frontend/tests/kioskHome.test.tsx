@@ -53,29 +53,6 @@ describe('web kiosk home (>=1024px)', () => {
   beforeEach(() => { wide = true; reduced = false; stubMatchMedia(); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); setHidden(false); });
 
-  it('shows the logo screen on solid navy, then the slideshow; only /api/hero/content is called', async () => {
-    let resolve!: (r: Response) => void;
-    const fetchMock = vi.fn(() => new Promise<Response>(r => { resolve = r; }));
-    vi.stubGlobal('fetch', fetchMock);
-    renderHome();
-    expect(screen.getByTestId('startup-loading').textContent).toBe('');
-    expect(screen.getByTestId('kiosk-home').closest('[aria-hidden="true"]')).toBeTruthy();
-    expect(screen.getByTestId('kiosk-home').style.background).toMatch(/#15102a|rgb\(21, 16, 42\)/);
-    await act(async () => { resolve(json({ success: true, movies: TEN })); });
-    await waitFor(() => screen.getByText('Movie 0'));
-    expect(screen.queryByTestId('startup-loading')).toBeNull();
-    const urls = fetchMock.mock.calls.map(c => String((c as unknown[])[0]));
-    expect(urls.every(u => u.includes('/api/hero/content'))).toBe(true);
-    // v241 (H2): outlined chips
-    expect([...document.querySelectorAll('[data-hero-chip]')].map(e => e.textContent)).toEqual(['2026', '2h 14m', 'PG-13']);
-    const chip = document.querySelector('[data-hero-chip]') as HTMLElement;
-    expect([chip.style.border, chip.style.borderRadius, chip.style.padding, chip.style.fontSize]).toEqual(['1px solid rgb(142, 144, 153)', '8px', '4px 12px', '14px']);
-    const h1 = document.querySelector('[data-hero-h2-title]') as HTMLElement;
-    expect([h1.style.fontSize, h1.style.fontWeight]).toEqual(['96px', '400']);
-    expect(h1.querySelector('img')).toBeNull();   // no clearlogo
-    expect(screen.getByText('Plot 0.')).toBeTruthy();
-    expect(screen.getAllByText('Drama')).toHaveLength(1);
-  });
 
   it('has no rails, no scroll, and the header overlays it', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ success: true, movies: TEN })));
@@ -104,7 +81,7 @@ describe('web kiosk home (>=1024px)', () => {
     const focusable = container.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"]), [role="button"], input, select, textarea');
     // v215 C2: search is the hero pill after the header (logo + avatar only); the round header button is gone.
     expect(container.querySelector('[data-testid="kiosk-header"] button[aria-label="Search"]')).toBeNull();
-    expect([...focusable].filter(e => !e.closest('[hidden],[inert]')).map(e => e.getAttribute('aria-label') || e.textContent)).toEqual(['Movie 0', 'Account', 'Search', 'Libraries', 'Explore', 'Calendar', 'Watchlist']);
+    expect([...focusable].filter(e => !e.closest('[hidden],[inert]')).map(e => e.getAttribute('aria-label') || e.textContent)).toEqual(['Movie 0', 'Account', 'Search', 'Libraries', 'Calendar']);
     const hero = container.querySelector('[data-hero-display-only]') as HTMLElement;
     // The backdrop, plot and genres open nothing; a drag doesn't swipe.
     fireEvent.click(hero);
@@ -142,32 +119,6 @@ describe('web kiosk home (>=1024px)', () => {
     expect(screen.getByText('Movie 2')).toBeTruthy();
   });
 
-  it('keeps rotating through several full cycles, wrapping, even across re-renders', async () => {
-    // Backdrops load (as real proxied images do): each slide lasts exactly 8 s.
-    class LoadingImage { onload: (() => void) | null = null; onerror: (() => void) | null = null;
-      set src(_v: string) { setTimeout(() => this.onload?.(), 50); } }
-    vi.stubGlobal('Image', LoadingImage);
-    vi.useFakeTimers({ shouldAdvanceTime: false });
-    vi.stubGlobal('fetch', vi.fn(async () => json({ success: true, movies: TEN })));
-    renderHome();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(screen.getByText('Movie 0')).toBeTruthy();
-    await act(async () => { await vi.advanceTimersByTimeAsync(50); });   // offset past each 50 ms preload
-    for (let step = 1; step <= 23; step++) {   // 2.3 full cycles of 10
-      if (step % 3 === 0) {
-        // A parent re-render mid-slide (avatar menu open/close) must not reset the timer.
-        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
-        fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Account' }));
-        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
-      } else {
-        await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
-      }
-      expect(screen.getByText(`Movie ${step % 10}`)).toBeTruthy();
-    }
-    // Only one hero fetch: the kiosk never remounted.
-    expect((globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
-  });
 
   it('logo and avatar only; the avatar dropdown holds Settings (admins) and Sign out', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ success: true, movies: TEN })));

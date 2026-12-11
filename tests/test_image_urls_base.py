@@ -41,28 +41,6 @@ def _walk(value, key=''):
         yield key, value
 
 
-def test_every_image_field_under_base(client, test_app):
-    test_app.config['URL_BASE'] = '/luma'
-    data = client.get('/api/plex/continue_watching/cached', environ_base=LAN).get_json()
-    checked = 0
-    for key, value in _walk(data):
-        if _IMAGE_KEY.search(key) and isinstance(value, str) and value.startswith('/'):
-            assert value.startswith('/luma/api/img/'), (key, value)
-            checked += 1
-    assert checked == 4
-    item = next(i for i in data['items'] if i['title'] == 'A') if 'items' in data else None
-    flat = dict(_walk(data))
-    assert flat['already'] == '/luma/api/img/plex?url=/x'                      # not doubled
-    assert flat['profile_url'].startswith('https://image.tmdb.org/')            # absolute untouched
-    assert flat['link'] == '/api/settings'                                       # only image URLs
-    assert item is None or item['poster_url'].startswith('/luma/')
-
-
-def test_no_base_leaves_urls_alone(client):
-    data = client.get('/api/plex/continue_watching/cached', environ_base=LAN).get_json()
-    assert dict(_walk(data))['poster_url'] == '/api/img/plex?url=/library/metadata/1/thumb'
-
-
 def test_cached_data_stays_root_relative(client, test_app):
     test_app.config['URL_BASE'] = '/luma'
     client.get('/api/plex/continue_watching/cached', environ_base=LAN)

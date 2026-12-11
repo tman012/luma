@@ -397,11 +397,6 @@ def _fields(request) -> Optional[List[Tuple[str, str]]]:
     return None
 
 
-def _form(request) -> Dict[str, str]:
-    """A prepared request's form fields, last value wins (files are not fields)."""
-    return {k: v for k, v in (_fields(request) or []) if v is not None}
-
-
 # v165 (Reviewer): the only form fields the scoped writes may carry (exact case, each once). Anything
 # else (downloadPath, useDownloadPath, savepath, rename, contentLayout, firstLastPiecePrio, ...) is refused.
 ADD_FIELDS = frozenset(('urls', 'torrents', 'category', 'tags', 'autoTMM', 'paused', 'stopped'))
@@ -500,14 +495,6 @@ def install_write_guard() -> bool:
         return True
 
 
-def uninstall_write_guard() -> None:
-    with _ilock:
-        orig = getattr(requests.Session.send, '_luma_orig', None)
-        if orig:
-            requests.Session.send = orig
-        _installed['on'] = False
-
-
 # ----------------------------------------------------------------- manual endpoints
 
 # POST/PUT/DELETE route prefix -> job
@@ -555,3 +542,11 @@ def init_app(app) -> None:
             logger.info('Instance test: %s %s refused (%s)', request.method, request.path, job)
             return jsonify({'error': 'Off on the test instance', 'job': job}), 403
         return None
+
+
+def uninstall_write_guard() -> None:
+    with _ilock:
+        orig = getattr(requests.Session.send, '_luma_orig', None)
+        if orig:
+            requests.Session.send = orig
+        _installed['on'] = False

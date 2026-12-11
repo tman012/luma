@@ -60,10 +60,6 @@ MEMBER_DEFAULTS: Dict[str, bool] = {
 _MEMBER_GROUP = {m: g for g, members in GROUPS.items() for m in members}
 
 
-def group_of(job: str) -> str | None:
-    return _MEMBER_GROUP.get(job)
-
-
 def is_enabled(settings: Any, job: str, default: bool | None = None) -> bool:
     """True when *job* should run: its own flag is on and, for grouped jobs,
     the group's switch is on too."""

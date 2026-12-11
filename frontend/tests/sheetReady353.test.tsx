@@ -184,21 +184,6 @@ describe('detail sheet readiness boundaries', () => {
   });
 });
 
-describe('entry paths still reach the sheet', () => {
-  it('home, continue watching and search open through openWhenReady; the library calendar opens the TV sheet', () => {
-    const home = src('pages/MinimalHomePage.tsx');
-    expect(home).toContain('openWhenReady');
-    expect(home).toContain('continue_watching');
-    expect(src('services/searchApi.ts')).toContain('return openWhenReady(');
-    expect(src('components/search/HomeSearchR3.tsx')).toContain('openResult(');
-    expect(src('components/mobile/MobileSearchOverlay.tsx')).toContain('openWhenReady');
-    expect(src('components/library/TvCalendar.tsx')).toContain('host.openTv(');
-    for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/MovieDetailModal/ExpandedLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/ExpandedLayout.tsx']) {
-      if (f.includes('Compact')) expect(src(f), f).toContain('detailSheetReady');
-      expect(src(f), f).not.toContain('useUnopenedClose');
-    }
-  });
-});
 
 const HOME = {
   plex: true,

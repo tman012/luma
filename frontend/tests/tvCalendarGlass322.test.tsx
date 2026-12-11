@@ -48,7 +48,7 @@ describe('v322 glass art fallback', () => {
   const BANNER = 'https://artworks.thetvdb.com/banners/graphical/1-g.jpg';
   it('banner first (through the TheTVDB proxy), else the backdrop, else none', () => {
     expect(glassArt({ banner_url: BANNER, backdrop_path: '/b.jpg' })).toContain('host=tvdb');
-    expect(glassArt({ banner_url: null, backdrop_path: '/b.jpg' })).toMatch(/\/b\.jpg/);
+    expect(glassArt({ banner_url: null, backdrop_path: '/b.jpg' })).toMatch(/%2Fb\.jpg/);
     expect(glassArt({ banner_url: null, backdrop_path: null })).toBeNull();
     expect(glassArt({})).toBeNull();
   });

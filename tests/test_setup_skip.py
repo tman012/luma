@@ -39,24 +39,6 @@ class SkipTest(_Base):
                              base_url=f'http://{HOST}').json
         self.assertFalse(st['skip'])
 
-    def test_skip_creates_the_owner_signed_in(self):
-        r = self.skip()
-        self.assertEqual(r.status_code, 200, r.json)
-        users = self.ua.list_users()
-        self.assertEqual([(u['name'], bool(u['is_admin'])) for u in users], [('taylor', True)])
-        self.assertTrue(self.ua.authenticate('taylor', 'correct horse') if hasattr(self.ua, 'authenticate')
-                        else self.ua.verify_password(users[0]['id'], 'correct horse'))
-        cookies = r.headers.getlist('Set-Cookie')
-        self.assertTrue(any(c.startswith('luma_auth_session=') and 'HttpOnly' in c for c in cookies))
-        st = self.sf._load_state()
-        self.assertEqual((st['owner_uid'], st['password_set'], st['plex_skipped']), (users[0]['id'], True, True))
-        self.assertEqual(self.settings.get('security.auth_required'), 'disabled_local')
-        self.assertEqual(self.saved, [])   # no Plex saved
-        status = self.client.get('/api/start/status', environ_base=LAN, base_url=f'http://{HOST}').json
-        self.assertEqual((status['needs_start'], status['in_progress'], status['password_set']), (False, True, True))
-        # Once: a second Skip (or a Plex step) is refused.
-        self.assertEqual(self.skip({'username': 'other', 'password': 'another pass'}).status_code, 409)
-        self.assertEqual(self.client.post('/api/start/plex/pin', environ_base=LAN).status_code, 409)
 
     def test_minimal_build_signs_everyone_in(self):
         with mock.patch.dict('os.environ', {'LUMA_MINIMAL': '1'}):
@@ -212,29 +194,6 @@ class SettingsPlexTest(_Base):
         c.set_cookie('luma_auth_session', self.ua.create_session(uid))
         return c
 
-    def test_owner_connects_plex_later(self):
-        c = self._owner()
-        self.assertEqual(c.get('/api/settings/plex').json, {'connected': False, 'server': ''})
-        self.assertEqual(c.get('/api/settings/plex/pin').json, {'status': 'none'})
-        with self._fake_plex(authorized=False):
-            r = c.post('/api/settings/plex/pin', json={'mode': 'redirect'}, headers=ORIGIN, base_url=f'http://{HOST}')
-            self.assertEqual(r.status_code, 200, r.json)
-            self.assertIn('code=abcd', r.json['auth_url'])
-            self.assertIn('settings%2Fplex', r.json['auth_url'])   # same-tab sign-in returns to Settings > Plex
-            self.assertEqual(c.get('/api/settings/plex/pin').json['status'], 'waiting')
-        with self._fake_plex():
-            r = c.get('/api/settings/plex/pin').json
-        self.assertEqual(r, {'status': 'authorized', 'servers': [{'machine_id': 'm1', 'name': 'Basement'}]})
-        self.assertNotIn('token', str(r))
-        with mock.patch.object(self.sf, 'probe', side_effect=lambda uri, tok, mid: '192-0-2-10' in uri):
-            r = c.post('/api/settings/plex/server', json={'machine_id': 'm1'})
-        self.assertEqual(r.status_code, 200, r.json)
-        self.assertEqual(r.json['server'], 'Basement')
-        self.assertEqual(self.saved, [('https://192-0-2-10.example.plex.direct:32400', 'srv-token', 'm1')])
-        self.assertEqual(c.get('/api/settings/plex').json, {'connected': True, 'server': 'Basement'})
-        self.assertNotIn('plex_skipped', self.sf._load_state())
-        # The pending sign-in is used up.
-        self.assertEqual(c.post('/api/settings/plex/server', json={'machine_id': 'm1'}).status_code, 409)
 
     def test_unknown_server_is_refused(self):
         c = self._owner()

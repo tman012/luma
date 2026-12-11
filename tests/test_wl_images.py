@@ -9,6 +9,8 @@ import pytest
 import app.main as m
 from app import wl_images as w
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 JPG = b'\xff\xd8\xff\xe0' + b'J' * 2000
 PNG = b'\x89PNG\r\n\x1a\n' + b'P' * 500
 

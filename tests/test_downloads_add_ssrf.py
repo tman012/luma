@@ -167,19 +167,6 @@ def test_anonymous_gets_401_and_nothing_is_fetched(client, net, qbit, mode, env)
     assert net.opens == [] and net.lookups == [] and qbit.logins == 0
 
 
-def test_approved_user_gets_403(client, net, qbit):
-    _require_auth_everywhere()
-    user_auth.create_user('owner', '1234', is_admin=True)
-    u = user_auth.create_user('friend', '5678', is_admin=False)
-    user_auth.save_user_settings(u['id'], {'use_shared_server': True,
-                                           'plex_access_status': 'approved'})
-    client.set_cookie('luma_auth_session', user_auth.create_session(u['id']))
-    net.dns['tracker.example'] = [[PUBLIC]]
-    r = _post(client, 'https://tracker.example/dl/1', env=REMOTE)
-    assert r.status_code == 403
-    assert net.opens == [] and net.lookups == [] and qbit.logins == 0
-
-
 # ── Address checks ───────────────────────────────────────────────────────
 
 @pytest.mark.parametrize('url', [
@@ -395,3 +382,16 @@ def test_endpoint_has_no_direct_url_fetch():
     assert 'allow_redirects=True' not in src
     assert 'session.get(torrent_url' not in src
     assert '_fetch_pasted_torrent(torrent_url)' in src
+
+
+def test_approved_user_gets_403(client, net, qbit):
+    _require_auth_everywhere()
+    user_auth.create_user('owner', '1234', is_admin=True)
+    u = user_auth.create_user('friend', '5678', is_admin=False)
+    user_auth.save_user_settings(u['id'], {'use_shared_server': True,
+                                           'plex_access_status': 'approved'})
+    client.set_cookie('luma_auth_session', user_auth.create_session(u['id']))
+    net.dns['tracker.example'] = [[PUBLIC]]
+    r = _post(client, 'https://tracker.example/dl/1', env=REMOTE)
+    assert r.status_code == 403
+    assert net.opens == [] and net.lookups == [] and qbit.logins == 0

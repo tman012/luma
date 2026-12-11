@@ -25,9 +25,9 @@ describe('Start flow', () => {
   it('finishing goes home through the URL base and marks the toast', () => {
     expect(src).toContain("markSetupJustFinished();\n    window.location.replace(assetUrl('/'));");
   });
-  it('both routers use the URL base as basename and mount the toast', () => {
-    expect(app.match(/<BrowserRouter basename=\{routerBasename\(\)\}>/g)?.length).toBe(2);
-    expect(app.match(/<SetupToast \/>/g)?.length).toBe(2);
+  it('the router uses the URL base as basename and mounts the toast (v385: one app, one router)', () => {
+    expect(app.match(/<BrowserRouter basename=\{routerBasename\(\)\}>/g)?.length).toBe(1);
+    expect(app.match(/<SetupToast \/>/g)?.length).toBe(1);
   });
 });
 

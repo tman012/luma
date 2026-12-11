@@ -62,22 +62,6 @@ def test_migration_moves_categories_strips_the_rest_and_an_already_moved_value_w
     assert _migrate_tracker_search_settings(data) is False
 
 
-def test_nothing_reads_the_removed_settings():
-    import pathlib
-    root = pathlib.Path(__file__).resolve().parents[1]
-    hits = []
-    for f in (root / 'app').rglob('*.py'):
-        t = f.read_text(encoding='utf-8')
-        for k in GONE:
-            for sec in ('indexer', 'tracker_search'):
-                if f"'{sec}.{k}'" in t or f'"{sec}.{k}"' in t:
-                    hits.append((f.name, sec, k))
-    assert hits == []
-    src = (root / 'app' / 'main.py').read_text()
-    assert "indexer.movie_categories" not in src
-    assert src.count("settings.get('tracker_search.movie_categories')") == 3
-
-
 def _explore_once(monkeypatch, stale):
     import app.main
     seen = {}
@@ -101,9 +85,3 @@ def _explore_once(monkeypatch, stale):
     return seen['args'], out['final']
 
 
-def test_stale_values_dont_change_explore(monkeypatch):
-    """Explore's sweep gets the saved categories; stale max age / seeders / limit change nothing."""
-    args0, final0 = _explore_once(monkeypatch, {})
-    args1, final1 = _explore_once(monkeypatch, {'max_age_days': 1, 'min_seeders': 5000, 'limit': 10})
-    assert args0 == args1 == ('2000,2045', {})
-    assert len(final0) > 10 and final1 == final0

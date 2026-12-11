@@ -57,20 +57,6 @@ def _owner(client):  # noqa: F811
     return _owner_client(client)
 
 
-def test_the_saved_indexer_is_kept_masked_and_survives_a_save(stale, client):  # noqa: F811
-    c = _owner(client)
-    r = c.get('/api/settings', environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.status_code == 200
-    ix = r.get_json()['indexer']
-    assert ix['api_key'] == SECRET_MASK and ix['base_url'] == STALE['base_url']
-    # the UI saves another section with the masked indexer echoed back: nothing is lost
-    r = c.put('/api/settings', json={'indexer': ix, 'ui': {'theme': 'dark'}},
-              headers={'Origin': 'http://localhost'}, environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.status_code in (200, 204), r.get_data(as_text=True)
-    for k, v in STALE.items():
-        assert app.main.settings.get(f'indexer.{k}') == v, k
-
-
 def test_searching_finds_nothing_contacts_nothing_and_logs_once(stale, client, caplog):  # noqa: F811
     c = _owner(client)
     caplog.set_level(logging.WARNING, logger='app.indexer_api')
@@ -83,22 +69,6 @@ def test_searching_finds_nothing_contacts_nothing_and_logs_once(stale, client, c
         else:
             assert not r.get_json().get('releases')
     assert sum('no longer used' in m for m in caplog.messages) == 1
-
-
-def test_the_old_test_route_is_gone_without_contacting_anything(stale, client):  # noqa: F811
-    c = _owner(client)
-    r = c.post('/api/settings/test/indexer', json={'provider': 'prowlarr', 'base_url': STALE['base_url'],
-                                                   'api_key': SECRET_MASK},
-               headers={'Origin': 'http://localhost'}, environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.status_code == 410
-    assert r.get_json()['gone'] is True and r.get_json()['success'] is False
-
-
-def test_integrations_status_says_not_searching(stale, client):  # noqa: F811
-    c = _owner(client)
-    r = c.get('/api/integrations/status', environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.status_code == 200
-    assert r.get_json()['indexer'] is False
 
 
 def test_the_old_guard_file_is_left_untouched(stale, client):  # noqa: F811

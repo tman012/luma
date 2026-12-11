@@ -15,7 +15,7 @@ def _body(r):
     return r.get_json()
 
 
-@pytest.mark.parametrize('path', ['/api/trackers', '/api/settings', '/api/home/rails', '/api/downloads-guard/status'])
+@pytest.mark.parametrize('path', ['/api/trackers', '/api/downloads-guard/status'])
 def test_remote_no_session_401_says_sign_in(full, path):
     import app.main
     app.main.settings.update({'security': {'auth_required': 'enabled'}})

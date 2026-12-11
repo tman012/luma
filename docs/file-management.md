@@ -105,7 +105,7 @@ read-only and as a separate mount from `/media`, that is always the case on
   ENOSPC/EDQUOT mid-copy, records `insufficient space` and is not retried.
 - Files 0664, folders 0775. Running as root (euid 0), each new file and folder
   is chowned to the uid:gid of the configured library path (for example
-  1000:1000); otherwise ownership is left alone. No chmod 777, no Telegram.
+  1000:1000); otherwise ownership is left alone. No chmod 777.
 - Copies go to a hidden `.name.<random>.luma-partial` file (O_EXCL, 0600, no
   symlink follow), then are linked into place, or renamed with
   `RENAME_NOREPLACE` where links aren't supported. A partial that is already

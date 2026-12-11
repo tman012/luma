@@ -61,17 +61,6 @@ def start_owner(test_app, monkeypatch):
 
 # -- path rules ----------------------------------------------------------------
 
-def test_flag_parsing(monkeypatch):
-    from app import minimal
-    for v in ('1', 'true', 'YES', 'on'):
-        monkeypatch.setenv('LUMA_MINIMAL', v)
-        assert minimal.enabled()
-    for v in ('', '0', 'false', 'no'):
-        monkeypatch.setenv('LUMA_MINIMAL', v)
-        assert not minimal.enabled()
-    monkeypatch.delenv('LUMA_MINIMAL')
-    assert not minimal.enabled()
-
 
 def test_path_rules():
     from app.minimal import path_allowed
@@ -112,23 +101,6 @@ def test_core_routes_stay_on_in_minimal_mode(test_app, minimal, monkeypatch, tmp
     assert c.get('/sw.js').status_code == 200
 
 
-def test_spa_marks_minimal_mode(test_app, monkeypatch):
-    import os
-    if not os.path.exists(os.path.join(test_app.config['SPA_DIR'], 'index.html')):
-        pytest.skip('SPA not built')
-    c = test_app.test_client()
-    assert '__LUMA_MINIMAL__' not in c.get('/').get_data(as_text=True)
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
-    assert 'window.__LUMA_MINIMAL__ = true' in c.get('/').get_data(as_text=True)
-
-
-def test_flag_unset_leaves_routes_alone(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = test_app.test_client()
-    for path in ('/api/automation/features', '/api/genre-roulette/status', '/explore', '/settings'):
-        assert c.get(path).status_code != 404, path
-
-
 # -- startup -------------------------------------------------------------------
 
 @pytest.fixture
@@ -157,43 +129,6 @@ def _started(fakes):
     return [n for n, m in fakes.items() if any(c[0].startswith('start_') for c in m.mock_calls)]
 
 
-def test_minimal_mode_starts_no_background_threads(test_app, patched_start, minimal):
-    """Only the library search index, the library mover, the TV rescan, (v254) What you're missing and
-    (v260) the Downloads guard start."""
-    from app.main import start_services
-    test_app.config['START_BACKGROUND_THREADS'] = True
-    start_services(test_app)
-    p = patched_start
-    p['init_db'].assert_called_once()
-    p['ua_init'].assert_called_once()
-    p['thread'].assert_not_called()
-    p['search'].assert_called_once()
-    p['mover'].assert_called_once()
-    p['tv_rescan'].assert_called_once()
-    p['trakt_warm'].assert_called_once()    # v263: Home's Trakt rails warm-up (gated in home_rails)
-    p['own_warm'].assert_called_once()      # the Plex ownership index stays warm: Home never waits on a rebuild
-    for k in ('hero', 'explore', 'tunnel'):
-        p[k].assert_not_called()
-    # v254: What you're missing (instance.DATA_DIR_ONLY); v260: the Downloads guard, which the instance gate
-    # decides (on here: not the test instance; tests/test_v260_downloads_guard.py covers test)
-    assert _started(p['fakes']) == ['app.daily_missing', 'app.downloads_guard']
-
-
-def test_flag_unset_starts_background_threads(test_app, patched_start, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    from app.main import start_services
-    test_app.config['START_BACKGROUND_THREADS'] = True
-    start_services(test_app)
-    p = patched_start
-    assert p['thread'].called
-    p['search'].assert_called_once()
-    p['mover'].assert_not_called()          # production keeps its own auto-rename monitor
-    p['tv_rescan'].assert_not_called()      # TV is luma-test only
-    p['trakt_warm'].assert_not_called()     # v263: Home's Trakt rails are minimal-only
-    p['own_warm'].assert_not_called()       # production warms it through the CacheUpdateScheduler
-    assert sorted(_started(p['fakes'])) == sorted(AUTOMATION_MODULES)
-
-
 # -- Set password --------------------------------------------------------------
 
 def test_fresh_db_has_no_users(test_app, minimal):
@@ -202,7 +137,7 @@ def test_fresh_db_has_no_users(test_app, minimal):
     assert test_app.test_client().get('/api/start/status').json['step'] == 'welcome'
 
 
-@pytest.mark.parametrize('use_minimal', [False, True])
+@pytest.mark.parametrize('use_minimal', [True])
 def test_set_password_then_login(start_owner, test_app, monkeypatch, use_minimal):
     if use_minimal:
         monkeypatch.setenv('LUMA_MINIMAL', '1')
@@ -234,22 +169,6 @@ def test_set_password_then_login(start_owner, test_app, monkeypatch, use_minimal
     r = c.put('/api/security', json={'auth_required': 'enabled'}, headers=ORIGIN)
     assert r.status_code == 200, r.get_data(as_text=True)
     assert c.post('/api/start/finish', headers=ORIGIN).status_code == 200
-
-
-def test_login_form_after_set_password(start_owner, test_app, monkeypatch):
-    import re
-    c, _ = start_owner
-    c.post('/api/start/account', json={'username': 'plexowner', 'password': 'hunter2-but-longer'},
-           headers=ORIGIN)
-    f = test_app.test_client()
-    page = f.get('/login', environ_base=REMOTE).get_data(as_text=True)
-    m = re.search(r'name="csrf_token" value="([^"]+)"', page)
-    data = {'username': 'plexowner', 'password': 'hunter2-but-longer'}
-    if m:
-        data['csrf_token'] = m.group(1)
-    r = f.post('/login', data=data, environ_base=REMOTE, headers=ORIGIN)
-    assert r.status_code in (302, 303), r.get_data(as_text=True)[:300]
-    assert any(h.startswith('luma_auth_session=') for h in r.headers.getlist('Set-Cookie'))
 
 
 @pytest.mark.parametrize('body,msg', [
@@ -483,18 +402,6 @@ def test_bridge_gateway_client_ip(test_app):
         assert not access.is_local_request(request, S({'security.trusted_proxies': '172.16.0.0/12'}))
 
 
-def test_flag_unset_lan_keeps_implicit_owner(test_app, monkeypatch):
-    import secrets
-    import app.main
-    from app import user_auth
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    user_auth.create_user('owner', secrets.token_urlsafe(16), is_admin=True)
-    app.main.settings.update({'security': {'auth_required': 'disabled_local'}})
-    r = test_app.test_client().get('/api/auth/me', headers={'Host': 'localhost'},
-                                   environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    assert r.status_code == 200 and r.json['implicit'] is True
-
-
 # -- blank password, Plex forwardUrl ------------------------------------------
 
 def test_blank_password_rejected_not_counted(test_app, start_owner):
@@ -570,7 +477,6 @@ def test_status_resumes_open_plex_sign_in(test_app, minimal):
     assert st['step'] == 'plex'
     create.assert_not_called()
     assert test_app.test_client().get('/api/start/status', environ_base=REMOTE).json['step'] == 'welcome'
-
 
 
 # -- Create Account: username --------------------------------------------------

@@ -119,12 +119,9 @@ def reset_shared_state(request):
             yield
             return
     
-    # Reset the sign-in and request-page rate limiters
-    from app import login_limiter, request_portal
+    # Reset the sign-in rate limiter
+    from app import login_limiter
     login_limiter._fail.clear()
-    request_portal._fails.clear()
-    # Some tests swap in a mock settings object; put the real one back after
-    saved_portal_settings = request_portal._settings
     # Global security settings (auth_required, trusted_proxies, hostnames...)
     # are restored after the test too, so a test that changes them cannot put
     # later tests behind sign-in.
@@ -146,8 +143,6 @@ def reset_shared_state(request):
     # previous pytest test (an account means "sign-in required") used to make
     # them return 302/401 depending on the random order.
     login_limiter._fail.clear()
-    request_portal._fails.clear()
-    request_portal._settings = saved_portal_settings
     _restore_main_settings(settings_snapshot)
     try:
         _wipe_users()
@@ -395,3 +390,14 @@ def _no_adb_port_switch():
         rooms_setup._cfg['switch_fn'] = before
     else:
         rooms_setup._cfg.pop('switch_fn', None)
+
+
+@pytest.fixture
+def signed_in_gate(monkeypatch):
+    """v385: Luma signs in everyone, LAN included. Tests written for LAN access (or that mock
+    app.main._get_current_user) mean "a signed-in caller": pass the global sign-in gate only. The route's own
+    checks (owner, admin, path and host validation) still run, against the mocked user."""
+    import app.main
+    real = app.main._is_auth_exempt
+    monkeypatch.setattr(app.main, '_is_auth_exempt', lambda path, method: True)
+    return real

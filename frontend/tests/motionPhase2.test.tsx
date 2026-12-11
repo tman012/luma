@@ -22,12 +22,11 @@ const SURFACES: Record<string, string[]> = {
     'components/rooms/PlayIn.tsx', 'components/rooms/roomIcons.tsx'],
   'Shared sheet shell': ['components/layout/SimpleSheet.tsx', 'components/motion/useStagedMount.ts', 'utils/scheduling.ts'],
   Search: ['components/search/HomeSearchPalette.tsx', 'components/search/HomeSearchR3.tsx', 'components/search/SearchShelf.tsx',
-    'components/search/KioskSearch.tsx', 'components/mobile/MobileSearchOverlay.tsx'],
-  'Vibe pages': ['pages/VibeEnginePage.tsx', 'pages/DescribeItPage.tsx', 'pages/vibe/DescribeMode.tsx', 'pages/vibe/DescribeResultsCarousel.tsx',
+    'components/search/KioskSearch.tsx'],
+  'Vibe pages': ['pages/VibeEnginePage.tsx', 'pages/vibe/DescribeMode.tsx', 'pages/vibe/DescribeResultsCarousel.tsx',
     'pages/vibe/ExploreVisuallyMode.tsx', 'pages/vibe/FeelSomethingMode.tsx', 'pages/vibe/MobileDescribeResults.tsx',
     'pages/vibe/PickForMeMode.tsx', 'components/media/VibeEngineModal.tsx', 'hooks/useSwipeCarousel.ts'],
-  Rails: ['components/home/Rails.tsx', 'components/mobile/MobileRail.tsx', 'components/mobile/MobilePosterCard.tsx',
-    'components/media/ExploreTile.tsx', 'components/media/ExplorePosterTile.tsx', 'components/media/ExploreCard.tsx'],
+  Rails: ['components/home/Rails.tsx'],
 };
 const ALL = Object.entries(SURFACES).flatMap(([name, files]) => files.map((f) => [name, f] as const));
 
@@ -80,7 +79,7 @@ describe('Phase 2 token usage per surface', () => {
 
   it('every sheet shell of the Home sheets is the shared SimpleSheet, with no phase machine of its own', () => {
     for (const f of ['components/storage/StoragePill.tsx', 'components/activity/ActivitySheet.tsx', 'components/calendar/TvCalendarSheet.tsx',
-      'components/rooms/RoomsSheet.tsx', 'components/rooms/FullScreenRemote.tsx', 'pages/DescribeItPage.tsx']) {
+      'components/rooms/RoomsSheet.tsx', 'components/rooms/FullScreenRemote.tsx']) {
       const src = read(f);
       expect(src, f).toContain('<SimpleSheet');
       expect(src, f).not.toMatch(/useState<'entering'|SheetPhase|const SPRING|ENTER_DURATION|EXIT_DURATION|createPortal/);
@@ -96,7 +95,7 @@ describe('Phase 2 token usage per surface', () => {
 
   it('staggers come from the one helper: 30 ms steps, capped at 240 ms', () => {
     expect([0, 1, 2, 7, 8, 40].map(staggerMs)).toEqual([0, 30, 60, 210, 240, 240]);
-    for (const f of ['pages/vibe/FeelSomethingMode.tsx', 'pages/vibe/PickForMeMode.tsx', 'pages/vibe/MobileDescribeResults.tsx', 'pages/VibeEnginePage.tsx', 'components/mobile/MobileRail.tsx'])
+    for (const f of ['pages/vibe/FeelSomethingMode.tsx', 'pages/vibe/PickForMeMode.tsx', 'pages/vibe/MobileDescribeResults.tsx', 'pages/VibeEnginePage.tsx'])
       expect(read(f), f).toContain('staggerMs(');
   });
 });

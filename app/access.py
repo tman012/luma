@@ -238,18 +238,6 @@ def is_known_host(host: str, settings=None) -> bool:
     return name in own_hostnames() or name in configured_hostnames(settings)
 
 
-def is_portal_traffic(request, settings) -> bool:
-    """Detect if request is portal traffic (via dedicated hostname only).
-    
-    Portal traffic is detected ONLY by Host header matching request_portal.hostname.
-    Owner can use the full app remotely via tunnel on the main hostname.
-    """
-    portal = split_host(str(settings.get('request_portal.hostname') or ''))
-    if not portal:
-        return False
-    return split_host(request.headers.get('Host') or '') == portal
-
-
 def should_authenticate(settings, request) -> bool:
     """True when this request must authenticate (new auth_required logic).
     
@@ -259,16 +247,9 @@ def should_authenticate(settings, request) -> bool:
     
     Default: 'disabled_local' (LAN and kiosk don't need sign-in)
     
-    Portal traffic always requires authentication (never gets implicit owner).
     """
-    # A minimal (test) build never treats any address as the implicit owner.
-    from app import minimal
-    if minimal.enabled():
-        return True
-
-    # Portal traffic never gets implicit owner
-    if is_portal_traffic(request, settings):
-        return True
+    # Luma never treats any address as the implicit owner: everyone signs in.
+    return True
 
     # A trusted proxy sent an unknown or inconsistent X-Forwarded-Host
     if getattr(request, 'environ', {}).get(HOST_UNTRUSTED):

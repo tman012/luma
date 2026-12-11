@@ -90,26 +90,6 @@ def admin(test_app):
     return c
 
 
-def test_clearing_plex_in_settings_reconfigures_the_shared_client_now(admin, monkeypatch):
-    ps, s = app.main.plex_service, app.main.settings
-    saved = (s.get('plex.url', ''), s.get('plex.token', ''), ps.plex_url, ps.plex_token)
-    try:
-        s.update({'plex': {'url': 'http://plex-a.fake:32400', 'token': 'tok-a-1234567890'}})
-        ps.update_config('http://plex-a.fake:32400', 'tok-a-1234567890')
-        tv_plex.init(get_plex=lambda: ps)
-        tv_plex._have.add(('tmdb', 95396, 2, 3))           # as a rebuild against plex-a would leave it
-        tv_plex._state.update(built_at=1.0, server='http://plex-a.fake:32400')
-        assert tv_plex.has(95396, None, 2, 3)
-        r = admin.put('/api/settings', data=json.dumps({'plex': {'url': '', 'token': ''}}),
-                      content_type='application/json')
-        assert r.status_code == 200, r.get_json()
-        assert not ps.is_configured                         # the shared client follows the change
-        assert not tv_plex._have and not tv_plex.has(95396, None, 2, 3)
-    finally:
-        s.update({'plex': {'url': saved[0], 'token': saved[1]}})
-        ps.update_config(saved[2], saved[3])
-
-
 _LEAK = {}
 
 

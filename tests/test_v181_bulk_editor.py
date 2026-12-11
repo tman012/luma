@@ -166,7 +166,3 @@ def test_writes_only_tv_db(owner, many, tmp_path, monkeypatch):  # noqa: F811
     assert r.status_code == 200 and sent == []
 
 
-def test_routes_are_404_on_prod_builds(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert _req(c, 'put', URL, {'ids': [1], 'changes': {'monitored': True}}).status_code == 404

@@ -1283,6 +1283,7 @@ class TestTMDb429Handling(unittest.TestCase):
         self.assertEqual(self.index._tmdb_backoff_count, 0)
 
 
+@pytest.mark.usefixtures("signed_in_gate")
 class TestFlaskEndpoints(unittest.TestCase):
     """Test Flask endpoints with mocked TMDb."""
     
@@ -1901,38 +1902,6 @@ class TestHeroCacheHealing(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_endpoint_returns_build_hero_movies_with_all_fields(self):
-        """/api/hero/content returns exactly what _build_hero_movies() builds."""
-        self._mock_plex()
-        with local_client(self.app) as client:
-            resp = client.get('/api/hero/content')
-        self.assertEqual(resp.status_code, 200)
-        data = resp.get_json()
-        self.assertTrue(data['success'])
-        self.assertIn('boost_mode', data)
-        self.assertGreater(len(data['movies']), 0)
-
-        self.main._hero_result_cache.clear()
-        with self.app.test_request_context('/api/hero/content'):
-            direct_movies, direct_boost = self.main._build_hero_movies()
-        self.assertEqual(len(data['movies']), len(direct_movies))
-        self.assertEqual(data['boost_mode'], direct_boost)
-        for got, want in zip(data['movies'], direct_movies):
-            self.assertEqual(set(got.keys()), set(want.keys()))
-            self.assertEqual(got, want)
-
-    def test_hero_urls_honor_script_root(self):
-        """Under a sub-path (/luma) every hero image URL carries the prefix."""
-        self._mock_plex()
-        with local_client(self.app) as client:
-            resp = client.get('/api/hero/content', base_url='http://localhost/luma')
-        movie = resp.get_json()['movies'][0]
-        for key in ('poster_url', 'backdrop_url', 'clearlogo_url'):
-            self.assertTrue(movie[key].startswith('/luma/api/img/plex?url='), movie[key])
-        # Cached result stays request independent (no prefix leaks into the cache).
-        with local_client(self.app) as client:
-            movie = client.get('/api/hero/content').get_json()['movies'][0]
-        self.assertTrue(movie['poster_url'].startswith('/api/img/plex?url='), movie['poster_url'])
 
     def test_healing_covers_backdrop_poster_clearart(self):
         """Scheduler heal re-downloads missing backdrop, poster and clearart."""
@@ -2070,24 +2039,6 @@ class TestHeroCacheHealing(unittest.TestCase):
         self.assertEqual(movies[0]['backdrop_url'], 'http://x.invalid/a.jpg?size=1')
         self.assertNotIn('OLD', self.temp_json.read_text(), 'file is rewritten without tokens')
 
-    def test_get_endpoint_no_refresh_or_thread(self):
-        """GET /api/hero/content never refreshes, heals or starts a thread."""
-        import threading
-        self._mock_plex()
-        self._write_cache([{'rating_key': 1, 'title': 'Missing images',
-                            'backdrop_cache_file': 'movie_1_backdrop.jpg',
-                            'backdrop_upstream_url': 'http://fanart.tv/backdrop.jpg'}])
-        with patch.object(self.hero_cache, 'refresh_hero_content') as refresh, \
-                patch.object(self.hero_cache, 'heal_missing_images') as heal, \
-                patch.object(self.hero_cache, '_heal_missing_images_background') as heal_bg, \
-                patch.object(threading.Thread, 'start', autospec=True) as thread_start:
-            with local_client(self.app) as client:
-                resp = client.get('/api/hero/content')
-                self.assertEqual(resp.status_code, 200)
-        refresh.assert_not_called()
-        heal.assert_not_called()
-        heal_bg.assert_not_called()
-        thread_start.assert_not_called()
 
     def test_sanitize_extension(self):
         s = self.hero_cache._sanitize_extension
@@ -2201,18 +2152,6 @@ class TestTMDbSearchesHonorRetryAfter(unittest.TestCase):
             self.assertEqual(client.search_movies('Interstellar'), [{'id': 1}])
         self.assertEqual(get.call_count, 1)
 
-    @patch('app.main.settings')
-    def test_match_search_fetch_makes_no_calls(self, mock_settings):
-        mock_settings.get.side_effect = api_key_settings()
-        self.main._tmdb_match_cache.clear()
-        with patch('app.main.requests.get') as get:
-            r = local_client(self.main.app).get('/api/tmdb/match-search?query=Retryafterprobe')
-        self.assertEqual(r.status_code, 200)
-        # requests.get is patched process-wide, so a background warm-up thread
-        # left by an earlier test (portal trending) may show up here; only TMDb
-        # search calls from this request matter.
-        searches = [c for c in get.call_args_list if c.args and '/search/' in str(c.args[0])]
-        self.assertEqual(searches, [])
 
     def test_refresh_tmdb_titles_skipped_when_backed_off(self):
         index = FastSearchIndex()

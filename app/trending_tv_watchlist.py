@@ -71,7 +71,6 @@ def _append_log(new_entries: List[Dict[str, Any]]) -> None:
     _write_log(existing)
 
 
-
 # # PERSIST_LAST_RUN:trending_tv_watchlist
 def _state_path() -> Path:
     """Persistent cycle status (survives restarts). Separate from the add-only
@@ -135,16 +134,6 @@ def trigger_manual_run() -> None:
     """Fire a one-off cycle in a background thread (bypasses enabled check)."""
     t = threading.Thread(target=lambda: _run_cycle(force=True), daemon=True)
     t.start()
-
-
-def start_trending_tv_watchlist_thread() -> None:
-    """Start the daemon loop thread."""
-    from app import instance as _instance
-    if not _instance.writes_allowed('trending_tv_watchlist'):   # LUMA_INSTANCE=test: off unless opted in
-        return None
-    t = threading.Thread(target=_update_loop, daemon=True, name='trending-tv-watchlist')
-    t.start()
-    logger.info('Trending TV watchlist automation started')
 
 
 # ── Internal ──────────────────────────────────────────────────────

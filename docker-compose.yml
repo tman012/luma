@@ -1,11 +1,9 @@
-# Luma — production compose file.
+# Luma: docker compose up -d --build
 #
-#   docker compose up -d --build
+# Open http://<server>:5002 and follow Get Started. Plex, TMDB, qBittorrent, trackers, library folders and rooms
+# are all set in the app afterwards (Home shows a checklist), so nothing here needs a key.
 #
-# Every host-specific value (paths, port, timezone, image name) comes from
-# .env next to this file; see .env.example. Anything personal to one server
-# (a reverse proxy, live-reload source mounts, extra volumes) belongs in an
-# untracked docker-compose.override.yml, which compose loads automatically.
+# Host folders come from .env next to this file (see .env.example); unset, each is a named volume.
 services:
   luma:
     container_name: ${LUMA_CONTAINER_NAME:-luma}
@@ -13,92 +11,33 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    init: true  # Prevents zombie processes on container restart
-    # Host networking lets Luma reach LAN devices directly (ADB to Android TV /
-    # Shield, Plex clients, Kodi, Wake-on-LAN broadcasts). The web UI listens
-    # on LUMA_PORT on the host.
-    network_mode: host
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    init: true
+    # Inside the container Luma listens on 5001.
+    ports:
+      - "${LUMA_PORT:-5002}:5001"
     environment:
-      # Automation schedules (e.g. "run at 22:30") use this timezone.
-      - TZ=${TZ:-UTC}
-      - FLASK_ENV=production
-      - PORT=${LUMA_PORT:-5001}
-      # Empty: the port saved in Settings (default 5001) is used
-      - LUMA_PORT=${LUMA_PORT:-}
+      - TZ=${TZ:-UTC}                        # automation schedules ("22:30") follow this clock
       - DATABASE_PATH=/app/data/media.db
-      # Container-side paths the app reads (app/paths.py). The host side of
-      # these mounts is LUMA_DATA_HOST_DIR / LUMA_CACHE_HOST_DIR below, so a
-      # host path in .env can never leak in as the container path.
       - LUMA_DATA_DIR=/app/data
       - LUMA_CACHE_DIR=/app/cache
-      # API keys
-      - TMDB_API_KEY=${TMDB_API_KEY:-}
-      - OMDB_API_KEY=${OMDB_API_KEY:-}
-      - FANART_API_KEY=${FANART_API_KEY:-}
-      - YT_INNERTUBE_KEY=${YT_INNERTUBE_KEY:-}
-      # Plex (library endpoints use the Plex HTTP API: PLEX_URL + PLEX_TOKEN)
-      - PLEX_URL=${PLEX_URL:-}
-      - PLEX_TOKEN=${PLEX_TOKEN:-}
-      - PLEX_ACCOUNT_ID=${PLEX_ACCOUNT_ID:-1}
-      - PLEX_MACHINE_ID=${PLEX_MACHINE_ID:-}
-      - PLEX_DB=${PLEX_DB:-}
-      # IP of an Android TV / Shield to seed the first room on first start
-      - SHIELD_PLEX_IP=${SHIELD_PLEX_IP:-}
-      # Sonarr / Radarr (Home Assistant and qBittorrent live in Settings)
-      - SONARR_URL=${SONARR_URL:-}
-      - SONARR_API_KEY=${SONARR_API_KEY:-}
-      - RADARR_URL=${RADARR_URL:-}
-      - RADARR_API_KEY=${RADARR_API_KEY:-}
-      # Kodi: share root for file URLs when no Kodi source covers a path
-      - KODI_NAS_BASE=${KODI_NAS_BASE:-}
-      # Public URL used in e-mails and Telegram links (blank = request host)
-      - APP_URL=${APP_URL:-}
-      # Gmail (account-approval e-mails)
-      - GMAIL_ADDRESS=${GMAIL_ADDRESS:-}
-      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD:-}
-      # Telegram admin alerts (bot token lives in data/telegram_bot.json)
-      - TELEGRAM_ADMIN_CHAT_ID=${TELEGRAM_ADMIN_CHAT_ID:-}
-      # Service-to-service API key (X-API-Key; companion apps read rooms with it)
-      - SERVICE_API_KEY=${SERVICE_API_KEY:-}
-      # Flask session key
-      - SECRET_KEY=${SECRET_KEY:-}
-      # Admin seed (unset = no seeded admin)
-      - LUMA_ADMIN_NAME=${LUMA_ADMIN_NAME:-}
-      - LUMA_ADMIN_EMAIL=${LUMA_ADMIN_EMAIL:-}
-      - LUMA_ADMIN_PIN=${LUMA_ADMIN_PIN:-}
-      # Optional: path (inside the container) of a CA root certificate served
-      # at /ca.crt so phones can trust a local HTTPS proxy
-      - LUMA_CA_CERT_PATH=${LUMA_CA_CERT_PATH:-}
-      # Container-side media paths (the host side is set by the volumes below)
-      - DOWNLOADS_ROOT=/downloads
-      - MOVIES_ROOT=/media/movies
-      - TV_ROOT=/media/tv
-      - RECENT_ROOT=/media/recent
-      - FOURKAY_ROOT=/media/4k
-      - FULLRIPS_ROOT=/media/fullrips
-      - TV_4K_ROOT=/media/tv-4k
-      - TV_REMUX_ROOT=/media/tv-remux
+      - LUMA_NO_RESTART=1
+      # Pairing a TV: adb keeps its key on the data volume.
+      - LUMA_ADB_HOME=/app/data/adb
+      - LUMA_ADB_COMMANDS=connect,disconnect,devices,pair,shell,tcpip
+      # Which jobs may change files, torrents or the library. Luma only ever touches torrents it added itself
+      # (qBittorrent tag luma-test). The names are historical; drop a job from the list to keep it read-only.
+      - LUMA_INSTANCE=test
+      - LUMA_TEST_QBIT_TAG=luma-test
+      - LUMA_TEST_ALLOW=auto_rename,downloads_guard,roulette,movie_night,anticipated_watchlist,now_available_watchlist,trending_watchlist,trending_tv_watchlist,latest_auto_grab,upgrade_4k,qbit,storage_cleanup,tv_delete_files,tv_grab,movie_grab
     volumes:
-      # Persistent data (settings, databases, hero_content.json)
-      # Older .env files named the host folder LUMA_DATA_DIR; still honored.
-      - ${LUMA_DATA_HOST_DIR:-${LUMA_DATA_DIR:-./data}}:/app/data
-      # Rebuildable caches (explore, library, hero images in /app/cache/hero)
-      - ${LUMA_CACHE_HOST_DIR:-${LUMA_CACHE_DIR:-./cache}}:/app/cache
-      # ADB keys (only used when an Android TV / Shield device is added)
-      - ${LUMA_ADB_KEYS_DIR:-./.android}:/app/home/.android
-      # Completed downloads (auto-rename moves files from here)
-      - ${LUMA_DOWNLOADS_DIR:-./media/downloads}:/downloads
-      # Media library folders (write access needed for auto-rename)
-      - ${LUMA_MOVIES_DIR:-./media/movies}:/media/movies
-      - ${LUMA_RECENT_DIR:-./media/recent}:/media/recent
-      - ${LUMA_TV_DIR:-./media/tv}:/media/tv
-      - ${LUMA_4K_DIR:-./media/4k}:/media/4k
-      - ${LUMA_FULLRIPS_DIR:-./media/fullrips}:/media/fullrips
-      - ${LUMA_TV_4K_DIR:-./media/tv-4k}:/media/tv-4k
-      - ${LUMA_TV_REMUX_DIR:-./media/tv-remux}:/media/tv-remux
-      # Optional read-only copy of the Plex database folder (set PLEX_DB to
-      # the .db file inside it). Plex's HTTP API is used for everything else.
-      - ${LUMA_PLEX_DB_DIR:-./plexdb}:/mnt/plexdb:ro
+      - ${LUMA_DATA_HOST_DIR:-luma-data}:/app/data       # settings, databases, keys: back this up
+      - ${LUMA_CACHE_HOST_DIR:-luma-cache}:/app/cache    # rebuildable caches
+      # qBittorrent's download folder, as qBittorrent sees it (read-only is enough)
+      - ${LUMA_DOWNLOADS_DIR:-luma-downloads}:/downloads:ro
+      # The parent of your library folders; pick the folders under it in Settings > Library paths
+      - ${LUMA_MEDIA_DIR:-luma-media}:/media
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python3", "/app/scripts/healthcheck.py"]
@@ -106,3 +45,9 @@ services:
       timeout: 5s
       start_period: 20s
       retries: 3
+
+volumes:
+  luma-data:
+  luma-cache:
+  luma-downloads:
+  luma-media:

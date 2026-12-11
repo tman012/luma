@@ -497,7 +497,6 @@ class TrackerGuard:
                 self._save()
 
 
-
 _guard: Optional[TrackerGuard] = None
 _guard_lock = threading.Lock()
 
@@ -508,12 +507,6 @@ def get_guard() -> TrackerGuard:
         if _guard is None:
             _guard = TrackerGuard()
         return _guard
-
-
-def reset_guard_for_tests(guard: Optional[TrackerGuard] = None) -> None:
-    global _guard
-    with _guard_lock:
-        _guard = guard
 
 
 # ------------------------------------------------------------ keys and Test
@@ -651,3 +644,9 @@ def guarded_test(cfg: Dict, run, guard: Optional[TrackerGuard] = None) -> None:
                 record_failure(g, gk, e, scope)
             raise
     g.success(gk)
+
+
+def reset_guard_for_tests(guard: Optional[TrackerGuard] = None) -> None:
+    global _guard
+    with _guard_lock:
+        _guard = guard

@@ -124,7 +124,7 @@ def test_rows_dropped_after_parsing_are_not_negative_cached(tmp_path, monkeypatc
     assert len(mock.calls) == 2
 
 
-def test_all_results_refresh_flag_reaches_the_trackers(test_app, monkeypatch):
+def test_all_results_refresh_flag_reaches_the_trackers(test_app, monkeypatch, signed_in_gate):
     seen = []
 
     class Fake(LumaTrackersClient):

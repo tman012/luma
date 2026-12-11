@@ -246,14 +246,6 @@ def test_unknown_show_is_404(owner, env, monkeypatch, known_token):  # noqa: F81
     assert _grab(owner, 99999, 'Severance.S02E03.1080p.WEB-DL-B').status_code == 404
 
 
-def test_routes_are_404_on_prod_builds(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert _req(c, 'get', '/api/settings/tv/shows/1/detail').status_code == 404
-    assert _req(c, 'post', '/api/settings/tv/shows/1/interactive', {'season': 1}).status_code == 404
-    assert _req(c, 'post', '/api/settings/tv/shows/1/interactive/grab', {'download_url': TOKEN, 'title': 'x'}).status_code == 404
-
-
 def test_add_series_search_and_add_are_the_signed_in_owners(minimal_app, owner, tv_env, fake_tmdb, monkeypatch):  # noqa: F811
     """v182: adding is the Series page's own Add series flow, owner-only (the toolbar no longer searches)."""
     anon = minimal_app.test_client()

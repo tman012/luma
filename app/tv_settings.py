@@ -36,10 +36,9 @@ import copy
 import json
 import logging
 import re
-import string
 import threading
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 from flask import Blueprint, jsonify, request
 
@@ -412,15 +411,12 @@ def _owner_or_service():
     Movies page: add a show to Luma's TV, see whether it is there, grab a season from its Sources). Everything else on
     Settings > TV stays owner-only; with minimal off the key gets the usual 404 from _guard."""
     from app import minimal, start_flow
-    if minimal.enabled() and start_flow.service_key_request():
+    if start_flow.service_key_request():
         return None
     return _guard() or _signed_in_owner()
 
 
 def _guard():
-    from app import minimal
-    if not minimal.enabled():
-        return jsonify({'error': 'Not found'}), 404
     _user, err = _cfg['owner_or_error']()
     return err
 
@@ -467,9 +463,6 @@ def tv_settings_get():
 def _signed_in_owner():
     """None, or the 404 (full builds), 401 (sign_in) or 403 for a change by
     anyone but the signed-in owner."""
-    from app import minimal
-    if not minimal.enabled():
-        return jsonify({'error': 'Not found'}), 404
     fn = _cfg.get('signed_in_owner')
     if fn is None:
         from app import start_flow

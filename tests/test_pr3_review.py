@@ -70,39 +70,6 @@ def test_config_load_does_not_import_app_main():
     assert out.stdout.strip().splitlines()[-1] == 'False'
 
 
-@pytest.mark.parametrize('start_bg,expected', [(True, 1), (False, 0)])
-def test_start_services_starts_hero_scheduler(monkeypatch, start_bg, expected):
-    import app.main as m
-    calls = []
-    monkeypatch.setattr(m.hero_cache, 'start_scheduler', lambda *a, **k: calls.append(1))
-    for name in ('init_database', 'explore_cache_updater', 'update_explore_cache', 'initialize_caches'):
-        if hasattr(m, name):
-            monkeypatch.setattr(m, name, lambda *a, **k: None)
-    monkeypatch.setattr(m.fast_search_index, 'start', lambda *a, **k: None)
-    monkeypatch.setattr(m, '_AUTOMATIONS_DISABLED', True)
-    monkeypatch.delenv('FLASK_ENV', raising=False)
-    monkeypatch.setitem(m.app.config, 'START_BACKGROUND_THREADS', start_bg)
-    with patch('threading.Thread'):
-        m.start_services(m.app)
-    assert len(calls) == expected
-
-
-def test_reloader_parent_defers_scheduler(monkeypatch):
-    import app.main as m
-    calls = []
-    monkeypatch.setattr(m.hero_cache, 'start_scheduler', lambda *a, **k: calls.append(1))
-    for name in ('init_database', 'explore_cache_updater', 'update_explore_cache', 'initialize_caches'):
-        monkeypatch.setattr(m, name, lambda *a, **k: None)
-    monkeypatch.setattr(m.fast_search_index, 'start', lambda *a, **k: None)
-    monkeypatch.setattr(m, '_AUTOMATIONS_DISABLED', True)
-    monkeypatch.setenv('FLASK_ENV', 'development')
-    monkeypatch.delenv('WERKZEUG_RUN_MAIN', raising=False)
-    monkeypatch.setitem(m.app.config, 'START_BACKGROUND_THREADS', True)
-    with patch('threading.Thread'):
-        m.start_services(m.app)
-    assert calls == []
-
-
 def test_data_dir_resolvers_use_app_paths(tmp_path, monkeypatch):
     from app import first_run, settings_manager
     monkeypatch.setenv('LUMA_DATA_DIR', str(tmp_path))
@@ -131,37 +98,13 @@ def hero_client(test_app, tmp_path, monkeypatch):
     return m.app.test_client()
 
 
-def test_hero_regular_file_served(hero_client):
-    r = hero_client.get('/static/hero_cache/ok.jpg')
-    assert (r.status_code, r.data) == (200, b'ok')
-
-
 @pytest.mark.parametrize('name', ['link.jpg', 'dir/secret.txt', '../outside/secret.txt'])
 def test_hero_symlink_out_of_base_rejected(hero_client, name):
     r = hero_client.get('/static/hero_cache/' + name)
     assert r.status_code == 404 and b'secret' not in r.data
 
 
-def test_hero_symlink_inside_base_allowed(hero_client):
-    assert hero_client.get('/static/hero_cache/inside.jpg').data == b'ok'
-
-
-def test_contained_file_helper(tmp_path):
-    from app.main import _contained_file
-    (tmp_path / 'a').write_text('x')
-    assert _contained_file(str(tmp_path), 'a') == os.path.realpath(tmp_path / 'a')
-    assert _contained_file(str(tmp_path), '.') is None
-    assert _contained_file(str(tmp_path), 'missing') is None
-
-
 # 3) compose fallback -----------------------------------------------------------
-
-def test_compose_host_dir_fallbacks():
-    src = (ROOT / 'docker-compose.yml').read_text()
-    assert '${LUMA_DATA_HOST_DIR:-${LUMA_DATA_DIR:-./data}}:/app/data' in src
-    assert '${LUMA_CACHE_HOST_DIR:-${LUMA_CACHE_DIR:-./cache}}:/app/cache' in src
-    assert re.search(r'^\s*- LUMA_DATA_DIR=/app/data$', src, re.M)
-    assert re.search(r'^\s*- LUMA_CACHE_DIR=/app/cache$', src, re.M)
 
 
 def test_dockerfile_spa_and_cache_dir():

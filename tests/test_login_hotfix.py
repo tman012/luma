@@ -32,25 +32,6 @@ def _owner():
         conn.execute("UPDATE users SET email = ? WHERE name = ?", ('Owner@Example.com', 'Owner'))
 
 
-def test_form_accepts_email_any_case(test_app):
-    _owner()
-    c = test_app.test_client()
-    assert _signed_in(_form_login(c, 'owner@example.COM', 'correct-horse'))
-
-
-def test_form_accepts_name_any_case(test_app):
-    _owner()
-    c = test_app.test_client()
-    assert _signed_in(_form_login(c, 'OWNER', 'correct-horse'))
-
-
-def test_form_rejects_wrong_password(test_app):
-    _owner()
-    c = test_app.test_client()
-    r = _form_login(c, 'owner@example.com', 'nope')
-    assert not _signed_in(r)
-
-
 def test_api_accepts_email_in_name_field_and_name(test_app):
     _owner()
     for body in ({'name': 'owner@example.com', 'pin': 'correct-horse'},
@@ -65,21 +46,6 @@ def test_find_user_prefers_email_for_at_sign():
     assert user_auth.find_user('OWNER@EXAMPLE.COM')['name'] == 'Owner'
     assert user_auth.find_user('owner')['name'] == 'Owner'
     assert user_auth.find_user('nobody@example.com') is None
-
-
-def test_legacy_rehash_then_login_round_trip(test_app):
-    _owner()
-    with user_auth._get_db() as conn:
-        conn.execute("UPDATE users SET pin_hash = ? WHERE name = ?",
-                     (user_auth._hash_pin('correct-horse'), 'Owner'))
-    c = test_app.test_client()
-    assert _signed_in(_form_login(c, 'owner', 'correct-horse'))
-    stored = user_auth.get_user_by_name('Owner')['pin_hash']
-    assert not user_auth._is_legacy_hash(stored)
-    from werkzeug.security import check_password_hash
-    assert check_password_hash(stored, 'correct-horse')
-    c2 = test_app.test_client()
-    assert _signed_in(_form_login(c2, 'owner@example.com', 'correct-horse'))
 
 
 def test_failed_legacy_check_does_not_rehash():
@@ -120,38 +86,6 @@ def test_admin_seed_fills_empty_password_only(monkeypatch):
         conn.execute("UPDATE users SET pin_hash = '' WHERE name = ?", ('Owner',))
     _seed(monkeypatch)
     assert user_auth.authenticate('owner', 'env-admin-pin') is not None
-
-
-def test_csrf_failure_rerenders_form_with_fresh_token(test_app):
-    _owner()
-    c = test_app.test_client()
-    c.get('/login', environ_base={'REMOTE_ADDR': IP})
-    r = c.post('/login', data={'username': 'owner', 'password': 'correct-horse',
-                               'csrf_token': 'stale'}, environ_base={'REMOTE_ADDR': IP})
-    assert r.status_code == 400
-    assert not _signed_in(r)
-    body = r.get_data(as_text=True)
-    assert 'value="owner"' in body
-    r2 = c.post('/login', data={'username': 'owner', 'password': 'correct-horse',
-                                'csrf_token': _token(r)}, environ_base={'REMOTE_ADDR': IP})
-    assert _signed_in(r2)
-
-
-def test_login_responses_are_no_store(test_app):
-    _owner()
-    c = test_app.test_client()
-    assert 'no-store' in c.get('/login').headers.get('Cache-Control', '')
-    r = _form_login(c, 'owner', 'wrong')
-    assert 'no-store' in r.headers.get('Cache-Control', '')
-
-
-def test_login_page_theme_and_logo(test_app):
-    body = test_app.test_client().get('/login').get_data(as_text=True)
-    for token in ('#15102a', '#3b82f6', 'images/luma_text.webp'):
-        assert token in body
-    for old in ('#111318', '#282a2f', '#adc7ff', 'Google Sans'):
-        assert old not in body
-    assert 'Email or username' in body and 'Sign in' in body
 
 
 def test_service_worker_never_caches_auth_pages():
@@ -219,13 +153,3 @@ def test_spoofed_lan_xff_from_untrusted_peer_requires_sign_in():
     assert _access.should_authenticate(cfg, req) is True
 
 
-def test_tunnel_spoof_requires_sign_in_in_app(test_app):
-    import app.main
-    app.main.settings.update({'security': {'trusted_proxies': _PROXIES,
-                                           'auth_required': 'disabled_local'}})
-    r = test_app.test_client().get(
-        '/api/auth/me',
-        headers={'X-Forwarded-For': '192.168.1.95', 'CF-Connecting-IP': '198.51.100.7',
-                 'CF-Ray': 'abc-LAX'},
-        environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    assert r.status_code == 401

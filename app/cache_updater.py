@@ -6,7 +6,7 @@ import hashlib
 import threading
 import time
 import logging
-from typing import List, Dict, Optional
+from typing import List, Dict
 from app.library_cache import library_cache
 from datetime import datetime
 

@@ -37,7 +37,7 @@ import logging
 import os
 import socket
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -147,18 +147,6 @@ def enabled() -> bool:
     if raw is not None and str(raw).strip() != '':
         return _truthy(str(raw))
     return (os.environ.get('LUMA_INSTANCE') or '').strip().lower() == 'test'
-
-
-def sock_candidates() -> List[str]:
-    """Ordered socket paths to try (env first, then defaults)."""
-    env = (os.environ.get(ENV_SOCK) or '').strip()
-    out: List[str] = []
-    if env:
-        out.append(env)
-    for p in DEFAULT_SOCK_CANDIDATES:
-        if p not in out:
-            out.append(p)
-    return out
 
 
 def resolve_sock() -> str:

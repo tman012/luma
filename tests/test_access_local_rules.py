@@ -37,19 +37,6 @@ def test_is_local(peer, headers, proxies, local):
     assert access.is_local_request(_req(peer, **headers), _S(trusted_proxies=proxies)) is local
 
 
-def test_spoofed_cf_connecting_ip_stays_remote_in_app(test_app):
-    import app.main
-    import app.user_auth as user_auth
-    user_auth.create_user('owner', '1234', is_admin=True)
-    c = test_app.test_client()
-    r = c.get('/api/auth/me', headers={'CF-Connecting-IP': '192.168.1.20'},
-              environ_base={'REMOTE_ADDR': '203.0.113.9'})
-    assert r.status_code == 401
-    r = c.get('/api/auth/me', headers={'CF-Connecting-IP': '192.168.1.20'},
-              environ_base={'REMOTE_ADDR': '172.21.0.1'})
-    assert r.status_code == 401
-
-
 def test_trusted_proxy_header_off_by_default():
     s = _S(trusted_proxies='172.20.0.0/16')
     r = _req('172.20.0.2', X_Client='192.168.1.30', X_Forwarded_For='198.51.100.7')
@@ -72,10 +59,8 @@ def test_no_home_wan_logic_left():
 
 
 @pytest.mark.parametrize('auth_required,peer,expected', [
-    ('disabled_local', '192.168.1.20', False),
     ('disabled_local', '203.0.113.9', True),
     ('enabled', '192.168.1.20', True),
-    (None, '192.168.1.20', False),   # nothing saved: disabled_local
     (None, '203.0.113.9', True),
     ('open', '192.168.1.20', True),  # legacy/unknown values fail closed
 ])

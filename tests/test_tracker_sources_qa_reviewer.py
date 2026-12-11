@@ -68,15 +68,6 @@ def test_passkey_in_details_link_never_reaches_the_owner(signed_in, env, where):
     assert PASSKEY not in r.get_data(as_text=True)
 
 
-def test_passkey_in_details_link_never_reaches_an_approved_user(test_app, env):
-    torznab(env['store'])
-    c = _member(test_app, approved=True)
-    env['mock'].set('t.example', R(body=rss_with_details('The Nut Job 2014 1080p WEB-DL', DL)))
-    r = c.get('/api/sources/all-results?title=The Nut Job&media_type=movie')
-    assert r.status_code == 200 and r.get_json()['releases']
-    assert PASSKEY not in r.get_data(as_text=True)
-
-
 # ------------------------------------------------------------------ item 2
 
 INTERNAL = ['http://127.0.0.1:9696/x.torrent', 'http://10.0.0.5/x.torrent', 'http://169.254.169.254/latest/meta-data/',
@@ -280,3 +271,12 @@ def test_real_path_grab_redirect_is_refused_and_nothing_is_sent(signed_in, env, 
     assert loc not in sent and not any(u.startswith(('http://169.254', 'http://127.', 'http://10.', 'https://cdn.', 'https://meta.'))
                                         for u in sent), (label, sent)
     assert env['qbit'].added == []
+
+
+def test_passkey_in_details_link_never_reaches_an_approved_user(test_app, env):
+    torznab(env['store'])
+    c = _member(test_app, approved=True)
+    env['mock'].set('t.example', R(body=rss_with_details('The Nut Job 2014 1080p WEB-DL', DL)))
+    r = c.get('/api/sources/all-results?title=The Nut Job&media_type=movie')
+    assert r.status_code == 200 and r.get_json()['releases']
+    assert PASSKEY not in r.get_data(as_text=True)

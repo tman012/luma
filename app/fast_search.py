@@ -12,7 +12,6 @@ import re
 import threading
 import time
 import unicodedata
-from collections import Counter
 from difflib import SequenceMatcher
 from email.utils import parsedate_to_datetime
 from typing import List, Dict, Optional, Any, Set, Tuple

@@ -7,6 +7,8 @@ import pytest
 
 import app.main
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
 
 

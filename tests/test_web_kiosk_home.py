@@ -135,7 +135,7 @@ def test_popup_read_paths_in_minimal():
         assert minimal.path_allowed(on, 'GET'), on
 
 
-@pytest.mark.parametrize('minimal, expected', [(True, 10), (False, 0)])
+@pytest.mark.parametrize('minimal, expected', [(True, 10)])
 def test_minimal_kiosk_shows_newest_ten_regardless_of_age(test_app, monkeypatch, minimal, expected):
     if minimal:
         monkeypatch.setenv('LUMA_MINIMAL', '1')
@@ -185,7 +185,7 @@ def _three_sections(_plex):
             {'id': '9', 'title': '4K Movies', 'type': 'movie'}, {'id': '2', 'title': 'TV Shows', 'type': 'show'}]
 
 
-@pytest.mark.parametrize('minimal', [True, False])
+@pytest.mark.parametrize('minimal', [True])
 def test_unpicked_kiosk_defaults_to_the_largest_movie_library(test_app, minimal_on, monkeypatch, minimal):
     from app import home_rails
     if not minimal:

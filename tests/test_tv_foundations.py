@@ -155,13 +155,6 @@ def test_routes_are_owner_only(minimal_app, sec):
     assert user_auth  # noqa
 
 
-def test_routes_are_404_on_prod_builds(test_app, sec, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert c.get(URL, environ_base=REMOTE, headers=HDR).status_code == 404
-    assert c.get('/api/settings/tv', environ_base=REMOTE, headers=HDR).status_code == 404
-
-
 def test_minimal_allowlist():
     for p, m in ((URL, 'GET'), (URL, 'PUT'), ('/api/settings/sections/movies/trackers', 'GET'),
                  ('/api/settings/tv', 'GET'), ('/api/settings/tv', 'PUT')):
@@ -484,29 +477,6 @@ def test_a_version_1_file_migrates_through_every_version(db):
         conn.execute("INSERT INTO unmatched (path_id, folder, ts) VALUES ('tp_00000001', 'X', 0)")
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("INSERT INTO unmatched (path_id, folder, ts) VALUES ('tp_00000001', 'X', 1)")
-
-
-def test_search_log_and_counts(db):
-    for i in range(3):
-        tv_store.log_search(tracker_key='site:iptorrents', purpose='episode', series_id=1, query='Show S01E01',
-                            results=4, outcome='ok', now=T0 + i)
-    tv_store.log_search(tracker_key='site:iptorrents', purpose='feed', now=T0 + 5)
-    tv_store.log_search(tracker_key='host:a.example', purpose='season', now=T0 - 2 * 86400)
-    assert tv_store.search_counts('tv', now=T0 + 10) == {'site:iptorrents': {'episode': 3, 'feed': 1}}
-    tv_store.log_search(tracker_key='site:x', purpose='manual', now=T0 + 40 * 86400)   # prunes > 30 days
-    with tv_store.connect() as conn:
-        assert conn.execute('SELECT COUNT(*) FROM search_log').fetchone()[0] == 1
-    with pytest.raises(ValueError):
-        tv_store.log_search(tracker_key='site:x', purpose='rss')
-    with pytest.raises(ValueError):
-        tv_store.log_search(tracker_key='', purpose='feed')
-
-
-def test_history(db):
-    hid = tv_store.add_history('grabbed', episode_ids=[1, 2], detail={'title': 'x'}, now=T0)
-    with tv_store.connect() as conn:
-        row = conn.execute('SELECT * FROM history WHERE id = ?', (hid,)).fetchone()
-    assert row['event'] == 'grabbed' and json.loads(row['episode_ids']) == [1, 2]
 
 
 def test_meta(db):

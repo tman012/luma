@@ -19,16 +19,6 @@ def _gr(now, n=1):
     return st
 
 
-def test_search_log_records_them_as_backlog_in_the_movies_section(eng):  # noqa: F811
-    now = at(2026, 10, 23, 10)
-    _gr(now, 2)
-    with tv_store.connect() as conn:
-        got = [tuple(r) for r in conn.execute('SELECT section, purpose, outcome FROM search_log ORDER BY id')]
-    assert got == [('movies', 'backlog', 'ok')] * 2
-    assert list(tv_store.search_counts('movies', now=now + 10).values()) == [{'backlog': 2}]
-    assert tv_store.search_counts('tv', now=now + 10) == {}
-
-
 def test_the_tv_lanes_are_unchanged(eng):  # noqa: F811
     now = at(2026, 10, 23, 10)
     tv_search.query_trackers('Show S01E01', 'episode', None, False, now, [IPT])

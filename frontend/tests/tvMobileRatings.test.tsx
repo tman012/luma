@@ -12,16 +12,6 @@ const OMDB = { imdb: { score: 8.7, votes: 1000 }, rotten_tomatoes_critic: { scor
 describe('shared TV ratings hook', () => {
   afterEach(() => { (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = undefined; vi.unstubAllGlobals(); });
 
-  it('fetches /api/ratings/<title>?year= and returns IMDb/RT/Metacritic (never TMDb); loading until then', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify(OMDB), { status: 200 }));
-    vi.stubGlobal('fetch', f);
-    const { result } = renderHook(() => useImdbRatingsState('Severance', 2022));
-    expect(result.current.loading).toBe(true);
-    await waitFor(() => expect(result.current.ratings?.imdb?.score).toBe(8.7));
-    expect(result.current.loading).toBe(false);
-    expect(result.current.ratings?.tmdb).toBeNull();
-    expect(String((f.mock.calls[0] as unknown[])[0])).toMatch(/\/api\/ratings\/Severance\?year=2022$/);
-  });
 
   it('no scores or an error is no ratings', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ imdb: null }), { status: 200 })));

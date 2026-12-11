@@ -35,8 +35,7 @@ catalogue.
 """
 
 import logging
-import os
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
@@ -194,101 +193,6 @@ def fetch_torrents() -> Optional[List[Dict[str, Any]]]:
     logger.error('tracker_files: qBittorrent unreadable after %d attempts',
                  _INFO_RETRIES + 1)
     return None
-
-
-def _entry_key(torrent: Dict[str, Any]) -> str:
-    """Top-level downloads entry a torrent's data lives under.
-
-    Basename rather than full path: the folder is keyed on names, and matching
-    on the basename keeps working if either side's path mapping is changed.
-    """
-    raw = torrent.get('content_path') or torrent.get('root_path') or torrent.get('name') or ''
-    return os.path.basename(str(raw).rstrip('/'))
-
-
-def by_entry(torrents: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Dict[str, Any]]]:
-    """Map top-level entry name -> attribution, or None if qBittorrent is down.
-
-    Each value carries the *set* of trackers backing that entry, not one key,
-    because a cross-seeded file is seeded on more than one tracker at once.
-    A caller freeing space "from tracker X" must not delete a file that is also
-    another tracker's seed, so it needs to see both — one key would hide it.
-    """
-    if torrents is None:
-        torrents = fetch_torrents()
-    if torrents is None:
-        return None
-
-    out: Dict[str, Dict[str, Any]] = {}
-    for t in torrents:
-        key = _entry_key(t)
-        if not key:
-            continue
-
-        tracker = classify(t)
-        hosts = announce_hosts(t)
-        unfinished = (t.get('progress') or 0) < 1.0 or t.get('state') in BUSY_STATES
-
-        rec = out.get(key)
-        if rec is None:
-            rec = out[key] = {
-                'trackers': set(),
-                'hosts': [],
-                'hashes': [],
-                'unclassified': False,
-                'unfinished': False,
-                'added_on': None,
-                'completion_on': None,
-                'size_bytes': 0,
-            }
-
-        if tracker:
-            rec['trackers'].add(tracker)
-        else:
-            # Recorded, not silently dropped: an entry with an unrecognised
-            # announce host must never pass as "belongs to my chosen tracker".
-            rec['unclassified'] = True
-        for h in hosts:
-            if h not in rec['hosts']:
-                rec['hosts'].append(h)
-        if t.get('hash'):
-            rec['hashes'].append(t['hash'])
-        rec['unfinished'] = rec['unfinished'] or unfinished
-        rec['size_bytes'] += int(t.get('size') or 0)
-
-        # Oldest wins for both dates — with a cross-seed, the earliest grab is
-        # when this data actually arrived on disk.
-        for field in ('added_on', 'completion_on'):
-            val = t.get(field)
-            if not val or val <= 0:
-                continue
-            if rec[field] is None or val < rec[field]:
-                rec[field] = val
-
-    return out
-
-
-def entry_trackers(record: Optional[Dict[str, Any]]) -> Set[str]:
-    """Tracker keys on an attribution record, tolerant of a missing record."""
-    if not record:
-        return set()
-    trackers = record.get('trackers')
-    return set(trackers) if trackers else set()
-
-
-def belongs_only_to(record: Optional[Dict[str, Any]], wanted: Set[str]) -> bool:
-    """True when every tracker behind an entry is in *wanted*.
-
-    "Only" rather than "any" on purpose. An entry cross-seeded on IPTorrents and
-    BeyondHD would satisfy "any IPTorrents", and deleting it to free IPTorrents
-    space would take out the BeyondHD seed as collateral. Requiring all of them
-    keeps a tracker-scoped cleanup scoped. An entry with an unrecognised
-    announce host never qualifies.
-    """
-    if not record or record.get('unclassified'):
-        return False
-    trackers = entry_trackers(record)
-    return bool(trackers) and trackers.issubset(wanted)
 
 
 # ---------------------------------------------------------------------------

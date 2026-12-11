@@ -36,18 +36,6 @@ def capped(cfg: Dict[str, Any]) -> bool:
     return not tt.is_generic(cfg.get('type'))
 
 
-def slot_free(cfg: Dict[str, Any], now: Optional[float] = None, guard=None) -> bool:
-    """A site tracker may take an automatic TV request: AUTO_MIN_GAP_S since its last one (v204a: no
-    daily cap). Always True for a generic indexer."""
-    if not capped(cfg):
-        return True
-    from app.tracker_guard import guard_key
-    g = guard or _guard()
-    now = time.time() if now is None else now
-    c = g.purpose_counts(guard_key(cfg), PURPOSE, now)
-    return not c['last'] or now - c['last'] >= SLOT_S
-
-
 def under_daily(cfg: Dict[str, Any], now: Optional[float] = None, guard=None) -> bool:
     """v204a (PM, Taylor): no daily cap, so always True (kept for callers)."""
     return True                 # v204a: no daily cap

@@ -219,11 +219,6 @@ _caps: Dict[Tuple[Any, str], Tuple[float, frozenset]] = {}
 _caps_lock = threading.Lock()
 
 
-def clear_caps() -> None:
-    with _caps_lock:
-        _caps.clear()
-
-
 def torznab_tv_params(cfg, request: Request = http_request) -> frozenset:
     """The params the tracker's tv-search supports (lowercase), from its caps; read once a day.
     A rate limit, ban or rejected key is raised (the guard backs off); any other bad answer means
@@ -637,11 +632,6 @@ def avz_id_rejected(cfg, which: str, value: str, title: str) -> bool:
     return ts is not None and time.time() - ts < AVZ_REJECTED_TTL_S
 
 
-def clear_avz_rejected_ids() -> None:
-    with _avz_lock:
-        _avz_rejected.clear()
-
-
 def _avz_get(cfg, request: Request, params: Dict[str, Any]):
     url = f'{_base(cfg)}/api/v1/jackett/torrents?{urlencode(params)}'
     resp = None
@@ -1044,3 +1034,13 @@ def search(cfg: Dict[str, Any], query: str, categories: List[int], limit: int = 
                                media_type=media_type)
     return client_for(cfg['type'])['search'](cfg, query, categories, limit, request,
                                              imdb_id=imdb_id, tmdb_id=tmdb_id)
+
+
+def clear_avz_rejected_ids() -> None:
+    with _avz_lock:
+        _avz_rejected.clear()
+
+
+def clear_caps() -> None:
+    with _caps_lock:
+        _caps.clear()

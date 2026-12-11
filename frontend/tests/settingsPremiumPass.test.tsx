@@ -90,10 +90,3 @@ describe('Settings premium pass: Connectors', () => {
   });
 });
 
-describe('Settings premium pass: no Contact Email anywhere in Settings', () => {
-  it('the old full-app Services tab has no Contact email field and does not save vapid_email', () => {
-    const src = readFileSync('src/pages/settings/ServicesTab.tsx', 'utf8');
-    expect(src).not.toMatch(/Contact email/i);
-    expect(src).not.toContain('vapid_email');
-  });
-});

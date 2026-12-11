@@ -7,10 +7,8 @@ Caches popular/seeded movies for fast loading
 import sqlite3
 import json
 import logging
-import os
 import threading
-import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import List, Dict, Optional
 from pathlib import Path
 

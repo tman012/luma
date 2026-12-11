@@ -178,6 +178,8 @@ def env(tmp_path, monkeypatch):
     fake_rename = types.ModuleType('app.auto_rename')
     fake_rename.auto_renamer = types.SimpleNamespace(track_download=lambda h, d: tracked.append((h, d)))
     monkeypatch.setitem(sys.modules, 'app.auto_rename', fake_rename)
+    from app import library_mover as _lm                 # v385: every movie grab is tracked by the library mover
+    monkeypatch.setattr(_lm, 'track', lambda h, d, name=None: tracked.append((h, d)))
     monkeypatch.setattr(app.main, '_record_origin', lambda origin, **kw: origins.append((origin, kw)))
     yield {'store': store, 'guard': guard, 'mock': mock, 'engine': engine, 'qbit': qbit,
            'tracked': tracked, 'origins': origins, 'settings': values}
@@ -530,19 +532,6 @@ def test_remote_signed_out_gets_401(test_app, env):
     assert env['mock'].calls == []
 
 
-def test_signed_in_user_without_approval_gets_403_and_approved_user_may_search(test_app, env):
-    torznab(env['store'])
-    _owner()
-    u = app.user_auth.create_user('guest', 'pin-7654321', is_admin=False)
-    c = test_app.test_client()
-    c.environ_base.update(LAN)
-    c.set_cookie(app.main.AUTH_COOKIE, app.user_auth.create_session(u['id']))
-    assert c.get('/api/sources/all-results?title=x&media_type=movie').status_code == 403
-    app.user_auth.save_user_settings(u['id'], {'plex_access_status': 'approved'})
-    env['mock'].set('t.example', R(body=rss(('The Nut Job 2014 1080p WEB-DL', DL))))
-    assert c.get('/api/sources/all-results?title=x&media_type=movie').status_code == 200
-
-
 def test_release_links_are_only_relative_paths(env):
     assert tracker_sources.release_token('/api/trackers/release/' + 'a' * 32) == 'a' * 32
     assert tracker_sources.release_token('/api/trackers/release/../x') == ''
@@ -595,3 +584,16 @@ def test_site_type_grab_rate_limit_does_not_key_the_address(signed_in, env):
     assert _grab(signed_in, rel['download_url']).status_code == 429
     assert env['guard'].blocked(ip_key(ADDRS['ipt.example'][0])) is None
     assert env['guard'].blocked('site:iptorrents')[1] == 'rate'
+
+
+def test_signed_in_user_without_approval_gets_403_and_approved_user_may_search(test_app, env):
+    torznab(env['store'])
+    _owner()
+    u = app.user_auth.create_user('guest', 'pin-7654321', is_admin=False)
+    c = test_app.test_client()
+    c.environ_base.update(LAN)
+    c.set_cookie(app.main.AUTH_COOKIE, app.user_auth.create_session(u['id']))
+    assert c.get('/api/sources/all-results?title=x&media_type=movie').status_code == 403
+    app.user_auth.save_user_settings(u['id'], {'plex_access_status': 'approved'})
+    env['mock'].set('t.example', R(body=rss(('The Nut Job 2014 1080p WEB-DL', DL))))
+    assert c.get('/api/sources/all-results?title=x&media_type=movie').status_code == 200

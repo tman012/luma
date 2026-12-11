@@ -38,14 +38,7 @@ def api_key() -> str:
         key = ''
     if key:
         return key
-    from app import minimal
-    if minimal.enabled():
-        return ''
-    try:
-        from app.config import Config
-        return str(getattr(Config, 'OMDB_API_KEY', '') or '').strip()
-    except Exception:                  # noqa: BLE001
-        return ''
+    return ''
 
 
 def lookup(imdb_id: str, key: str, timeout: float = 15) -> Optional[Dict[str, Any]]:

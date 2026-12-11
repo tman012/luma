@@ -35,14 +35,6 @@ describe('v340: search opens a title exactly like Home', () => {
     expect(openIds(undefined, 9)).toEqual({ ratingKey: 9, tmdbId: undefined });
   });
 
-  it('every search surface takes its ids from resultIds/openIds (no ratingKey + tmdbId pair)', () => {
-    for (const f of ['components/search/HomeSearchPalette.tsx', 'components/search/HomeSearchR3.tsx', 'components/search/KioskSearch.tsx',
-      'components/search/SearchShelf.tsx', 'components/mobile/MobileSearchOverlay.tsx']) {
-      const c = src(f);
-      expect(c, f).toMatch(/resultIds\(item\)/);
-      expect(c, f).not.toMatch(/isOwned && (rk|item\.rating_key|credit\.rating_key)\) \?/);
-    }
-  });
 
   it('one backdrop src per hero, faded in once when it paints (v341: no seed handoff left, the hero mounts at the reveal)', () => {
     const a = render(<BackdropHero backdropUrl="/bd.jpg" effects={fx} phase="visible" instant />);

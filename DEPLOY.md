@@ -34,39 +34,23 @@ read-only or wrongly owned mount fails the deploy instead of logging
 
 ## Reverse proxy
 
-`security.trusted_proxies` starts empty, so `X-Forwarded-For` is ignored and
-every proxied request looks like it comes from the proxy. Behind a reverse
-proxy, set it (Settings, or `security.trusted_proxies` in settings.json,
-comma-separated) or LAN users get 401:
-
-- proxy on the same host with host networking (for example Caddy):
-  `127.0.0.1/32, ::1/128`
-- otherwise: the proxy's own IP as a single address (`/32` or `/128`)
-
+`security.trusted_proxies` starts as `127.0.0.1/32, ::1/128` (a proxy on the same host). Any other proxy:
+add its own IP as a single address (`/32` or `/128`) in Settings > Security, or every client looks like the proxy.
 List only proxies you control.
 
-The proxy must also pass the original `Host` (or `X-Forwarded-Host`): Luma
-uses it to tell the main site from the request-portal host name and LAN names
-from public ones. Caddy's `reverse_proxy` keeps the client's `Host` and sets
-`X-Forwarded-For` / `X-Forwarded-Host` by default; don't override them with
-`header_up Host {upstream_hostport}`. Example (replace the placeholders; with
-host networking Luma listens on the host's port):
+The proxy must pass the original `Host` (or `X-Forwarded-Host`). Caddy's `reverse_proxy` keeps the client's `Host`
+and sets `X-Forwarded-For` / `X-Forwarded-Host` by default; don't override them with
+`header_up Host {upstream_hostport}`.
 
 ```caddyfile
-luma.example.com, requests.example.com {
-    reverse_proxy 127.0.0.1:<luma port> {
-        header_up Host {host}
-        header_up X-Forwarded-Host {host}
-    }
+luma.example.com {
+    reverse_proxy 127.0.0.1:5002
 }
 ```
 
-Then set `security.trusted_proxies` to `127.0.0.1/32, ::1/128` and
-`request_portal.hostname` to the portal name.
-
 ## HTTPS on the plain-HTTP port
 
-Gunicorn serves plain HTTP on the Luma port (5001 by default). Browsers that
+Gunicorn serves plain HTTP on the Luma port (5001 inside the container). Browsers that
 try https:// first used to hang there until timeout. The worker class in
 gunicorn.conf.py (app.tls_guard.TLSRejectingThreadWorker, a gthread worker)
 now closes a connection right away when its first bytes are a TLS
@@ -78,46 +62,15 @@ Strict-Transport-Security; keep it that way.
 ## First deploy / upgrade
 
 ```bash
-mkdir -p data cache
-docker compose up -d --build
+GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build
 ```
+
+`GIT_SHA` is baked into the image and reported by `/api/version`.
 
 Clear the hero image cache (it is rebuilt on the next start):
 
 ```bash
-docker compose stop luma && rm -rf cache/hero && docker compose start luma
+docker compose exec luma rm -rf /app/cache/hero && docker compose restart luma
 ```
 
-Backup: `tar czf luma-data.tgz data` (the cache folder can be rebuilt).
-
-## Fresh-install test build (luma-test, port 5002)
-
-`docker-compose.test.yml` runs a second, empty Luma with `LUMA_MINIMAL=1`:
-Get Started (Plex sign-in, server pick, Set password, access), sign-in and the
-main screen. No background threads start, and every other route returns 404.
-
-```bash
-GIT_SHA=$(git rev-parse HEAD) docker compose -p luma-test -f docker-compose.test.yml up -d --build
-```
-
-`GIT_SHA` is baked into the image and reported by `/api/version` (`git`);
-without it the build reports `unknown`.
-
-- Container `luma-test`, image tag `luma:minimal-test` (never `luma:latest`).
-- Bridge network, published as `5002:5001`: open `http://<server LAN IP>:5002`
-  from any device on the LAN (LAN access is intended). It does not use the
-  host network, so it cannot collide with production on 5001.
-- Every request needs sign-in, LAN and loopback included: minimal mode never
-  treats any address as the implicit owner, and Get Started sets sign-in to
-  required. Behind Docker's NAT clients appear as the bridge gateway
-  (172.x); leave trusted proxies empty unless a reverse proxy sits in front.
-- Its own named volumes `luma-test_luma-test-data` and
-  `luma-test_luma-test-cache`. No `.env`, host data folder, media folders,
-  ADB keys or Plex database are mounted.
-- Start over from an empty install:
-  `docker compose -p luma-test -f docker-compose.test.yml down -v`.
-- Production (`docker compose up` in the production folder, port 5001) is not
-  affected; always pass `-p luma-test -f docker-compose.test.yml` for the test
-  build.
-
-With `LUMA_MINIMAL` unset, Luma runs exactly as before.
+Back up the data folder (or the `luma-data` volume); the cache can be rebuilt.

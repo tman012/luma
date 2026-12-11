@@ -9,6 +9,7 @@ declare global {
   }
 }
 
+/** v385: Luma has one mode; kept so callers compile until they're simplified. */
 export function isMinimal(): boolean {
-  return typeof window !== 'undefined' && window.__LUMA_MINIMAL__ === true;
+  return true;
 }

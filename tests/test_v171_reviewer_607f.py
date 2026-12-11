@@ -167,44 +167,6 @@ def test_tracker_and_plex_parses_keep_forbid_dtd(no_network, doc):
         safe_xml.fromstring(doc)
 
 
-def test_only_the_news_route_uses_the_dtd_tolerant_parser():
-    users = []
-    for f in APP.rglob('*.py'):
-        if f.name == 'safe_xml.py':
-            continue
-        tree = ast.parse(f.read_text(encoding='utf-8'))
-        for fn in ast.walk(tree):
-            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for node in ast.walk(fn):
-                    if isinstance(node, ast.Attribute) and node.attr == 'fromstring_news':
-                        users.append((f.name, fn.name))
-            elif isinstance(fn, ast.ImportFrom) and any(a.name == 'fromstring_news' for a in fn.names):
-                users.append((f.name, 'import'))
-    assert sorted(set(users)) == [('main.py', 'get_news')]
-
-
-def test_news_route_reads_an_rss091_feed(client, monkeypatch):  # noqa: F811
-    app.main._news_cache.clear()
-    app.main.settings.update({'ui': {'daily_kiosk': {'news': {'enabled': True, 'feed_url': 'https://news.example/rss',
-                                                               'feed_name': 'Old news'}}}})
-
-    from app import outbound_guard
-    seen = []
-
-    def fetch(url, **k):                                  # v173: the feed goes through outbound_guard.fetch
-        seen.append(url)
-        return outbound_guard.Response(url, 200, {}, RSS091)
-    monkeypatch.setattr(outbound_guard, 'fetch', fetch)
-    monkeypatch.setattr(requests, 'get', lambda *a, **k: pytest.fail('news must not use requests.get'))
-    c = _owner_client(client)
-    r = c.get('/api/news', environ_base={'REMOTE_ADDR': '192.168.1.20'})
-    assert r.status_code == 200, r.get_data(as_text=True)
-    titles = [i.get('title') for i in (r.get_json().get('items') or r.get_json().get('headlines') or [])]
-    assert titles[:2] == ['Headline one', 'Headline two']
-    assert seen == ['https://news.example/rss']
-    app.main._news_cache.clear()
-
-
 # ------------------------------------------------------------------ 5) movie adds on test are scoped
 
 class QbitAdapter(HTTPAdapter):
@@ -337,9 +299,3 @@ def test_a_write_guard_refusal_is_a_403_not_a_client_error(client, net, test_qbi
     assert test_qbit.added == []
 
 
-def test_prod_movie_add_is_unchanged(client, net, test_qbit, monkeypatch):  # noqa: F811
-    monkeypatch.setenv('LUMA_INSTANCE', 'prod')
-    _owner(client)
-    r = _post(client, 'magnet:?xt=urn:btih:' + H)
-    assert r.status_code == 200, r.get_json()
-    assert test_qbit.added == [{'urls': 'magnet:?xt=urn:btih:' + H, 'category': 'luma', 'autoTMM': 'false'}]

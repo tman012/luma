@@ -11,11 +11,8 @@ import time
 import shutil
 import logging
 import requests
-import queue
 import threading
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
-from pathlib import Path
+from typing import Dict, List, Optional
 from dataclasses import dataclass, asdict, fields
 from app.config import Config
 from app.movie_library import MovieLibrary  # Import MovieLibrary for real-time updates
@@ -1498,18 +1495,6 @@ class AutoRenamer:
                                 except Exception:
                                     pass
 
-                                # Check for pending Telegram notification requests
-                                try:
-                                    from app.pending_requests import check_and_notify
-                                    check_and_notify(
-                                        media_type='movie',
-                                        tmdb_id=download_info.tmdb_id,
-                                        season=None,
-                                        episode=None,
-                                        episode_title=None,
-                                    )
-                                except Exception as e:
-                                    logger.warning(f"Pending request check error: {e}")
                             else:
                                 logger.warning(f"⚠️ Could not add to library database: {os.path.basename(destination)}")
                         except Exception as e:
@@ -1890,15 +1875,6 @@ class AutoRenamer:
 
 # Singleton instance
 auto_renamer = AutoRenamer()
-
-def start_monitor_thread():
-    """Start the monitoring thread"""
-    from app import instance as _instance
-    if not _instance.writes_allowed('auto_rename'):   # LUMA_INSTANCE=test: off unless opted in
-        return None
-    monitor_thread = threading.Thread(target=auto_renamer.monitor_loop, daemon=True)
-    monitor_thread.start()
-    logger.info("Auto-rename monitor thread started")
 
 
 def _link_tv_file(path: str) -> None:

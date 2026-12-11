@@ -634,7 +634,7 @@ def start_plex_server():
             return jsonify({'error': str(e)}), 409
     from app import minimal
     # A minimal (test) build never opens local addresses: every request signs in.
-    _cfg['settings'].update({'security': {'auth_required': 'enabled' if minimal.enabled() else 'disabled_local'}})
+    _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
     plex_id = str(account.get('id') or '')
     st.update(server_name=server['name'], admin_via_start=True, completed=False, pin_set=False,
               password_set=False, owner_uid=user['id'], owner_plex_id=plex_id)
@@ -731,7 +731,7 @@ def start_skip():
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
         from app import minimal
-        _cfg['settings'].update({'security': {'auth_required': 'enabled' if minimal.enabled() else 'disabled_local'}})
+        _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
         st = {'admin_via_start': True, 'completed': False, 'pin_set': False, 'password_set': True,
               'owner_uid': user['id'], 'owner_plex_id': '', 'server_name': '', 'plex_skipped': True}
         _save_state(st)

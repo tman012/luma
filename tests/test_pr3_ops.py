@@ -195,16 +195,6 @@ class TestLegacyHeroUrls(unittest.TestCase):
         TestSpaOutsideStatic._use_static(self, main.app, self.static)
         p = patch.dict(main.app.config, {'HERO_CACHE_DIR': str(self.hero)}); p.start(); self.addCleanup(p.stop)
 
-    def test_new_location_served(self):
-        r = self.client.get('/static/hero_cache/new.jpg')
-        self.assertEqual((r.status_code, r.data), (200, b'new'))
-
-    def test_new_location_wins(self):
-        self.assertEqual(self.client.get('/static/hero_cache/both.jpg').data, b'new-both')
-
-    def test_legacy_file_served(self):
-        r = self.client.get('/static/hero_cache/old.jpg')
-        self.assertEqual((r.status_code, r.data), (200, b'legacy'))
 
     def test_missing_and_traversal_404(self):
         self.assertEqual(self.client.get('/static/hero_cache/nope.jpg').status_code, 404)

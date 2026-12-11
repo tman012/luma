@@ -108,13 +108,11 @@ def test_seeded_from_the_saved_export(ms, monkeypatch):
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
     d = _req(ms, 'get', API).get_json()
     by = {p['name']: p for p in d['profiles']}
-    assert len(by) == 9 and set(by) >= {'Any', 'SD', 'HD-720p', 'HD-1080p', 'Ultra-HD', 'HD - 720p/1080p', 'TFlix',
-                                         '1080p Remux', '2160p Remux'}
-    assert [p['name'] for p in d['profiles'] if p['default']] == ['TFlix']
+    assert len(by) == 8 and set(by) == {'Any', 'SD', 'HD-720p', 'HD-1080p', 'Ultra-HD', 'HD - 720p/1080p',
+                                        '1080p Remux', '2160p Remux'}       # v385: Radarr's standard set, no TFlix
+    assert [p['name'] for p in d['profiles'] if p['default']] == ['HD-1080p']
     remux = by['2160p Remux']
     assert [i['id'] for i in remux['items'] if i['allowed']] == ['2160p-remux'] and remux['cutoff'] == '2160p-remux'
     assert (remux['min_mb_per_min'], remux['max_mb_per_min']) == (33.17, None)
-    assert (by['TFlix']['cutoff'], by['TFlix']['max_mb_per_min']) == ('1080p-bluray', 100)
-    assert [(t['id'], t['enabled']) for t in d['trackers']] == [(2, True), (1, True)]   # PHD (25) before BHD (40)
     raw = movie_settings.SEED_FILE.read_text().lower()
     assert 'http' not in raw and 'key' not in raw and 'password' not in raw

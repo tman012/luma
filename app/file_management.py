@@ -321,20 +321,6 @@ def _base_browse_roots() -> List[str]:
     return [r.strip() for r in re.split(r'[:,]', raw) if r.strip()] if raw else list(DEFAULT_BROWSE_ROOTS)
 
 
-def inside_browse_roots(real: str) -> bool:
-    """*real* is inside LUMA_BROWSE_ROOTS (else /media): where the folder
-    picker starts. Library paths themselves don't count, so a new path can't
-    vouch for itself."""
-    for c in _base_browse_roots():
-        p, err = clean_abs_path(c)
-        if err:
-            continue
-        root = os.path.realpath(p)
-        if not blocked(root) and (real == root or _under(real, root)):
-            return True
-    return False
-
-
 def browse_roots() -> List[str]:
     """Real paths the folder picker may show: LUMA_BROWSE_ROOTS (':' or ','
     separated absolute paths, else /media), the downloads folder, and every
@@ -876,8 +862,6 @@ def _guard():
     """None when the caller may use these routes; else an error response.
     Minimal builds only (prod keeps its own Media Paths), owner only."""
     from app import minimal
-    if not minimal.enabled():
-        return jsonify({'error': 'Not found'}), 404
     _user, err = _cfg['owner_or_error']()
     return err
 

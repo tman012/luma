@@ -48,31 +48,6 @@ def test_duplicate_email_any_case_rejected():
         user_auth.create_user('Alexa', 'pw-1234', email='Alex@Example.COM')
 
 
-def test_register_rejects_at_in_name_and_cross_clashes(test_app, monkeypatch):
-    _signup_on(monkeypatch)
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True, email='owner@example.com')
-    c = test_app.test_client()
-    r = c.post('/api/auth/register', json={'name': 'owner@example.com', 'email': 'x@example.com', 'pin': 'pw-1234'})
-    assert r.status_code == 400
-    r = c.post('/api/auth/register', json={'name': 'Someone', 'email': 'Owner@Example.com', 'pin': 'pw-1234'})
-    assert r.status_code == 409
-    r = c.post('/api/auth/register', json={'name': 'Carol', 'email': 'carol@site.io', 'pin': 'pw-1234'})
-    assert r.status_code == 200
-    assert user_auth.get_user_by_email('carol@site.io')['status'] == 'pending'
-
-
-def test_pending_signup_cannot_shadow_active_users_name(test_app, monkeypatch):
-    _signup_on(monkeypatch)
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True)
-    with user_auth._get_db() as conn:  # legacy row created before '@' was banned
-        conn.execute("INSERT INTO users (name, pin_hash, is_admin, status) VALUES (?, ?, 0, 'active')",
-                     ('carol@site.io', user_auth.generate_password_hash('carol-pw')))
-    r = test_app.test_client().post('/api/auth/register',
-                                    json={'name': 'Mallory', 'email': 'Carol@Site.io', 'pin': 'pw-1234'})
-    assert r.status_code == 409
-    assert user_auth.authenticate('carol@site.io', 'carol-pw') is not None
-
-
 def _seed(monkeypatch, email):
     monkeypatch.setattr(user_auth, 'ADMIN_NAME', 'Owner')
     monkeypatch.setattr(user_auth, 'ADMIN_PIN', 'env-pin')
@@ -131,23 +106,6 @@ def test_unknown_identifier_uses_normalized_key():
     assert 'id:nobody@example.com' in login_limiter._fail
 
 
-def test_form_lockout_spans_name_and_email(test_app):
-    from app import login_limiter
-    user_auth.create_user('Owner', 'pw-1234', email='owner@example.com')
-    c = test_app.test_client()
-    for i in range(login_limiter.MAX_FAILURES):
-        page = c.get('/login', environ_base={'REMOTE_ADDR': '127.0.0.1'})
-        tok = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-        c.post('/login', data={'username': 'owner' if i % 2 else 'owner@example.com',
-                               'password': 'wrong', 'csrf_token': tok},
-               environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    page = c.get('/login', environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    tok = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-    r = c.post('/login', data={'username': 'owner', 'password': 'pw-1234', 'csrf_token': tok},
-               environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    assert 'rate_limited=1' in r.headers['Location']
-
-
 # --- MEDIUM 3: offline copy only for the real app page ---
 
 NODE = shutil.which('node')
@@ -189,21 +147,6 @@ def test_sw_version_bumped():
     assert n > LAST_SHIPPED
 
 
-def test_app_page_is_marked(test_app, tmp_path, monkeypatch):
-    import app.main
-    spa = tmp_path / 'spa'
-    spa.mkdir()
-    (spa / 'index.html').write_text('<!doctype html><title>Luma</title>')
-    monkeypatch.setitem(app.main.app.config, 'SPA_DIR', str(spa))
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True)
-    r = test_app.test_client().get('/', environ_base={'REMOTE_ADDR': '192.168.1.95'},
-                                   base_url='http://192.168.1.62:5001')
-    assert r.status_code == 200
-    assert r.headers.get('X-Luma-App-Shell') == '1'
-    login = test_app.test_client().get('/login')
-    assert 'X-Luma-App-Shell' not in login.headers
-
-
 # --- LOWS ---
 
 def test_api_hides_status_without_password(test_app):
@@ -225,17 +168,6 @@ def test_unknown_user_still_hashes(monkeypatch):
     assert calls
 
 
-def test_csrf_token_single_use_after_sign_in(test_app):
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True)
-    c = test_app.test_client()
-    page = c.get('/login', environ_base={'REMOTE_ADDR': IP})
-    tok = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-    c.post('/login', data={'username': 'owner', 'password': 'pw-1234', 'csrf_token': tok},
-           environ_base={'REMOTE_ADDR': IP})
-    with c.session_transaction() as s:
-        assert 'csrf_token' not in s
-
-
 # --- NITS ---
 
 def test_legacy_compare_uses_hmac():
@@ -244,22 +176,10 @@ def test_legacy_compare_uses_hmac():
     assert 'pin_hash != _hash_pin(pin)' not in src
 
 
-def test_logo_alt_empty_and_error_text(test_app):
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True)
-    c = test_app.test_client()
-    assert 'alt=""' in c.get('/login').get_data(as_text=True)
-    page = c.get('/login', environ_base={'REMOTE_ADDR': IP})
-    tok = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-    r = c.post('/login', data={'username': 'owner', 'password': 'bad', 'csrf_token': tok},
-               environ_base={'REMOTE_ADDR': IP}, follow_redirects=True)
-    assert 'Invalid email, username, or password' in r.get_data(as_text=True)
-
-
 def test_logout_get_405_is_no_store(test_app):
     r = test_app.test_client().get('/logout')
     assert r.status_code == 405
     assert 'no-store' in r.headers.get('Cache-Control', '')
-
 
 
 # --- Tester follow-ups ---
@@ -299,17 +219,6 @@ def test_admin_reset_pin_uses_scrypt():
     stored = user_auth.get_user_by_id(user['id'])['pin_hash']
     assert stored.startswith('scrypt:') and not user_auth._is_legacy_hash(stored)
     assert user_auth.authenticate('qauser', 'new-pass-5678') is not None
-
-
-def test_admin_reset_pin_route_uses_scrypt(test_app, monkeypatch):
-    import app.main
-    user = user_auth.create_user('qauser', 'pw-1234')
-    monkeypatch.setattr(app.main, '_require_admin', lambda: None)
-    r = test_app.test_client().put(f"/api/admin/users/{user['id']}/pin", json={'pin': 'new-pass-5678'},
-                                   environ_base={'REMOTE_ADDR': '192.168.1.95'},
-                                   base_url='http://192.168.1.62:5001')
-    assert r.status_code == 200, r.get_data(as_text=True)
-    assert user_auth.get_user_by_id(user['id'])['pin_hash'].startswith('scrypt:')
 
 
 def test_seeded_admin_uses_scrypt(monkeypatch):

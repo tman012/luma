@@ -5,7 +5,6 @@ GET  /api/rails/what-youre-missing                       today's slate (signed-i
 POST /api/rails/what-youre-missing/dismiss   {tmdb_id}   hide a film for good -> {ok, ..., rail}
 POST /api/rails/what-youre-missing/restore   {tmdb_id}   undo a dismissal -> {ok, ..., dismissed}
 POST /api/rails/what-youre-missing/refresh               v384: rebuild the Missing movies list (background, 202)
-GET  /api/rails/what-youre-missing/dismissed             debug list (not on the minimal allowlist)
 GET  /api/rails/what-youre-missing/all                   v379: the full list (automation/wym_full.py), read-only
 
 Settings (minimal builds only, like Genre roulette):
@@ -36,8 +35,7 @@ URL = '/api/settings/automation/what-youre-missing'
 
 
 def _minimal() -> bool:
-    from app import minimal
-    return minimal.enabled()
+    return True                                          # v385: Luma has one mode
 
 
 def _signed_in_owner():
@@ -166,18 +164,6 @@ def rail_refresh():
     if not wym_full.rebuild_soon():
         return _out({'ok': False, 'error': 'Already rebuilding', 'status': daily_missing.status()}, 409)
     return _out({'ok': True, 'status': daily_missing.status()}, 202)
-
-
-@bp.route(RAIL + '/dismissed', methods=['GET'])
-def rail_dismissed():
-    err = _signed_in()
-    if err:
-        return err
-    try:
-        return jsonify(daily_missing.list_dismissed())
-    except Exception as e:                               # noqa: BLE001
-        logger.error("What you're missing dismissed list error: %s", type(e).__name__)
-        return jsonify({'tmdb_ids': [], 'count': 0, 'error': "Couldn't load"}), 500
 
 
 # ------------------------------------------------------------------ settings

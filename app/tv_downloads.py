@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import stat
 import threading
 import time
@@ -170,12 +169,6 @@ def _episodes(sid: int, name: str, rel_path: str) -> Tuple[Optional[int], List[i
             'SELECT episode_number FROM episodes WHERE series_id = ? AND season_number = ?', (sid, r.season))}
     eps = [e for e in r.episodes if e in have]
     return (r.season, eps) if eps and len(eps) == len(r.episodes) else (None, [])
-
-
-def _is_daily(sid: Optional[int]) -> bool:
-    with tv_store.connect() as conn:
-        r = conn.execute('SELECT series_type FROM series WHERE id = ?', (sid,)).fetchone()
-    return bool(r) and r['series_type'] == 'daily'
 
 
 def _daily_episodes(sid: int, air_date: str) -> Tuple[Optional[int], List[int]]:
@@ -717,7 +710,6 @@ def _no_import(h: str, name: Optional[str]) -> Optional[str]:
     if _unmonitored_release(name):
         return UNMONITORED
     return None
-
 
 
 NOTIFY_KEY = 'tvnotify:'

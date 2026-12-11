@@ -207,15 +207,9 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "timeout":  {"type": "integer", "default": 90,     "sensitive": False, "description": "Request timeout in seconds"},
         },
     },
-    "request_portal": {
+    "setup": {
         "_type": "object",
-        "enabled":           {"type": "boolean", "default": False, "sensitive": False, "description": "Enable the request page (/request)"},
-        "password_hash":     {"type": "string",  "default": "",    "sensitive": True,  "description": "Hash of the shared request-page password"},
-        "password_version":  {"type": "integer", "default": 1,     "sensitive": False, "description": "Bumped when the password changes (signs requesters out)", "min": 1},
-        "movie_profile":     {"type": "string",  "default": "",    "sensitive": False, "description": "Radarr quality profile name for requests (blank = app's default)"},
-        "tv_profile":        {"type": "string",  "default": "",    "sensitive": False, "description": "Sonarr quality profile name for requests (blank = app's default)"},
-        "hostname":          {"type": "string",  "default": "",    "sensitive": False, "description": "Dedicated hostname that serves only the request page"},
-        "exclude_libraries": {"type": "array",   "default": [],    "sensitive": False, "description": "Plex libraries hidden from requester availability checks"},
+        "checklist_hidden": {"type": "boolean", "default": False, "sensitive": False, "description": "The owner hid Home's Finish setting up card"},
     },
     "security": {
         "_type": "object",
@@ -228,7 +222,7 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
         "session_secret": {"type": "string", "default": "", "sensitive": True,
                           "description": "Secret key for session signing (auto-generated on first run)"},
         "trusted_proxies": {"type": "string",
-                            "default": "127.0.0.1/32, ::1/128, 172.16.0.0/12, 192.168.32.0/20",
+                            "default": "127.0.0.1/32, ::1/128",
                             "sensitive": False,
                             "description": "Reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are believed (comma-separated IPs or CIDRs). Default covers loopback and Docker bridges used when Caddy (host network) reverse_proxies to a published container port."},
         "hostnames": {"type": "string", "default": "", "sensitive": False,
@@ -667,20 +661,6 @@ def _coerce_env_value(raw: str, schema_node: dict) -> Any:
         # Env vars that are arrays are unlikely but handle comma-separated
         return [s.strip() for s in raw.split(",") if s.strip()]
     return raw  # string
-
-
-def _collect_sensitive_paths(schema: dict, prefix: str = "") -> List[str]:
-    """Return a list of dotted paths that are marked sensitive."""
-    paths: List[str] = []
-    for key, value in schema.items():
-        if key.startswith("_"):
-            continue
-        full = f"{prefix}.{key}" if prefix else key
-        if isinstance(value, dict) and value.get("_type") == "object":
-            paths.extend(_collect_sensitive_paths(value, full))
-        elif isinstance(value, dict) and value.get("sensitive"):
-            paths.append(full)
-    return paths
 
 
 def _set_nested(data: dict, dotted_path: str, value: Any) -> None:
@@ -1652,12 +1632,9 @@ def _migrate_tracker_search_settings(data: dict) -> bool:
     return True
 
 
-
-# Prod Caddy-on-host trusts loopback; Docker publishes the app on a bridge
-# (default 172.16/12, this host also uses 192.168.32.0/20). Empty trusted_proxies
-# left Flask scheme=http behind HTTPS Caddy → CSRF Origin mismatch on POST
-# /api/push/subscribe (and every other cookie-auth state-changing API).
-_DEFAULT_TRUSTED_PROXIES = '127.0.0.1/32, ::1/128, 172.16.0.0/12, 192.168.32.0/20'
+# A reverse proxy on the same host (loopback). v385: a proxy elsewhere (another container, another machine)
+# is added under Settings: trusting whole Docker ranges by default would let any container claim a client address.
+_DEFAULT_TRUSTED_PROXIES = '127.0.0.1/32, ::1/128'
 
 
 def _migrate_seed_trusted_proxies(data: dict, existing: bool = False) -> bool:
@@ -1748,10 +1725,6 @@ def _run_all_migrations(data: dict, data_dir=None, existing: bool = False) -> bo
 # SettingsManager
 # ---------------------------------------------------------------------------
 
-def _minimal_tmdb_locked(data: dict) -> bool:
-    from app import minimal
-    return minimal.enabled() and _get_nested(data, 'apis.tmdb.connector_saved', False) is not True
-
 
 # Minimal builds: values that count only once saved in Settings > Connectors.
 _MINIMAL_CONNECTOR_GATED = {
@@ -1770,7 +1743,7 @@ def _minimal_gated(data: dict, dotted_path: str):
     if not gate:
         return False, None
     from app import minimal
-    if minimal.enabled() and _get_nested(data, gate[0], False) is not True:
+    if _get_nested(data, gate[0], False) is not True:
         return True, gate[1]
     return False, None
 

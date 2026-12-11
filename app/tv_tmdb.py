@@ -62,10 +62,6 @@ def init(*, get_key: Callable[[], str], session_factory: Callable = requests.Ses
     _cfg.update(get_key=get_key, session_factory=session_factory, cache=cache)
 
 
-def has_key() -> bool:
-    return bool(_key())
-
-
 def _key() -> str:
     try:
         return str((_cfg.get('get_key') or (lambda: ''))() or '').strip()
@@ -266,12 +262,6 @@ def _cached(key: str, fetch: Callable[[], Any]) -> Any:
     return value
 
 
-def clear_cache() -> None:
-    from app import tv_store
-    with tv_store.write() as conn:
-        conn.execute('DELETE FROM tmdb_cache')
-
-
 def _int(v: Any) -> Optional[int]:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
@@ -384,3 +374,9 @@ def episode_groups(tmdb_id: int) -> List[Dict[str, Any]]:
 def episode_group(group_id: str) -> Optional[Dict[str, Any]]:
     gid = requests.utils.quote(str(group_id), safe='')
     return _cached(f'group|{gid}', lambda: _get(f'/tv/episode_group/{gid}'))
+
+
+def clear_cache() -> None:
+    from app import tv_store
+    with tv_store.write() as conn:
+        conn.execute('DELETE FROM tmdb_cache')

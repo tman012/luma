@@ -45,7 +45,6 @@ free the space it says it freed.
 
 import json
 import logging
-import os
 import threading
 import time
 from datetime import date, datetime
@@ -61,7 +60,7 @@ _DEFAULT_RECLAIM_GB = 100
 _DEFAULT_CHECK_MINUTES = 15
 _DEFAULT_DAILY_CAP_GB = 500
 # IPTorrents. Keys, not labels — see tracker_files.TRACKERS.
-_DEFAULT_TRACKERS = ('ipt',)
+_DEFAULT_TRACKERS: tuple = ()               # v385: none preset; the owner picks them
 
 _MAX_LOG_ENTRIES = 200
 
@@ -96,7 +95,7 @@ def _legacy(settings) -> Dict[str, Any]:
     raw = settings.get(p + 'trackers', None)
     if isinstance(raw, str):
         raw = raw.split(',')
-    trackers = [str(t).strip() for t in raw if str(t).strip()] if isinstance(raw, (list, tuple)) else ['ipt']
+    trackers = [str(t).strip() for t in raw if str(t).strip()] if isinstance(raw, (list, tuple)) else []
     return {**dg_store.defaults(),
             'enabled': bool(settings.get(p + 'enabled', False)),
             'min_free_gb': _int_setting(settings, p + 'min_free_gb', 150, 1, 10_000),

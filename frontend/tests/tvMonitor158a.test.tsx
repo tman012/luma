@@ -240,13 +240,6 @@ function Detail({ tmdbId }: { tmdbId: number }) {
 }
 
 describe('detail toggles', () => {
-  it('nothing outside the Luma TV build or for a show not in the library', async () => {
-    handler = url => (url === '/api/settings/tv/shows/by-tmdb/700' ? res(VIEW) : null);
-    render(<Detail tmdbId={700} />);
-    await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByTestId('tv-mon-series')).toBeNull();
-    expect(calls).toEqual([]);
-  });
 
   it('series / season / episode bookmarks reflect tv.db and PUT their own route', async () => {
     (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;

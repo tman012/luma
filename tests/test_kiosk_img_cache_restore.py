@@ -16,6 +16,8 @@ import requests
 import app.main as main
 import app.user_auth as user_auth
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 ROOT = Path(__file__).resolve().parent.parent
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
 WAN = {'REMOTE_ADDR': '203.0.113.9'}
@@ -109,12 +111,6 @@ def accounts(test_app):
     user_auth.init_db()
     user_auth.create_user('owner', '1234', is_admin=True)
     return test_app.test_client()
-
-
-def test_signed_out_image_request_is_refused_and_never_stored(accounts):
-    r = accounts.get('/api/img/plex?url=/library/metadata/1/thumb/2', environ_base=WAN)
-    assert r.status_code == 401
-    assert r.headers['Cache-Control'] == NO_STORE
 
 
 def test_sign_out_clears_the_browser_cache(accounts):

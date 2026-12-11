@@ -14,23 +14,14 @@ import { Navigate, useNavigate } from 'react-router';
 import { assetUrl } from '@/urlHelpers';
 import { markSetupJustFinished, NoticeToast, SIGNIN_EXPIRED } from '@/components/start/SetupToast';
 import { useAuth } from '@/contexts/AuthContext';
-import { isMinimal } from '@/minimal';
 import { openPlexPopup, plexAuthMode } from '@/utils/plexAuth';
 import {
-  StartShell, Center, Bottom, Title, ErrorLine, Status, Logo, LogoGap, PlexMark, PinPad,
-  primaryBtn, accentBtn, plexBtn, linkBtn, list, row, FONT, fieldInput,
+  StartShell, Center, Bottom, Title, ErrorLine, Status, Logo, LogoGap, PlexMark,
+  accentBtn, plexBtn, linkBtn, list, row, fieldInput,
 } from '@/components/start/StartUI';
 
-type Step = 'loading' | 'welcome' | 'servers' | 'connecting' | 'password' | 'skip' | 'access';
-export type AuthRequired = 'disabled_local' | 'enabled';
-type Mode = AuthRequired;
-
+type Step = 'loading' | 'welcome' | 'servers' | 'connecting' | 'password' | 'skip' | 'ready';
 interface Server { machine_id: string; name: string }
-
-export const ACCESS_CHOICES: Array<{ value: Mode; label: string }> = [
-  { value: 'disabled_local', label: 'Disabled for local addresses' },
-  { value: 'enabled', label: 'Enabled' },
-];
 
 async function api<T = Record<string, unknown>>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
   try {
@@ -61,7 +52,6 @@ export function StartPage() {
   const [serverName, setServerName] = useState('');
   const finishRef = useRef<() => void>(() => {});
   const [busy, setBusy] = useState(false);
-  const [passwordSet, setPasswordSet] = useState(false);
   const [canSkip, setCanSkip] = useState(false);
   const [closed, setClosed] = useState(false);
   const pollRef = useRef<number | null>(null);
@@ -95,10 +85,8 @@ export function StartPage() {
       }
       if (data.in_progress) {
         setServerName(data.server || '');
-        setPasswordSet(!!data.password_set);
         if (!data.password_set) setStep('password');
-        else if (isMinimal()) finishRef.current();
-        else setStep('access');
+        else setStep('ready');
       }
       else if (!data.needs_start) navigate('/', { replace: true });
       else setStep('welcome');
@@ -195,6 +183,7 @@ export function StartPage() {
       {step === 'welcome' && (
         <Center key="welcome">
           <Logo />
+          <p data-testid="start-intro" style={introText}>Your Plex library, search, downloads and the TVs in your house, in one place.</p>
           <Bottom>
             {closed ? (
               <ErrorLine text="Setup closed. Restart Luma to try again." />
@@ -214,6 +203,10 @@ export function StartPage() {
                 {canSkip && (
                   <button type="button" style={skipBtn} onClick={() => { setError(''); setStep('skip'); }} disabled={busy}>Skip</button>
                 )}
+                <p data-testid="start-needs" style={needsText}>
+                  {canSkip ? "Luma works with a Plex Media Server. Skip to create an account now and connect Plex later."
+                    : 'Luma works with a Plex Media Server. Sign in with the Plex account that owns it.'}
+                </p>
               </>
             )}
             </>}
@@ -246,7 +239,7 @@ export function StartPage() {
       {step === 'password' && (
         <Center key="password">
           <AccountStep
-            onSaved={() => { setPasswordSet(true); if (isMinimal()) finish(); else setStep('access'); }}
+            onSaved={() => setStep('ready')}
             onRestart={restartedMidSetup}
             locked={busy}
           />
@@ -257,7 +250,7 @@ export function StartPage() {
         <Center key="skip">
           <AccountStep
             endpoint="/api/start/skip"
-            onSaved={async () => { setPasswordSet(true); await refreshUser(); if (isMinimal()) finish(); else setStep('access'); }}
+            onSaved={async () => { await refreshUser(); setStep('ready'); }}
             onRestart={() => setStep('welcome')}
             onBack={() => setStep('welcome')}
             locked={busy}
@@ -265,9 +258,20 @@ export function StartPage() {
         </Center>
       )}
 
-      {step === 'access' && (
-        <Center key="access">
-          <AccessChooser onSaved={() => finish()} passwordSet={passwordSet} />
+      {step === 'ready' && (
+        <Center key="ready">
+          <Logo />
+          <LogoGap />
+          <Title>Luma is ready</Title>
+          <p data-testid="start-ready-next" style={readyText}>
+            Home has a short checklist for the rest: {serverName ? '' : 'Plex, '}a TMDB key, your library folders, qBittorrent,
+            a tracker and the TVs in your house. Add them now or whenever you like.
+          </p>
+          <Bottom>
+            <button type="button" className="luma-start-btn" style={accentBtn} onClick={() => void finish()} disabled={busy}>
+              Open Home
+            </button>
+          </Bottom>
         </Center>
       )}
 
@@ -281,6 +285,7 @@ export function AccountStep({ onSaved, onRestart, onBack, locked = false, endpoi
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const busy = saving || locked;
@@ -310,14 +315,20 @@ export function AccountStep({ onSaved, onRestart, onBack, locked = false, endpoi
             style={pwInput} disabled={busy} maxLength={64} autoFocus
           />
         </label>
-        <label style={pwLabel}>
-          Password
-          <input
-            id="new-password" name="new-password" type="password" autoComplete="new-password"
-            value={password} onChange={e => { setError(''); setPassword(e.target.value); }}
-            style={pwInput} disabled={busy} maxLength={256}
-          />
-        </label>
+        <div style={pwLabel}>
+          <label htmlFor="new-password">Password</label>
+          <span style={{ position: 'relative', display: 'block' }}>
+            <input
+              id="new-password" name="new-password" type={show ? 'text' : 'password'} autoComplete="new-password"
+              value={password} onChange={e => { setError(''); setPassword(e.target.value); }}
+              style={{ ...pwInput, paddingRight: 72, width: '100%', boxSizing: 'border-box' }} disabled={busy} maxLength={256}
+              aria-describedby="new-password-hint"
+            />
+            <button type="button" data-testid="start-show-password" onClick={() => setShow(v => !v)} aria-pressed={show}
+              aria-label={show ? 'Hide password' : 'Show password'} style={showBtn}>{show ? 'Hide' : 'Show'}</button>
+          </span>
+          <span id="new-password-hint" style={{ fontSize: 12, fontWeight: 400, color: 'rgba(255,255,255,0.5)' }}>At least 8 characters. You'll use it to sign in to Luma.</span>
+        </div>
       </div>
       <Bottom>
         {error && <ErrorLine text={error} />}
@@ -329,6 +340,21 @@ export function AccountStep({ onSaved, onRestart, onBack, locked = false, endpoi
     </form>
   );
 }
+
+const introText: React.CSSProperties = {
+  margin: '20px 0 0', maxWidth: 360, fontSize: 16, lineHeight: 1.5, textAlign: 'center', color: 'rgba(255,255,255,0.75)',
+};
+const needsText: React.CSSProperties = {
+  margin: '4px 0 0', maxWidth: 340, fontSize: 13, lineHeight: 1.5, textAlign: 'center', color: 'rgba(255,255,255,0.5)',
+};
+const readyText: React.CSSProperties = {
+  margin: '16px 0 0', maxWidth: 380, fontSize: 15, lineHeight: 1.55, textAlign: 'center', color: 'rgba(255,255,255,0.75)',
+};
+const showBtn: React.CSSProperties = {
+  position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', height: 36, minWidth: 56, padding: '0 10px',
+  borderRadius: 10, border: 'none', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.8)', fontSize: 13,
+  fontWeight: 500, cursor: 'pointer',
+};
 
 /** Quiet text button, 44 px tall (Skip, Back). */
 const skipBtn: React.CSSProperties = {
@@ -344,91 +370,4 @@ const pwForm: React.CSSProperties = {
 };
 const pwInput: React.CSSProperties = fieldInput;
 
-/** "Require PIN" segmented choice with an inline keypad (entered twice). */
-export function AccessChooser({ onSaved, initial = 'disabled_local', pinSet = false, passwordSet = false }: {
-  onSaved: (mode: Mode) => void;
-  initial?: Mode;
-  pinSet?: boolean;
-  compactTitle?: boolean;
-  /** The owner set a password: choose the mode only, no PIN keypad. */
-  passwordSet?: boolean;
-}) {
-  const [mode, setMode] = useState<Mode>(initial);
-  const [pin, setPin] = useState('');
-  const [first, setFirst] = useState('');
-  const [shake, setShake] = useState(false);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
 
-  const save = async (p?: string, c?: string) => {
-    setBusy(true);
-    const { ok, data } = await sendJson('/api/security', p ? { auth_required: mode, pin: p, confirm: c } : { auth_required: mode }, 'PUT');
-    setBusy(false);
-    if (ok) { onSaved(mode); return; }
-    setPin(''); setFirst('');
-    setError(data.error || 'Something went wrong');
-  };
-
-  const complete = (value: string) => {
-    if (!first) { setFirst(value); setPin(''); return; }
-    if (value !== first) {
-      setShake(true);
-      window.setTimeout(() => { setShake(false); setPin(''); setFirst(''); setError("PINs didn't match"); }, 450);
-      return;
-    }
-    save(first, value);
-  };
-
-  // Remote visitors always sign in, so a PIN is needed in both modes,
-  // unless the owner already set a password.
-  const needsPin = !passwordSet;
-  const heading = passwordSet ? 'Require sign-in' : 'Require PIN';
-  return (
-    <>
-      <h1 style={{ margin: 0, marginTop: 0, fontSize: 28, fontWeight: 600, textAlign: 'center' }}>
-        {heading}
-      </h1>
-      <div role="radiogroup" aria-label={heading} style={seg}>
-        {ACCESS_CHOICES.map(c => (
-          <button
-            key={c.value}
-            type="button"
-            role="radio"
-            aria-checked={mode === c.value}
-            onClick={() => { setMode(c.value); setPin(''); setFirst(''); setError(''); }}
-            style={{ ...segItem, ...(mode === c.value ? segOn : null), flex: c.value === 'disabled_local' ? 2.2 : 1 }}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-      {needsPin ? (
-        <>
-          <p style={{ margin: '26px 0 0', fontSize: 17, fontWeight: 500, color: 'rgba(255,255,255,0.9)' }}>
-            {first ? 'Confirm PIN' : pinSet ? 'New PIN' : 'Create a PIN'}
-          </p>
-          <div style={{ minHeight: 20, marginTop: 8 }}>{error && <ErrorLine text={error} />}</div>
-          <PinPad value={pin} onChange={v => { setError(''); setPin(v); }} onComplete={complete} shake={shake} disabled={busy} compact />
-          {pinSet && !first && (
-            <button style={{ ...linkBtn, marginTop: -24, marginBottom: 24 }} onClick={() => save()} disabled={busy}>Keep current PIN</button>
-          )}
-        </>
-      ) : (
-        <div style={{ width: '100%', maxWidth: 360, marginTop: 32, display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'center' }}>
-          {error && <ErrorLine text={error} />}
-          <button className="luma-start-btn" style={primaryBtn} onClick={() => save()} disabled={busy}>Continue</button>
-        </div>
-      )}
-    </>
-  );
-}
-
-const seg: React.CSSProperties = {
-  display: 'flex', width: '100%', maxWidth: 440, marginTop: 22, padding: 3, gap: 2, borderRadius: 11,
-  background: 'rgba(255,255,255,0.1)', boxSizing: 'border-box',
-};
-const segItem: React.CSSProperties = {
-  border: 'none', borderRadius: 8, padding: '8px 6px', minHeight: 34, background: 'transparent',
-  color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 500, fontFamily: FONT, cursor: 'pointer', lineHeight: 1.2,
-};
-const segOn: React.CSSProperties = { background: 'rgba(255,255,255,0.92)', color: '#15102a', fontWeight: 600, boxShadow: '0 1px 4px rgba(0,0,0,0.25)' };

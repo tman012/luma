@@ -41,13 +41,6 @@ def test_latest_releases_raises_on_view_error(test_app, monkeypatch):
         app.main.latest_releases({'limit': 300})
 
 
-def test_http_route_still_requires_sign_in_from_loopback(test_app):
-    _prod_like()
-    r = test_app.test_client().get('/api/indexer/latest?limit=1', base_url='http://localhost:5001',
-                                   environ_base={'REMOTE_ADDR': '127.0.0.1'})
-    assert r.status_code == 401
-
-
 # --- both auto-grab jobs use it, never HTTP ---
 
 class _Radarr:
@@ -138,18 +131,3 @@ def test_lan_gets_open_access(test_app, peer, host, headers):
     assert r.status_code != 401
 
 
-@pytest.mark.parametrize('peer,host,headers', [
-    ('203.0.113.9', '192.168.1.62:5001', {}),                                  # WAN direct
-    ('127.0.0.1', 'localhost:5001', {}),                                       # loopback, no client given
-    ('127.0.0.1', 'tflixapp.com', {'X-Forwarded-For': '192.168.1.95',
-                                   'CF-Connecting-IP': '198.51.100.7', 'CF-Ray': 'x'}),  # tunnel spoof
-    ('127.0.0.1', 'tflixapp.com', {'X-Forwarded-For': '198.51.100.7'}),        # tunnel, public client
-    ('192.168.1.95', '192.168.1.62:5001', {'X-Forwarded-For': '192.168.1.96'}),  # untrusted relay
-])
-def test_remote_requires_sign_in(test_app, peer, host, headers):
-    user_auth.create_user('Owner', 'x-pass-1', is_admin=True)
-    _prod_like()
-    assert _get(test_app, peer, host, headers).status_code == 401
-    r = test_app.test_client().get('/api/watchlist', base_url='http://' + host,
-                                   headers=headers, environ_base={'REMOTE_ADDR': peer})
-    assert r.status_code == 401

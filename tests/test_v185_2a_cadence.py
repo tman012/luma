@@ -68,16 +68,6 @@ def test_a_never_searched_episode_scheduled_late_is_picked_up_next_pass(env, mon
     assert tv_search.run_due(now)['shows'] == 1 and _due(e3)['last_search_at'] == pytest.approx(now)
 
 
-def test_every_feed_is_due_every_15_minutes_capped_or_not(monkeypatch):
-    from app import tv_budget
-    monkeypatch.setattr(tv_store, 'get_meta', lambda k: '1000')
-    for capped in (True, False):
-        monkeypatch.setattr(tv_budget, 'capped', lambda cfg, c=capped: c)
-        monkeypatch.setattr(tv_budget, 'slot_free', lambda cfg, now: False)
-        assert not tv_search.feed_due({'id': 1}, 1000 + 14 * 60)
-        assert tv_search.feed_due({'id': 1}, 1000 + 15 * 60)
-
-
 def test_v196a_line_of_fire_scheduled_late_with_a_runtime_is_pulled_to_air_plus_runtime(env, monkeypatch):
     allow_grabs(monkeypatch)
     _auto(delay=4)

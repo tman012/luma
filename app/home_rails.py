@@ -406,18 +406,6 @@ def trakt_for_home(rail_id: str):
     return None, fut
 
 
-def trakt_items(rail_id: str) -> List[Dict[str, Any]]:
-    """A Trakt rail's cards, waiting for a fetch when nothing is saved yet. A failed fetch answers the rail's
-    last good cards (none yet: empty)."""
-    cards, fut = trakt_for_home(rail_id)
-    if cards is not None:
-        return cards
-    try:
-        return fut.result()
-    except Exception:  # noqa: BLE001 - logged by refresh_trakt
-        return trakt_last(rail_id) or []
-
-
 def warm_trakt() -> List[str]:
     """Boot: start a background refresh for each shown Trakt rail with no fresh saved cards."""
     try:

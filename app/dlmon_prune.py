@@ -69,11 +69,6 @@ def known_torrents() -> Optional[Tuple[Set[str], int]]:
     return (out, count) if out else None
 
 
-def known_hashes() -> Optional[Set[str]]:
-    got = known_torrents()
-    return got[0] if got else None
-
-
 def drop_limit(hash_entries: int) -> int:
     """Most entries one run may drop: max(10, 10% of the hash entries)."""
     return max(MIN_LIMIT, int(hash_entries * MAX_SHARE))

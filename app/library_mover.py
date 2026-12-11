@@ -274,11 +274,6 @@ def reset_login() -> None:
             pass
 
 
-def login_state() -> Dict[str, Any]:
-    with _login_lock:
-        return dict(_login)
-
-
 def _creds_key(url: str, user: str, password: str) -> str:
     import hashlib
     return hashlib.sha256('\x00'.join((url, user, password)).encode('utf-8', 'replace')).hexdigest()
@@ -645,19 +640,6 @@ def _finish_fd(fd: int, mode: int, owner: Optional[Tuple[int, int]]) -> None:
             os.fchown(fd, owner[0], owner[1])
         except OSError as e:
             logger.info('Library mover: chown skipped (%s)', type(e).__name__)
-
-
-def _finish(path: str, mode: int, owner: Optional[Tuple[int, int]], dir_fd: Optional[int] = None) -> None:
-    """_finish_fd on *path* opened without following a symlink; a symlink (or
-    anything that can't be opened) is left alone."""
-    try:
-        fd = os.open(path, _O_SRC, dir_fd=dir_fd)
-    except OSError:
-        return
-    try:
-        _finish_fd(fd, mode, owner)
-    finally:
-        os.close(fd)
 
 
 def _lexists_at(dfd: int, name: str) -> bool:
@@ -1583,3 +1565,8 @@ def start() -> bool:
         _thread = threading.Thread(target=_loop, name='library-mover', daemon=True)
         _thread.start()
         return True
+
+
+def login_state() -> Dict[str, Any]:
+    with _login_lock:
+        return dict(_login)

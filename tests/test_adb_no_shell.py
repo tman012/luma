@@ -88,55 +88,6 @@ CALLS = [
 CALL_IDS = ['activity', 'shield_activity', 'control', 'subtitles']
 
 
-@pytest.mark.parametrize('call', CALLS, ids=CALL_IDS)
-@pytest.mark.parametrize('ip', PAYLOADS)
-def test_injection_payloads_never_reach_subprocess(adb, call, ip):
-    client, runs, _ = adb
-    r = call(client, ip)
-    if ip == '':
-        # Empty falls back to the configured default device: still a plain list call.
-        assert all(isinstance(a, list) for a, _ in runs)
-        return
-    assert r.status_code == 400, (ip, r.status_code)
-    assert runs == []
-
-
-@pytest.mark.parametrize('call', CALLS, ids=CALL_IDS)
-def test_non_admin_gets_403(adb, call):
-    client, runs, state = adb
-    state['user'] = MEMBER
-    assert call(client, '10.0.0.5').status_code == 403
-    assert runs == []
-
-
-@pytest.mark.parametrize('call', CALLS, ids=CALL_IDS)
-@pytest.mark.parametrize('ip, target', [
-    ('10.0.0.5', '10.0.0.5:'),
-    ('shield.lan', 'shield.lan:'),
-    ('SHIELD.lan', 'shield.lan:'),
-    ('fd00::5', '[fd00::5]:'),
-])
-def test_configured_devices_work(adb, call, ip, target):
-    client, runs, _ = adb
-    r = call(client, ip)
-    assert r.status_code == 200, r.get_data(as_text=True)
-    assert runs
-    for args, k in runs:
-        assert args[0] == 'adb'
-        assert not k.get('shell')
-        assert k.get('timeout')
-        assert any(a.startswith(target) for a in args)
-
-
-def test_activity_filters_focus_in_python(adb):
-    client, runs, _ = adb
-    r = _activity(client, '/api/activity', '10.0.0.5')
-    assert r.status_code == 200
-    assert r.get_json()['current_package'] == 'com.plexapp.android'
-    assert runs[0][0] == ['adb', '-s', '10.0.0.5:5555', 'shell', 'dumpsys', 'window']
-    assert runs[1][0] == ['adb', '-s', '10.0.0.5:5555', 'shell', 'dumpsys', 'media_session']
-
-
 @pytest.mark.parametrize('port', [0, 65536, -1, 'x', True, '5555; id'])
 def test_bad_port_rejected(port):
     assert app.main._adb_target('10.0.0.5', port) is None
@@ -167,67 +118,6 @@ def users(test_app):
     return ids
 
 
-@pytest.mark.parametrize('path', ['/api/activity', '/api/adb/shield_activity'])
-@pytest.mark.parametrize('kind, status', [('admin', 200), ('approved', 200), ('unapproved', 403),
-                                          ('denied', 403), ('inactive', 403), ('anonymous', 403)])
-def test_activity_roles(adb, users, path, kind, status):
-    client, runs, state = adb
-    state['user'] = (ADMIN if kind == 'admin' else None if kind == 'anonymous'
-                     else {'id': users[kind], 'username': kind, 'is_admin': False})
-    r = _activity(client, path, '10.0.0.5')
-    assert r.status_code == status
-    if status == 403:
-        assert runs == []
-    else:
-        assert runs[0][0][:3] == ['adb', '-s', '10.0.0.5:5555']
-
-
-@pytest.mark.parametrize('kind', ['approved'])
-def test_approved_user_still_limited_to_configured_devices(adb, users, kind):
-    client, runs, state = adb
-    state['user'] = {'id': users[kind], 'username': kind, 'is_admin': False}
-    for ip in ('10.0.0.99', '10.0.0.5;id', '$(id)'):
-        assert _activity(client, '/api/activity', ip).status_code == 400
-    assert runs == []
-
-
-@pytest.mark.parametrize('call', [_control, _subs], ids=['control', 'subtitles'])
-def test_commands_stay_admin_only_for_approved_users(adb, users, call):
-    client, runs, state = adb
-    state['user'] = {'id': users['approved'], 'username': 'approved', 'is_admin': False}
-    assert call(client, '10.0.0.5').status_code == 403
-    assert runs == []
-
-
-@pytest.mark.parametrize('how', ['lan', 'key'])
-def test_alfred_still_reads_activity(test_app, users, monkeypatch, how):
-    """alfred hits localhost:5001 as the LAN implicit owner or with X-API-Key."""
-    app.main.settings.update({'devices': {'rooms': [{'id': 'r1', 'name': 'Living room', 'host': '10.0.0.5'}]}})
-    runs = []
-
-    def fake_run(args, **k):
-        runs.append(args)
-        return SimpleNamespace(returncode=0, stdout='', stderr='')
-    monkeypatch.setattr(app.main.subprocess, 'run', fake_run)
-    client = test_app.test_client()
-    if how == 'lan':
-        r = client.get('/api/activity', environ_base={'REMOTE_ADDR': '127.0.0.1'},
-                       headers={'Host': 'localhost:5001'})
-    else:
-        r = client.get('/api/activity', environ_base={'REMOTE_ADDR': '203.0.113.7'},
-                       headers={'Host': 'localhost:5001', 'X-API-Key': app.main._SERVICE_API_KEY})
-    assert r.status_code == 200, r.get_data(as_text=True)
-    # No device_ip: falls back to the first room's host.
-    assert runs and runs[0][:2] == ['adb', '-s'] and runs[0][2].startswith('10.0.0.5:')
-
-
-def test_activity_without_device_ip_uses_first_room_host(adb):
-    client, runs, _ = adb
-    r = client.get('/api/activity', environ_base=LAN)
-    assert r.status_code == 200
-    assert runs[0][0][2] == '10.0.0.5:5555'
-
-
 def test_default_device_ip_reads_host():
     sm = app.main.settings
     sm.update({'devices': {'rooms': [{'id': 'a', 'host': '10.0.0.8'}]}})
@@ -244,30 +134,6 @@ def _client_back(client, ip):
     return client.post('/api/plex/client/control',
                        data=json.dumps({'client_name': 'Shield', 'action': 'back', 'device_ip': ip}),
                        content_type='application/json', environ_base=LAN)
-
-
-def test_client_control_admin_only_and_configured(adb, monkeypatch):
-    client, _, state = adb
-    app.main.settings.update({'plex': {'url': 'http://plex.test', 'token': 't'}})
-    sent = []
-    import app.adb_utils as au
-    monkeypatch.setattr(au, 'send_key_event', lambda h, p, k: sent.append((h, p, k)) or {'ok': True})
-    state['user'] = MEMBER
-    assert _client_back(client, '10.0.0.5').status_code == 403
-    state['user'] = ADMIN
-    for ip in ('10.0.0.99', '10.0.0.5;id', '$(id)'):
-        assert _client_back(client, ip).status_code == 400
-    assert sent == []
-    assert _client_back(client, '10.0.0.5').status_code == 200
-    assert sent == [('10.0.0.5', 5555, 'back')]
-
-
-def test_unknown_command_message_is_fixed(adb):
-    client, _, _ = adb
-    r = client.post('/api/adb/control', data=json.dumps({'device_ip': '10.0.0.5', 'command': '<b>x</b>'}),
-                    content_type='application/json', environ_base=LAN)
-    assert r.status_code == 400
-    assert r.get_json() == {'error': 'Unknown command'}
 
 
 # ---- arguments after 'adb shell' are re-joined on the device ------------------

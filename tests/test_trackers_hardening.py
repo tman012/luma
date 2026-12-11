@@ -94,25 +94,6 @@ def _torznab(**over):
 
 # ------------------------------------------------------------------ sign-in required
 
-def test_anonymous_lan_gets_401_on_every_tracker_route(test_app, store, sent):
-    calls, _ = sent
-    c = _client(test_app, signed_in=False)
-    rec, _ = store.create(_ipt())
-    tid = rec['id']
-    for method, path, body in [
-        ('GET', '/api/trackers/types', None), ('GET', '/api/trackers', None),
-        ('POST', '/api/trackers', _ipt(name='Other')), ('GET', f'/api/trackers/{tid}', None),
-        ('PUT', f'/api/trackers/{tid}', {'name': 'X'}), ('PUT', f'/api/trackers/{tid}/enabled', {'enabled': False}),
-        ('DELETE', f'/api/trackers/{tid}', None), ('POST', f'/api/trackers/{tid}/test', {}),
-        ('POST', '/api/trackers/test', {'id': tid, 'cookie': SECRET_MASK}),
-    ]:
-        r = c.open(path, method=method, data=json.dumps(body) if body is not None else None,
-                   content_type='application/json')
-        assert r.status_code == 401, (method, path, r.status_code)
-        assert r.headers['Cache-Control'] == 'no-store'
-    assert calls == []
-    assert [t['name'] for t in store.list()] == ['IPT'] and store.list()[0]['enabled'] is True
-
 
 def test_signed_in_owner_on_lan_is_allowed(owner, sent):
     assert owner.get('/api/trackers').status_code == 200

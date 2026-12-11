@@ -1,9 +1,6 @@
 """Authentication routes for forms-based login."""
 
 import logging
-import time
-import secrets
-from datetime import datetime, timedelta
 from flask import Blueprint, request, jsonify, make_response, redirect, url_for, render_template_string, session, current_app
 from werkzeug.security import check_password_hash
 import app.user_auth as user_auth
@@ -16,12 +13,6 @@ bp = Blueprint('auth', __name__)
 # Session cookie name, and the retired cookie that is only ever expired
 AUTH_COOKIE = 'luma_auth_session'
 LEGACY_SESSION_COOKIE = 'luma_session'
-
-
-def _get_client_ip(request, settings) -> str:
-    """Get client IP using trusted-proxy-aware access.client_ip()."""
-    ip = access.client_ip(request, settings)
-    return ip if ip else request.remote_addr or '0.0.0.0'
 
 
 def _is_safe_redirect(url: str, url_base: str = '') -> bool:
@@ -66,21 +57,6 @@ def _safe_redirect_url(next_param: str, default: str = '/') -> str:
         return url_base + next_param
     
     return next_param
-
-
-def _generate_csrf_token() -> str:
-    """Generate a CSRF token and store in session."""
-    token = secrets.token_urlsafe(32)
-    session['csrf_token'] = token
-    return token
-
-
-def _validate_csrf_token(token: str) -> bool:
-    """Validate CSRF token against session."""
-    expected = session.get('csrf_token')
-    if not expected or not token:
-        return False
-    return secrets.compare_digest(expected, token)
 
 
 def is_same_origin(value: str) -> bool:
@@ -253,16 +229,6 @@ def _no_store(response):
     return response
 
 
-def _login_page(error='', rate_limited=False, next_url='/', username='', status=200):
-    html = render_template_string(LOGIN_PAGE_HTML,
-                                  error=error,
-                                  rate_limited=rate_limited,
-                                  next_url=next_url,
-                                  username=username,
-                                  csrf_token=_generate_csrf_token())
-    return _no_store(make_response(html, status))
-
-
 @bp.after_request
 def _auth_no_store(response):
     return _no_store(response)
@@ -279,100 +245,12 @@ def login():
     safe_next = _safe_redirect_url(next_param)
 
     from app import minimal as _minimal
-    if _minimal.enabled():
-        # One sign-in screen: the SPA's one-page form (it reads ?next=).
-        # A stale form post (session expired) lands back on it too.
-        if request.method in ('GET', 'HEAD'):
-            from app.main import _serve_spa
-            return _no_store(make_response(_serve_spa()))
-        return redirect(url_for('auth.login', next=safe_next))
-
+    # One sign-in screen: the SPA's one-page form (it reads ?next=).
+    # A stale form post (session expired) lands back on it too.
     if request.method in ('GET', 'HEAD'):
-        # Generate CSRF token
-        csrf_token = _generate_csrf_token()
-        
-        # Show login form
-        error = request.args.get('error', '')
-        rate_limited = request.args.get('rate_limited') == '1'
-        return _login_page(error=error, rate_limited=rate_limited,
-                           next_url=safe_next)
-    
-    # POST - process login
-    # Validate CSRF token
-    csrf_token = request.form.get('csrf_token', '')
-    if not _validate_csrf_token(csrf_token):
-        logger.warning("[auth] CSRF token validation failed")
-        # Re-show the form with a fresh token; the typed name is kept.
-        return _login_page(error='Your session expired. Sign in again.',
-                           next_url=safe_next,
-                           username=request.form.get('username', '').strip(),
-                           status=400)
-    
-    client_ip = _get_client_ip(request, settings)
-    username = request.form.get('username', '').strip()
-    
-    # Check rate limit using login_limiter
-    wait_time = login_limiter.retry_after(client_ip, username)
-    if wait_time > 0:
-        mins = max(1, (wait_time + 59) // 60)
-        logger.warning(f"[auth] Rate limit exceeded for {username} from {client_ip}")
-        return redirect(url_for('auth.login', 
-                               error=f'Too many attempts. Try again in {mins} min.',
-                               rate_limited='1',
-                               next=safe_next))
-    
-    password = request.form.get('password', '')
-    remember = request.form.get('remember') == 'on'
-    
-    if not username or not password:
-        return redirect(url_for('auth.login', 
-                               error='Username and password required',
-                               next=safe_next))
-    
-    # Authenticate user
-    user = user_auth.authenticate(username, password)
-    
-    if not user:
-        login_limiter.record_failure(client_ip, username)
-        logger.info(f"[auth] Failed login attempt for user {username} from {client_ip}")
-        return redirect(url_for('auth.login', 
-                               error='Invalid email, username, or password',
-                               next=safe_next))
-    
-    # Login successful - clear rate limit; the form token is single-use
-    login_limiter.record_success(client_ip, username)
-    session.pop('csrf_token', None)
-    
-    # Create session
-    token = user_auth.create_session(user['id'])
-    
-    # Set cookie and redirect to safe URL
-    response = make_response(redirect(safe_next))
-    
-    # Calculate expiry (30 days if remember, else session cookie)
-    if remember:
-        max_age = 30 * 24 * 60 * 60  # 30 days in seconds
-    else:
-        max_age = None  # Session cookie
-    
-    # Secure flag per scheme (X-Forwarded-Proto only from trusted proxies)
-    secure = request.is_secure
-    
-    # Cookie path respects URL base
-    url_base = current_app.config.get('URL_BASE', '') or '/'
-    
-    response.set_cookie(
-        AUTH_COOKIE,
-        token,
-        max_age=max_age,
-        httponly=True,
-        samesite='Lax',
-        secure=secure,
-        path=url_base
-    )
-    
-    logger.info(f"[auth] Successful login for user {username} from {client_ip}")
-    return response
+        from app.main import _serve_spa
+        return _no_store(make_response(_serve_spa()))
+    return redirect(url_for('auth.login', next=safe_next))
 
 
 @bp.route('/logout', methods=['POST'])

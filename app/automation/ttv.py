@@ -98,7 +98,7 @@ def _set_meta(conn, key: str, value: Any) -> None:
 
 def defaults() -> Dict[str, Any]:
     return {
-        'enabled': True, 'limit': 10, 'profile_id': None, 'search_on_add': True, 'languages': ['en'],
+        'enabled': False, 'limit': 10, 'profile_id': None, 'search_on_add': True, 'languages': ['en'],
         'allow_unknown_language': True, 'skip_plex': True, 'skip_if_plex_unreadable': True,
         'no_readd': True, 'page': 1, 'path_id': None, 'monitor': 'all', 'require_tvdb': True,
         'one_season_only': True, 'interval_hours': 2, 'when_busy': 'skip', 'history_kept': 200,
@@ -194,7 +194,7 @@ def _legacy() -> Dict[str, Any]:
     langs = get(base + 'allowed_languages')
     if isinstance(langs, list):
         tries.append({'languages': [str(x).lower() for x in langs]})
-    # Prod default enabled=false; native defaults True — only import limit/langs/search/interval.
+    # Only limit, languages, search on add and interval are imported (never enabled).
     for t in tries:
         if any(v is None for v in t.values()):
             continue
@@ -214,9 +214,13 @@ def _fill(cur: Any) -> Dict[str, Any]:
 def settings() -> Dict[str, Any]:
     with connect() as conn:
         cur = _meta(conn, 'ttv_settings', None)
+        if cur is None and _meta(conn, 'ttv_state', None):
+            # v385: new installs start with Trending TV off. An install that already ran it on the old default (on,
+            # never saved) keeps it on: save that once so the new default never switches it off.
+            cur = _fill({**_legacy(), 'enabled': True})
+            _set_meta(conn, 'ttv_settings', cur)
     if cur is None:
-        cur = _legacy()
-        # First load: native defaults (enabled True). Legacy only fills limit/langs/etc.
+        cur = _legacy()                                  # first load: defaults (off); legacy fills limit/langs/etc.
     return _fill(cur)
 
 

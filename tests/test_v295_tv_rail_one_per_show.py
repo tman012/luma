@@ -139,17 +139,3 @@ def test_cache_updater_source_never_falls_back_to_episode_rk():
     assert "item.get('show_rating_key') or item.get('rating_key')" not in src
 
 
-def test_use_home_rails_wires_dedupe_helper():
-    root = os.path.join(os.path.dirname(__file__), '..')
-    src = open(os.path.join(root, 'frontend', 'src', 'features', 'home', 'useHomeRails.ts')).read()
-    assert "from './recentTvDedupe'" in src
-    assert 'dedupeRecentTvRows' in src
-
-
-def test_recent_tv_dedupe_ts_present():
-    root = os.path.join(os.path.dirname(__file__), '..')
-    path = os.path.join(root, 'frontend', 'src', 'features', 'home', 'recentTvDedupe.ts')
-    assert os.path.isfile(path)
-    body = open(path).read()
-    assert 'dedupeRecentTvRows' in body
-    assert 'rk > 0' in body

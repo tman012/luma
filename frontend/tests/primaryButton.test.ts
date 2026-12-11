@@ -21,9 +21,6 @@ describe('shared primary button', () => {
     expect(PRIMARY_BUTTON_CLASS).toContain('bg-accent');
     expect(read('index.css')).toContain('--color-accent: #3b82f6;');
   });
-  it('My Settings uses the shared colors', () => {
-    expect(read('pages/MySettingsPage.tsx')).toContain('...primaryButtonColors');
-  });
   it('login uses the shared primary button', () => {
     expect(read('pages/LoginPage.tsx')).toContain('{ ...primaryBtn,');
   });
@@ -31,10 +28,4 @@ describe('shared primary button', () => {
     expect(read('pages/LoginPage.tsx')).not.toContain('Create Account');
     expect(read('pages/StartPage.tsx')).not.toContain('Create Account');
   });
-  it.each(['pages/settings/components/RoomAccordion.tsx', 'pages/settings/components/ListEditor.tsx'])(
-    '%s saves use the accent', (p) => {
-      const s = read(p);
-      expect(s).not.toMatch(/bg-emerald-500 /);
-      expect(s).toContain('bg-accent hover:bg-accent-hover');
-    });
 });

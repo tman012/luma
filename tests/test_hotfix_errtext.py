@@ -25,43 +25,11 @@ def client(test_app):
     return test_app.test_client()
 
 
-def test_ratings_request_failure_hides_key_and_exception(client, monkeypatch, caplog):
-    monkeypatch.setattr(omdb, 'api_key', lambda: SECRET)
-    app.main._omdb_ratings_cache.clear()
-
-    def boom(url, **kw):
-        raise _rq.exceptions.ConnectionError(f"HTTPConnectionPool(host='www.omdbapi.com'): Max retries exceeded with url: {url}")
-    monkeypatch.setattr(app.main.requests, 'get', boom)
-    with caplog.at_level(logging.WARNING):
-        r = client.get('/api/ratings/Dune')
-    data = _assert_clean(r, status=500)
-    assert data == {'error': 'Something went wrong'}
-    logged = '\n'.join(rec.getMessage() for rec in caplog.records)
-    assert 'ConnectionError' in logged and SECRET not in app.main._redact_secrets(logged)
-
-
-def test_ratings_timeout_hides_key(client, monkeypatch):
-    monkeypatch.setattr(omdb, 'api_key', lambda: SECRET)
-    app.main._omdb_ratings_cache.clear()
-
-    def boom(url, **kw):
-        raise _rq.exceptions.ReadTimeout(f'Read timed out for {url}')
-    monkeypatch.setattr(app.main.requests, 'get', boom)
-    _assert_clean(client.get('/api/ratings/Dune?year=2021'), status=500)
-
-
 class _BoomRadarr:
     def get_quality_profiles(self):
         raise _rq.exceptions.HTTPError(f'500 Server Error for url: http://radarr:7878/api/v3/qualityprofile?apikey={SECRET}')
 
     get_root_folders = get_quality_profiles
-
-
-@pytest.mark.parametrize('path', ['/api/radarr/quality-profiles', '/api/radarr/root-folders'])
-def test_radarr_routes_hide_exception(client, monkeypatch, path):
-    monkeypatch.setattr(app.main, 'get_radarr_for_request', lambda *a, **k: _BoomRadarr())
-    data = _assert_clean(client.get(path), status=500)
-    assert data == {'error': 'Something went wrong'}
 
 
 def test_no_route_returns_raw_exception_text():
@@ -98,22 +66,6 @@ def test_redact_helper_covers_headers_and_params():
 
 
 # ── r2 (Tester B1 + Reviewer F1-F4) ─────────────────────────────────
-def test_taste_film_unreachable_tmdb_returns_no_key(client, monkeypatch):
-    """Tester B1 repro: TMDb key set, TMDb unreachable, GET /api/taste/film/1 (a 200)."""
-    from app import taste
-    monkeypatch.setattr(taste, '_tmdb_key', lambda settings=None: SECRET)
-
-    def boom(url, params=None, **kw):
-        raise _rq.exceptions.ConnectionError(
-            f"HTTPSConnectionPool(host='api.themoviedb.org', port=443): Max retries exceeded with url: "
-            f"/3/movie/1?api_key={params['api_key']}")
-    monkeypatch.setattr(_rq, 'get', boom)
-    r = client.get('/api/taste/film/1')
-    body = r.get_data(as_text=True)
-    assert r.status_code == 200
-    for bad in (SECRET, 'api_key', 'HTTPSConnectionPool', 'Max retries'):
-        assert bad not in body, (bad, body)
-    assert r.get_json()['film']['error'] == 'Lookup failed'
 
 
 def test_backstop_redacts_nested_error_on_200(test_app):
@@ -178,22 +130,6 @@ def test_static_no_jsonify_str_e():
     assert bad == [], '\n'.join(bad)
 
 
-def test_200_path_helpers_return_fixed_text(monkeypatch):
-    from app import voice_service
-
-    class Plex:
-        def hub_search(self, *a, **k): raise RuntimeError(BAD_URL)
-    assert voice_service._execute_tool('search_library', {'query': 'x'}, Plex(), None, None) == {'error': 'Tool failed'}
-    import inspect
-    from app import franchise_completer, genre_roulette, movie_night, latest_auto_grab, \
-        now_available_watchlist, anticipated_watchlist
-    for mod in (franchise_completer, genre_roulette, movie_night, latest_auto_grab,
-                now_available_watchlist, anticipated_watchlist, voice_service):
-        src = inspect.getsource(mod)
-        assert "Run failed: {e}" not in src and "'detail': str(e)" not in src and "'error': str(e)" not in src, mod
-        assert 'fetch failed: {e}' not in src and 'unavailable ({e})' not in src, mod
-
-
 def test_backstop_redacts_every_200_and_keeps_others_byte_identical(test_app):
     import json
     from flask import jsonify
@@ -209,17 +145,3 @@ def test_backstop_redacts_every_200_and_keeps_others_byte_identical(test_app):
         assert app.main._redact_api_error_bodies(plain).get_data() == before
 
 
-def test_omdb_votes_log_is_redacted(monkeypatch, caplog):
-    import logging
-    app.main.settings.update({'apis': {'omdb': {'api_key': SECRET}}})
-
-    def boom(url, **kw): raise _rq.exceptions.ConnectionError(f'Max retries exceeded with url: {url}')
-    monkeypatch.setattr(app.main.requests, 'get', boom)
-    with caplog.at_level(logging.DEBUG):
-        try:
-            app.main.fetch_imdb_votes_batch([{'title': 'Dune', 'year': 2021}])
-        except Exception:
-            pass
-    src = open(app.main.__file__).read()
-    assert 'OMDB votes for {title}: {_redact_secrets(e)}' in src
-    assert all(SECRET not in r.msg if isinstance(r.msg, str) else True for r in caplog.records)

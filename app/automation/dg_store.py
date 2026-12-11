@@ -36,7 +36,7 @@ DEFAULTS: Dict[str, Any] = {
     'reclaim_gb': 100,
     'daily_cap_gb': 500,
     'max_run_gb': 2048,
-    'trackers': ['ipt'],
+    'trackers': [],
     'pill_gb': 100,
     'min_age_days': 2,                 # prod's 48 h; stored in days (Taylor via PM)
     'min_seed_hours': 0,          # 0: off

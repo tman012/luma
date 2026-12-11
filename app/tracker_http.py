@@ -246,12 +246,6 @@ def own_addresses() -> FrozenSet[str]:
         return _own_cache[1]
 
 
-def reset_own_addresses_cache() -> None:
-    global _own_cache
-    with _own_lock:
-        _own_cache = (0.0, frozenset())
-
-
 def _luma_ports() -> FrozenSet[int]:
     ports = set(LUMA_PORTS)
     for var in ('LUMA_PORT', 'PORT'):
@@ -686,3 +680,9 @@ def request(method: str, url: str, *, headers: Optional[Dict[str, str]] = None,
     finally:
         if session is None and sess is not None:
             sess.close()
+
+
+def reset_own_addresses_cache() -> None:
+    global _own_cache
+    with _own_lock:
+        _own_cache = (0.0, frozenset())

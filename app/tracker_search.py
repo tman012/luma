@@ -216,8 +216,6 @@ def _has_secret(value: str, secret_values: List[str]) -> bool:
     return any(s in value for s in secret_values)
 
 
-
-
 def _match_categories(cfg: Dict[str, Any], requested: List[int]) -> List[int]:
     """Categories to send this tracker for a request: the requested ones it is
     set up for (a parent like 2000 covers its subcategories). Site types
@@ -652,12 +650,6 @@ def get_search() -> TrackerSearch:
         return _search
 
 
-def reset_search_for_tests(s: Optional[TrackerSearch] = None) -> None:
-    global _search
-    with _search_lock:
-        _search = s
-
-
 def on_tracker_changed(rec: Dict[str, Any], url_changed: bool = False) -> None:
     """After an edit: forget credential/failure backoffs (never rate limits
     or bans) and cached answers of that tracker. Links issued under an older
@@ -740,3 +732,9 @@ def reset_bhd_id_backoffs_once(store: Optional[TrackerStore] = None, guard: Opti
         logger.warning('Tracker %s (id %s): cleared a backoff from a rejected TMDB id (one-time reset)',
                        rec['name'], rec['id'])
     return reset
+
+
+def reset_search_for_tests(s: Optional[TrackerSearch] = None) -> None:
+    global _search
+    with _search_lock:
+        _search = s

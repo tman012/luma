@@ -100,9 +100,3 @@ def test_minimal_regrab_of_an_existing_torrent_is_tracked_not_retagged(env, monk
     assert env.added == [] and env.tracked and env.renamed == []
 
 
-def test_production_grab_is_unchanged(env, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    r = _grab(_client(env.app))
-    assert r.status_code == 200, r.get_json()
-    assert 'tags' not in env.added[0]
-    assert env.renamed == [(H, TMDB)] and env.tracked == []

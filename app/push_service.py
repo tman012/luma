@@ -15,7 +15,6 @@ import json
 import logging
 import os
 import threading
-import time
 from pathlib import Path
 from typing import Optional
 
@@ -116,20 +115,6 @@ def _all_subscriptions() -> list[dict]:
     for user_list in subs.values():
         result.extend(user_list)
     return result
-
-
-def get_subscribed_user_ids() -> list[int]:
-    """Return the user IDs that currently have at least one push subscription."""
-    with _subs_lock:
-        subs = _load_subscriptions()
-    ids = []
-    for k, v in subs.items():
-        if v:
-            try:
-                ids.append(int(k))
-            except (TypeError, ValueError):
-                continue
-    return ids
 
 
 def _user_subscriptions(user_id: int) -> list[dict]:

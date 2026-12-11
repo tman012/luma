@@ -58,60 +58,7 @@ class TestRequestPortalPasswordHashing:
         other_hash = generate_password_hash('other_password')
         assert not check_password_hash(other_hash, password)
     
-    def test_unlock_with_hashed_password(self, app):
-        """Unlock works with hashed password."""
-        from werkzeug.security import generate_password_hash
-        from app import request_portal
-        
-        # Set a hashed password
-        hashed = generate_password_hash('test1234')
-        
-        def mock_cfg(key, default=None):
-            if key == 'password_hash':
-                return hashed
-            if key == 'enabled':
-                return True
-            return default
-        
-        with patch.object(request_portal, 'cfg', side_effect=mock_cfg):
-            client = app.test_client()
-            resp = client.post('/api/request/unlock',
-                              json={'password': 'test1234'})
-            
-            assert resp.status_code == 200
-            data = resp.get_json()
-            assert data.get('ok') is True  # request_portal returns 'ok' not 'success'
     
-    def test_get_never_returns_password(self, app):
-        """GET /api/request/admin/settings never returns the password."""
-        from werkzeug.security import generate_password_hash
-        from app import request_portal
-        
-        # Set a hashed password
-        hashed = generate_password_hash('secretpass')
-        
-        def mock_cfg(key, default=None):
-            if key == 'password_hash':
-                return hashed
-            if key == 'enabled':
-                return True
-            return default
-        
-        with app.test_request_context():
-            from flask import g
-            g.current_user = {'id': 1, 'name': 'admin', 'is_admin': 1}
-            
-            with patch.object(request_portal, 'cfg', side_effect=mock_cfg):
-                client = app.test_client()
-                resp = client.get('/api/request/admin/settings')
-                
-                assert resp.status_code == 200
-                data = resp.get_json()
-                
-                # Should have has_password but not the password itself
-                assert data.get('has_password') is True
-                assert 'password' not in data
-                assert 'password_hash' not in data
 
 
 class TestRequestPortalMigration:

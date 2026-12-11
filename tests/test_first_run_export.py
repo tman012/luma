@@ -21,19 +21,6 @@ def _write(state, data):
     (state / 'settings.json').write_text(json.dumps(data))
 
 
-def test_populated_file_fills_unset_env(state, monkeypatch):
-    import os
-    _write(state, {'apis': {'tmdb': {'api_key': '  tmdb-from-ui '}, 'omdb': {'api_key': 'omdb-from-ui'}},
-                   'plex': {'url': 'http://plex.example:32400', 'token': 'tok', 'machine_id': 'mid'}})
-    monkeypatch.setenv('OMDB_API_KEY', 'omdb-from-env')
-    first_run.export_settings_to_env()
-    assert os.environ['TMDB_API_KEY'] == 'tmdb-from-ui'          # trimmed
-    assert os.environ['OMDB_API_KEY'] == 'omdb-from-env'         # env never overridden
-    assert os.environ['PLEX_URL'] == 'http://plex.example:32400'
-    assert os.environ['PLEX_TOKEN'] == 'tok'
-    assert os.environ['PLEX_MACHINE_ID'] == 'mid'
-
-
 def test_blank_and_non_string_values_ignored(state):
     import os
     _write(state, {'apis': {'tmdb': {'api_key': '   '}, 'omdb': 'not-a-dict'},

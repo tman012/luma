@@ -56,12 +56,6 @@ def test_login_serves_spa_one_page_form(test_app, minimal_on):
     assert r.status_code == 302 and '/login' in r.headers['Location'] and 'next=' in r.headers['Location']
 
 
-def test_login_unchanged_outside_minimal(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    html = test_app.test_client().get('/login', environ_base=REMOTE).get_data(as_text=True)
-    assert 'csrf_token' in html
-
-
 def test_home_says_plex_down_when_plex_does_not_answer(test_app, plex):
     plex._get = lambda path, params=None, timeout=15: None
     r = _client(test_app).get('/api/home', environ_base=REMOTE)
@@ -78,18 +72,6 @@ def test_cards_carry_show_key_for_the_popup(test_app, plex):
         t.ON_DECK = old
     assert cw[0]['show_key'] == '9' and cw[0]['season'] == 1 and cw[0]['episode'] == 2
     assert 'show_key' not in cw[1]
-
-
-def test_signed_out_me_is_200_in_minimal_only(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
-    r = test_app.test_client().get('/api/auth/me', environ_base=REMOTE)
-    assert r.status_code == 200 and r.json['authenticated'] is False
-    assert 'user' not in r.json
-    # Signed out stays signed out: protected data still answers 401.
-    assert test_app.test_client().get('/api/home', environ_base=REMOTE).status_code in (401, 302)
-    monkeypatch.delenv('LUMA_MINIMAL')
-    r = test_app.test_client().get('/api/auth/me', environ_base=REMOTE)
-    assert r.status_code == 401 and r.json['authenticated'] is False
 
 
 def test_settings_page_and_old_path_served_in_minimal(test_app, minimal_on):

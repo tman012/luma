@@ -94,16 +94,6 @@ def test_env_or_bootstrapped_trakt_ignored_in_minimal(minimal):
     assert not set(ids) & set(TRAKT_IDS)
 
 
-def test_trakt_outside_minimal_unchanged(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    saved = app.main.settings.get_section('apis')
-    try:
-        app.main.settings.update({'apis': {'trakt': {'enabled': True, 'client_id': 'prod_id_123456', 'connector_saved': False}}})
-        assert app.main.settings.get('apis.trakt.client_id') == 'prod_id_123456'
-    finally:
-        app.main.settings.update({'apis': saved})
-
-
 # ------------------------------------------------------------------ connector
 
 def test_connect_masks_and_never_returns_client_id(minimal, trakt_ok, caplog):

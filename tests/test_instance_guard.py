@@ -81,25 +81,6 @@ def test_blocked_jobs_log_once_at_info(test_instance, caplog, monkeypatch):
     assert len(lines) == len(instance.GATED) and all(r.levelno == logging.INFO for r in lines)
 
 
-@pytest.mark.parametrize('mod', sorted(START))
-def test_each_job_start_is_gated(test_instance, monkeypatch, mod):
-    m = importlib.import_module(f'app.{mod}')
-    fn, job_name = START[mod]
-    started = []
-    monkeypatch.setattr(threading.Thread, 'start', lambda self: started.append(self.name))
-    assert getattr(m, fn)() is None
-    assert started == []                                                   # no thread on test
-    monkeypatch.setenv('LUMA_TEST_ALLOW', job_name)
-    # opt-in reaches the same gate; v198 (Taylor): movie automations stay off on test even when opted in
-    assert instance.writes_allowed(job_name) is (job_name not in instance.MOVIE_AUTOMATIONS)
-
-
-def test_start_services_gates_each_scheduler(test_instance):
-    src = open(os.path.join(os.path.dirname(instance.__file__), 'main.py')).read()
-    for mod, (fn, job_name) in START.items():
-        assert f"if _instance.writes_allowed('{job_name}'):\n" in src and fn in src, mod
-
-
 @pytest.mark.parametrize('method,url,kind', [
     ('POST', 'http://radarr:7878/api/v3/movie', 'arr'),
     ('DELETE', 'http://radarr:7878/api/v3/movie/5?deleteFiles=true', 'arr'),

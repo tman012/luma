@@ -16,7 +16,7 @@ import logging
 import random
 import threading
 import time
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Callable, Dict, List, Optional
 
 from app.automation import gr_select as sel, gr_store

@@ -59,17 +59,6 @@ def test_no_service_key_configured_is_401(minimal_app, scanned, monkeypatch):  #
     assert _get(minimal_app, key=KEY).status_code == 401
 
 
-def test_key_does_not_bypass_the_guard_when_minimal_is_off(minimal_app, scanned, api_key, monkeypatch):  # noqa: F811
-    from app import minimal
-    monkeypatch.delenv('LUMA_MINIMAL')
-    assert not minimal.enabled()
-    with_key, without = _get(minimal_app, key=api_key), _get(minimal_app)
-    assert with_key.status_code == 404                       # past the sign-in, tv_settings._guard still answers
-    assert without.status_code == 401
-    for r in (with_key, without):
-        assert 'episodes' not in (r.get_json() or {})
-
-
 def test_key_opens_only_the_calendar_get(minimal_app, scanned, api_key):  # noqa: F811
     c = minimal_app.test_client()
     h = dict(HDR, **{'X-API-Key': api_key})

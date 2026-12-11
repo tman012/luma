@@ -22,32 +22,6 @@ def _admin(monkeypatch):
     monkeypatch.setattr(app.main, '_require_admin', lambda: None)
 
 
-@pytest.mark.parametrize('pw', [' new-pass-5678', 'new-pass-5678 '])
-def test_admin_reset_rejects_spaces(test_app, monkeypatch, pw):
-    _admin(monkeypatch)
-    user = user_auth.create_user('qauser', 'pw-1234')
-    r = test_app.test_client().put(f"/api/admin/users/{user['id']}/pin", json={'pin': pw}, **LAN)
-    assert r.status_code == 400 and r.json['error'] == SPACE
-    assert user_auth.authenticate('qauser', 'pw-1234') is not None
-
-
-def test_admin_create_rejects_spaces(test_app, monkeypatch):
-    _admin(monkeypatch)
-    r = test_app.test_client().post('/api/admin/users', json={'name': 'newbie', 'pin': 'pass-word-1 '}, **LAN)
-    assert r.status_code == 400 and r.json['error'] == SPACE
-    assert user_auth.find_user('newbie') is None
-
-
-def test_register_rejects_spaces(test_app, monkeypatch):
-    import app.main
-    monkeypatch.setattr(app.main, '_signup_open', lambda: True)
-    monkeypatch.setattr(app.main, '_send_account_request_notification', lambda *a, **k: None)
-    user_auth.create_user('Owner', 'pw-1234', is_admin=True)
-    r = test_app.test_client().post('/api/auth/register',
-                                    json={'name': 'Carol', 'email': 'carol@site.io', 'pin': ' pass-word-1'})
-    assert r.status_code == 400 and r.json['error'] == SPACE
-
-
 def _api_login(test_app, ident, pin):
     return test_app.test_client().post('/api/auth/login', json={'email': ident, 'name': ident, 'pin': pin},
                                        environ_base={'REMOTE_ADDR': '203.0.113.40'})

@@ -74,23 +74,6 @@ def test_failed_import_does_not_notify(env, captured, monkeypatch):
     assert pushes == []
 
 
-def test_no_telegram_or_email_from_movie_import(env, captured, monkeypatch):
-    pushes, _ = captured
-    called = {'tg': 0}
-
-    def boom_tg(*a, **k):
-        called['tg'] += 1
-        raise AssertionError('check_and_notify must not run')
-
-    monkeypatch.setattr('app.pending_requests.check_and_notify', boom_tg, raising=False)
-    dl, _ = env
-    movie_grabs.record(693134, REL, H)
-    mi.tick(now=100, fetch=lambda: [torrent(dl)], path_map=lambda p: p)
-    assert len(pushes) == 1
-    assert called['tg'] == 0
-    assert not hasattr(library_notify, '_telegram_pending')
-
-
 def test_notify_failure_does_not_fail_import(env, monkeypatch):
     dl, lib = env
     movie_grabs.record(693134, REL, H)

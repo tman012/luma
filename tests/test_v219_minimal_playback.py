@@ -62,6 +62,10 @@ _PREEXISTING = {
     # owner + instance.writes_allowed('qbit') only (same gate as Downloads Guard / storage cleanup).
     ('DELETE', '/api/downloads/remove/<torrent_hash>'),
     ('POST', '/api/downloads/remove/<torrent_hash>'),
+    # v384: What you're missing's list Refresh (Settings) rebuilds its own list in the data dir. Not a library write.
+    ('POST', '/api/settings/automation/what-youre-missing/list/refresh'),
+    # v270: the bell marks notifications seen (Luma's own notifications store). Not a library write.
+    ('POST', '/api/notifications/mark-seen'),
 }
 
 

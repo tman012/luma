@@ -206,14 +206,6 @@ describe('v228 R3 watchlist + on TMDb cards (mocked native watchlist)', () => {
     expect(screen.queryByTestId('r3-wl-add')).toBeNull();
     expect(screen.queryByTestId('r3-wl-in')).toBeNull();
   });
-  it('no + outside the test install (no native watchlist)', async () => {
-    tvShows = [];
-    delete window.__LUMA_MINIMAL__;
-    render(<HomeSearchR3 />);
-    await type('dune');
-    expect(screen.queryByTestId('r3-wl-add')).toBeNull();
-    expect(calls.some(u => u.includes('/api/movies/watchlist') || u.includes('/api/settings/tv'))).toBe(false);
-  });
 });
 
 describe('v231 R3 TV + adds the series as Add series does (mocked tv.db)', () => {
@@ -496,17 +488,6 @@ describe('v358 nav bar on Home: Search opens the search modal, nothing drops dow
     fireEvent.click(screen.getByRole('link', { name }));
     expect([window.location.pathname, window.location.search]).toEqual([path, search]);
     expect(isOpen()).toBe(false);
-  });
-  it('outside the minimal build the links go to /browse, /explore, /watchlist and /settings/tv', () => {
-    delete window.__LUMA_MINIMAL__;
-    render(<HomeSearchR3 />);
-    const seen: string[] = [];
-    for (const name of ['Libraries', 'Explore', 'Watchlist', 'Calendar']) {
-      fireEvent.click(screen.getByRole('link', { name }));
-      seen.push(window.location.pathname);
-    }
-    expect(seen).toEqual(['/browse', '/explore', '/watchlist', '/settings/tv']);
-    expect(screen.queryByTestId('desktop-dock')).toBeNull();    // on /settings/tv the bar is not drawn
   });
 });
 

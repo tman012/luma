@@ -65,30 +65,6 @@ def test_the_detail_page_counts_aired_episodes_like_the_list(owner, env):  # noq
     assert sum(s['total'] for s in d['seasons'] if s['season'] > 0) == d['total']
 
 
-@pytest.mark.parametrize('fn', ['_send_account_request_notification', '_send_plex_access_request_notification'])
-def test_the_main_telegram_notifies_are_blocked_on_test(fn, monkeypatch, tmp_path):
-    from app import main
-    sent = []
-    monkeypatch.setenv('LUMA_INSTANCE', 'test')
-    monkeypatch.delenv('LUMA_TEST_ALLOW', raising=False)
-    import urllib.request
-    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **k: sent.append(a))
-    monkeypatch.setattr(main, '_telegram_admin_chat_id', lambda: '42')
-    cfgp = tmp_path / 'telegram.json'
-    cfgp.write_text(json.dumps({'bot_token': '123:abc'}))
-    monkeypatch.setattr(main, 'telegram_bot_config_path', lambda: cfgp)
-    src = open(main.__file__).read()
-    body = src[src.index(f'def {fn}('):]
-    body = body[:body.index('\ndef ', 10)]
-    assert "writes_allowed('telegram')" in body.split('api.telegram.org')[0]
-    getattr(main, fn)(7, 'Pat', 'pat@example.com')
-    assert sent == []
-    monkeypatch.setenv('LUMA_TEST_ALLOW', 'telegram')      # opted in: it does send
-    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **k: sent.append(a) or (_ for _ in ()).throw(OSError('stop')))
-    getattr(main, fn)(7, 'Pat', 'pat@example.com')
-    assert len(sent) == 1
-
-
 def test_same_origin_with_cross_site_fetch_metadata_is_refused(owner, env, spies):  # noqa: F811
     u, b = f'/api/settings/tv/shows/{env.sid}/monitored', {'monitored': False}
     for site in ('cross-site', 'same-site'):

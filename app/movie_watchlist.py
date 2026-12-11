@@ -40,7 +40,7 @@ def _guard_or_service(write: bool = False):
     off = _off()
     if off:
         return off
-    if start_flow.service_key_request() and minimal.enabled():
+    if start_flow.service_key_request():
         return None
     return ms._guard(write)
 

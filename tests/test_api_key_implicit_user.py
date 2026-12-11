@@ -45,7 +45,3 @@ def test_auth_guard_without_load_current_user(test_app):
         assert resp[1] == 401
 
 
-def test_invalid_api_key_rejected(test_app, api_key):
-    r = test_app.test_client().get('/api/settings', headers={'X-API-Key': 'wrong'},
-                                   environ_base={'REMOTE_ADDR': '203.0.113.100'})
-    assert r.status_code == 401

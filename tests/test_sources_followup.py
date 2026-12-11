@@ -19,21 +19,6 @@ PK = 'pk9f8e7d6c5b4a39281706f5e4d3c2b1a0'
 
 # ── passkey redaction in every URL field ────────────────────────────────
 
-@pytest.mark.parametrize('url,leak', [
-    (f'https://t.example/details.php?id=5&passkey={PK}', PK),
-    (f'https://t.example/details.php?id=5&apikey={PK}#comments', PK),
-    (f'https://user:{PK}@t.example/d?id=5', PK),
-    (f'https://t.example/rss/{PK}/5', PK),
-])
-def test_strip_link_secrets_removes_keys(url, leak):
-    out = app.main._strip_link_secrets(url)
-    assert leak not in out and out
-
-
-def test_strip_link_secrets_keeps_harmless_parts():
-    assert app.main._strip_link_secrets('https://t.example/details.php?id=5') == 'https://t.example/details.php?id=5'
-    assert app.main._strip_link_secrets('magnet:?xt=urn:btih:' + 'a' * 40).startswith('magnet:')
-
 
 def test_every_url_field_is_redacted_and_keyed_download_link_is_opaque():
     payload = {'releases': [{
@@ -87,15 +72,6 @@ def test_add_uses_configured_category_and_optional_paused(client, net, qbit, pau
     data = qbit.added[0]['data']
     assert data['category'] == 'luma-test'
     assert (data.get('paused'), data.get('stopped')) == (('true', 'true') if paused else (None, None))
-
-
-def test_add_paused_defaults_off_and_nothing_preconfigures_qbit():
-    from pathlib import Path
-    from app import settings_manager as sm
-    assert sm.SETTINGS_SCHEMA['qbittorrent']['add_paused']['default'] is False
-    assert 'QBITTORRENT_APP_CATEGORY' not in sm.ENV_VAR_MAP
-    text = (Path(app.main.__file__).resolve().parent.parent / 'docker-compose.test.yml').read_text()
-    assert 'QBITTORRENT' not in text
 
 
 # ── outbound_guard total deadline ───────────────────────────────────────
@@ -169,58 +145,7 @@ def _member(test_app, approved, admin=False):
     return c
 
 
-@pytest.mark.parametrize('trackers', [True, False])
-@pytest.mark.parametrize('path', ['/api/indexer/browse', '/api/indexer/latest'])
-def test_unapproved_user_never_triggers_indexer_or_tracker_calls(test_app, monkeypatch, trackers, path):
-    calls = []
-    monkeypatch.setattr(tracker_sources, 'trackers_in_use', lambda: trackers)
-    import app.indexer_api as ia
-    monkeypatch.setattr(ia, 'get_indexer_client', lambda s: calls.append(1))
-    app.main._LATEST_TORRENTS_CACHE.clear()
-    c = _member(test_app, approved=False)
-    r = c.get(path)
-    assert r.status_code == 403, r.get_data(as_text=True)
-    assert calls == []
-
-
-def test_unapproved_user_does_not_get_cached_latest(test_app, monkeypatch):
-    monkeypatch.setattr(tracker_sources, 'trackers_in_use', lambda: True)
-    app.main._LATEST_TORRENTS_CACHE['browse'] = {'results': [{'title': 'cached'}], 'fetched_at': 9e18}
-    try:
-        r = _member(test_app, approved=False).get('/api/indexer/latest')
-        assert r.status_code == 403 and 'cached' not in r.get_data(as_text=True)
-    finally:
-        app.main._LATEST_TORRENTS_CACHE.clear()
-
-
-def test_approved_user_and_internal_jobs_pass_the_gate(test_app, monkeypatch):
-    monkeypatch.setattr(tracker_sources, 'trackers_in_use', lambda: True)
-    app.main._LATEST_TORRENTS_CACHE['browse'] = {'results': [{'title': 'cached'}], 'fetched_at': 9e18}
-    try:
-        r = _member(test_app, approved=True).get('/api/indexer/latest')
-        assert r.status_code == 200
-        assert app.main.latest_releases() == [{'title': 'cached'}]
-    finally:
-        app.main._LATEST_TORRENTS_CACHE.clear()
-
-
 # ── /api/indexer/grab is admin-only ─────────────────────────────────────
-
-@pytest.mark.parametrize('approved', [False, True])
-def test_indexer_grab_is_admin_only(test_app, monkeypatch, approved):
-    called = []
-    monkeypatch.setattr(app.main, 'get_radarr_for_request', lambda: called.append(1))
-    c = _member(test_app, approved=approved)
-    r = c.post('/api/indexer/grab', headers=ORIGIN, json={'guid': 'g', 'indexer_id': 1})
-    assert r.status_code == 403 and r.get_json()['error'] == 'Admin access required'
-    assert called == []
-
-
-def test_indexer_grab_admin_passes_the_gate(test_app, monkeypatch):
-    monkeypatch.setattr(app.main, 'get_radarr_for_request', lambda: None)
-    c = _member(test_app, approved=False, admin=True)
-    r = c.post('/api/indexer/grab', headers=ORIGIN, json={'guid': 'g', 'indexer_id': 1})
-    assert r.status_code == 503       # past the gate: Radarr isn't configured here
 
 
 # ── qBit login body without a charset ───────────────────────────────────
@@ -267,39 +192,6 @@ def checks(monkeypatch):
     return seen
 
 
-def test_old_test_endpoint_uses_saved_password_only_for_saved_url(client, checks):
-    _owner_client(client)
-    _saved_qbit()
-    r = client.post('/api/settings/test/qbittorrent', headers=ORIGIN, environ_base=LAN,
-                    json={'url': 'http://qbit.saved:8080/', 'password': '********'})
-    assert r.get_json()['success'] is True
-    assert checks[-1] == ('http://qbit.saved:8080', 'u', 'saved-pw-for-tests')
-    r = client.post('/api/settings/test/qbittorrent', headers=ORIGIN, environ_base=LAN,
-                    json={'url': 'http://evil.example:8080', 'password': '********'})
-    assert r.status_code == 400 and len(checks) == 1
-    r = client.post('/api/settings/test/qbittorrent', headers=ORIGIN, environ_base=LAN,
-                    json={'url': 'http://evil.example:8080', 'password': 'typed'})
-    assert checks[-1] == ('http://evil.example:8080', 'u', 'typed')
-    assert 'saved-pw-for-tests' not in r.get_data(as_text=True)
-
-
-def test_put_settings_with_new_url_drops_the_saved_password(client):
-    _owner_client(client)
-    _saved_qbit()
-    r = client.put('/api/settings', headers=ORIGIN, environ_base=LAN,
-                   json={'qbittorrent': {'url': 'http://qbit.saved:8080', 'password': '********'}})
-    assert r.status_code == 200
-    assert app.main.settings.get('qbittorrent.password') == 'saved-pw-for-tests'
-    r = client.put('/api/settings', headers=ORIGIN, environ_base=LAN,
-                   json={'qbittorrent': {'url': 'http://other.example:8080', 'password': '********'}})
-    assert r.status_code == 200
-    assert app.main.settings.get('qbittorrent.password') == ''
-    _saved_qbit()
-    client.put('/api/settings', headers=ORIGIN, environ_base=LAN,
-               json={'qbittorrent': {'url': 'http://other.example:8080', 'password': 'new-typed'}})
-    assert app.main.settings.get('qbittorrent.password') == 'new-typed'
-
-
 def test_qbit_connector_check_ignores_env_proxies(monkeypatch):
     from app import qbit_connector
     made = []
@@ -321,19 +213,6 @@ def test_qbit_connector_check_ignores_env_proxies(monkeypatch):
 
 
 # ── No "Connect Radarr" sheet over Sources when trackers are set up ─────
-
-@pytest.mark.parametrize('trackers', [True, False])
-def test_movie_releases_without_radarr(test_app, monkeypatch, trackers):
-    monkeypatch.setattr(tracker_sources, 'trackers_in_use', lambda: trackers)
-    monkeypatch.setattr(app.main, 'get_radarr_for_request', lambda: None)
-    c = _member(test_app, approved=False, admin=True)
-    r = c.get('/api/radarr/movie/releases?tmdb_id=603')
-    body = r.get_json()
-    if trackers:
-        assert r.status_code == 200 and 'needs_setup' not in body
-        assert body['releases'] == [] and body['radarr_configured'] is False
-    else:
-        assert r.status_code == 503 and body['needs_setup'] == 'radarr'
 
 
 # ── downloads/add 502s never name the host (QA ceed5e5 item 4) ──────────

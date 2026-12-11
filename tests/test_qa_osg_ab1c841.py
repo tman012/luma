@@ -7,15 +7,6 @@ from tests.test_file_management import HDR
 from tests.test_signed_in_owner_guard import KEY, LAN, _run, full, guard  # noqa: F401  (fixtures)
 
 
-@pytest.mark.parametrize('falsy', [False, 0, None, ''])
-def test_every_falsy_dry_run_is_a_real_run_and_is_guarded(guard, falsy):
-    """{"dry_run": 0 | null | ""} are real runs (bool() of them is False): same 401 as false, nothing triggered."""
-    _client(guard)
-    r = guard.test_client().post('/api/downloads-guard/run', json={'dry_run': falsy}, environ_base=LAN, headers=HDR)
-    assert r.status_code == 401 and r.get_json() == {'error': 'Sign in first', 'sign_in': True}
-    assert guard.runs == []
-
-
 @pytest.mark.parametrize('truthy', [True, 1, 'false', 'no'])
 def test_truthy_dry_run_values_stay_a_dry_run(guard, truthy):
     """A string "false" is truthy -> a dry run (safe direction): never deletes. v261 (PM): a dry run is the

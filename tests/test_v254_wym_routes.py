@@ -99,12 +99,6 @@ def test_settings_view_and_put(wym):
     assert r.status_code == 400 and 'movies_shown' in r.get_json()['errors']
 
 
-def test_settings_are_minimal_only(test_app, svc, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    c = _client(test_app)
-    assert c.get(API, environ_base=REMOTE, headers=HDR).status_code == 404
-
-
 # ---------------------------------------------------------------- Home screen
 
 @pytest.fixture
@@ -124,16 +118,6 @@ def _libs(c):
 
 def _save(c, rows):
     return c.put('/api/home/libraries', json={'libraries': rows}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
-
-
-def test_a_regular_rail_last_by_default(home):
-    libs = _libs(home)
-    assert libs[-1] == {'id': 'what_youre_missing', 'title': "What you're missing", 'type': 'movie', 'source': 'wym', 'enabled': True}
-    rails = home.get('/api/home', environ_base=REMOTE).get_json()['rails']
-    assert rails[-1]['id'] == 'what_youre_missing' and [c['tmdb_id'] for c in rails[-1]['items']] == [m['tmdb_id'] for m in dm.get_rail()['movies']]
-    card = rails[-1]['items'][0]
-    assert card['key'] == f"missing-{card['tmdb_id']}" and card['poster'].startswith(home_rails.TMDB_POSTER) and card['type'] == 'movie'
-    assert 'dismiss' not in rails[-1]                             # full build: no owner session check passes
 
 
 def test_a_saved_arrangement_picks_it_up_at_the_end(home):

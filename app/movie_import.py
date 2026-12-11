@@ -86,18 +86,6 @@ def _mover_owns(h: str) -> bool:
         return False
 
 
-def luma_movies_root() -> str:
-    """v203 (PM): the pre-fill: Luma's own Movies library path (Settings > Library paths, type 'movies')."""
-    try:
-        from app.settings_manager import SettingsManager
-        for p in (SettingsManager().get('media.paths') or []):
-            if isinstance(p, dict) and p.get('type') == 'movies' and isinstance(p.get('path'), str) and p['path'].startswith('/'):
-                return p['path']
-    except Exception:                                    # noqa: BLE001
-        pass
-    return ''
-
-
 def root() -> str:
     with ms.connect() as conn:
         return str(ms._meta(conn, 'library_root', '') or '')   # PM: never fall back; unset means no imports

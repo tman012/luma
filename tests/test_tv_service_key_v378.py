@@ -58,15 +58,6 @@ def test_no_key_or_a_wrong_key_is_401(minimal_app, scanned, api_key, monkeypatch
     assert searched == []
 
 
-def test_the_key_does_nothing_when_minimal_is_off(minimal_app, scanned, api_key, monkeypatch):  # noqa: F811
-    searched = _no_search(monkeypatch)
-    monkeypatch.delenv('LUMA_MINIMAL')
-    c = minimal_app.test_client()
-    assert c.post(SHOWS, json={'tmdb_id': 6001}, environ_base=REMOTE, headers=_h(api_key)).status_code in (401, 403, 404)
-    assert c.get(f'{SHOWS}/by-tmdb/6001', environ_base=REMOTE, headers=_h(api_key)).status_code in (401, 403, 404)
-    assert searched == []
-
-
 def test_the_key_still_cannot_edit_delete_or_search(minimal_app, scanned, api_key):  # noqa: F811
     from app import tv_store
     with tv_store.connect() as conn:

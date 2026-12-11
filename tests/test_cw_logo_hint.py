@@ -8,6 +8,8 @@ import pytest
 from app import home_rails, tv_plex
 import app.main as m
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 
 def el(xml):
     return ET.fromstring(xml)

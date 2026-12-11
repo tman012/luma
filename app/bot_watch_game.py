@@ -9,7 +9,7 @@ import logging
 import os
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
@@ -18,7 +18,7 @@ import requests
 logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
-DEFAULT_HUB = "http://192.168.1.62:5090"
+DEFAULT_HUB = ""          # v385: set SPORTS_HUB_URL (the house sports hub); unset, the watch commands say it is not set up
 MAX_DIGITS = 4
 STOP_WORDS = {"the", "a", "an", "game", "games", "team", "football", "soccer"}
 LEAGUE_WORDS = {

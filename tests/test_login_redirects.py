@@ -32,36 +32,6 @@ def test_safe_next_allowed(value):
     assert _is_safe_redirect(value) is True
 
 
-@pytest.mark.parametrize('raw', ['/%09/evil.com', '/%0A/evil.com', '/%0D%0A/evil.com', '/%5C/evil.com'])
-def test_login_page_never_redirects_off_site(client, raw):
-    page = client.get(f'/login?next={raw}', environ_base=WAN)
-    assert page.status_code == 200
-    token = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
-    r = client.post(f'/login?next={raw}', data={'username': 'owner', 'password': '1234', 'csrf_token': token},
-                    environ_base=WAN)
-    assert r.status_code == 302
-    assert r.headers['Location'] == '/'
-
-
-def test_login_redirects_to_safe_next_with_base(client, test_app):
-    test_app.config['URL_BASE'] = '/luma'
-    try:
-        page = client.get('/login?next=/lumafoo', environ_base=WAN)
-        assert 'next=/luma/lumafoo' in page.get_data(as_text=True).replace('%2F', '/')
-    finally:
-        test_app.config['URL_BASE'] = ''
-
-
-def test_remember_me_on_by_default(client):
-    page = client.get('/login', environ_base=WAN).get_data(as_text=True)
-    assert re.search(r'<input type="checkbox" id="remember" name="remember" checked>', page)
-    token = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
-    r = client.post('/login', data={'username': 'owner', 'password': '1234', 'csrf_token': token,
-                                    'remember': 'on'}, environ_base=WAN)
-    (cookie,) = [c for c in r.headers.getlist('Set-Cookie') if c.startswith('luma_auth_session=')]
-    assert 'Max-Age=2592000' in cookie
-
-
 def test_api_login_cookie_is_30_days(client):
     r = client.post('/api/auth/login', json={'name': 'owner', 'pin': '1234'}, environ_base=WAN)
     (cookie,) = [c for c in r.headers.getlist('Set-Cookie') if c.startswith('luma_auth_session=')]

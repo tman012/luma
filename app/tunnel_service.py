@@ -7,7 +7,6 @@ auto-restart on crash, and auto-start at Flask boot if enabled in settings.
 """
 
 import logging
-import os
 import shutil
 import subprocess
 import threading

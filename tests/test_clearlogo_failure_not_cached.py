@@ -7,6 +7,8 @@ import requests
 
 import app.main as m
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 
 @pytest.fixture(autouse=True)
 def _clean():

@@ -58,13 +58,6 @@ def test_the_service_key_still_cannot_send_a_raw_link_v378(auth, popup, url):  #
     assert r.status_code == 400 and popup.calls == []
 
 
-def test_the_service_key_is_refused_when_minimal_is_off_v378(auth, popup, monkeypatch):  # noqa: F811
-    _client(auth)
-    monkeypatch.delenv('LUMA_MINIMAL')
-    r = _raw(auth.test_client(), REMOTE, dict(HDR, **{'X-API-Key': KEY}))
-    assert r.status_code in (401, 403, 404) and popup.calls == []
-
-
 def test_a_wrong_service_key_gets_401(auth, popup):  # noqa: F811
     _client(auth)
     assert _raw(auth.test_client(), REMOTE, dict(HDR, **{'X-API-Key': KEY + 'x'})).status_code == 401 and popup.calls == []

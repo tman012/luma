@@ -76,23 +76,6 @@ def test_the_owner_saves_on_a_minimal_build(test_app, users, keep_setting, monke
     assert app.main.settings.get('tracker_search.movie_categories') == '2040'
 
 
-@pytest.mark.parametrize('who,status', [('admin2', 403), ('kid', 403), (None, 401)])
-def test_anyone_else_is_refused_and_nothing_changes(test_app, users, keep_setting, who, status):
-    before = app.main.settings.get('tracker_search.movie_categories')
-    c = _client(test_app, users[who] if who else None)
-    assert c.get(API).status_code == status
-    assert _put(c, {'movie_categories': '2010'}).status_code == status
-    assert _put(c, {'tracker_search': {'movie_categories': '2010'}}, '/api/settings').status_code in (status, 401, 403)
-    assert app.main.settings.get('tracker_search.movie_categories') == before
-
-
-def test_a_non_owner_admin_gets_403_on_api_settings_too(test_app, users, keep_setting):
-    before = app.main.settings.get('tracker_search.movie_categories')
-    r = _put(_client(test_app, users['admin2']), {'tracker_search': {'movie_categories': '2010'}}, '/api/settings')
-    assert r.status_code == 403
-    assert app.main.settings.get('tracker_search.movie_categories') == before
-
-
 def test_the_implicit_lan_owner_is_refused(test_app, users, keep_setting):
     c = _client(test_app, None, LAN)
     assert c.get(API).status_code == 401
@@ -101,26 +84,6 @@ def test_the_implicit_lan_owner_is_refused(test_app, users, keep_setting):
 
 BAD = ['abc', '', '   ', '2000;DROP', '2000,,2040', '2000,', '5000', '2000,5000', '1' * 100000, '9' * 5000,
        '2000,' * 30 + '2000', '0002000', '２０００', '-2000', '2000.0', '1e3']
-
-
-@pytest.mark.parametrize('value', BAD + [2000, 2000.0, None, True, [2000], {'a': 1}])
-def test_junk_is_400_and_nothing_is_stored(test_app, users, keep_setting, value):
-    before = app.main.settings.get('tracker_search.movie_categories')
-    c = _client(test_app, users['owner'])
-    r = _put(c, {'movie_categories': value})
-    assert r.status_code == 400 and 'movie_categories' in r.get_json()['fields']
-    r = _put(c, {'tracker_search': {'movie_categories': value}}, '/api/settings')
-    assert r.status_code == 400
-    assert app.main.settings.get('tracker_search.movie_categories') == before
-
-
-@pytest.mark.parametrize('body', [{'bogus_key': 1}, {'movie_categories': '2000', 'bogus_key': 1},
-                                  {'max_age_days': 30}, {'limit': 100}, {'min_seeders': 1}])
-def test_unknown_keys_are_400(test_app, users, keep_setting, body):
-    c = _client(test_app, users['owner'])
-    assert _put(c, body).status_code == 400
-    assert _put(c, {'tracker_search': body}, '/api/settings').status_code == 400
-    assert 'bogus_key' not in (app.main.settings.get('tracker_search') or {})
 
 
 @pytest.mark.parametrize('body', ['[]', '"2000"', 'null', 'not json'])

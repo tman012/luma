@@ -22,22 +22,10 @@ from app import outbound_guard as og
 from tests.test_downloads_add_ssrf import (  # noqa: F401  (fixtures)
     net, qbit, client, _post, LAN, REMOTE, ORIGIN, PUBLIC, TORRENT)
 
+pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
+
 
 # ── (1) signed-out LAN under auth_required=disabled_local ───────────────
-
-def test_signed_out_lan_disabled_local_is_implicit_owner_but_guarded(client, net, qbit):
-    """PIN (PM to decide): a signed-out LAN client gets implicit owner, so it
-    may add downloads; the outbound guard still refuses metadata/LAN links."""
-    user_auth.create_user('owner', '1234', is_admin=True)
-    app.main.settings.update({'security': {'auth_required': 'disabled_local'}})
-    r = _post(client, 'http://169.254.169.254/latest/meta-data/', env=LAN)
-    assert r.status_code == 400 and r.get_json()['error'] == 'Link not allowed'
-    assert net.opens == []
-    net.dns['tracker.example'] = [[PUBLIC]]
-    net.routes[(PUBLIC, 'tracker.example', '/t')] = (200, {}, TORRENT)
-    r = _post(client, 'https://tracker.example/t', env=LAN)
-    assert r.status_code == 200, r.get_json()
-    assert len(qbit.added) == 1
 
 
 def test_signed_out_remote_disabled_local_is_401(client, net, qbit):

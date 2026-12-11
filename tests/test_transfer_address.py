@@ -106,16 +106,6 @@ def test_blank_keeps_old_body(remote_env, monkeypatch):
     assert body == {'mode': 'cp', 'src': '/scratch/downloads/a.mkv', 'dest': '/media/Movies/a.mkv'}
 
 
-def test_set_uses_transfer_address_without_probe(remote_env, monkeypatch):
-    _set_address('10.10.10.25')
-    from app import adb_utils
-    monkeypatch.setattr(adb_utils, 'tcp_probe', lambda *a, **k: pytest.fail('no pre-probe'))
-    calls = _capture(monkeypatch)
-    assert rm.transfer(str(remote_env), '/media/Movies/a.mkv') == 'copied'
-    assert len(calls) == 1 and calls[0]['transfer_host'] == '10.10.10.25'
-    assert calls[0]['src'] == '/scratch/downloads/a.mkv' and calls[0]['dest'] == '/media/Movies/a.mkv'
-
-
 def test_failed_copy_falls_back_once_and_logs(remote_env, monkeypatch, caplog):
     _set_address('nas-10g')
     calls = _capture(monkeypatch, replies=[FAIL, OK])
@@ -201,24 +191,6 @@ def test_plex_url_unchanged_by_transfer_address(minimal, media, monkeypatch):  #
 
 
 # ------------------------------------------------------------------ save
-
-def test_save_validates_format_only_and_persists(minimal, media, monkeypatch):  # noqa: F811
-    from app import adb_utils
-    monkeypatch.setattr(adb_utils, 'tcp_probe', lambda *a, **k: pytest.fail('save must not probe'))
-    c = _client(minimal)
-    r = c.put(MAPPING, json={'transfer_address': ' 10.10.10.25 '}, environ_base=REMOTE, headers=HDR)
-    assert r.status_code == 200 and r.get_json()['transfer_address'] == '10.10.10.25'
-    assert fm.load()['transfer_address'] == '10.10.10.25'
-    r = c.put(MAPPING, json={'transfer_address': 'down.lan'}, environ_base=REMOTE, headers=HDR)   # unreachable is fine
-    assert r.status_code == 200 and r.get_json()['transfer_address'] == 'down.lan'
-    for bad in ('smb://x', '10.0.0.1:445', 'a b', 5):
-        r = c.put(MAPPING, json={'transfer_address': bad}, environ_base=REMOTE, headers=HDR)
-        assert r.status_code == 400 and r.get_json()['errors']['transfer_address'] == fm.INVALID_ADDRESS, bad
-    assert fm.load()['transfer_address'] == 'down.lan'
-    r = c.put(MAPPING, json={'transfer': 'hardlink'}, environ_base=REMOTE, headers=HDR)   # untouched by others
-    assert r.get_json()['transfer_address'] == 'down.lan'
-    r = c.put(MAPPING, json={'transfer_address': ''}, environ_base=REMOTE, headers=HDR)
-    assert r.status_code == 200 and r.get_json()['transfer_address'] == ''
 
 
 # ------------------------------------------------------------------ reference helper

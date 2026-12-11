@@ -5,7 +5,6 @@ Plex On Deck using the actual Plex API instead of database queries
 from app import safe_xml as _safe_xml   # v170 (Reviewer): every Plex XML parse is defused
 import re
 import requests
-import xml.etree.ElementTree as ET
 from app.config import Config
 import logging
 

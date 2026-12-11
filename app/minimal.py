@@ -1,15 +1,10 @@
-"""LUMA_MINIMAL=1: a fresh-install test build with only the core turned on.
-
-With the flag set, Luma runs Get Started, sign-in and the main screen only.
-No background threads start (caches, automations, schedulers, tunnel) beyond the
-few start_services names (search index, mover, TV rescan, What you're missing), and
-every other route answers 404. Nothing is removed: with the flag unset,
-Luma behaves exactly as before. The flag is read at call time.
+"""Luma's route allowlist: deny by default. Every page and API path Luma serves is listed here (or matched by a
+prefix or pattern below); anything else answers 404 before it reaches a route. v385: this used to be the
+LUMA_MINIMAL build; it is now the only mode, and the old full build's routes are gone.
 """
 
 from __future__ import annotations
 
-import os
 import re
 
 _TRUE = ('1', 'true', 'yes', 'on')
@@ -37,7 +32,7 @@ ALLOWED_PATHS = frozenset({
     '/api/settings/connectors/qbittorrent', '/api/settings/connectors/qbittorrent/test',
     # Settings > Connectors: Home Assistant (URL + long-lived access token).
     '/api/settings/connectors/homeassistant', '/api/settings/connectors/homeassistant/test',
-    # v273/v280: Web Push channel settings (prod 1b4ea74 Services; no Telegram).
+    # v273/v280: Web Push channel settings.
     # v280: Settings > Notifications page (subscribe UX); APIs stay under connectors/webpush.
     '/settings/notifications',
     '/api/settings/connectors/webpush', '/api/settings/connectors/webpush/test',
@@ -95,6 +90,8 @@ ALLOWED_PATHS = frozenset({
     '/api/bot/play', '/api/bot/watch-game', '/api/bot/watch-channel', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
     # Fast in-memory library search used by /api/bot/search and /api/bot/play.
     '/api/library/search/fast',
+    # v385: Home's Finish setting up card (owner only; the route checks).
+    '/api/setup/checklist',
 })
 ALLOWED_PREFIXES = ('/api/auth/', '/api/start/', '/static/', '/assets/', '/fonts/', '/settings/',
                     '/api/trackers/', '/api/settings/library-paths/',
@@ -190,7 +187,8 @@ SIGNED_OUT_PREFIXES = ('/api/start/', '/assets/', '/fonts/')
 
 
 def enabled() -> bool:
-    return os.environ.get('LUMA_MINIMAL', '').strip().lower() in _TRUE
+    """v385: Luma has one mode (this allowlist always applies); LUMA_MINIMAL is no longer read."""
+    return True
 
 
 # v265: prod's legacy room/device test and pair routes (main.py) have no owner check; test's Pair is

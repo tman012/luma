@@ -17,12 +17,10 @@ Luma's rows only: nothing here ever deletes a library file.
 
 from __future__ import annotations
 
-import json
 import os
 import logging
 import sqlite3
 import threading
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -694,43 +692,6 @@ def schema_version() -> int:
 
 
 # --------------------------------------------------------------------------- search log
-
-def log_search(*, tracker_key: str, purpose: str, section: str = 'tv', series_id: Optional[int] = None,
-               query: str = '', results: Optional[int] = None, outcome: str = '',
-               now: Optional[float] = None) -> None:
-    """Record one tracker request made for a section (powers the budget view)."""
-    if purpose not in PURPOSES or section not in SECTIONS or not isinstance(tracker_key, str) or not tracker_key:
-        raise ValueError('bad search log entry')
-    ts = time.time() if now is None else now
-    with write() as conn:
-        conn.execute('INSERT INTO search_log (ts, section, tracker_key, purpose, series_id, query, results, outcome)'
-                     ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                     (ts, section, tracker_key[:200], purpose, series_id, (query or '')[:300], results,
-                      (outcome or '')[:80]))
-        conn.execute('DELETE FROM search_log WHERE ts < ?', (ts - SEARCH_LOG_KEEP_S,))
-
-
-def search_counts(section: str = 'tv', since: Optional[float] = None,
-                  now: Optional[float] = None) -> Dict[str, Dict[str, int]]:
-    """{tracker_key: {purpose: n}} for requests since *since* (default: the last 24 h)."""
-    now = time.time() if now is None else now
-    since = now - 86400 if since is None else since
-    out: Dict[str, Dict[str, int]] = {}
-    with connect() as conn:
-        for row in conn.execute('SELECT tracker_key, purpose, COUNT(*) AS n FROM search_log'
-                                ' WHERE section = ? AND ts >= ? GROUP BY tracker_key, purpose',
-                                (section, since)):
-            out.setdefault(row['tracker_key'], {})[row['purpose']] = row['n']
-    return out
-
-
-def add_history(event: str, *, series_id: Optional[int] = None, episode_ids: Optional[List[int]] = None,
-                detail: Optional[Dict[str, Any]] = None, now: Optional[float] = None) -> int:
-    with write() as conn:
-        cur = conn.execute('INSERT INTO history (ts, series_id, episode_ids, event, detail) VALUES (?, ?, ?, ?, ?)',
-                           (time.time() if now is None else now, series_id, json.dumps(episode_ids or []),
-                            event[:40], json.dumps(detail or {})))
-        return int(cur.lastrowid)
 
 
 def get_meta(key: str) -> Optional[str]:

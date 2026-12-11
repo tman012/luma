@@ -141,16 +141,6 @@ def test_no_key_means_tmdb_off(minimal, monkeypatch):
     assert sent == []
 
 
-def test_key_outside_minimal_unchanged(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
-    saved = app.main.settings.get_section('apis')
-    try:
-        app.main.settings.update({'apis': {'tmdb': {'api_key': 'prodkey_1234567890', 'connector_saved': False}}})
-        assert app.main.settings.get('apis.tmdb.api_key') == 'prodkey_1234567890'
-    finally:
-        app.main.settings.update({'apis': saved})
-
-
 # ------------------------------------------------------------------ Connectors
 
 def test_connectors_fresh_install_has_no_key(minimal):

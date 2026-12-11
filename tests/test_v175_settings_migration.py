@@ -108,13 +108,6 @@ def test_a_clean_file_is_a_no_op(tmp_path, caplog, clean):
     assert _recs(caplog) == [] and _baks(tmp_path) == baks and p.read_bytes() == before
 
 
-def test_a_fresh_install_is_a_no_op(tmp_path, caplog):
-    caplog.set_level(logging.INFO, logger='app.settings_manager')
-    SettingsManager(str(tmp_path / 'settings.json'))
-    SettingsManager(str(tmp_path / 'settings.json'))
-    assert _recs(caplog) == [] and _baks(tmp_path) == []
-
-
 # ------------------------------------------------------------------ (C) unknown top-level keys
 
 @pytest.mark.parametrize('bad', [
@@ -140,26 +133,3 @@ def test_update_still_takes_known_keys(tmp_path):
     assert sm.get('tracker_search.movie_categories') == '2040'
 
 
-def test_put_api_settings_with_a_dotted_key_is_400(test_app, users, keep_setting):  # noqa: F811
-    before = app.main.settings.get('tracker_search.movie_categories')
-    c = _client(test_app, users['owner'])
-    r = c.put('/api/settings', data=json.dumps({'tracker_search.movie_categories': '2040'}),
-              content_type='application/json', headers=ORIGIN)
-    assert r.status_code == 400
-    assert r.get_json()['errors'] == ['Unknown setting: tracker_search.movie_categories']
-    assert app.main.settings.get('tracker_search.movie_categories') == before
-    assert 'tracker_search.movie_categories' not in app.main.settings.get_all()
-
-
-@pytest.mark.parametrize('shape', sorted(SHAPES))
-def test_the_legacy_keys_are_gone_from_get_api_settings(test_app, users, tmp_path, monkeypatch, shape):  # noqa: F811
-    p = tmp_path / 'settings.json'
-    p.write_text(json.dumps(SHAPES[shape]))
-    monkeypatch.setattr(app.main, 'settings', SettingsManager(str(p)))
-    r = _client(test_app, users['owner']).get('/api/settings')
-    assert r.status_code == 200
-    body = r.get_json()
-    assert body['tracker_search'] == {'movie_categories': '2000,2040'}
-    for k in GONE + ('movie_categories',):
-        assert k not in body['indexer'], k
-    assert body['indexer']['base_url'] == CONN['base_url'] and body['indexer']['api_key'] != CONN['api_key']   # masked

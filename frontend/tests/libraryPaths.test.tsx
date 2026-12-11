@@ -465,13 +465,6 @@ describe('Settings wiring for Library paths', () => {
     expect(screen.getByRole('heading', { name: 'Library paths' })).toBeTruthy();
   });
 
-  it('not minimal: hidden, and the URL goes back to Home screen', async () => {
-    renderAt('/settings/library-paths');
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
-    await waitFor(() => expect(within(screen.getByTestId('settings-nav')).getAllByRole('link').length).toBeGreaterThan(2));
-    expect(within(screen.getByTestId('settings-nav')).queryByRole('link', { name: 'Library paths' })).toBeNull();
-    expect(calls.some(c => c.url.includes('library-'))).toBe(false);
-  });
 
   it('not the owner: hidden even on a minimal build', async () => {
     (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;

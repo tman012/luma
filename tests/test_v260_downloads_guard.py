@@ -75,7 +75,7 @@ def test_defaults_match_prod():
     assert d['min_free_gb'] == dg._DEFAULT_MIN_FREE_GB == 150
     assert d['reclaim_gb'] == dg._DEFAULT_RECLAIM_GB == 100
     assert d['daily_cap_gb'] == dg._DEFAULT_DAILY_CAP_GB == 500
-    assert d['trackers'] == list(dg._DEFAULT_TRACKERS) == ['ipt']
+    assert d['trackers'] == list(dg._DEFAULT_TRACKERS) == []          # v385: no preset tracker
     assert d['pill_gb'] * GIB == sc.DEFAULT_TARGET_BYTES == 100 * GIB
     assert d['min_age_days'] == 2 and d['min_age_days'] * 24 == sc.MIN_AGE_HOURS == 48   # stored in days
     assert d['max_run_gb'] * GIB == sc.MAX_TARGET_BYTES == 2 * 1024 ** 4
@@ -414,6 +414,7 @@ def test_pill_cleanup_is_capped_at_the_pill_amount(site, monkeypatch):
     monkeypatch.setattr(main, '_signed_in_owner_only', lambda fn: fn, raising=False)
     from app import start_flow
     monkeypatch.setattr(start_flow, 'require_signed_in_owner', lambda: ({'id': 1}, None))
+    dg_store.save({'trackers': ['ipt']})
     r = _req(site, 'post', '/api/storage/downloads/cleanup', {'target_bytes': 10 ** 15})
     assert r.status_code == 200 and seen == [(100 * GIB, ['ipt'])]       # the guard's trackers, not prod's none
 

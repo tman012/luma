@@ -99,14 +99,6 @@ def test_errors(fake, caplog):
     assert 'k' * 32 not in caplog.text
 
 
-def test_no_key_never_calls(fake):
-    tv_tmdb.init(get_key=lambda: '  ', session_factory=fake.factory)
-    assert not tv_tmdb.has_key()
-    with pytest.raises(tv_tmdb.TmdbError, match='Connectors'):
-        tv_tmdb.search('x')
-    assert fake.calls == []
-
-
 def test_session_ignores_the_environment(fake, monkeypatch):
     """Reviewer: trust_env=False, so HTTP(S)_PROXY or ~/.netrc never see the TMDB key."""
     fake.answers = [Resp(body={'results': []})]

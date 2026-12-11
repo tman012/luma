@@ -45,10 +45,3 @@ def test_grey_s_anatomy_torrent_imports_to_greys_anatomy(dl):
     assert linked
 
 
-def test_is_daily_lookup_through_series_for_still_works(dl):
-    sid = _greys('daily')
-    assert tv_downloads._is_daily((tv_downloads._series_for('Grey.s.Anatomy.2026.10.19.1080p.WEB.h264-GRP') or {}).get('id'))
-    with tv_store.write() as conn:
-        conn.execute("UPDATE series SET series_type = 'standard' WHERE id = ?", (sid,))
-    assert not tv_downloads._is_daily((tv_downloads._series_for('Grey.s.Anatomy.2026.10.19.1080p.WEB.h264-GRP') or {}).get('id'))
-    assert tv_downloads._series_for('Grey.Anatomy.S21E01.1080p.WEB.h264-GRP') is None          # no lone 's': no match

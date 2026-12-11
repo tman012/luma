@@ -1,149 +1,108 @@
 {
- "source": "Radarr 6.0.4 export (read-only; names, qualities, cutoff, sizes; no secrets or URLs)",
- "profiles": [
-  {
-   "name": "Any",
-   "allowed": [
-    "2160p-remux",
-    "2160p-bluray",
-    "2160p-web",
-    "1080p-remux",
-    "1080p-bluray",
-    "1080p-web",
-    "720p-bluray",
-    "720p-web"
-   ],
-   "cutoff": "720p-web",
-   "min_mb_per_min": 33.17,
-   "max_mb_per_min": null,
-   "radarr_id": 1,
-   "default": false
-  },
-  {
-   "name": "SD",
-   "allowed": [
-    "sd-bluray",
-    "sd-web",
-    "sd-hdtv"
-   ],
-   "cutoff": "sd-bluray",
-   "min_mb_per_min": 0,
-   "max_mb_per_min": 100,
-   "radarr_id": 2,
-   "default": false
-  },
-  {
-   "name": "HD-720p",
-   "allowed": [
-    "720p-bluray",
-    "720p-web",
-    "720p-hdtv"
-   ],
-   "cutoff": "720p-bluray",
-   "min_mb_per_min": 0,
-   "max_mb_per_min": 100,
-   "radarr_id": 3,
-   "default": false
-  },
-  {
-   "name": "HD-1080p",
-   "allowed": [
-    "1080p-remux",
-    "1080p-bluray",
-    "1080p-web",
-    "1080p-hdtv"
-   ],
-   "cutoff": "1080p-bluray",
-   "min_mb_per_min": 0,
-   "max_mb_per_min": null,
-   "radarr_id": 4,
-   "default": false
-  },
-  {
-   "name": "Ultra-HD",
-   "allowed": [
-    "2160p-remux",
-    "2160p-bluray",
-    "2160p-web",
-    "2160p-hdtv"
-   ],
-   "cutoff": "2160p-remux",
-   "min_mb_per_min": 0,
-   "max_mb_per_min": null,
-   "radarr_id": 5,
-   "default": false
-  },
-  {
-   "name": "HD - 720p/1080p",
-   "allowed": [
-    "1080p-remux",
-    "1080p-bluray",
-    "1080p-web",
-    "1080p-hdtv",
-    "720p-bluray",
-    "720p-web",
-    "720p-hdtv"
-   ],
-   "cutoff": "720p-bluray",
-   "min_mb_per_min": 0,
-   "max_mb_per_min": null,
-   "radarr_id": 6,
-   "default": false
-  },
-  {
-   "name": "TFlix",
-   "allowed": [
-    "1080p-web",
-    "1080p-bluray",
-    "720p-web",
-    "720p-bluray"
-   ],
-   "cutoff": "1080p-bluray",
-   "min_mb_per_min": 33.17,
-   "max_mb_per_min": 100,
-   "radarr_id": 7,
-   "default": true
-  },
-  {
-   "name": "1080p Remux",
-   "allowed": [
-    "1080p-remux"
-   ],
-   "cutoff": "1080p-remux",
-   "min_mb_per_min": 33.17,
-   "max_mb_per_min": null,
-   "radarr_id": 8,
-   "default": false
-  },
-  {
-   "name": "2160p Remux",
-   "allowed": [
-    "2160p-remux"
-   ],
-   "cutoff": "2160p-remux",
-   "min_mb_per_min": 33.17,
-   "max_mb_per_min": null,
-   "radarr_id": 9,
-   "default": false
-  }
- ],
- "trackers": [
-  {
-   "type": "iptorrents",
-   "enabled": true
-  },
-  {
-   "type": "privatehd",
-   "enabled": true
-  },
-  {
-   "type": "beyondhd",
-   "enabled": true
-  },
-  {
-   "type": "pixelhd",
-   "enabled": true
-  }
- ],
- "default_note": "TFlix (Radarr id 7) is the library default: 761 of 963 movies"
+  "source": "Luma's starting quality profiles (Radarr's standard set). Edit them in Settings > Movies.",
+  "profiles": [
+    {
+      "name": "Any",
+      "allowed": [
+        "2160p-remux",
+        "2160p-bluray",
+        "2160p-web",
+        "1080p-remux",
+        "1080p-bluray",
+        "1080p-web",
+        "720p-bluray",
+        "720p-web"
+      ],
+      "cutoff": "720p-web",
+      "min_mb_per_min": 33.17,
+      "max_mb_per_min": null,
+      "default": false
+    },
+    {
+      "name": "SD",
+      "allowed": [
+        "sd-bluray",
+        "sd-web",
+        "sd-hdtv"
+      ],
+      "cutoff": "sd-bluray",
+      "min_mb_per_min": 0,
+      "max_mb_per_min": 100,
+      "default": false
+    },
+    {
+      "name": "HD-720p",
+      "allowed": [
+        "720p-bluray",
+        "720p-web",
+        "720p-hdtv"
+      ],
+      "cutoff": "720p-bluray",
+      "min_mb_per_min": 0,
+      "max_mb_per_min": 100,
+      "default": false
+    },
+    {
+      "name": "HD-1080p",
+      "allowed": [
+        "1080p-remux",
+        "1080p-bluray",
+        "1080p-web",
+        "1080p-hdtv"
+      ],
+      "cutoff": "1080p-bluray",
+      "min_mb_per_min": 0,
+      "max_mb_per_min": null,
+      "default": true
+    },
+    {
+      "name": "Ultra-HD",
+      "allowed": [
+        "2160p-remux",
+        "2160p-bluray",
+        "2160p-web",
+        "2160p-hdtv"
+      ],
+      "cutoff": "2160p-remux",
+      "min_mb_per_min": 0,
+      "max_mb_per_min": null,
+      "default": false
+    },
+    {
+      "name": "HD - 720p/1080p",
+      "allowed": [
+        "1080p-remux",
+        "1080p-bluray",
+        "1080p-web",
+        "1080p-hdtv",
+        "720p-bluray",
+        "720p-web",
+        "720p-hdtv"
+      ],
+      "cutoff": "720p-bluray",
+      "min_mb_per_min": 0,
+      "max_mb_per_min": null,
+      "default": false
+    },
+    {
+      "name": "1080p Remux",
+      "allowed": [
+        "1080p-remux"
+      ],
+      "cutoff": "1080p-remux",
+      "min_mb_per_min": 33.17,
+      "max_mb_per_min": null,
+      "default": false
+    },
+    {
+      "name": "2160p Remux",
+      "allowed": [
+        "2160p-remux"
+      ],
+      "cutoff": "2160p-remux",
+      "min_mb_per_min": 33.17,
+      "max_mb_per_min": null,
+      "default": false
+    }
+  ]
 }

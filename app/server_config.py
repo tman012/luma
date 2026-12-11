@@ -102,20 +102,3 @@ def get_https_cert(settings=None) -> tuple[str, str] | None:
     
     return None
 
-
-def get_session_secret(settings) -> str:
-    """Get or generate session secret."""
-    # Try settings first
-    secret = settings.get('security.session_secret', '')
-    
-    if not secret:
-        # Try environment
-        secret = os.environ.get('LUMA_SESSION_SECRET', '').strip()
-    
-    if not secret:
-        # Generate and save
-        import secrets as py_secrets
-        secret = py_secrets.token_urlsafe(32)
-        settings.update({'security': {'session_secret': secret}})
-    
-    return secret

@@ -45,19 +45,6 @@ def test_minimal_destinations_are_pages_the_minimal_server_and_router_serve():
         assert minimal.path_allowed(re.split(r'[?#]', href)[0], 'GET')
 
 
-def test_minimal_router_is_the_one_route_table():
-    assert _minimal_patterns() == ['/', '/login', '/start', '/unlock', '/settings', '/settings/libraries',
-                                   '/settings/:section', '/settings/:section/*']
-    block = APP.split('function MinimalApp', 1)[1].split('export default function App', 1)[0]
-    assert re.findall(r'<Route path=(\{[^}]+\}|"[^"]+")', block) == [
-        '{MINIMAL_ROUTES.home}', '{MINIMAL_ROUTES.login}', '{MINIMAL_ROUTES.start}', '{MINIMAL_ROUTES.unlock}',
-        '{MINIMAL_ROUTES.settings}', '{MINIMAL_ROUTES.settingsLibraries}', '{MINIMAL_ROUTES.settingsSection}',
-        '{MINIMAL_ROUTES.settingsSub}', '"*"']
-    # every page route in that table is one the server serves in minimal mode
-    for pattern in _minimal_patterns():
-        assert minimal.path_allowed(pattern.replace(':section', 'tv').replace('/*', '/settings'), 'GET')
-
-
 def test_pages_without_a_minimal_screen_stay_closed():
     # The full app's Libraries, Explore and Watchlist pages and the data they read are outside the minimal
     # core. The bar does not offer them there; nothing was opened up to make a button work.

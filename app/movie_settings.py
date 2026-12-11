@@ -96,26 +96,8 @@ def _seed_data() -> Optional[Dict[str, Any]]:
     return d if isinstance(d, dict) and isinstance(d.get('profiles'), list) and d['profiles'] else None
 
 
-DEFAULT_NAME = 'TFlix'
-
-
-def _migrate_default(conn: sqlite3.Connection) -> None:
-    """v202 (one time): a store seeded with 'Any' as the default gets TFlix, unless the owner changed it since."""
-    if _meta(conn, 'default_mig_tflix', False):
-        return
-    if not _meta(conn, 'default_changed', False):
-        cur = conn.execute('SELECT name FROM profiles WHERE is_default = 1').fetchone()
-        t = conn.execute('SELECT id FROM profiles WHERE name = ?', (DEFAULT_NAME,)).fetchone()
-        if cur and cur['name'] == 'Any' and t:
-            conn.execute('UPDATE profiles SET is_default = (id = ?)', (t['id'],))
-            logger.info('Movies: default profile set to %s (one-time)', DEFAULT_NAME)
-    _set_meta(conn, 'default_mig_tflix', True)
-    conn.commit()
-
-
 def _seed(conn: sqlite3.Connection) -> None:
     if conn.execute('SELECT 1 FROM meta WHERE key = ?', ('seeded',)).fetchone():
-        _migrate_default(conn)
         return
     ids = quality_ids()
     seed = _seed_data()
@@ -129,7 +111,7 @@ def _seed(conn: sqlite3.Connection) -> None:
             items = [{'id': q, 'allowed': True} for q in allowed] + [{'id': q, 'allowed': False} for q in ids if q not in allowed]
             cut = p.get('cutoff') if p.get('cutoff') in allowed else allowed[0]
             rows.append((p['name'][:60], json.dumps(items), cut, p.get('min_mb_per_min'), p.get('max_mb_per_min'),
-                         int(p.get('default') is True)))   # the library's default (TFlix: 761 of 963 movies)
+                         int(p.get('default') is True)))
         if rows:
             how = 'export'
             if not any(r[5] for r in rows):
@@ -141,7 +123,6 @@ def _seed(conn: sqlite3.Connection) -> None:
     if seed and isinstance(seed.get('trackers'), list):
         _set_meta(conn, 'tracker_seed', [t for t in seed['trackers'] if isinstance(t, dict) and isinstance(t.get('type'), str)])
     conn.execute("INSERT INTO meta (key, value) VALUES ('seeded', ?)", (json.dumps(how),))
-    _set_meta(conn, 'default_mig_tflix', True)          # a fresh seed already has the right default
     conn.commit()
 
 
@@ -397,13 +378,13 @@ def apply_put(body: Any) -> Dict[str, str]:
 
 def picker_profiles() -> List[Dict[str, Any]]:
     """v204: the Add to watchlist picker's profiles, from movies.db only: the ones chosen in
-    Settings > Movies (all when none are chosen, or none of the chosen still exist), the default (TFlix) first."""
+    Settings > Movies (all when none are chosen, or none of the chosen still exist), the default first."""
     with connect() as conn:
         rows = [dict(id=r['id'], name=r['name'], default=bool(r['is_default']))
                 for r in conn.execute('SELECT * FROM profiles ORDER BY name COLLATE NOCASE')]
         chosen = set(_meta(conn, 'picker_profiles', []) or [])
     shown = [r for r in rows if r['id'] in chosen] or rows
-    return sorted(shown, key=lambda r: (not r['default'], r['name'].lower() != 'tflix'))
+    return sorted(shown, key=lambda r: (not r['default'], r['name'].lower()))
 
 
 # ------------------------------------------------------------------ routes

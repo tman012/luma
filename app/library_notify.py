@@ -11,7 +11,7 @@ Copy (v302 — TV episode detail; movies unchanged):
   TV multi-ep range:     "{Show} ({Year}) · SxxEyy–Ezz added!"
   body always:           "Tap to view details"
 
-Channels: PWA Web Push + in-app bell only (v273 PM: no Telegram, no email).
+Channels: PWA Web Push and the in-app bell.
 Tokens are never logged.
 """
 from __future__ import annotations
@@ -161,11 +161,6 @@ def local_records(since: float = 0.0) -> List[dict]:
         return [r for r in _local if float(r.get('completed_timestamp') or 0) > since]
 
 
-def clear_local() -> None:
-    with _lock:
-        _local.clear()
-
-
 def notify_library_added(
     *,
     media_type: str,
@@ -222,3 +217,8 @@ def notify_library_added(
     _bell(record)
     logger.info('Library notify: %s (%s)', push_title, kind)
     return record
+
+
+def clear_local() -> None:
+    with _lock:
+        _local.clear()
