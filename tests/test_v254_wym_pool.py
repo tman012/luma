@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app import daily_missing as dm, instance
-from app.automation import wym_store as ws
+from app.automation import wym_full, wym_store as ws
 
 ROOT = Path(__file__).resolve().parents[1]
 YEAR = date.today().year
@@ -83,6 +83,16 @@ def svc(tmp_path, monkeypatch):
     monkeypatch.setattr(dm, 'rail_on', lambda: st['on'])
     started = []
     monkeypatch.setitem(dm._start, 'fn', lambda target: started.append(target))
+
+    def fake_list(args, cached_only=False):
+        # v383: the rail deals from the Missing movies list (wym_full.serve). This stand-in plays the list with this
+        # file's pool: the rail's filters, minus owned, in-flight, watchlisted and dismissed films.
+        pool = dm._read_pool() or {}
+        own, gone, cfg = dm._owned(cached_only=cached_only), dm._read_dismissed(), ws.settings()
+        movies = [c for c in pool.get('candidates') or [] if dm.keep(c, cfg) and not dm._is_owned(c, own)
+                  and int(c['tmdb_id']) not in gone]
+        return {'movies': movies, 'total': len(movies), 'built_at_iso': pool.get('built_at_iso')}
+    monkeypatch.setattr(wym_full, 'serve', fake_list)
     st['calls'], st['started'] = calls, started
     yield st
     dm._forget_memory()
@@ -251,11 +261,26 @@ def test_hidden_rail_serves_nothing_and_does_not_build(svc):
     assert dm.next_rebuild() is None and dm.status()['on_home'] is False
 
 
-def test_no_pool_kicks_a_background_build_never_inline(svc):
+def test_an_empty_list_serves_nothing_and_never_builds_inline(svc):
     r = dm.get_rail()
-    assert r['empty'] and r['movies'] == [] and len(svc['started']) == 1 and not svc['calls']
-    svc['started'][0]()
-    assert ids(dm.get_rail()['movies']) == [1, 10, 13, 14, 15, 20]
+    assert r['empty'] and r['movies'] == [] and not svc['calls'] and svc['started'] == []
+
+
+def test_the_rail_deals_only_from_the_missing_movies_list(svc, monkeypatch):
+    """v383: a film the old Trakt/TMDb pool holds but the IMDb list doesn't (a 4.8 on IMDb) never reaches Home."""
+    dm.build_pool(force=True)
+    keep = [c for c in dm._read_pool()['candidates'] if c['tmdb_id'] in (1, 14)]
+    monkeypatch.setattr(wym_full, 'serve', lambda args, cached_only=False: {'movies': keep, 'built_at_iso': 'x'})
+    r = dm.get_rail()
+    assert ids(r['movies']) == [1, 14] and r['source'] == 'imdb' and r['pool_size'] == 2
+
+
+def test_the_home_rail_reads_the_list_with_the_cached_plex_index(svc, monkeypatch):
+    seen = []
+    monkeypatch.setattr(wym_full, 'serve', lambda args, cached_only=False: seen.append(cached_only) or {'movies': []})
+    dm.get_rail(cached_owned=True)
+    dm.get_rail()
+    assert seen == [True, False]
 
 
 # ---------------------------------------------------------------- refresh cadence

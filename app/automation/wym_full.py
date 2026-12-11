@@ -455,8 +455,9 @@ def _near_year(c: Dict[str, Any], own: Dict[str, Any]) -> bool:
     return (t, y - 1) in tys or (t, y + 1) in tys
 
 
-def serve(args: Dict[str, Any]) -> Dict[str, Any]:
-    """The list, filtered and sorted. Owned, in-flight, watchlisted and dismissed films are left out."""
+def serve(args: Dict[str, Any], cached_only: bool = False) -> Dict[str, Any]:
+    """The list, filtered and sorted. Owned, in-flight, watchlisted and dismissed films are left out.
+    cached_only (v383, the Home rail): use the warm Plex index only and never read Plex inside the request."""
     pool = read()
     if (not pool or pool.get('source') != 'imdb') and not _state['building']:
         rebuild_soon()
@@ -474,7 +475,7 @@ def serve(args: Dict[str, Any]) -> Dict[str, Any]:
     cands = (pool or {}).get('candidates') or []
     own = dm._owned(cached_only=True)
     imdb_own = _owned_imdb(True)
-    if not own['plex_ok']:                               # no warm index yet (just started): read Plex once, and never
+    if not own['plex_ok'] and not cached_only:          # no warm index yet (just started): read Plex once, and never
         own = dm._owned()                                # hand out a list nothing was taken off
         imdb_own = _owned_imdb(False)
     if not own['plex_ok']:

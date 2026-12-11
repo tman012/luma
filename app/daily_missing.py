@@ -1103,25 +1103,28 @@ def kick() -> None:
 
 
 def get_rail(limit: Optional[int] = None, refresh_owned: bool = True, cached_owned: bool = False) -> Dict[str, Any]:
-    """Today's What you're missing slate (TMDb-shaped, owned:false)."""
+    """Today's What you're missing slate (TMDb-shaped, owned:false). v383: the list does the ownership check;
+    cached_owned keeps it to the warm Plex index (Home), and refresh_owned is kept for callers."""
     global _mem_key, _mem_seed_ids
     cfg = wym_store.settings()
     limit = int(limit or cfg['movies_shown'])
     day = _today_ny()
     if not rail_on():
         return {**_empty(day), 'enabled': False}
-    pool = _read_pool()
-    if not pool or not pool.get('candidates'):
-        kick()
-        return _empty(day)
+    # v383: the slate is dealt from the Missing movies list (automation/wym_full: IMDb rating and votes, years,
+    # languages, anime and documentaries as set in Luma), which already leaves out owned, in-flight and dismissed
+    # films. The old Trakt/TMDb pool gated on vote counts only, so a 4.8 on IMDb could reach Home.
+    from app.automation import wym_full
+    listed = wym_full.serve({}, cached_only=cached_owned)
+    if not listed.get('movies'):
+        return _empty(day, listed.get('error'))
 
-    candidates = [c for c in pool.get('candidates') or [] if c.get('tmdb_id') and keep(c, cfg)]
-    own = _owned(cached_only=cached_owned) if refresh_owned else {'ids': set(), 'title_years': set()}
+    candidates = [c for c in listed['movies'] if c.get('tmdb_id') and _rail_ok(c, cfg)]
     dismissed = _read_dismissed()
-    banned = {int(c['tmdb_id']) for c in candidates if _is_owned(c, own)} | dismissed
+    banned = set(dismissed)
     by_id = {int(c['tmdb_id']): c for c in candidates}
     exclude_ids = _recent_served_ids(day, int(cfg['no_repeat_days']))
-    slate_key = (day, pool.get('built_at'), current_slate_sig(cfg), tuple(sorted(exclude_ids)))
+    slate_key = (day, listed.get('built_at_iso'), current_slate_sig(cfg), tuple(sorted(exclude_ids)))
 
     with _lock:
         if _mem_key != slate_key or not _mem_seed_ids:
@@ -1150,16 +1153,25 @@ def get_rail(limit: Optional[int] = None, refresh_owned: bool = True, cached_own
     return {
         'rail_id': RAIL_ID,
         'title': TITLE,
-        'subtitle': f"Popular blind spots · refreshes {day}",
+        'subtitle': f"Well-rated films you don't have · refreshes {day}",
         'day': day,
         'movies': movies,
         'enabled': True,
         'empty': len(movies) == 0,
-        'pool_size': len(pool.get('candidates') or []),
+        'pool_size': len(candidates),
         'dismissed_count': len(dismissed),
         'excluded_recent': len(exclude_ids),
-        'built_at_iso': pool.get('built_at_iso'),
+        'built_at_iso': listed.get('built_at_iso'),
+        'source': 'imdb',
     }
+
+
+def _rail_ok(item: Dict[str, Any], cfg: Dict[str, Any]) -> bool:
+    """v383: the rail's own display settings on top of the list's rules: a poster, and the genres it leaves out."""
+    if cfg['require_poster'] and not item.get('poster_path'):
+        return False
+    out = {wym_store.GENRES[g] for g in cfg['exclude_genres']}
+    return not (out and out & set(item.get('genre_ids') or []))
 
 
 def current_slate_sig(cfg: Dict[str, Any]) -> str:
