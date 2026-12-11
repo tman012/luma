@@ -89,3 +89,39 @@ export const saveWym = (patch: Partial<WymSettings>) => view(URL, json('PUT', pa
 export const loadWymStatus = () => call<{ status?: unknown }>(`${URL}/status`);
 export const refreshWym = () => call<{ ok?: boolean; status?: unknown }>(`${RAIL}/refresh`, { method: 'POST' });
 export const restoreWym = (tmdbId: number) => call<{ ok: boolean; dismissed: WymDismissed[] }>(`${RAIL}/restore`, json('POST', { tmdb_id: tmdbId }));
+
+/** v382 Missing movies list: the full list's rules (app/automation/wym_full; Genre Roulette and SmartHome use it). */
+export interface WymListSettings { min_rating: number; min_votes: number; year_from: number; documentaries: boolean; anime: boolean; languages: string[] }
+export interface WymListStatus { building: boolean; error: string | null; built_at_iso: string | null; pending: boolean; size: number | null }
+export interface WymListView {
+  settings: WymListSettings; languages: Opt[];
+  limits: { rating_min: number; rating_max: number; votes_min: number; votes_max: number; year_min: number };
+  status: WymListStatus;
+}
+export function normalizeListView(raw: unknown): WymListView | null {
+  const r = obj(raw);
+  const s = obj(r?.settings);
+  if (!r || !s) return null;
+  const st = obj(r.status) ?? {};
+  const lim = obj(r.limits) ?? {};
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  return {
+    settings: { min_rating: n(s.min_rating, 6.5), min_votes: n(s.min_votes, 25000), year_from: n(s.year_from, 1970),
+      documentaries: s.documentaries === true, anime: s.anime === true, languages: arr<string>(s.languages) },
+    languages: arr<Opt>(r.languages),
+    limits: { rating_min: n(lim.rating_min, 1), rating_max: n(lim.rating_max, 9.5), votes_min: n(lim.votes_min, 1000),
+      votes_max: n(lim.votes_max, 2000000), year_min: n(lim.year_min, 1900) },
+    status: { building: st.building === true, error: str(st.error), built_at_iso: str(st.built_at_iso), pending: st.pending === true,
+      size: typeof st.size === 'number' ? st.size : null },
+  };
+}
+async function listView(url: string, init?: RequestInit): Promise<R<WymListView>> {
+  const r = await call<unknown>(url, init);
+  if (!r.ok) return r;
+  const v = normalizeListView(r.data);
+  return v ? { ok: true, data: v } : { ok: false, status: 0 };
+}
+export const LIST_URL = `${URL}/list`;
+export const loadWymList = () => listView(LIST_URL);
+export const saveWymList = (patch: Partial<WymListSettings>) => listView(LIST_URL, json('PUT', patch));
+export const refreshWymList = () => call<{ ok?: boolean }>(`${LIST_URL}/refresh`, { method: 'POST' });

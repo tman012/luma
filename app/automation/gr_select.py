@@ -1,6 +1,6 @@
 """Genre Roulette: choosing films. v380: What you're missing's list is the only source.
 
-list_films takes the full list (automation/wym_full.py) at its default level (IMDb 6.5+ with 25,000+ votes) and
+list_films takes the full list (automation/wym_full.py) as its settings make it (Missing movies list) and
 leaves out what the run must not grab: Plex ownership (owned: the Plex movie sections plus in-flight grabs; an
 empty Plex answer refuses the run), recent roulette grabs and films parked for 30 days after no usable release.
 details() reads a film's runtime for release ranking. The v252 genre wheel, TMDb discover walk, IMDb gate and
@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 TMDB_BASE = 'https://api.themoviedb.org/3'
 RECHECK_DAYS = 30
 DETAILS_CACHE_MAX = 8000
-LIST_MIN_RATING, LIST_MIN_VOTES = 6.5, 25000    # What you're missing's default level, IMDb (SmartHome's page shows the same)
 
 
 # ------------------------------------------------------------------ outside services (mocked in tests)
@@ -148,7 +147,7 @@ def list_films(own: Dict[str, Any], st: Dict[str, Any]) -> Dict[str, Any]:
     the run shuffles them. {'films', 'error', 'list_size'}.
     """
     from app.automation import wym_full
-    r = wym_full.serve({'min_rating': LIST_MIN_RATING, 'min_votes': LIST_MIN_VOTES})
+    r = wym_full.serve({})           # the list as its settings make it (Missing movies list)
     if not r.get('pool_size'):
         return {'films': [], 'error': "What you're missing isn't ready yet" if not r.get('error') else str(r['error'])}
     if r.get('error'):

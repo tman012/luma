@@ -77,6 +77,7 @@ ALLOWED_PATHS = frozenset({
     '/api/rails/what-youre-missing', '/api/rails/what-youre-missing/dismiss',
     '/api/rails/what-youre-missing/restore', '/api/rails/what-youre-missing/refresh', '/api/rails/what-youre-missing/all',
     '/api/settings/automation/what-youre-missing', '/api/settings/automation/what-youre-missing/status',
+    '/api/settings/automation/what-youre-missing/list', '/api/settings/automation/what-youre-missing/list/refresh',
     # v260 Downloads guard: the Home storage pill (free space for the signed in; the delete the signed-in owner)
     # and Settings > Automation (owner only; widening changes, Clean up now and real runs the signed-in owner).
     # The routes check. Deletes go through qBittorrent only, and instance.writes_allowed('downloads_guard').

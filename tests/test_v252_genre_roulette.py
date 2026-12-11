@@ -430,7 +430,7 @@ def test_v380_takes_movies_per_night_at_random_from_the_list(world):
     three_genre_world(world)
     r = go(world, cfg(movies_per_night=4), seed=3)
     assert r['grabbed'] == 4 and r['stop_reason'] == 'target_met' and r['genres'] == []
-    assert world.list_args[-1] == {'min_rating': sel.LIST_MIN_RATING, 'min_votes': sel.LIST_MIN_VOTES}
+    assert world.list_args[-1] == {}
     other = go(world, cfg(movies_per_night=4), seed=4)                # a later night never regrabs
     assert not {p['tmdb_id'] for p in r['picks']} & {p['tmdb_id'] for p in other['picks']}
 

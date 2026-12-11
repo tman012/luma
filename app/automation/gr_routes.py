@@ -64,10 +64,10 @@ def view() -> Dict[str, Any]:
 
 
 def _list_size() -> Optional[int]:
-    """v380: how many films the run can pick from tonight (What you're missing at its default level)."""
+    """v380: how many films the run can pick from tonight (the Missing movies list as set)."""
     try:
         from app.automation import wym_full
-        r = wym_full.serve({'min_rating': gr_select.LIST_MIN_RATING, 'min_votes': gr_select.LIST_MIN_VOTES})
+        r = wym_full.serve({})
         return None if r.get('error') or not r.get('pool_size') else int(r.get('total') or 0)
     except Exception:                                    # noqa: BLE001
         return None

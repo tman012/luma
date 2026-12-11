@@ -425,8 +425,8 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
       <div className="gr-grid gr-hgrid">
         <section aria-label="Settings" style={{ ...panel, padding: 16, display: 'flex', flexDirection: 'column', gap: 18 }}>
           <p data-testid="gr-source" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: W70 }}>
-            Each night it picks movies at random from What you're missing: movies rated 6.5 or higher on IMDb with 25,000+
-            votes that the library doesn't have{typeof d.list_size === 'number' ? ` (${d.list_size.toLocaleString('en-US')} right now)` : ''}.
+            Each night it picks movies at random from the Missing movies list{typeof d.list_size === 'number' ? ` (${d.list_size.toLocaleString('en-US')} right now)` : ''}.
+            Its rules are in Missing movies list below.
           </p>
           <div className="gr-f2">
             <Field id="gr-time" label="Run time"><Select id="gr-time" value={s.time} options={TIMES.some(t => t.id === s.time) ? TIMES : [{ id: s.time, label: clock(s.time) }, ...TIMES]} onChange={v => put({ time: v })} /></Field>

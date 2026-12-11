@@ -53,7 +53,7 @@ describe('v252 Settings > Automation > Genre roulette', () => {
     }
     expect(screen.queryAllByTestId('gr-chip')).toHaveLength(0);
     expect(screen.getByTestId('gr-time-select').textContent).toBe('10:50 PM');
-    expect(screen.getByTestId('gr-source').textContent).toContain("at random from What you're missing");
+    expect(screen.getByTestId('gr-source').textContent).toContain("at random from the Missing movies list");
     expect(screen.getByTestId('gr-source').textContent).toContain('(117 right now)');
     expect(screen.getByTestId('gr-state').textContent).toBe('● Off');
     expect(screen.getAllByTestId('gr-pick').map(p => p.textContent)).toEqual(['Prisoners', 'Zodiac']);

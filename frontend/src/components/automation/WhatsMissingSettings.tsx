@@ -52,7 +52,7 @@ function Check({ id, label, on, onChange }: { id: string; label: string; on: boo
   );
 }
 
-function Switch({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, height: 40 }}>
       <span id={`${id}-label`} style={{ fontSize: 13, color: W95 }}>{label}</span>

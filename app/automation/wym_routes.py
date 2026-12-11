@@ -12,6 +12,9 @@ Settings (minimal builds only, like Genre roulette):
 GET  /api/settings/automation/what-youre-missing         {settings, lists, genres, languages, status, dismissed, ...}
 PUT  /api/settings/automation/what-youre-missing         partial settings -> the same view (400 {errors})
 GET  /api/settings/automation/what-youre-missing/status  {status} (the page polls it)
+GET  /api/settings/automation/what-youre-missing/list    v382 the full list's rules (wym_full): {settings, languages,
+PUT  /api/settings/automation/what-youre-missing/list      limits, status}; PUT takes partial settings (400 {errors})
+POST /api/settings/automation/what-youre-missing/list/refresh   rebuild the full list now (202; 409 when running)
 
 On minimal builds, dismiss, restore, refresh and settings changes need the owner signed in with a real session
 (start_flow.require_signed_in_owner): the implicit LAN owner gets 401. Full builds keep prod's behavior.
@@ -207,3 +210,50 @@ def wym_put():
 @bp.route(URL + '/status', methods=['GET'])
 def wym_status():
     return _guard() or _out({'status': daily_missing.status()})
+
+
+# ------------------------------------------------------------------ v382 full list settings (wym_full)
+
+def list_view() -> Dict[str, Any]:
+    from app.automation import wym_full
+    try:
+        r = wym_full.serve({})
+        size = None if r.get('error') else int(r.get('total') or 0)
+    except Exception:                                    # noqa: BLE001
+        size = None
+    return {
+        'settings': wym_full.list_settings(),
+        'languages': [{'id': k, 'label': v} for k, v in wym_full.LIST_LANGUAGES.items()],
+        'limits': {'rating_min': wym_full.RATING_MIN, 'rating_max': wym_full.RATING_MAX,
+                   'votes_min': wym_full.VOTES_MIN, 'votes_max': wym_full.VOTES_MAX, 'year_min': wym_full.YEAR_MIN},
+        'status': {**wym_full.status(), 'size': size},
+    }
+
+
+@bp.route(URL + '/list', methods=['GET'])
+def list_get():
+    return _guard() or _out(list_view())
+
+
+@bp.route(URL + '/list', methods=['PUT'])
+def list_put():
+    err = _guard(write=True)
+    if err:
+        return err
+    from app.automation import wym_full
+    try:
+        wym_full.save_list_settings(request.get_json(silent=True))
+    except wym_full.Invalid as e:
+        return _out({'error': 'Invalid', 'errors': e.errors}, 400)
+    return _out(list_view())
+
+
+@bp.route(URL + '/list/refresh', methods=['POST'])
+def list_refresh():
+    err = _guard(write=True)
+    if err:
+        return err
+    from app.automation import wym_full
+    if not wym_full.rebuild_soon():
+        return _out({'ok': False, 'error': 'Already rebuilding', 'status': list_view()['status']}, 409)
+    return _out({'ok': True, 'status': list_view()['status']}, 202)
