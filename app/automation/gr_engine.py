@@ -1,22 +1,14 @@
-"""v252 Genre Roulette: one run (ported from prod 1b4ea74 run_cycle, :1772-2500, without Radarr).
+"""Genre Roulette: one run. v380: N movies at random from What you're missing's list.
 
-Spin the wheel, draw unowned films (gr_select), gate on IMDb when an OMDb key is saved, then for each spun
-genre try films that list that genre until its per-genre count grabs. A film fills at most one slot. The
-stored genre on a pick is that slot. A short slot stays short: leftover count is not taken from a genre
-that already met its count, and a genre that was not spun is not grabbed to make the total. While a slot
-is still short the run relaxes the IMDb vote floor and walks that spun genre deeper. Each try searches
-the trackers on in Settings > Movies (tv_search.query_trackers, the movie scanner's automatic budget),
-ranks by the chosen Settings > Movies quality profile and minimum seeders, and grabs through the movie
-scanner's qBittorrent path (movie_scanner.grab: duplicate check, movie category, movie_grabs row). The
-movie importer files it under Settings > Library Paths / Movies naming.
+The list (gr_select.list_films: automation/wym_full.py at rated 7+ with 2,000+ votes, minus owned, downloading,
+watchlisted, dismissed, recently grabbed and parked films) is the only rule: the run shuffles it and tries
+films in that order until movies_per_night grab. No genres, years, IMDb floors or collection rules any more.
 
-Rules kept from prod: one pick per spun genre; per-genre retry through that genre's films; collection
-dedupe against recent grabs and this run (:2148); a run that fails early does not advance the wheel or
-cursors (:2468). A film may fill a slot when that genre is anywhere in its TMDb genre_ids. v252: no fixed
-25-search exit while a spun genre still has films and budget remains. A shortfall records pool_exhausted
-(or the real abort) and the short slots; it is not target_met. (2b) a film whose TMDb collection already
-has a part in the library is skipped (logged with the owned title). A grab that reports the film already
-in the library or in qBittorrent is never retried with another release (the old duplicate/undo loop).
+Kept from v252-v303: each try searches the trackers on in Settings > Movies (tv_search.query_trackers, the
+movie scanner's automatic budget), ranks by the chosen quality profile and minimum seeders, and grabs through
+the movie scanner's qBittorrent path; tracker pacing waits (v303); a grab that reports the film already in the
+library or in qBittorrent is never retried with another release; a film with no usable release is parked for
+30 days; an outage leaves the run unrecorded in state.
 """
 from __future__ import annotations
 
@@ -34,8 +26,6 @@ logger = logging.getLogger(__name__)
 SEARCH_PAUSE = 1.0
 MAX_RELEASE_ATTEMPTS = 4
 MAX_SEARCH_FAILURES = 3
-IMDB_MAX_LOOKUPS = 200
-IMDB_MAX_FAILURES = 3
 # v303: when every tracker is paced (tv spacing / SLOT_BUSY / rate), wait for the
 # next Luma spacing slot (~AUTO_MIN_GAP_S) and keep searching remaining films
 # instead of aborting the night at 1/3. Cap waits so a real long rate backoff
@@ -171,11 +161,6 @@ def push_body(r: Dict[str, Any]) -> str:
 
 # ------------------------------------------------------------------ the run
 
-def fame_key(f: Dict[str, Any], this_year: int):
-    iv = (f.get('imdb') or {}).get('votes') if isinstance(f.get('imdb'), dict) else None
-    return (1 if (f.get('year') or 0) >= this_year - 1 else 0, -(iv or 0), -(f.get('votes') or 0))
-
-
 def run(kind: str = 'manual', dry: Optional[bool] = None, cfg: Optional[Dict[str, Any]] = None,
         now: Optional[float] = None, rng: Optional[random.Random] = None, record: bool = True,
         sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
@@ -228,6 +213,7 @@ def summary(r: Dict[str, Any]) -> str:
 
 
 def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
+    """v380: movies_per_night films at random from What you're missing's list (gr_select.list_films)."""
     now = time.time() if now is None else now
     started = clock()
     st = gr_store.state()
@@ -248,78 +234,34 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
     own = sel.owned(cfg)
     if own['error']:
         return fail(own['error'])
-    cand = sel.candidates(cfg, st, rng, own)
-    base['genres'] = cand.get('genres') or []
+    cand = sel.list_films(own, st)
     if cand.get('error'):
         return fail(cand['error'])
-    spun: List[str] = list(cand['genres'])
-    per_genre = int(cfg.get('movies_per_genre') or 1)
-    want = sel.wanted(cfg, len(spun))
+    films: List[Dict[str, Any]] = list(cand['films'])
+    rng.shuffle(films)
+    want = max(1, int(cfg.get('movies_per_night') or 3))
     base['wanted'] = want
     min_seeders = int(cfg.get('min_seeders') or 0)
     attempt_budget = int(cfg.get('attempt_budget') or 60)
     time_budget = int(cfg.get('time_budget_min') or 45) * 60
-    this_year = datetime.now().year
 
-    # IMDb gate (fail open: a lookup that can't be made admits the film)
-    gate = sel.imdb_gate_on(cfg)
-    imdb_votes = int(cfg.get('imdb_min_votes') or 0) if gate else 0
-    imdb_rating = float(cfg.get('imdb_min_rating') or 0) if gate else 0.0
     details_cache: Dict[str, Any] = dict(st.get('details_cache') or {})
-    parts_cache: Dict[int, List[Dict[str, Any]]] = {}
-    ctr = {'lookups': 0, 'imdb_fail': 0, 'imdb_open': 0, 'attempts': 0, 'search_fail': 0, 'tried': 0}
-    imdb_down = [False]
-
-    def lookup(film: Dict[str, Any]) -> None:
-        if 'imdb' in film or film.get('imdb_unknown') or imdb_down[0] or ctr['lookups'] >= IMDB_MAX_LOOKUPS:
-            return
-        ctr['lookups'] += 1
-        got = sel.imdb_of(film, details_cache)
-        if got is None:                                       # OMDb couldn't answer
-            ctr['imdb_fail'] += 1
-            imdb_down[0] = ctr['imdb_fail'] >= IMDB_MAX_FAILURES
-            film['imdb_unknown'] = True
-        else:
-            ctr['imdb_fail'] = 0
-            film['imdb'] = got
-
-    def verdict(film: Dict[str, Any], floor: int) -> bool:
-        if not gate:
-            return True
-        lookup(film)
-        if film.get('imdb_unknown') or (imdb_down[0] and 'imdb' not in film):
-            if not film.get('imdb_open'):
-                film['imdb_open'] = True
-                ctr['imdb_open'] += 1
-            return True                                       # fail open
-        if 'imdb' not in film:
-            return False                                      # past the lookup budget: not admitted
-        return sel.clears(film['imdb'], floor, imdb_rating)
-
-    films: List[Dict[str, Any]] = list(cand['films'])
-    passers = [f for f in films if verdict(f, imdb_votes)]
-    held = [f for f in films if f not in passers]
+    ctr = {'attempts': 0, 'search_fail': 0, 'tried': 0}
     skips: Dict[str, List[Dict[str, Any]]] = {}
     picks: List[Dict[str, Any]] = []
     parked_now: List[int] = []
     got = {'n': 0}
-    by_genre_got: Dict[str, int] = {}
-    genre_notes: Dict[str, Dict[str, int]] = {}
     tried: set = set()
     grabbed_now: set = set()
-    recent = set(int(x) for x in (st.get('grabbed_tmdb_ids') or []) if str(x).lstrip('-').isdigit()) \
-        | gr_store.grabbed_ids()
     abort: List[Optional[str]] = [None]
     pace_waits = {'n': 0}   # v303: spacing waits this run (not a hard fail counter)
     now_box = [now]         # advanced after a pace wait so the next search sees a fresh slot
 
     def note(genre: str, what: str) -> None:
-        genre_notes.setdefault(genre, {}).setdefault(what, 0)
-        genre_notes[genre][what] += 1
+        pass                                          # v380: no per-genre slots any more
 
     def skip(film: Dict[str, Any], reason: str, **extra: Any) -> None:
         skips.setdefault(reason, []).append({k: film.get(k) for k in ('tmdb_id', 'title', 'year', 'genre')} | extra)
-        note(film.get('genre') or '', reason)
 
     def budget_left() -> Optional[str]:
         if abort[0]:
@@ -332,43 +274,9 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
             return 'time_budget'
         return None
 
-    def collection_block(film: Dict[str, Any]) -> bool:
-        if not cfg.get('skip_same_collection', True):
-            return False
-        d = sel.details(film['tmdb_id'], details_cache)
-        if d is None:
-            logger.info('Genre Roulette: collection lookup failed for %s; not blocking', film['title'])
-            return False
-        film['runtime'] = d.get('runtime')
-        if not d['collection']:
-            return False
-        parts = sel.collection_parts(d['collection'], parts_cache)
-        if not parts:
-            logger.info('Genre Roulette: collection %s parts unavailable; not blocking', d['collection'])
-            return False
-        tid = int(film['tmdb_id'])
-        tys = own.get('title_years') or set()
-        mine = recent | grabbed_now
-        for p in parts:
-            if p['id'] == tid:
-                continue
-            if p['id'] in mine:
-                logger.info('Genre Roulette: skipping %s (%s): same collection as %s', film['title'], film['year'],
-                            p['title'])
-                skip(film, 'same_collection', other_title=p['title'], other_year=p['year'])
-                return True
-            if p['id'] in own['ids'] or (p['title'] and p['year'] and (sel.norm(p['title']), p['year']) in tys):
-                logger.info('Genre Roulette: skipping %s (%s): collection already in the library (%s)',
-                            film['title'], film['year'], p['title'])
-                skip(film, 'owned_collection', owned_title=p['title'], owned_year=p['year'])
-                return True
-        return False
-
     def pick_row(film, c=None, grabbed=False) -> Dict[str, Any]:
         it = (c or {}).get('item') or {}
-        iv = film.get('imdb') if isinstance(film.get('imdb'), dict) else {}
-        return {**{k: film.get(k) for k in PICK_KEYS}, 'borrowed': film.get('genre') not in spun,
-                'imdb_rating': iv.get('rating'), 'imdb_votes': iv.get('votes'),
+        return {**{k: film.get(k) for k in PICK_KEYS}, 'borrowed': False, 'rating': film.get('rating'),
                 'release': it.get('title'), 'quality': it.get('quality'), 'size': it.get('size'),
                 'seeders': it.get('seeders'), 'tracker': it.get('indexer'), 'grabbed': grabbed}
 
@@ -378,8 +286,6 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
             return 'none'
         tried.add(tid)
         ctr['tried'] += 1
-        if collection_block(film):
-            return 'skip'
         if film.get('runtime') is None:
             d = sel.details(tid, details_cache)
             film['runtime'] = (d or {}).get('runtime')
@@ -463,74 +369,15 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
         sleep(SEARCH_PAUSE)
         return 'none'
 
-    def drain(bucket: List[Dict[str, Any]], genre: str) -> None:
-        """Try films for this slot only. The copy carries the slot as its genre so history
-        matches the assignment even when the shared film was first tagged with another slot."""
-        for film in bucket:
-            if budget_left():
-                return
-            if by_genre_got.get(genre, 0) >= per_genre:
-                return
-            bound = dict(film)
-            bound['genre'] = genre
-            if attempt(bound) == 'grabbed':
-                by_genre_got[genre] = by_genre_got.get(genre, 0) + 1
-
-    def ranked(pool: List[Dict[str, Any]], genre: str) -> List[Dict[str, Any]]:
-        return sorted(sel.for_slot(pool, genre), key=lambda f: fame_key(f, this_year))
-
-    # One pass per spun genre. A film that lists the genre may fill that slot once.
-    # Nothing grabs a second film of a genre that already met its count, and nothing
-    # grabs a genre that was not spun, to fill a short count.
-    for g in spun:
-        drain(ranked(passers, g), g)
-    floors = sel.relax_ladder(imdb_votes) if gate and imdb_votes else []
-    for floor in floors:
+    for film in films:
         if budget_left():
             break
-        newly = [f for f in held if int(f['tmdb_id']) not in tried and verdict(f, floor)]
-        held = [f for f in held if f not in newly]
-        if not newly:
-            continue
-        for g in spun:
-            if by_genre_got.get(g, 0) < per_genre:
-                drain(ranked(newly, g), g)
-    # Walk this run's genres deeper while a slot is still short.
-    while not budget_left():
-        more = sel.deeper(cand, tried | grabbed_now, max((want - got['n']) * sel.FRESH_PER_WANTED, sel.MIN_FRESH_POOL),
-                          own.get('title_years') or set())
-        if not more:
-            break
-        films += more
-        lowest = (floors[-1] if floors else imdb_votes)
-        admitted = [f for f in more if verdict(f, lowest)]
-        held += [f for f in more if f not in admitted]
-        for g in spun:
-            if by_genre_got.get(g, 0) < per_genre:
-                drain(ranked(admitted, g), g)
-        if not admitted and not [f for f in more if int(f['tmdb_id']) not in tried]:
-            break
+        attempt(dict(film))
 
     stop = budget_left() or 'pool_exhausted'
-    failures = []
-    for g in spun:
-        if by_genre_got.get(g, 0) >= per_genre:
-            continue
-        n = genre_notes.get(g, {})
-        has = bool(sel.for_slot(films, g))
-        passed = bool(sel.for_slot(passers, g))
-        reason = ('No release found' if n.get('no_release') or n.get('refused')
-                  else 'Same collection' if n.get('owned_collection') or n.get('same_collection')
-                  else 'Already in the library' if n.get('owned')
-                  else 'Below IMDb floors' if gate and has and not passed
-                  else 'No candidates' if not has
-                  else 'Not reached')
-        failures.append({'genre': g, 'reason': reason})
-    result = {**base, 'picks': picks, 'grabbed': got['n'], 'skips': skips, 'failures': failures,
+    result = {**base, 'picks': picks, 'grabbed': got['n'], 'skips': skips, 'failures': [],
               'stop_reason': stop, 'borrowed_genres': [],
-              'stats': {'attempts': ctr['attempts'], 'tried': ctr['tried'], 'imdb_lookups': ctr['lookups'],
-                        'imdb_fail_open': ctr['imdb_open'], 'imdb_gate': gate, 'considered': cand.get('considered'),
-                        'pages_read': cand.get('pages_read'), 'widened': cand.get('widened'),
+              'stats': {'attempts': ctr['attempts'], 'tried': ctr['tried'], 'list_size': len(films),
                         'elapsed_s': round(clock() - started, 1),
                         'skipped': {k: len(v) for k, v in skips.items()}}}
     if stop in ('tracker_unreachable', 'qbit_unreachable', 'trackers_capped', 'grabs_off') and not picks:
@@ -538,7 +385,7 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
     if dry:
         return result
     if result.get('error'):
-        return result                            # an outage leaves the wheel and cursors where they were
+        return result
     st = gr_store.state()
     today = date.today().isoformat()
     st['grabbed_tmdb_ids'] = sorted(set(st.get('grabbed_tmdb_ids') or []) | grabbed_now)[-5000:]
@@ -546,8 +393,6 @@ def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
     for tid in parked_now:
         parked[str(tid)] = today
     st['parked'] = parked
-    st['recent_genres'] = spun
-    st['cursors'] = sel.next_cursors(cand['walk']) if cand.get('walk') else st.get('cursors')
     st['details_cache'] = dict(list(details_cache.items())[-sel.DETAILS_CACHE_MAX:])
     gr_store.save_state(st)
     return result

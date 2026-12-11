@@ -4,6 +4,10 @@ Tables: meta (settings and engine state as JSON), gr_runs (run history), gr_grab
 tmdb id, title, year, info hash; the movie importer reads the title and year from here, since a roulette
 film is not on the watchlist). Nothing here talks to a network service.
 
+v380: the run takes movies_per_night films at random from What you're missing's list; the settings it still
+reads are enabled, time, movies_per_night and (unchanged, not shown) profile_id, min_seeders and the budgets.
+The genre, year, language, vote and collection settings stay stored but nothing reads them.
+
 Settings keep prod 1b4ea74's defaults (app/genre_roulette.py): off on a new install (:475, :2663;
 automation_features "Everything is OFF on a new install"), 3 genres a night (:181), one movie per genre
 (the drain stops a genre at its first grab, :2182-2201), TMDb votes 800 (:196), IMDb rating 0.0 (:103),
@@ -102,7 +106,7 @@ def defaults(today: Optional[date] = None) -> Dict[str, Any]:
     y = (today or date.today()).year
     return {
         'enabled': False, 'dry_run': False,
-        'time': '22:50', 'days': 'daily',
+        'time': '22:50', 'days': 'daily', 'movies_per_night': 3,
         'genres_per_run': 3, 'movies_per_genre': 1,
         'include_genres': [], 'exclude_genres': [],
         'year_from': y - YEARS_BACK, 'year_to': y - YEARS_RECENT_GAP, 'language': 'en',
@@ -156,6 +160,7 @@ def check(body: Any, cur: Dict[str, Any]) -> Dict[str, Any]:
         'skip_same_collection': lambda v: v if isinstance(v, bool) else None,
         'time': _time,
         'days': lambda v: v if v in DAYS else None,
+        'movies_per_night': lambda v: _int(v, 1, 20),
         'genres_per_run': lambda v: _int(v, 1, len(GENRES)),
         'movies_per_genre': lambda v: _int(v, 1, 5),
         'include_genres': _genres, 'exclude_genres': _genres,
@@ -250,6 +255,12 @@ def settings() -> Dict[str, Any]:
                 cur = check({k: v for k, v in _legacy().items() if k not in e.errors}, base)
             _set_meta(conn, 'settings', cur)
         base = defaults()
+        if 'movies_per_night' not in cur:                # v380: the old total (genres x movies per genre)
+            try:
+                cur = {**cur, 'movies_per_night': max(1, min(20, int(cur.get('genres_per_run') or 3)
+                                                             * int(cur.get('movies_per_genre') or 1)))}
+            except (TypeError, ValueError):
+                cur = {**cur, 'movies_per_night': 3}
         return {**base, **{k: v for k, v in cur.items() if k in base}}
 
 
@@ -285,7 +296,7 @@ def _mirror_legacy_settings(cfg: Dict[str, Any]) -> None:
                     'minute': mm,
                     'genres_per_night': gpr,
                     # prod/Taylor: one movie from each spun genre → total = genres * per-genre
-                    'movies_per_night': max(1, gpr * mpg),
+                    'movies_per_night': int(cfg.get('movies_per_night') or max(1, gpr * mpg)),
                     'year_from': int(cfg.get('year_from') or 0),
                     'year_to': int(cfg.get('year_to') or 0),
                     'min_votes': int(cfg.get('min_votes') or 800),

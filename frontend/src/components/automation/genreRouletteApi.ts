@@ -2,7 +2,7 @@
 import { apiFetch } from '@/apiClient';
 
 export interface GrSettings {
-  enabled: boolean; dry_run: boolean; time: string; days: 'daily' | 'weekdays' | 'weekends';
+  enabled: boolean; dry_run: boolean; time: string; days: 'daily' | 'weekdays' | 'weekends'; movies_per_night: number;
   genres_per_run: number; movies_per_genre: number; include_genres: string[]; exclude_genres: string[];
   year_from: number; year_to: number; language: string; min_votes: number; imdb_min_rating: number; imdb_min_votes: number;
   profile_id: number | null; min_seeders: number; skip_same_collection: boolean;
@@ -27,7 +27,7 @@ export interface GrStatus {
   last_run: Pick<GrRun, 'id' | 'started_at' | 'finished_at' | 'grabbed' | 'wanted' | 'status' | 'stop_reason' | 'error' | 'dry'> | null;
 }
 export interface GrProfile { id: number; name: string; default: boolean }
-export interface GrView { settings: GrSettings; genres: string[]; profiles: GrProfile[]; imdb_active: boolean; status: GrStatus; history: GrRun[] }
+export interface GrView { settings: GrSettings; genres: string[]; profiles: GrProfile[]; imdb_active: boolean; status: GrStatus; history: GrRun[]; list_size?: number | null }
 export interface GrPreview { running: boolean; result: (Partial<GrRun> & { wanted?: number }) | null }
 export interface GrLive { status: GrStatus; history: GrRun[]; preview: GrPreview }
 

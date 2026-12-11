@@ -1,7 +1,7 @@
 """v252 Settings > Automation > Genre Roulette routes (luma-test builds; owner only; changes, runs and
 previews need the signed-in owner: the implicit LAN owner gets 401).
 
-GET  /api/settings/automation/genre-roulette           {settings, genres, profiles, imdb_active, status, history}
+GET  /api/settings/automation/genre-roulette           {settings, genres, profiles, imdb_active, status, history, list_size}
 PUT  /api/settings/automation/genre-roulette           partial settings -> the same view (400 {errors})
 GET  /api/settings/automation/genre-roulette/status    {status, history, preview}
 POST /api/settings/automation/genre-roulette/run       start a run now (the Dry run setting applies) -> 202
@@ -59,7 +59,18 @@ def _preview_view() -> Dict[str, Any]:
 def view() -> Dict[str, Any]:
     cfg = gr_store.settings()
     return {'settings': cfg, 'genres': list(gr_store.GENRES), 'profiles': _profiles(),
-            'imdb_active': gr_select.omdb_key_set(), 'status': gr_scheduler.status(), 'history': _history()}
+            'imdb_active': gr_select.omdb_key_set(), 'status': gr_scheduler.status(), 'history': _history(),
+            'list_size': _list_size()}
+
+
+def _list_size() -> Optional[int]:
+    """v380: how many films the run can pick from tonight (What you're missing at its default level)."""
+    try:
+        from app.automation import wym_full
+        r = wym_full.serve({'min_rating': gr_select.LIST_MIN_RATING, 'min_votes': gr_select.LIST_MIN_VOTES})
+        return None if r.get('error') or not r.get('pool_size') else int(r.get('total') or 0)
+    except Exception:                                    # noqa: BLE001
+        return None
 
 
 @bp.route(URL, methods=['GET'])

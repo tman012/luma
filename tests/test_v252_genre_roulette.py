@@ -1,5 +1,6 @@
 """v252 Settings > Automation > Genre Roulette (native, no Radarr): engine rules with every outside service
-mocked (TMDb, OMDb, trackers, qBittorrent, Plex). Ported from prod 1b4ea74 app/genre_roulette.py."""
+mocked (the What you're missing list, trackers, qBittorrent, Plex). v380: the list is the only source; the genre,
+IMDb, collection and language rules and their tests are gone."""
 import random
 import re
 from datetime import date
@@ -33,6 +34,7 @@ class World:
         self.omdb_key = False
         self.plex_fail = False
         self.pushes = []
+        self.list_args, self.list_down = [], False
 
     def tmdb_get(self, path, params):
         self.tmdb_calls.append(path)
@@ -64,6 +66,16 @@ class World:
                       if len(o) > 4 and o[4] == c]
             return {'parts': parts}
         return None
+
+    def serve(self, args):
+        """v380: What you're missing's list (wym_full.serve), the catalogue as it would serve it."""
+        self.list_args.append(dict(args))
+        if self.list_down:
+            return {'movies': [], 'total': 0, 'pool_size': 0, 'error': None}
+        movies = [{'tmdb_id': f['id'], 'title': f['title'], 'year': f['year'], 'genre_ids': f['genre_ids'],
+                   'tmdb_vote_count': f['votes'], 'tmdb_vote_average': 7.5, 'poster_path': None}
+                  for f in self.cat.values()]
+        return {'movies': movies, 'total': len(movies), 'pool_size': max(1, len(movies)), 'error': None}
 
     def imdb(self, imdb_id):
         tid = int(imdb_id[2:])
@@ -106,7 +118,6 @@ def world(tmp_path, monkeypatch):
     w = World([])
     monkeypatch.setattr(sel, 'tmdb_key', lambda: 'k')
     monkeypatch.setattr(sel, 'tmdb_get', w.tmdb_get)
-    monkeypatch.setattr(sel, 'imdb_ratings', w.imdb)
     monkeypatch.setattr(sel, 'omdb_key_set', lambda: w.omdb_key)
     monkeypatch.setattr(sel, 'plex_index', w.plex)
     monkeypatch.setattr(sel, 'in_flight', lambda: set())
@@ -119,6 +130,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(eng, 'grab', w.grab)
     monkeypatch.setattr(eng, 'note_origin', lambda h, f, it: None)
     monkeypatch.setattr(eng, 'notify', lambda t, b: w.pushes.append((t, b)))
+    from app.automation import wym_full
+    monkeypatch.setattr(wym_full, 'serve', w.serve)        # v380: the list is the catalogue
     w.owned.append((999999, 'Some Owned Film', 1999, 'Movies'))
     return w
 
@@ -191,90 +204,17 @@ def test_prod_keys_are_imported_once_and_off(world, monkeypatch):
 
 # ------------------------------------------------------------------ rules
 
-def test_a_film_without_the_slot_genre_is_not_used(world):
-    world.cat = {1: film(1, 'Fast', ['Action'], votes=90000), 2: film(2, 'Seven', ['Thriller'], votes=1000)}
-    world.releases = {1: [rel(1)], 2: [rel(2)]}
-    r = go(world, cfg(include_genres=['Thriller'], genres_per_run=1))
-    assert [p['tmdb_id'] for p in r['picks']] == [2]
-    assert r['picks'][0]['genre'] == 'Thriller'
-    assert 1 not in world.searches
-
-
-def test_a_secondary_genre_fills_that_slot(world):
-    world.cat = {1: film(1, 'Fast', ['Action', 'Thriller'], votes=90000), 2: film(2, 'Seven', ['Thriller'], votes=1000)}
-    world.releases = {1: [rel(1)], 2: [rel(2)]}
-    r = go(world, cfg(include_genres=['Thriller'], genres_per_run=1))
-    assert r['grabbed'] == 1 and r['stop_reason'] == 'target_met'
-    assert r['picks'][0]['tmdb_id'] == 1 and r['picks'][0]['genre'] == 'Thriller'
-    assert 2 not in {p['tmdb_id'] for p in r['picks']}
-
-
-def test_three_genres_one_movie_each(world):
-    three_genre_world(world)
-    r = go(world, cfg(**ONLY3))
-    assert r['grabbed'] == 3 and r['wanted'] == 3 and r['stop_reason'] == 'target_met'
-    assert sorted(p['genre'] for p in r['picks']) == ['Action', 'Comedy', 'Drama']
-    assert [p['title'] for p in r['picks'] if p['genre'] == 'Action'] == ['Action 0']   # most voted first
-
-
-def test_per_genre_retry_tries_the_next_film_in_the_same_genre(world):
-    three_genre_world(world)
-    world.releases[101] = []                                    # Action 0: nothing
-    world.releases[102] = [rel(102, seeders=2)]                 # Action 1: under 5 seeders
-    r = go(world, cfg(**ONLY3))
-    assert r['grabbed'] == 3
-    assert [p['title'] for p in r['picks'] if p['genre'] == 'Action'] == ['Action 2']
-    assert {s['title'] for s in r['skips']['no_release']} == {'Action 0', 'Action 1'}
-
-
-def test_a_failed_genre_stays_short(world):
-    three_genre_world(world)
-    for i in range(101, 106):
-        world.releases[i] = []
-    r = go(world, cfg(**ONLY3))
-    assert r['wanted'] == 3 and r['grabbed'] == 2
-    assert r['stop_reason'] == 'pool_exhausted'
-    assert {f['genre'] for f in r['failures']} == {'Action'}
-    assert r['failures'][0]['reason'] == 'No release found'
-    assert sorted(p['genre'] for p in r['picks']) == ['Comedy', 'Drama']
-
-
-def test_same_collection_never_twice_in_a_run_or_after_a_recent_grab(world):
-    three_genre_world(world)
-    world.cat[101]['collection'] = 77
-    world.cat[111]['collection'] = 77                           # Drama 0 shares Action 0's collection
-    r = go(world, cfg(**ONLY3), seed=3)
-    titles = {p['title'] for p in r['picks']}
-    assert not {'Action 0', 'Drama 0'} <= titles
-    assert r['skips']['same_collection']
-    # next run: the collection mate of a recent grab is skipped too
-    world.grabs.clear()
-    r2 = go(world, cfg(**ONLY3), seed=4)
-    assert not ({'Action 0', 'Drama 0'} & {p['title'] for p in r2['picks']})
-
-
-def test_2b_owned_collection_is_skipped_and_logged_and_allowed_when_off(world):
-    three_genre_world(world)
-    world.cat[101]['collection'] = 55
-    world.owned.append((5001, 'Action Prequel', 1999, 'Movies', 55))
-    r = go(world, cfg(**ONLY3))
-    sk = r['skips']['owned_collection']
-    assert sk[0]['title'] == 'Action 0' and sk[0]['owned_title'] == 'Action Prequel'
-    assert 'Action 0' not in {p['title'] for p in r['picks']}
-    gs.save_state({})
-    world.grabs.clear()
-    with gs.connect() as conn:
-        conn.execute('DELETE FROM gr_grabs')
-    r = go(world, cfg(skip_same_collection=False, **ONLY3))
-    assert 'Action 0' in {p['title'] for p in r['picks']}
-
-
 def test_1b_keeps_filling_past_the_old_25_search_limit(world):
     cat = [film(200 + n, f'Drama {n}', ['Drama'], votes=90000 - n) for n in range(40)]
     world.cat = {f['id']: f for f in cat}
     world.releases = {239: [rel(239)]}                          # only the 40th has a release
-    r = go(world, cfg(include_genres=['Drama'], genres_per_run=1))
-    assert r['grabbed'] == 1 and r['stats']['attempts'] == 40 and r['stop_reason'] == 'target_met'
+    world.releases = {}                                         # no releases: every film is searched
+    r = go(world, cfg(movies_per_night=1))
+    assert r['stats']['attempts'] == 40 and r['stop_reason'] == 'pool_exhausted'
+    world.releases = {239: [rel(239)]}                          # only one has a release: found however deep it is
+    gs.save_state({})
+    r = go(world, cfg(movies_per_night=1), seed=5)
+    assert r['grabbed'] == 1 and r['picks'][0]['tmdb_id'] == 239 and r['stop_reason'] == 'target_met'
 
 
 def test_1b_stop_reasons_are_recorded_in_history(world):
@@ -379,119 +319,9 @@ def test_dry_run_grabs_nothing_and_writes_no_state(world):
     assert p['dry'] and world.grabs == [] and len(gs.runs()) == 1
 
 
-def test_imdb_gate_needs_an_omdb_key(world):
-    three_genre_world(world)
-    for f in world.cat.values():
-        f['imdb'] = (6.0, 1000)                              # far under 120,000
-    r = go(world, cfg(**ONLY3))
-    assert r['grabbed'] == 3 and not r['stats']['imdb_gate']    # no key: not applied
-    world.omdb_key = True
-    world.grabs.clear()
-    gs.save_state({})
-    with gs.connect() as conn:
-        conn.execute('DELETE FROM gr_grabs')
-    r = go(world, cfg(**ONLY3))
-    assert r['stats']['imdb_gate'] and r['grabbed'] == 0 and world.grabs == []
-
-
-def test_imdb_floor_keeps_the_famous_and_omdb_failures_fail_open(world):
-    three_genre_world(world)
-    world.omdb_key = True
-    for f in world.cat.values():
-        f['imdb'] = (7.0, 500000)
-    world.cat[101]['imdb'] = (8.0, 1000)                     # Action 0 under the floor
-    world.omdb_fail = {102}                                  # Action 1: OMDb can't answer -> admitted
-    for i in (103, 104, 105):                                # (unknowns rank after known votes)
-        world.releases[i] = []
-    r = go(world, cfg(**ONLY3))
-    assert 101 not in {p['tmdb_id'] for p in r['picks']}
-    assert [p['tmdb_id'] for p in r['picks'] if p['genre'] == 'Action'] == [102]
-    assert r['stats']['imdb_fail_open'] >= 1
-
-
-def test_imdb_rating_floor(world):
-    three_genre_world(world)
-    world.omdb_key = True
-    world.cat[101]['imdb'] = (5.0, 900000)
-    r = go(world, cfg(imdb_min_rating=6.5, **ONLY3))
-    assert 101 not in {p['tmdb_id'] for p in r['picks']} and r['grabbed'] == 3
-
-
-def test_imdb_vote_floor_relaxes_when_short(world):
-    three_genre_world(world)
-    world.omdb_key = True
-    for f in world.cat.values():
-        f['imdb'] = (7.0, 60000)                             # under 120k, over the 50k stop
-    r = go(world, cfg(**ONLY3))
-    assert r['grabbed'] == 3
-
-
-def test_excluded_genres_are_never_spun_or_borrowed(world):
-    cat = [film(300 + n, f'Horror {n}', ['Horror']) for n in range(3)]
-    cat += [film(400 + n, f'War {n}', ['War']) for n in range(3)]
-    world.cat = {f['id']: f for f in cat}
-    world.releases = {f['id']: [rel(f['id'])] for f in cat}
-    for seed in range(5):
-        r = go(world, cfg(exclude_genres=[g for g in G if g != 'War']), seed=seed)
-        assert all(p['genre'] == 'War' for p in r['picks'])
-        assert 'Horror' not in r['genres'] and 'Horror' not in r.get('borrowed_genres', [])
-
-
-def test_an_unassigned_genre_does_not_fill_a_short_slot(world):
-    cat = [film(500, 'Western 0', ['Western'])]
-    world.cat = {f['id']: f for f in cat}
-    world.releases = {500: [rel(500)]}
-    r = go(world, cfg(genres_per_run=1, include_genres=['Action', 'Comedy']), seed=1)
-    assert r['genres'][0] in ('Action', 'Comedy')
-    assert r['wanted'] == 1 and r['grabbed'] == 0 and r['picks'] == []
-    assert r['stop_reason'] == 'pool_exhausted'
-    assert r['failures'][0]['genre'] == r['genres'][0]
-    assert 'Western' not in r['genres'] and 'Western' not in r.get('borrowed_genres', [])
-
-
-def test_a_short_slot_is_not_filled_by_repeating_a_genre(world):
-    """Three assigned genres and only Comedy has a releasable film: one Comedy, not three."""
-    cat = [film(i, f'Comedy {i}', ['Comedy'], votes=50000 - i) for i in range(1, 8)]
-    world.cat = {f['id']: f for f in cat}
-    world.releases = {f['id']: [rel(f['id'])] for f in cat}
-    r = go(world, cfg(include_genres=['Romance', 'Comedy', 'Adventure'], genres_per_run=3, movies_per_genre=1))
-    assert sorted(r['genres']) == ['Adventure', 'Comedy', 'Romance']
-    assert r['wanted'] == 3 and r['grabbed'] == 1
-    assert [p['genre'] for p in r['picks']] == ['Comedy']
-    assert r['stop_reason'] == 'pool_exhausted'
-    assert sorted(f['genre'] for f in r['failures']) == ['Adventure', 'Romance']
-
-
-def test_distinct_slots_label_the_assigned_genre(world):
-    """A film that lists two assigned genres fills one slot. The pick's genre is that slot.
-    These titles match the Nov 8 history crop; their live TMDb genre lists were not read."""
-    dresses = film(6557, '27 Dresses', ['Comedy', 'Romance'], votes=50000)
-    date_night = film(35056, 'Date Night', ['Comedy'], votes=90000)
-    knight = film(559907, 'The Green Knight', ['Adventure'], votes=80000)
-    world.cat = {f['id']: f for f in (dresses, date_night, knight)}
-    world.releases = {f['id']: [rel(f['id'])] for f in (dresses, date_night, knight)}
-    r = go(world, cfg(include_genres=['Romance', 'Comedy', 'Adventure'], genres_per_run=3, movies_per_genre=1))
-    assert r['grabbed'] == 3 and r['stop_reason'] == 'target_met' and r['failures'] == []
-    assert {p['genre']: p['title'] for p in r['picks']} == {
-        'Romance': '27 Dresses', 'Comedy': 'Date Night', 'Adventure': 'The Green Knight'}
-    assert len({p['tmdb_id'] for p in r['picks']}) == 3
-
-
-def test_one_film_fills_only_one_slot(world):
-    only = film(1, 'Only', ['Comedy', 'Romance'], votes=90000)
-    world.cat = {1: only}
-    world.releases = {1: [rel(1)]}
-    r = go(world, cfg(include_genres=['Romance', 'Comedy'], genres_per_run=2, movies_per_genre=1))
-    assert r['wanted'] == 2 and r['grabbed'] == 1 and r['stop_reason'] == 'pool_exhausted'
-    assert r['picks'][0]['tmdb_id'] == 1
-    assert r['picks'][0]['genre'] in r['genres']
-    assert [f['genre'] for f in r['failures']] == [g for g in r['genres'] if g != r['picks'][0]['genre']]
-
-
 def test_engine_reads_automation_db_when_settings_json_diverges(world, monkeypatch):
     three_genre_world(world)
-    gs.save({'include_genres': ['Drama'], 'genres_per_run': 1, 'movies_per_genre': 1,
-             'imdb_min_votes': 120000, 'year_from': 1900, 'year_to': 2026, 'min_votes': 0})
+    gs.save({'movies_per_night': 1, 'year_from': 1900, 'year_to': 2026})
 
     class SM:
         def get(self, k, d=None):
@@ -506,39 +336,9 @@ def test_engine_reads_automation_db_when_settings_json_diverges(world, monkeypat
     import app.settings_manager as smod
     monkeypatch.setattr(smod, 'SettingsFile', SM)
     live = gs.settings()
-    assert live['genres_per_run'] == 1 and live['movies_per_genre'] == 1
-    assert live['imdb_min_votes'] == 120000 and live['include_genres'] == ['Drama']
-    assert live['year_from'] == 1900
+    assert live['movies_per_night'] == 1 and live['year_from'] == 1900       # settings.json's 9 is not read
     r = eng.run('manual', now=NOW, rng=random.Random(1), sleep=lambda s: None)
-    assert r['genres'] == ['Drama'] and r['wanted'] == 1
-    assert r['picks'] and all(p['genre'] == 'Drama' for p in r['picks'])
-
-
-def test_movies_per_genre_two(world):
-    three_genre_world(world)
-    r = go(world, cfg(movies_per_genre=2, **ONLY3))
-    assert r['wanted'] == 6 and r['grabbed'] == 6
-    assert sorted(p['genre'] for p in r['picks']).count('Comedy') == 2
-
-
-def test_language_is_sent_to_discover_unless_any(world):
-    seen = []
-    real = world.tmdb_get
-
-    def spy(path, params):
-        seen.append(params.get('with_original_language'))
-        return real(path, params)
-    import app.automation.gr_select as s
-    s.tmdb_get = spy
-    try:
-        three_genre_world(world)
-        go(world, cfg(**ONLY3))
-        assert 'en' in seen
-        seen.clear()
-        go(world, cfg(language='any', **ONLY3), seed=5)
-        assert seen and None in seen and 'en' not in seen
-    finally:
-        s.tmdb_get = real
+    assert r['wanted'] == 1 and len(r['picks']) == 1
 
 
 def test_notifies_admins_only_on_failure_by_default(world):
@@ -622,3 +422,60 @@ def test_grabs_through_the_movie_scanner_path_into_qbittorrent(mv, tmp_path, mon
     assert origins and origins[0][0] == 'genre_roulette' and origins[0][1]['tmdb_id'] == 693134
     assert gs.title_for(693134) == {'title': 'Dune: Part Two', 'year': 2024}
     assert any(c[1] == 'torrents/add' for c in mv.q.calls)
+
+
+# ------------------------------------------------------------------ v380: random picks from the list
+
+def test_v380_takes_movies_per_night_at_random_from_the_list(world):
+    three_genre_world(world)
+    r = go(world, cfg(movies_per_night=4), seed=3)
+    assert r['grabbed'] == 4 and r['stop_reason'] == 'target_met' and r['genres'] == []
+    assert world.list_args[-1] == {'min_rating': sel.LIST_MIN_RATING, 'min_votes': sel.LIST_MIN_VOTES}
+    other = go(world, cfg(movies_per_night=4), seed=4)                # a later night never regrabs
+    assert not {p['tmdb_id'] for p in r['picks']} & {p['tmdb_id'] for p in other['picks']}
+
+
+def test_v380_order_is_random_not_by_votes_or_genre(world):
+    three_genre_world(world)
+    firsts = set()
+    for seed in range(1, 8):
+        r = go(world, cfg(movies_per_night=1), seed=seed, dry=True)
+        firsts.add(r['picks'][0]['tmdb_id'])
+    assert len(firsts) > 2
+
+
+def test_v380_a_film_without_a_release_is_skipped_and_parked(world):
+    three_genre_world(world)
+    for tid in list(world.releases)[:10]:
+        world.releases[tid] = [rel(tid, seeders=0)]
+    r = go(world, cfg(movies_per_night=3))
+    assert r['grabbed'] == 3
+    parked = gs.state()['parked']
+    assert all(int(t) in list(world.releases)[:10] for t in parked)
+
+
+def test_v380_no_list_yet_says_so_and_grabs_nothing(world):
+    three_genre_world(world)
+    world.list_down = True
+    r = go(world)
+    assert r['error'] == "What you're missing isn't ready yet" and not world.grabs
+
+
+def test_v380_movies_per_night_setting(world):
+    assert gs.settings()['movies_per_night'] == 3
+    gs.save({'movies_per_night': 5})
+    assert gs.settings()['movies_per_night'] == 5
+    for bad in (0, 21, 'x', True):
+        with pytest.raises(gs.Invalid):
+            gs.save({'movies_per_night': bad})
+
+
+def test_v380_an_old_install_keeps_its_total(world):
+    with gs.connect() as conn:
+        gs._set_meta(conn, 'settings', {**gs.defaults(), 'genres_per_run': 2, 'movies_per_genre': 2,
+                                        **{'movies_per_night': None}})
+        cur = gs._meta(conn, 'settings', {})
+        cur.pop('movies_per_night')
+        gs._set_meta(conn, 'settings', cur)
+    assert gs.settings()['movies_per_night'] == 4
+

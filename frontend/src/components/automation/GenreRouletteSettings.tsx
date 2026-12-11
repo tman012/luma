@@ -1,13 +1,13 @@
-/** v252 Settings > Automation > Genre roulette (mockup GR5; labels in Luma's sentence case, v174): each night it spins genres and grabs well-known films the
- * library doesn't have, natively (TMDb discover, tracker search, qBittorrent, the movie importer). Owner only; changes,
+/** v252 Settings > Automation > Genre roulette. v380: each night it grabs movies at random from What you're missing's list (tracker
+ * search, qBittorrent, the movie importer); the only settings are on/off, the run time and movies per night. Owner only; changes,
  * runs and previews need the signed-in owner. Settings save as they change. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { apiUrl } from '@/urlHelpers';
-import { Modal, Select, Toggle, SAVE_ERROR, field, glassBtn, primaryBtn, tvEditCss } from '@/components/library/TvEdit';
+import { Select, Toggle, SAVE_ERROR, field, primaryBtn, tvEditCss } from '@/components/library/TvEdit';
 import {
-  loadGr, loadGrLive, previewGr, runGr, saveGr,
-  type GrPreview, type GrRun, type GrSettings, type GrStatus, type GrView,
+  loadGr, loadGrLive, runGr, saveGr,
+  type GrRun, type GrSettings, type GrStatus, type GrView,
 } from './genreRouletteApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 
@@ -27,7 +27,6 @@ export const LANGUAGES: Record<string, string> = {
   any: 'Any', en: 'English', fr: 'French', es: 'Spanish', de: 'German', it: 'Italian', ja: 'Japanese', ko: 'Korean',
   zh: 'Chinese', hi: 'Hindi', sv: 'Swedish', da: 'Danish', no: 'Norwegian', pt: 'Portuguese', ru: 'Russian',
 };
-const DAYS = [{ id: 'daily' as const, label: 'Every day' }, { id: 'weekdays' as const, label: 'Weekdays' }, { id: 'weekends' as const, label: 'Weekends' }];
 
 export const grCss = `
 .gr-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:16px;align-items:start}
@@ -144,24 +143,6 @@ export function Chip({ name, state, onClick }: { name: string; state: ChipState;
 export function Poster({ path, title }: { path: string | null; title: string }) {
   const box: CSSProperties = { width: 20, height: 30, borderRadius: 3, flex: 'none', background: 'rgba(255,255,255,0.08)', objectFit: 'cover' };
   return path ? <img src={apiUrl(`/api/img/tmdb?path=${encodeURIComponent(path)}&size=w92`)} alt="" aria-label={title} style={box} loading="lazy" /> : <span style={box} />;
-}
-
-function Picks({ run }: { run: Partial<GrRun> }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0 10px 18px' }}>
-      {(run.picks || []).map(p => (
-        <div key={p.tmdb_id} data-testid="gr-pick" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, minWidth: 0 }}>
-          <Poster path={p.poster_path} title={p.title} />
-          <span style={{ color: W95, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.title}</span>
-          <span style={{ color: W50, fontSize: 12, flex: 'none' }}>{[p.year, DISPLAY[p.genre] || p.genre].filter(Boolean).join(' · ')}</span>
-        </div>
-      ))}
-      {(run.failures || []).map(f => (
-        <div key={f.genre} data-testid="gr-failure" style={{ fontSize: 12, color: RED }}>⚠ {DISPLAY[f.genre] || f.genre}: {lower(f.reason)}</div>
-      ))}
-      {run.error && <div style={{ fontSize: 12, color: RED }}>⚠ {run.error}</div>}
-    </div>
-  );
 }
 
 /** Skip reason labels (AmEng) — short refuse lines only. */
@@ -371,9 +352,6 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
   const [d, setD] = useState<GrView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
-  const [bad, setBad] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<GrPreview | null>(null);
-  const [showPreview, setShowPreview] = useState(false);
   const [open, setOpen] = useState(false);
   const busy = useRef(false);
 
@@ -384,12 +362,11 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
   const live = useCallback(() => {
     void loadGrLive().then(r => {
       if (!r.ok || !isObj(r.data) || !isObj(r.data.status)) return;
-      const { status, history, preview: pv } = r.data;
+      const { status, history } = r.data;
       setD(cur => (cur ? { ...cur, status, history: normHistory(history) } : cur));
-      setPreview(isObj(pv) ? pv : null);
     });
   }, []);
-  const fast = !!d?.status.running || !!preview?.running;
+  const fast = !!d?.status.running;
   useEffect(() => {
     if (!d) return undefined;
     const t = window.setInterval(live, fast ? 3000 : 30000);
@@ -404,38 +381,25 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
     const before = d;
     setD({ ...d, settings: { ...s, ...patch } });
     setError('');
-    setBad(b => { const n = { ...b }; Object.keys(patch).forEach(k => delete n[k]); return n; });
     void saveGr(patch).then(r => {
       const v = r.ok ? normGr(r.data) : null;
       if (v) { setD(v); return; }
       setD(before);
-      if (!r.ok && r.errors) setBad(r.errors);
       setError(SAVE_ERROR);
     });
   };
-  const start = (kind: 'run' | 'preview') => {
+  const start = () => {
     if (busy.current) return;
     busy.current = true;
     setError('');
-    if (kind === 'preview') { setPreview({ running: true, result: null }); setShowPreview(true); }
-    void (kind === 'run' ? runGr() : previewGr()).then(r => {
+    void runGr().then(r => {
       busy.current = false;
-      if (!r.ok && r.status !== 409) { setError("Couldn't start"); if (kind === 'preview') setShowPreview(false); }
+      if (!r.ok && r.status !== 409) setError("Couldn't start");
       live();
     });
   };
 
-  const stateOf = (g: string): ChipState => (s.include_genres.includes(g) ? 'on' : s.exclude_genres.includes(g) ? 'out' : 'off');
-  const cycle = (g: string) => {
-    const st = stateOf(g);
-    const inc = s.include_genres.filter(x => x !== g);
-    const exc = s.exclude_genres.filter(x => x !== g);
-    if (st === 'off') inc.push(g);
-    if (st === 'on') exc.push(g);
-    put({ include_genres: inc, exclude_genres: exc });
-  };
-  const profiles = d.profiles.map(p => ({ id: p.id, label: p.name }));
-  const profileId = s.profile_id ?? d.profiles.find(p => p.default)?.id ?? d.profiles[0]?.id ?? null;
+
   const last = d.status.last_run;
   const sub = [d.status.next_run && s.enabled ? `Next run ${when(new Date(d.status.next_run))}` : null,
     last ? `Last: ${last.error ? last.error : `${last.grabbed} of ${last.wanted}`}` : null].filter(Boolean).join(' · ');
@@ -451,11 +415,7 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
           {sub && <span data-testid="gr-sub" style={{ fontSize: 12, color: W70 }}>{sub}</span>}
         </FoldTitle>
         <div className="gr-actions" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span id="gr-dry-label" style={{ fontSize: 13, color: W70 }}>Dry run</span>
-          <Toggle id="gr-dry" on={s.dry_run} onChange={v => put({ dry_run: v })} />
-          <button type="button" className="tve-glass lp-focus" data-testid="gr-preview" disabled={!!preview?.running} onClick={() => start('preview')}
-            style={{ ...glassBtn, ...pill, opacity: preview?.running ? 0.5 : 1 }}>Preview</button>
-          <button type="button" className="tve-primary lp-focus" data-testid="gr-run" disabled={running} onClick={() => start('run')}
+          <button type="button" className="tve-primary lp-focus" data-testid="gr-run" disabled={running} onClick={() => start()}
             style={{ ...primaryBtn(!running), ...pill }}>{running ? 'Running' : 'Run now'}</button>
         </div>
       </section>
@@ -464,70 +424,19 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
       <FoldDetails id="gr-details" labelledBy="gr-fold-title" open={open}>
       <div className="gr-grid gr-hgrid">
         <section aria-label="Settings" style={{ ...panel, padding: 16, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div>
-            <h4 style={group}>Schedule &amp; picks</h4>
-            <div className="gr-f4">
-              <Field id="gr-time" label="Run time"><Select id="gr-time" value={s.time} options={TIMES.some(t => t.id === s.time) ? TIMES : [{ id: s.time, label: clock(s.time) }, ...TIMES]} onChange={v => put({ time: v })} /></Field>
-              <Field id="gr-days" label="Days"><Select id="gr-days" value={s.days} options={DAYS} onChange={v => put({ days: v })} /></Field>
-              <Field id="gr-genres-per-run" label="Genres per run"><Stepper id="gr-genres-per-run" value={s.genres_per_run} min={1} max={d.genres.length} onChange={v => put({ genres_per_run: v })} /></Field>
-              <Field id="gr-movies-per-genre" label="Movies per genre"><Stepper id="gr-movies-per-genre" value={s.movies_per_genre} min={1} max={5} onChange={v => put({ movies_per_genre: v })} /></Field>
-            </div>
-          </div>
-          <div>
-            <h4 style={group}>Genres</h4>
-            <div role="group" aria-label="Genres" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {d.genres.map(g => <Chip key={g} name={g} state={stateOf(g)} onClick={() => cycle(g)} />)}
-            </div>
-          </div>
-          <div>
-            <h4 style={group}>Filters</h4>
-            <div className="gr-f2">
-              <div style={{ minWidth: 0 }}>
-                <span id="gr-years-label" style={lab}>Years</span>
-                <div role="group" aria-labelledby="gr-years-label" style={{ ...field, display: 'flex', alignItems: 'center', gap: 4, padding: '0 4px', ...(bad.year_to ? { borderColor: '#ef4444' } : null) }}>
-                  <NumField id="gr-year-from" value={s.year_from} onCommit={v => put({ year_from: v })} style={{ border: 'none', background: 'none', width: 64, padding: '0 8px' }} />
-                  <span aria-hidden="true" style={{ color: W50 }}>–</span>
-                  <NumField id="gr-year-to" value={s.year_to} onCommit={v => put({ year_to: v })} style={{ border: 'none', background: 'none', width: 64, padding: '0 8px' }} />
-                </div>
-              </div>
-              <Field id="gr-language" label="Language"><Select id="gr-language" value={s.language} options={Object.entries(LANGUAGES).map(([id, label]) => ({ id, label }))} onChange={v => put({ language: v })} /></Field>
-            </div>
-          </div>
-          <div>
-            <h4 style={group}>Ratings</h4>
-            <div className="gr-f3">
-              <Field id="gr-min-votes" label="Minimum TMDb votes"><NumField id="gr-min-votes" value={s.min_votes} grouped bad={!!bad.min_votes} onCommit={v => put({ min_votes: v })} /></Field>
-              <Field id="gr-imdb-rating" label="Minimum IMDb rating"><NumField id="gr-imdb-rating" value={s.imdb_min_rating} decimals={1} step={0.1} disabled={!d.imdb_active} bad={!!bad.imdb_min_rating} onCommit={v => put({ imdb_min_rating: v })} /></Field>
-              <Field id="gr-imdb-votes" label="Minimum IMDb votes"><NumField id="gr-imdb-votes" value={s.imdb_min_votes} grouped disabled={!d.imdb_active} bad={!!bad.imdb_min_votes} onCommit={v => put({ imdb_min_votes: v })} /></Field>
-            </div>
-          </div>
-          <div>
-            <h4 style={group}>Quality</h4>
-            <div className="gr-f3" style={{ alignItems: 'end' }}>
-              <Field id="gr-profile" label="Quality profile"><Select id="gr-profile" value={profileId} options={profiles} onChange={v => put({ profile_id: v })} /></Field>
-              <Field id="gr-seeders" label="Minimum seeders"><NumField id="gr-seeders" value={s.min_seeders} bad={!!bad.min_seeders} onCommit={v => put({ min_seeders: v })} /></Field>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, height: 40 }}>
-                <span id="gr-collection-label" style={{ fontSize: 13, color: W95 }}>Skip same collection</span>
-                <Toggle id="gr-collection" on={s.skip_same_collection} onChange={v => put({ skip_same_collection: v })} />
-              </div>
-            </div>
+          <p data-testid="gr-source" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: W70 }}>
+            Each night it picks movies at random from What you're missing: movies rated 7 or higher with 2,000+ votes
+            that the library doesn't have{typeof d.list_size === 'number' ? ` (${d.list_size.toLocaleString('en-US')} right now)` : ''}.
+          </p>
+          <div className="gr-f2">
+            <Field id="gr-time" label="Run time"><Select id="gr-time" value={s.time} options={TIMES.some(t => t.id === s.time) ? TIMES : [{ id: s.time, label: clock(s.time) }, ...TIMES]} onChange={v => put({ time: v })} /></Field>
+            <Field id="gr-movies-per-night" label="Movies per night"><Stepper id="gr-movies-per-night" value={s.movies_per_night} min={1} max={10} onChange={v => put({ movies_per_night: v })} /></Field>
           </div>
         </section>
         <StatusPanel status={d.status} history={d.history} />
       </div>
       </FoldDetails>
 
-      {showPreview && (
-        <Modal title="Preview" testid="gr-preview-modal" onClose={() => setShowPreview(false)}
-          footer={<button type="button" className="tve-glass lp-focus" style={glassBtn} onClick={() => setShowPreview(false)}>Close</button>}>
-          {!preview || preview.running || !preview.result
-            ? <div aria-busy="true" style={{ fontSize: 14, color: W70 }}>Spinning…</div>
-            : <div data-testid="gr-preview-result">
-                <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>{result({ ...preview.result, dry: true })}</div>
-                <Picks run={preview.result} />
-              </div>}
-        </Modal>
-      )}
     </div>
   );
 }
