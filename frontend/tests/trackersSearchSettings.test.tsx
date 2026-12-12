@@ -75,12 +75,17 @@ describe('Settings > Trackers: search settings (v173, v174)', () => {
     expect(container.textContent).toBe('');
   });
 
+  it("says so when the settings couldn't be read", async () => {
+    fetchSearch.mockResolvedValue({ ok: false, status: 500, data: {} });
+    render(<SearchSettings wide onSaved={() => {}} />);
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load search settings");
+  });
+
   it('validates categories against the known movie categories', () => {
-    const [cat] = SEARCH_FIELDS;
-    expect(searchFieldError(cat, '2000, 2045')).toBe('');
-    expect(searchFieldError(cat, '2000')).toBe('');
+    expect(searchFieldError('2000, 2045')).toBe('');
+    expect(searchFieldError('2000')).toBe('');
     for (const bad of ['movies', '', '2000,', '5000', '2000, 5000', '2000;DROP', '1'.repeat(81), '0002000']) {
-      expect(searchFieldError(cat, bad)).not.toBe('');
+      expect(searchFieldError(bad)).not.toBe('');
     }
   });
 });

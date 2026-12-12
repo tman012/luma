@@ -1,5 +1,6 @@
 /** v200 Settings > Movies (the native movie watchlist, piece 1): monitoring, quality profiles, watchlist picker, search (v256: availability), trackers,
  * preferred groups and naming (v220: Import card removed; its stored values are untouched), in TV Settings' visual style. Stored in movies.db; nothing reads Radarr. */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { apiFetch } from '@/apiClient';
@@ -244,6 +245,7 @@ const IMPORT_URL = '/api/settings/movies/import';
 
 export function MovieNamingSettings() {
   const [v, setV] = useState<ImportView | null>(null);
+  const [failed, setFailed] = useState(false);
   const [folder, setFolder] = useState('');
   const [file, setFile] = useState('');
   const [rename, setRename] = useState(true);
@@ -252,9 +254,9 @@ export function MovieNamingSettings() {
   const [saved, setSaved] = useState(false);
   const take = (d: ImportView) => { setV(d); setFolder(d.naming.folder); setFile(d.naming.standard); setRename(d.naming.rename !== false); };
   useEffect(() => {
-    void apiFetch(IMPORT_URL).then(r => r.ok ? r.json() : null).then(d => { if (d && d.naming) take(d as ImportView); }).catch(() => {});
+    void apiFetch(IMPORT_URL).then(r => r.ok ? r.json() : null).then(d => { if (d && d.naming) take(d as ImportView); else setFailed(true); }).catch(() => setFailed(true));
   }, []);
-  if (!v) return null;
+  if (!v) return failed ? <LoadFailed /> : null;
   const dirty = folder !== v.naming.folder || file !== v.naming.standard || rename !== (v.naming.rename !== false);
   const save = async () => {
     setBusy(true); setErrors({}); setSaved(false);

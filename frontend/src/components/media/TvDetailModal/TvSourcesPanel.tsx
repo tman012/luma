@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { srcAbove, srcCancelBtn, srcPrimaryBtn, SRC_BLUE, SRC_HEADING_COLOR, NO_SOURCES, sourcesCount } from '../sourcesTheme';
 import { TrackerStatusLine, TrackerStatusNotice } from '../sourcesTrackerStatus';
 import { createPortal } from 'react-dom';
@@ -575,7 +576,6 @@ function ExpandedTvSourcesView({
 // Compact-mode sub-components
 // ---------------------------------------------------------------------------
 
-const DISMISS_THRESHOLD = 120;
 
 type Step = 'scope' | 'resolution' | 'type' | 'results';
 
@@ -811,8 +811,6 @@ function CompactTvSourcesView({
 
   // Sheet animation
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [entered, setEntered] = useState(false);
 
@@ -1062,46 +1060,7 @@ function CompactTvSourcesView({
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  // Handle-only drag-to-dismiss — never bind dismiss to scrollTop===0.
-  // isAtTop + downward drag was fighting native list scroll and intermittently
-  // trapped users at the bottom (could not scroll back up).
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    e.stopPropagation();
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-sheet-handle]') && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    } else {
-      dragRef.current = { active: false, startY: 0, currentY: 0 };
-    }
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    e.stopPropagation();
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-
-  const onTouchEnd = useCallback((e?: React.TouchEvent) => {
-    e?.stopPropagation();
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) {
-      handleDismiss();
-    } else {
-      setDragOffset(0);
-    }
-  }, [handleDismiss]);
-
-  const onTouchCancel = useCallback(() => {
-    dragRef.current.active = false;
-    setDragOffset(0);
-  }, []);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, nested: true });
 
   const noSources = !loading && !error && visibleReleases.length === 0;
   const indexerConfigured = useIndexerConfigured();
@@ -1130,10 +1089,7 @@ function CompactTvSourcesView({
     >
       <div className="luma-bleed-panel"
         ref={sheetRef}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchCancel}
+        {...dragHandlers}
         style={{
           // scope+resolution+type(+expand) share fixed footprint so bottom sheet never jumps
           height: (flatOverride || step === 'results') ? COMPACT_SOURCES_RESULTS_HEIGHT : COMPACT_SOURCES_WIZARD_HEIGHT,

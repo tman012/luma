@@ -2,6 +2,7 @@
  * Push notifications toggle (saves at once), This browser (On / Turn on / Blocked) and Send test.
  * No Contact Email: the client never sends vapid_email (the server keeps its default subject).
  * Same notifications.web_push.* keys as prod Services. No helper text. */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '@/apiClient';
@@ -26,15 +27,17 @@ const send = <T,>(url: string, method: string, body: unknown) =>
 
 export function WebPushConnector({ onSaved }: { onSaved: (text: string) => void }) {
   const [view, setView] = useState<View | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     (async () => {
       const r = await call<View>(API);
-      if (alive && r.ok) setView({ enabled: !!r.data.enabled });
+      if (!alive) return;
+      if (r.ok) setView({ enabled: !!r.data.enabled }); else setFailed(true);
     })();
     return () => { alive = false; };
   }, []);
-  if (!view) return null;
+  if (!view) return failed ? <LoadFailed /> : null;
   return <WebPushForm view={view} onSaved={(v) => { setView(v); onSaved('Saved'); }} />;
 }
 

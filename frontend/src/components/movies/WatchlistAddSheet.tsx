@@ -15,7 +15,8 @@ export function WatchlistAddSheet({ tmdbId, title, year, onClose, onAdded }: {
   const [error, setError] = useState('');
   useEffect(() => {
     void loadMovieSettings().then(r => {
-      const list = r.ok ? r.data.profiles : [];
+      if (!r.ok) { setError("Couldn't load quality profiles"); return; }
+      const list = r.data.profiles;
       setProfiles(list);
       setPid((list.find(p => p.default) ?? list[0])?.id ?? null);
     });

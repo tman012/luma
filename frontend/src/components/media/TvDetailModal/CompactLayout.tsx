@@ -1,4 +1,5 @@
 import { StagedBox, StagedProvider } from '@/components/motion/useStagedMount';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { sheetBase } from '@/utils/posterColors';
 import { META_ROW, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows, ratingsExpectedAtTap } from '../sheetRows';
 import { APP_BG, SHEET_NEUTRAL } from '@/theme/motion';
@@ -1329,9 +1330,7 @@ function SeasonsShelf({
 }) {
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
 
   useEffect(() => {
     requestAnimationFrame(() => setEntered(true));
@@ -1350,34 +1349,7 @@ function SeasonsShelf({
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [handleDismiss]);
 
-  // Handle-only swipe dismiss — content scroll stays native both directions.
-  const onSheetTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-sheet-handle]') && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-  const onSheetTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-  const onSheetTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > 120) handleDismiss();
-    else setDragOffset(0);
-  }, [handleDismiss]);
-
-  const onSheetTouchCancel = useCallback(() => {
-    dragRef.current.active = false;
-    setDragOffset(0);
-  }, []);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
   const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
 
@@ -1396,10 +1368,7 @@ function SeasonsShelf({
       onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
     >
       <div className="luma-bleed-panel"
-        onTouchStart={onSheetTouchStart}
-        onTouchMove={onSheetTouchMove}
-        onTouchEnd={onSheetTouchEnd}
-        onTouchCancel={onSheetTouchCancel}
+        {...dragHandlers}
         style={{
           height: '78%',
           maxHeight: 'calc(100% - 140px)',
@@ -1594,9 +1563,7 @@ function EpisodesBrowsingSheet({
 }) {
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
 
   useEffect(() => {
     requestAnimationFrame(() => setEntered(true));
@@ -1615,34 +1582,7 @@ function EpisodesBrowsingSheet({
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [handleDismiss]);
 
-  // Handle-only swipe dismiss — list scroll must stay native both directions.
-  const onSheetTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-sheet-handle]') && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-  const onSheetTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-  const onSheetTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > 120) handleDismiss();
-    else setDragOffset(0);
-  }, [handleDismiss]);
-
-  const onSheetTouchCancel = useCallback(() => {
-    dragRef.current.active = false;
-    setDragOffset(0);
-  }, []);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
   const episodes = season?.episodes ?? [];
   const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
@@ -1662,10 +1602,7 @@ function EpisodesBrowsingSheet({
       onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
     >
       <div className="luma-bleed-panel"
-        onTouchStart={onSheetTouchStart}
-        onTouchMove={onSheetTouchMove}
-        onTouchEnd={onSheetTouchEnd}
-        onTouchCancel={onSheetTouchCancel}
+        {...dragHandlers}
         style={{
           height: '78%',
           maxHeight: 'calc(100% - 140px)',

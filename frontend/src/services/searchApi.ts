@@ -87,6 +87,13 @@ export interface SearchResults {
   failed?: boolean;
 }
 
+/** Both the library and TMDB searches failed. */
+export const SEARCH_FAILED_TEXT = "Couldn't search";
+
+/** What an empty result list says. */
+export const emptySearchText = (r: SearchResults | null): string =>
+  r?.failed ? SEARCH_FAILED_TEXT : r?.rateLimited ? TMDB_BUSY_TEXT : 'No results';
+
 /** Shown instead of "No results" while TMDb is rate limiting us. */
 export const TMDB_BUSY_TEXT = 'TMDB is busy. Try again in a minute.';
 
@@ -220,6 +227,7 @@ export async function fetchPersonCredits(
   tmdbPersonId: number,
 ): Promise<{ credits: PersonCredit[]; person: { name: string; profile_url: string | null } }> {
   const resp = await apiFetch(`/api/tmdb/person_by_id/${tmdbPersonId}/credits`);
+  if (!resp.ok) throw new Error(`Couldn't load credits (${resp.status})`);
   return resp.json();
 }
 
@@ -247,11 +255,8 @@ export async function batchCheckOwnership(
 // Re-export helpers for use in components
 // ---------------------------------------------------------------------------
 
-/** Warm a result's detail popup colors (hover, focus, tap), with the same
- *  ids the popup will be opened with. */
-/** The ids a result's popup opens (and is warmed) with. */
 /** Home's ids (MinimalHomePage openDetail): a known TMDb id opens by that id alone, else the Plex key. */
-export function openIds(tmdb: unknown, rk: unknown, _kind?: 'movie' | 'tv'): { ratingKey?: number; tmdbId?: number } {
+export function openIds(tmdb: unknown, rk: unknown): { ratingKey?: number; tmdbId?: number } {
   const t = Number(tmdb) || undefined;
   // An owned show also carries its Plex key (the Home card's path): the sheet opens over the Plex art, and a slow or
   // failing TMDb still reveals at the art deadline instead of waiting or erroring.
@@ -261,11 +266,12 @@ export function openIds(tmdb: unknown, rk: unknown, _kind?: 'movie' | 'tv'): { r
   const k = Number(rk) || undefined;
   return { ratingKey: k, tmdbId: undefined };
 }
+/** The ids a result's popup opens (and is warmed) with. */
 export function resultIds(item: SearchMovie): { kind: 'movie' | 'tv'; ratingKey?: number; tmdbId?: number } {
   return { kind: item.media_type === 'tv' ? 'tv' : 'movie',
     // A row the server gave a Plex key (library search: rating_key + art_path) opens as Home's card does, Plex art
     // requested at the tap, even before ownership is merged in (Tester PREP d704a3db: phone search waited on TMDb).
-    ...openIds(item.tmdb_id || item.id, item.isOwned || (item.rating_key && item.art_path) ? item.rating_key : undefined, item.media_type === 'tv' ? 'tv' : 'movie') };
+    ...openIds(item.tmdb_id || item.id, item.isOwned || (item.rating_key && item.art_path) ? item.rating_key : undefined) };
 }
 
 /** The backdrops a row's sheet may show, as the sheet loads them: TMDb's, and an owned title's Plex art. */
@@ -278,6 +284,7 @@ export function resultArt(item: SearchMovie): (string | null)[] {
   return plex ? [plex] : [item.backdrop_path ? finalBackdropUrl(tmdbBackdrop(item.backdrop_path)) : null];
 }
 
+/** Warm a result's popup (hover, focus, tap), with the same ids it will be opened with. */
 function warmResult(item: SearchMovie, opts?: { images?: boolean; search?: boolean }): Promise<void> {
   const { kind, ratingKey, tmdbId } = resultIds(item);
   return warmDetail(kind, ratingKey, tmdbId, { ...opts, art: resultArt(item) }).catch(() => {});

@@ -3,6 +3,7 @@
  * section Rooms power and the smart-home panel use). The access token never
  * comes back: a saved one shows only as dots (and last 4 in the placeholder)
  * and is sent again only when retyped. */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '@/apiClient';
@@ -36,14 +37,16 @@ const normUrl = (u: string) => u.trim().replace(/\/+$/, '');
 /** bare: inside the Connectors modal (the modal shows the title). */
 export function HaConnector({ onSaved, bare = false }: { onSaved: (text: string) => void; bare?: boolean }) {
   const [view, setView] = useState<HaView | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     call<HaView>(HA_API).then(r => {
-      if (alive && r.ok && r.data && typeof r.data.url === 'string') setView(r.data);
+      if (!alive) return;
+      if (r.ok && r.data && typeof r.data.url === 'string') setView(r.data); else setFailed(true);
     });
     return () => { alive = false; };
   }, []);
-  if (!view) return null;
+  if (!view) return failed ? <LoadFailed /> : null;
   return <HaForm key={JSON.stringify(view)} bare={bare} view={view} onSaved={(v, removed) => {
     setView(v);
     onSaved(removed ? 'Removed' : 'Saved');

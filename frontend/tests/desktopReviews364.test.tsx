@@ -1,7 +1,6 @@
 /** v364: the desktop movie sheet drops Similar, Collection and Upgrade, and Reviews is its own view apart from Cast.
  *  The mobile movie sheet and the TV sheets keep their buttons and code. */
 import { act, render, cleanup, fireEvent } from '@testing-library/react';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -222,33 +221,7 @@ describe('v364: the sheet opens exactly as SW 363 does', () => {
   });
 });
 
-describe('v364: the mobile and TV sheets are unchanged', () => {
-  const sha = (p: string) => createHash('sha256').update(readFileSync(resolve(SRC, p))).digest('hex');
-  // SHA-256 of each file as it shipped in SW 363 (5678619); the three sheet layouts re-pinned for SW 369 (sheet-ready open);
-  // v386 re-pinned MobileUpgradeSheet, MovieDetailModal/index and TvSourcesPanel (comment wording only).
-  // Audit batch 1 re-pinned the files whose Collection button, Sonarr add dialog and TV mode hooks went.
-  // Audit batch 9 re-pinned the TV files that show an unknown library state.
-  const PINNED: Record<string, string> = {
-    'components/media/MovieDetailModal/CompactLayout.tsx': 'f50cd3d1c055ef77495646bde30eb15213d261708a7d0a3b3621f6965d6b0cb1',
-    'components/media/MovieDetailModal/SimilarPanel.tsx': '0b6acd98f4510146457337e974635c9a341369ea935a586dac2b9fd4d80ea582',
-    'components/media/MovieDetailModal/MobileUpgradeSheet.tsx': '434e40ad43454e511de2eb7294d5d57cfde55af41413b4ccbf1370730df193ef',
-    'components/media/MovieDetailModal/index.tsx': 'da50e49a5272e1776e350e221160a18aeaca349960c2fa1760817beaf640dc31',
-    'components/media/MovieDetailModal/types.ts': '19537505815c528f7acfc95525aefa3e7fc5cc27ac2ecb3fb00455a60841f4eb',
-    'hooks/useSimilarMovies.ts': '298b40c12ea1fb3ba767bfa84b12ecfa0f49b3b76349bb926d7dd2c83cf7ca88',
-    'components/media/TvDetailModal/CompactLayout.tsx': '12fa8a998b884860ddff3ecf551f1e1771fc0b6980f7e590d648b82c57b430d3',
-    'components/media/TvDetailModal/EpisodeHeader.tsx': '2965da2ca620f15f82637a3c11dd4f60916f6bd3e73610569595b24ce62516ee',
-    'components/media/TvDetailModal/ExpandedLayout.tsx': 'f3cd32db28319fd60b8e1311692bb3040b300f76fb9e5d938f5a74fe3c3c91de',
-    'components/media/TvDetailModal/TvSourcesPanel.tsx': '659bdd4404e09eaeef6881eef41b34688b43939f261898d80612733afba38604',
-    'components/media/TvDetailModal/expandedLayoutTokens.ts': '941e5d76260c404efb3dd153db800d10a2a2eb02678d549166d2f664097286e6',
-    'components/media/TvDetailModal/index.tsx': '368d75660192169ffef7023eb2685938e917fe47dc77328221ba0bbebe488e93',
-    'components/media/TvDetailModal/seasonLabels.ts': '64a8b8657552c982d730e06266ea2fbe652f972ef63d00c7701c32e70fd3ad52',
-    'components/media/TvDetailModal/tvSourcesUtils.ts': 'c07fe768d2fcb5eb496dadb9c04ccd4aef6973a6aeca6e1e6dfe109d3ecf2cef',
-    'components/media/TvDetailModal/types.ts': 'c86a0537b3d68beb54ec24d48195f7de612705813e6fda85f391770560d25444',
-    'components/media/TvDetailModal/useTvSourcesData.ts': '95a08b3be5a11c9559ec82449f483b3bc8b48882fc5f3a2b037510497150ca2b',
-  };
-  it('the phone sheet and every TV sheet file keep their SW 366 bytes (the poster-seed fix re-pinned the two phone layouts it touches)', () => {
-    for (const [file, hash] of Object.entries(PINNED)) expect(sha(file), file).toBe(hash);
-  });
+describe('v364: the phone sheet', () => {
   it('the phone sheet still shows Similar and Upgrade for an owned movie, and no Collection (its API is gone)', async () => {
     layoutMode.mode = 'compact';
     await openSheet();

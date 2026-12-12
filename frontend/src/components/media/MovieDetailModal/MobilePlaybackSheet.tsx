@@ -12,6 +12,7 @@
  * 5. Playing / Success / Error status
  */
 
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useRoomFirst } from '@/components/rooms/PlayIn';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -56,7 +57,6 @@ type Step =
   | { type: 'success'; roomName: string }
   | { type: 'error'; message: string };
 
-const DISMISS_THRESHOLD = 120;
 
 // ---------------------------------------------------------------------------
 // Room icon SVGs
@@ -170,8 +170,6 @@ export function MobilePlaybackSheet({
 
 
   // Sheet animation
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [entered, setEntered] = useState(false);
 
@@ -204,6 +202,10 @@ export function MobilePlaybackSheet({
           roomFirst.start(data.rooms.filter(roomHasAvailableDevice), data.defaultPlaybackTarget?.roomId);
         }
       }
+    }).catch(() => {
+      if (cancelled) return;
+      setRoomsLoading(false);
+      setStep({ type: 'error', message: "Couldn't load rooms" });
     });
     return () => { cancelled = true; };
   }, []);
@@ -225,35 +227,7 @@ export function MobilePlaybackSheet({
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  // Drag-to-dismiss
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    const isHandle = target.closest('[data-sheet-handle]');
-    if (isHandle && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) {
-      handleDismiss();
-    } else {
-      setDragOffset(0);
-    }
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
   // --- Library selection ---
   const handleLibrarySelect = useCallback((libraryName: string) => {
@@ -390,7 +364,6 @@ export function MobilePlaybackSheet({
   }, [initiatePlayback]);
 
   const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
-  const canDismiss = true;
 
   return (
     <div className="luma-fullscreen luma-bleed"
@@ -405,14 +378,12 @@ export function MobilePlaybackSheet({
         transition: 'background var(--m-dur-standard) var(--m-ease-standard)',
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && canDismiss) handleDismiss();
+        if (e.target === e.currentTarget) handleDismiss();
       }}
     >
       {/* Bottom sheet */}
       <div className="luma-bleed-panel"
-        onTouchStart={canDismiss ? onTouchStart : undefined}
-        onTouchMove={canDismiss ? onTouchMove : undefined}
-        onTouchEnd={canDismiss ? onTouchEnd : undefined}
+        {...dragHandlers}
         style={{
           maxHeight: 'calc(100% - 60px)',
           display: 'flex',

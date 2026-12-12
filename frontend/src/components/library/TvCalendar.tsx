@@ -443,7 +443,6 @@ export const tvCalendarCss = `
 @media (hover:none){.tvc-card .tvc-bm{opacity:1}}
 @container tvcal (max-width: 999px){.tvc-card .tvc-bm{display:none!important}}
 @container tvcal (min-width: 1000px){.tvc-card [data-testid=tv-card-show]{padding-left:28px;padding-right:28px}}
-@container tvcal (max-width: 599px){.tvc-card [data-testid=tv-card-show]{-webkit-line-clamp:2!important}.tvc-card [data-testid=tv-card-title]{-webkit-line-clamp:1!important}}
 `;
 
 /** v179: rows and columns never stretch a card: the grid starts every day column at its content height
@@ -461,13 +460,6 @@ function WeekIn({ motion, children }: { motion: GlassMotion; children: React.Rea
   return <div className={m === 'rise' ? 'tvc-rise' : 'tvc-fade'} data-testid="tv-cal-week">{children}</div>;
 }
 const one: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-/** v158c: week-grid captions wrap instead of clipping: the show name up to NAME_LINES, the episode line
- * up to EP_LINES, then an ellipsis. On a phone (calendar under 600px: day columns ~55px) they stay at 2 and 1
- * lines as in v162, so a name never breaks into one letter per line; from 600px (desktop 1100/1280, whose
- * calendar is under 1000px) they wrap. v164: was 999px, which clipped episode lines at 1100 and 1280; and 8/6 lines (was 5/3) so
- * the longest fixture titles fit the ~76px day columns at 1100. */
-export const NAME_LINES = 8;
-export const EP_LINES = 6;
 export const glassCard: React.CSSProperties = {
   borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden',
 };

@@ -6,7 +6,6 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 import { TOP_COLUMNS, topRowCss } from '@/components/library/TvLibrarySettings';
-import { EP_LINES, NAME_LINES } from '@/components/library/TvCalendar';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 const rule = (sel: string) => topRowCss.split('\n').find(l => l.startsWith(sel + '{')) || '';
@@ -35,14 +34,9 @@ describe('TV top row', () => {
     expect(s.slice(s.indexOf('data-testid="tv-top-right"'), s.indexOf('data-testid="tv-top-right"') + 120)).not.toContain('TodayButton');
   });
 
-  it('week-grid captions wrap (name up to 8 lines, episode line up to 6), no one-line clip', () => {
-    expect([NAME_LINES, EP_LINES]).toEqual([8, 6]);
+  it('week-grid captions are one line each, cut with an ellipsis (v322)', () => {
     const s = src('components/library/TvCalendar.tsx');
-    // only a phone-narrow calendar (under 600px) keeps 2 and 1 lines, as in v162; desktop 1100/1280 wraps
-    expect(s).not.toContain('@container tvcal (max-width: 999px){.tvc-card [data-testid=tv-card-show]');
-    expect(s).toContain('@container tvcal (max-width: 599px){.tvc-card [data-testid=tv-card-show]{-webkit-line-clamp:2!important}.tvc-card [data-testid=tv-card-title]{-webkit-line-clamp:1!important}}');
-    const title = s.slice(s.indexOf('data-testid="tv-card-title"'), s.indexOf('</span>', s.indexOf('data-testid="tv-card-title"')));
-    expect(title).toContain('WebkitLineClamp: EP_LINES');
-    expect(title).not.toContain('...one');
+    for (const id of ['tv-card-show', 'tv-card-title']) expect(s).toMatch(new RegExp(`data-testid="${id}"[^>]*style=\\{\\{ \\.\\.\\.one,`));
+    expect(s).toContain("const one: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };");
   });
 });

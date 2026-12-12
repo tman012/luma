@@ -1100,7 +1100,7 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
             {advanced && (
               <>
                 <SRow label="Port">
-                  <input aria-label="Port" data-testid="room-port" className="tve-in" value={port} inputMode="numeric" onChange={e => setPort(e.target.value)} style={{ ...inlineInput, width: 100 }} />
+                  <input aria-label="Port" data-testid="room-port-input" className="tve-in" value={port} inputMode="numeric" onChange={e => setPort(e.target.value)} style={{ ...inlineInput, width: 100 }} />
                 </SRow>
                 {power === 'harmony' && (
                   <SRow label="Navigation">

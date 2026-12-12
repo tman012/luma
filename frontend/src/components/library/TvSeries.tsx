@@ -408,7 +408,7 @@ function PhonePoster({ s }: { s: Show }) {
 
 /** v226 (Taylor's S1) phone list: glass card rows with a 40x60 poster, the title, "Year · N of M" and a thin
  * progress bar; an A–Z scrub rail. No filter chips, no Add series, no per-row monitored button, no state edge. */
-export function PhoneSeriesList({ shows, onOpen }: { shows: Show[]; onOpen: (s: Show) => void; onChanged?: () => void }) {
+export function PhoneSeriesList({ shows, onOpen }: { shows: Show[]; onOpen: (s: Show) => void }) {
   const [cur, setCur] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);

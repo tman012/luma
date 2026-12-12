@@ -67,6 +67,34 @@ const THUMB_H = 117;
  * wash costs no extra bytes and never gaps out the way backdrop coverage does.
  */
 
+/** What qBittorrent is downloading now; null when Luma or qBittorrent didn't answer (keep what is shown). */
+async function fetchActive(): Promise<ActiveDownload[] | null> {
+  try {
+    const r = await apiFetch('/api/downloads/queue');
+    if (!r.ok) return null;
+    const data = await r.json() as { downloads?: Record<string, unknown>[]; unavailable?: boolean };
+    if (data.unavailable) return null;
+    return (data.downloads ?? []).map((d) => ({
+      title: (d.title as string) || (d.name as string) || '',
+      year: (d.year as number | string) || '',
+      tmdbId: (d.tmdb_id as number) ?? null,
+      mediaType: (d.media_type as string) === 'tv' ? 'tv' : 'movie',
+      progress: (d.progress as number) ?? 0,
+      eta: (d.eta as string) ?? null,
+      status: (d.status as string) ?? 'downloading',
+      tracker: (d.tracker as string) ?? null,
+      name: (d.name as string) ?? '',
+      hash: ((d.hash as string) || '').toLowerCase(),
+      sizeTotal: (d.size_total as number) ?? 0,
+      sizeRemaining: (d.size_remaining as number) ?? 0,
+      speed: (d.speed as number) ?? 0,
+      posterPath: (d.poster_path as string) ?? null,
+    }));
+  } catch {
+    return null;
+  }
+}
+
 /** DELETE /api/downloads/remove/<hash>?deleteFiles=… — qBit remove / delete+files. */
 async function removeDownload(hash: string, deleteFiles: boolean): Promise<{ ok: boolean; error?: string }> {
   if (!hash) return { ok: false, error: 'Missing torrent hash' };
@@ -274,6 +302,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
     setBusyHash(dl.hash);
     setActionError(null);
     setConfirmHash(null);
+    const before = active;
     // Optimistic: drop the row immediately so the UI feels snappy; poll will reconcile.
     setActive((prev) => prev.filter((x) => x.hash !== dl.hash));
     const res = await removeDownload(dl.hash, deleteFiles);
@@ -282,32 +311,9 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
       setActionError(res.error || 'Remove failed');
       // Force a refresh so a failed optimistic remove comes back.
       setReloadTick((t) => t + 1);
-      // Also re-trigger active poll by bumping — loadActive is interval-bound;
-      // kick it via a one-shot fetch below.
-      apiFetch('/api/downloads/queue')
-        .then((r) => (r.ok ? r.json() : { downloads: [] }))
-        .catch(() => ({ downloads: [] }))
-        .then((data: { downloads?: Record<string, unknown>[] }) => {
-          const list: ActiveDownload[] = (data.downloads ?? []).map((d) => ({
-            title: (d.title as string) || (d.name as string) || '',
-            year: (d.year as number | string) || '',
-            tmdbId: (d.tmdb_id as number) ?? null,
-            mediaType: (d.media_type as string) === 'tv' ? 'tv' : 'movie',
-            progress: (d.progress as number) ?? 0,
-            eta: (d.eta as string) ?? null,
-            status: (d.status as string) ?? 'downloading',
-            tracker: (d.tracker as string) ?? null,
-            name: (d.name as string) ?? '',
-            hash: ((d.hash as string) || '').toLowerCase(),
-            sizeTotal: (d.size_total as number) ?? 0,
-            sizeRemaining: (d.size_remaining as number) ?? 0,
-            speed: (d.speed as number) ?? 0,
-            posterPath: (d.poster_path as string) ?? null,
-          }));
-          setActive(list);
-        });
+      setActive((await fetchActive()) ?? before);
     }
-  }, [busyHash]);
+  }, [busyHash, active]);
 
   const prevActiveKeysRef = useRef<string[]>([]);
   const { openMovie, openTv, openPerson } = useModalHost();
@@ -339,27 +345,9 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
     const loadActive = () => {
       // Skip polling while hidden (screensaver/background) — resumes on return.
       if (typeof document !== 'undefined' && document.hidden) return;
-      apiFetch('/api/downloads/queue')
-        .then((r) => (r.ok ? r.json() : { downloads: [] }))
-        .catch(() => ({ downloads: [] }))
-        .then((data: { downloads?: Record<string, unknown>[] }) => {
+      void fetchActive().then((list) => {
           if (stop) return;
-          const list: ActiveDownload[] = (data.downloads ?? []).map((d) => ({
-            title: (d.title as string) || (d.name as string) || '',
-            year: (d.year as number | string) || '',
-            tmdbId: (d.tmdb_id as number) ?? null,
-            mediaType: (d.media_type as string) === 'tv' ? 'tv' : 'movie',
-            progress: (d.progress as number) ?? 0,
-            eta: (d.eta as string) ?? null,
-            status: (d.status as string) ?? 'downloading',
-            tracker: (d.tracker as string) ?? null,
-            name: (d.name as string) ?? '',
-            hash: ((d.hash as string) || '').toLowerCase(),
-            sizeTotal: (d.size_total as number) ?? 0,
-            sizeRemaining: (d.size_remaining as number) ?? 0,
-            speed: (d.speed as number) ?? 0,
-            posterPath: (d.poster_path as string) ?? null,
-          }));
+          if (!list) { setActiveLoaded(true); return; }
           // When an item leaves the active list (finished importing),
           // refresh the completed-history so it shows up immediately, no gap.
           const newKeys = list.map((d) => d.name || d.title);
@@ -401,11 +389,10 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
             posterPath: d.poster_path ?? null,
           };
         }).sort((a, b) => b.ts - a.ts);
-        if (!(list.length === 0 && (hist as { _error?: boolean })._error)) { feedCache.entries = list; feedCache.historyLoaded = true; }
+        // A failed or timed-out read keeps the list shown, and never reads as "no downloads".
+        if ((hist as { _error?: boolean })._error) { setError(true); return; }
+        feedCache.entries = list; feedCache.historyLoaded = true;
         setEntries(list);
-        // Only call it "empty" when the history actually loaded. A failed/timed-
-        // out fetch must not masquerade as "no downloads".
-        if (list.length === 0 && (hist as { _error?: boolean })._error) setError(true);
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false));

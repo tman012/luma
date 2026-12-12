@@ -172,11 +172,12 @@ export function usePushSubscription(opts?: { anyLayout?: boolean }) {
       });
 
       // Send subscription to server
-      await apiFetch('/api/push/subscribe', {
+      const saved = await apiFetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sub.toJSON()),
       });
+      if (!saved.ok) throw new Error(`Luma didn't save the subscription (${saved.status})`);
 
       localStorage.setItem(SUBSCRIBED_KEY, '1');
       setState('subscribed');

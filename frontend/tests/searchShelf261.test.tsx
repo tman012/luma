@@ -153,7 +153,7 @@ describe('v262 PM: every shelf string is prod 1b4ea74 verbatim', () => {
     const { resolve } = await import('node:path');
     const src = readFileSync(resolve(__dirname, '../src/components/search/SearchShelf.tsx'), 'utf8');
     for (const t of ["'All'", "'Movies'", "'TV'", "'People'", '>Search</span>', 'aria-label="Close"',
-      'placeholder="Search for titles, people, and more..."', "'Result' : 'Results'", '>No results found</p>',
+      'placeholder="Search for titles, people, and more..."', "'Result' : 'Results'", "'No results found'}</p>",
       "'Person'", "'TV Show'", "'Movie'"]) expect(src).toContain(t);
     expect(src).not.toContain('TMDB_BUSY_TEXT');
     expect(src).not.toMatch(/'TV show'|'results'/);

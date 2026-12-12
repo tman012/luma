@@ -42,7 +42,7 @@ import { useModalHost } from '@/contexts/ModalHostContext';
 import type { TvModalViewProps } from './types';
 import { apiUrl } from '@/urlHelpers';
 import { seasonsLabel } from '@/utils/seasonsLabel';
-import { EpisodeMark, LumaMonitorContext, SearchMark, SeasonMark, SeriesMark, useLumaSeries } from '@/components/library/tvMonitor';
+import { EpisodeMark, LumaMonitorContext, MonitorNotice, SearchMark, SeasonMark, SeriesMark, useLumaSeries } from '@/components/library/tvMonitor';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -658,7 +658,7 @@ function SeasonDetailModal({
   showBackdropUrl,
   ultraBlurColors: parentUltraBlurColors,
   ownership,
-  showOwned,
+  watchKey,
   sonarrStatus,
   castForDisplay,
   creatorsForDisplay,
@@ -666,6 +666,7 @@ function SeasonDetailModal({
   onEpisodeClick,
   onPersonSearch,
   onPlayEpisode,
+  onPlaySeason,
   onShowSources,
   onEpisodeSources,
   onAddSeasonToWatchlist,
@@ -676,7 +677,8 @@ function SeasonDetailModal({
   showBackdropUrl: string | null;
   ultraBlurColors: import('@/utils/modalParsers').UltraBlurColors | null;
   ownership: OwnershipMap | null;
-  showOwned: boolean;
+  /** What Watch plays (this season in Plex); null when the season isn't in Plex. */
+  watchKey: number | null;
   sonarrStatus: import('@/services/sonarrApi').SonarrStatus | null;
   castForDisplay: CastMember[];
   creatorsForDisplay: import('@/utils/modalParsers').Director[];
@@ -684,6 +686,7 @@ function SeasonDetailModal({
   onEpisodeClick?: (seasonNumber: number, episodeNumber: number) => void;
   onPersonSearch?: (name: string, personId?: number) => void;
   onPlayEpisode?: (ratingKey: number, title: string, seasonNum: number, epNum: number) => void;
+  onPlaySeason?: (ratingKey: number) => void;
   onShowSources?: (target: import('./types').SourcesTarget) => void;
   onEpisodeSources?: (season: number, episode: number) => void;
   onAddSeasonToWatchlist?: (season: number) => Promise<boolean> | void;
@@ -950,12 +953,12 @@ function SeasonDetailModal({
                 gap: t.pill.gap, flexWrap: 'wrap',
               }}>
                 {/* Primary: Watch or Watchlist — only show Watch when season has episodes */}
-                {showOwned && season.episodes.length > 0 ? (
+                {watchKey !== null && season.episodes.length > 0 ? (
                   <PillButton
                     primary padding={t.pill.padding} fontSize={t.pill.fontSize}
                     icon={<svg width={t.pill.iconSize} height={t.pill.iconSize} viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21" /></svg>}
                     label="Watch"
-                    onClick={() => { if (show.ratingKey) onPlayEpisode?.(show.ratingKey, show.title ?? 'TV show', season.season_number, 1); }}
+                    onClick={() => onPlaySeason?.(watchKey)}
                   />
                 ) : seasonMonitored ? (
                   <PillButton
@@ -1863,6 +1866,10 @@ export function ExpandedLayout(props: TvModalViewProps) {
     {seasonDetailTarget !== null && show && (() => {
       const targetSeason = seasons.find(s => s.season_number === seasonDetailTarget);
       if (!targetSeason) return null;
+      const plexSeasons = props.plexSeasons ?? [];
+      const inPlex = plexSeasons.find(ps => ps.index === seasonDetailTarget)?.ratingKey;
+      // Plex's season list hasn't answered: an owned show still plays, from where it was left.
+      const watchKey = inPlex ?? (showOwned && plexSeasons.length === 0 ? show.ratingKey : undefined) ?? null;
       return (
         <SeasonDetailModal
           show={show}
@@ -1870,7 +1877,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
           showBackdropUrl={show.backdropUrl}
           ultraBlurColors={ultraBlurColors}
           ownership={ownership}
-          showOwned={showOwned}
+          watchKey={watchKey}
           sonarrStatus={sonarrStatus}
           castForDisplay={castForDisplay}
           creatorsForDisplay={creatorsForDisplay}
@@ -1883,6 +1890,10 @@ export function ExpandedLayout(props: TvModalViewProps) {
           onPlayEpisode={(rk, title, s, e) => {
             setSeasonDetailTarget(null);
             props.onPlayEpisode?.(rk, `${show.title ?? 'TV show'} - S${s}E${e} - ${title}`);
+          }}
+          onPlaySeason={(rk) => {
+            setSeasonDetailTarget(null);
+            props.onPlayEpisode?.(rk, inPlex ? `${show.title ?? 'TV show'} – ${targetSeason.name || `Season ${targetSeason.season_number}`}` : show.title ?? 'TV show');
           }}
           onShowSources={isOwner ? (target) => {
             setSeasonDetailTarget(null);
@@ -1914,6 +1925,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
         onEpisodeSources={isOwner ? (s, e) => setShowSources({ type: 'episode', season: s, episode: e }) : undefined}
       />
     )}
+    <MonitorNotice />
     </>
     </LumaMonitorContext.Provider>
     </Hold>

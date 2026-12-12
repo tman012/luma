@@ -7,6 +7,7 @@ import { openModalForItem } from '@/utils/modalNavigation';
 import {
   openResult, resultIds,
   performSearch,
+  SEARCH_FAILED_TEXT,
   warmResult,
   warmResults,
   resultWarmKey,
@@ -104,7 +105,7 @@ export function SearchShelf({ onClose, initialQuery, onPersonSearch }: {
       const res = await performSearch(q, controller.signal);
       if (!controller.signal.aborted) setResults(res);
     } catch (err: any) {
-      if (err?.name !== 'AbortError') setResults({ owned: [], unowned: [], ownedPeople: [], unownedPeople: [] });
+      if (err?.name !== 'AbortError') setResults({ owned: [], unowned: [], ownedPeople: [], unownedPeople: [], failed: true });
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -306,7 +307,7 @@ export function SearchShelf({ onClose, initialQuery, onPersonSearch }: {
           </div>
         )}
         {!loading && resultCount === 0 && query.length >= 2 && (
-          <p style={{ padding: '32px 24px', textAlign: 'center', color: 'rgba(255,255,255,0.35)', fontSize: 15, margin: 0 }}>No results found</p>
+          <p style={{ padding: '32px 24px', textAlign: 'center', color: 'rgba(255,255,255,0.35)', fontSize: 15, margin: 0 }}>{results?.failed ? SEARCH_FAILED_TEXT : 'No results found'}</p>
         )}
 
         {!loading && filtered.map((entry, i) => {

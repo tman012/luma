@@ -40,12 +40,12 @@ describe('v265 Pair', () => {
     await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Paired'));   // premium pass: hero chip
     expect(calls.filter(c => c.method === 'POST').map(c => c.url)).toEqual(['/api/rooms/lr/connect']);
   });
-  it('shows Allow debugging when unauthorized (exact fail string)', async () => {
+  it('says to accept the prompt on the TV when unauthorized', async () => {
     stub({ ok: false, state: 'unauthorized' });
     render(<RoomsSettings wide={false} />);
     fireEvent.click(await screen.findByTestId('room-row'));
     fireEvent.click(screen.getByTestId('room-pair'));
-    await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Allow debugging on the TV'));
+    await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Accept the prompt on the TV and try again'));
   });
   it('shows wrong_port fail string from live :5002 pair failure', async () => {
     const calls: { url: string; method: string }[] = [];

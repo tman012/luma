@@ -8,7 +8,7 @@ import { FONT } from '@/components/start/StartUI';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import {
   openResult, resultIds, warmResult, warmResults, resultWarmKey,
-  performSearch, getPosterUrl, getProfileUrl, getTitle, getYear, TMDB_BUSY_TEXT,
+  performSearch, SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
   type SearchMovie, type SearchPerson, type SearchResults,
 } from '@/services/searchApi';
 import { sizedPlexImg } from '@/utils/image';
@@ -267,11 +267,11 @@ export function HomeSearchPalette() {
           </div>
         )}
         {phase === 'done' && rows.length === 0 && moreCount === 0 && (
-          <div className="lsp-empty" data-testid="search-empty">{res?.rateLimited ? TMDB_BUSY_TEXT : 'No results'}</div>
+          <div className="lsp-empty" data-testid="search-empty">{emptySearchText(res)}</div>
         )}
         {phase === 'error' && (
           <div className="lsp-error" data-testid="search-error">
-            <div className="lsp-error-t">Couldn't search</div>
+            <div className="lsp-error-t">{SEARCH_FAILED_TEXT}</div>
             <button type="button" className="lsp-retry" onClick={() => void run(lastQ.current)}>Try again</button>
           </div>
         )}

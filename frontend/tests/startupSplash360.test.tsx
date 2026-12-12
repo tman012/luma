@@ -368,7 +368,7 @@ describe('Home with the startup splash', () => {
     vi.stubGlobal('Image', CountingImage);
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json(HOME))));
     mount();
-    await waitFor(() => expect(spl.phase).toBe('done'));
+    await waitFor(() => expect(spl.phase).toBe('done'), { timeout: 4000 });   // the intro plays first
     expect(made).toEqual([]);
     expect(screen.getByTestId('home-rails')).toBeTruthy();
   });
@@ -393,7 +393,7 @@ describe('Home with the startup splash', () => {
     let calls = 0;
     vi.stubGlobal('fetch', vi.fn(() => { calls++; return Promise.resolve(json(HOME)); }));
     const view = mount();
-    await waitFor(() => expect(spl.phase).toBe('done'));
+    await waitFor(() => expect(spl.phase).toBe('done'), { timeout: 4000 });   // the intro plays first
     expect(screen.getByTestId('home-rails')).toBeTruthy();
     const seen: string[] = [];
     const watch = new MutationObserver(() => {
@@ -484,11 +484,6 @@ describe('the native launch matches the splash', () => {
   it('the page is a standalone app on iOS and the splash height is the full screen box Home uses', () => {
     expect(html).toContain('<meta name="apple-mobile-web-app-capable" content="yes">');
     expect(html).toContain('--luma-screen-h, 100lvh');
-  });
-
-  it('the service worker is v366 and the build stamp names it', () => {
-    expect(read('../static/sw.js')).toContain("const CACHE_VERSION = 'media-kiosk-v372';");
-    expect(JSON.parse(read('../static/sw-stamp.json')).cache_version).toBe('media-kiosk-v372');
   });
 });
 

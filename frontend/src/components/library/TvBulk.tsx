@@ -14,6 +14,8 @@ import {
 import type { Show } from './tvLibraryApi';
 import { MonitorFlag, monitorFlagCss } from './TvMonitorFlag';
 import { useMonitorSearch } from './TvMonitorSearch';
+import { NoticeToast } from '@/components/start/SetupToast';
+import { SAVE_FAILED } from '@/utils/messages';
 
 const W50 = 'rgba(255,255,255,0.5)';
 const W70 = 'rgba(255,255,255,0.7)';
@@ -21,7 +23,6 @@ const W95 = 'rgba(255,255,255,0.95)';
 const ACCENT = '#3b82f6';
 const RED = '#ef4444';
 const LINE = '1px solid rgba(255,255,255,0.06)';
-export const BULK_SAVE_ERROR = "Couldn't save";
 
 export const bulkCss = `
 .tvb-row:hover{background:rgba(255,255,255,.04)}
@@ -66,6 +67,7 @@ export function SeriesList({ shows, profiles, picked, setPicked, onOpen, onMonit
   // the bookmark flips at once; the server's answer wins (a failure flips it back)
   const [flips, setFlips] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState<Set<number>>(new Set());
+  const [notice, setNotice] = useState(0);
   const [onSearch, searchAsk] = useMonitorSearch();
   useEffect(() => { setFlips({}); }, [shows]);
   const flip = async (id: number, on: boolean) => {
@@ -73,7 +75,7 @@ export function SeriesList({ shows, profiles, picked, setPicked, onOpen, onMonit
     setSaving(x => new Set(x).add(id));
     const r = await setSeriesMonitored(id, on);
     setSaving(x => { const n = new Set(x); n.delete(id); return n; });
-    if (!r.ok) { setFlips(f => ({ ...f, [id]: !on })); return; }
+    if (!r.ok) { setFlips(f => ({ ...f, [id]: !on })); setNotice(n => n + 1); return; }
     setFlips(f => ({ ...f, [id]: r.data.monitored }));
     onSearch(id, null, r.data.search);
     onMonitored?.();
@@ -82,6 +84,7 @@ export function SeriesList({ shows, profiles, picked, setPicked, onOpen, onMonit
   return (
     <div data-testid="tv-series-list" role="table" aria-label="Shows" style={{ ...listCard, fontFamily: FONT }}>
       {searchAsk}
+      {notice > 0 && <NoticeToast key={notice} text={SAVE_FAILED} onDone={() => setNotice(0)} />}
       <style>{bulkCss + monitorFlagCss}</style>
       <div role="row" style={{ ...rowGrid, minHeight: 44, borderBottom: LINE }}>
         <span role="columnheader" style={cellCenter}>
@@ -170,7 +173,7 @@ export function BulkBar({ ids, profiles, onClear, onDone }: {
     setConfirm(false); setBusy(true); setError('');
     const r = await bulkEditShows(ids, changes);
     setBusy(false);
-    if (!r.ok) { setError(BULK_SAVE_ERROR); return; }
+    if (!r.ok) { setError(SAVE_FAILED); return; }
     setD(EMPTY);
     onDone(r.data.updated);
   };
@@ -289,7 +292,7 @@ export function ShowSheet({ seriesId, title, onClose, onChanged }: {
     setBusy(true); setError('');
     const r = await setEpisodesMonitored(seriesId, [...picked], on);
     setBusy(false);
-    if (!r.ok) { setError(BULK_SAVE_ERROR); return; }
+    if (!r.ok) { setError(SAVE_FAILED); return; }
     setView(r.data); setPicked(new Set()); onChanged?.();
   };
   const actions = (

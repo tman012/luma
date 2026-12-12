@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { srcAbove, srcCancelBtn, srcPrimaryBtn, SRC_BLUE, SRC_HEADING_COLOR, NO_SOURCES, sourcesCount } from '../sourcesTheme';
 import { TrackerStatusNotice } from '../sourcesTrackerStatus';
 import type { TrackerStatus } from '@/services/allSourcesApi';
@@ -666,7 +667,6 @@ function ExpandedSourcesView({
 // Compact-mode sub-components (bottom sheet / wizard)
 // ---------------------------------------------------------------------------
 
-const DISMISS_THRESHOLD = 120;
 
 type CompactStep = 'resolution' | 'type' | 'results';
 
@@ -915,8 +915,6 @@ function CompactSourcesView({
 
   // Sheet animation
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [entered, setEntered] = useState(false);
 
@@ -1141,40 +1139,7 @@ function CompactSourcesView({
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  // Drag-to-dismiss (touch)
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    e.stopPropagation();
-    const target = e.target as HTMLElement;
-    const isHandle = target.closest('[data-sheet-handle]');
-    const scrollEl = scrollRef.current;
-    const isAtTop = !scrollEl || scrollEl.scrollTop <= 0;
-    if ((isHandle || isAtTop) && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    e.stopPropagation();
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-
-  const onTouchEnd = useCallback((e?: React.TouchEvent) => {
-    e?.stopPropagation();
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) {
-      handleDismiss();
-    } else {
-      setDragOffset(0);
-    }
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, nested: true });
 
   const noSources = !loading && !error && visibleReleases.length === 0;
   const indexerConfigured = useIndexerConfigured();
@@ -1200,9 +1165,7 @@ function CompactSourcesView({
     >
       <div className="luma-bleed-panel"
         ref={sheetRef}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           // resolution+type(+expand) share fixed footprint so bottom sheet never jumps
           height: (flatOverride || step === 'results') ? COMPACT_SOURCES_RESULTS_HEIGHT : COMPACT_SOURCES_WIZARD_HEIGHT,

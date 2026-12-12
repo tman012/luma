@@ -1,5 +1,6 @@
 /** v237: Settings > Home screen > Hero: source and count (owner/admin).
  * Controls use prod 1b4ea74's Settings row styles (FormField: label + INPUT_CLASS). */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/apiClient';
 import { cn } from '@/utils/cn';
@@ -35,12 +36,13 @@ const SOURCES: { value: HeroSource; label: string }[] = [
 
 export function HeroSettingsRows() {
   const [d, setD] = useState<HeroSettings | null>(null);
+  const [failed, setFailed] = useState(false);
   const [count, setCount] = useState('');
   const [toast, setToast] = useState(0);
   const [gOpen, setGOpen] = useState(false);
   const seq = useRef(0);
-  useEffect(() => { fetchHero().then(x => { setD(x); setCount(String(x.limit)); }).catch(() => setD(null)); }, []);
-  if (!d) return null;
+  useEffect(() => { fetchHero().then(x => { setD(x); setCount(String(x.limit)); }).catch(() => setFailed(true)); }, []);
+  if (!d) return failed ? <LoadFailed /> : null;
   const save = (p: Parameters<typeof saveHero>[0]) => {
     const before = d;
     setD({ ...d, ...p });

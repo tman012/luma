@@ -83,7 +83,7 @@ let grabsAsk: Promise<boolean> | null = null;
 export const grabsAllowed = (): Promise<boolean> => {
   if (!grabsAsk) {
     grabsAsk = call<{ grabs_allowed: boolean }>(`${TV_URL}/search/status`, undefined, d => typeof d.grabs_allowed === 'boolean')
-      .then(r => (r.ok ? r.data.grabs_allowed : false));
+      .then(r => { if (!r.ok) grabsAsk = null; return r.ok && r.data.grabs_allowed; });   // a failed ask is asked again
   }
   return grabsAsk;
 };

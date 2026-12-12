@@ -2,6 +2,10 @@
  * is in a Luma TV library (owner). Off (nothing rendered) anywhere else. Bookmark = monitored;
  * no labels or helper text, aria only. */
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { NoticeToast } from '@/components/start/SetupToast';
+import { MOTION } from '@/theme/motion';
+import { SAVE_FAILED } from '@/utils/messages';
 import { getSeriesByTmdb, grabsAllowed, searchOutcome, searchShow, setEpisodeMonitored, setSeasonMonitored, setSeriesMonitored, type SeriesView } from './tvCalendarApi';
 
 export interface LumaMonitor {
@@ -9,6 +13,8 @@ export interface LumaMonitor {
   series: (on: boolean) => void;
   season: (n: number, on: boolean) => void;
   episode: (season: number, episode: number, on: boolean) => void;
+  /** Rises each time a toggle couldn't be saved (and went back). */
+  failures: number;
 }
 export const LumaMonitorContext = createContext<LumaMonitor | null>(null);
 
@@ -22,12 +28,16 @@ export function useLumaSeries(tmdbId: number | null | undefined, adds = 0): Luma
     void getSeriesByTmdb(tmdbId).then(r => { if (live && r.ok) setView(r.data); });
     return () => { live = false; };
   }, [tmdbId, adds]);
+  const [failures, setFailures] = useState(0);
   const settle = useCallback((before: SeriesView, p: Promise<{ ok: boolean; data?: SeriesView }>) => {
-    void p.then(r => setView(r.ok && r.data ? r.data : before));
+    void p.then(r => {
+      setView(r.ok && r.data ? r.data : before);
+      if (!r.ok) setFailures(n => n + 1);
+    });
   }, []);
   if (!view) return null;
   return {
-    view,
+    view, failures,
     series: on => { const b = view; setView({ ...view, monitored: on }); settle(b, setSeriesMonitored(view.id, on) as never); },
     season: (n, on) => {
       const b = view;
@@ -62,6 +72,17 @@ export function MonitorMark({ on, onToggle, label, size = 32, testid }: {
       </svg>
     </button>
   );
+}
+
+/** Says a toggle couldn't be saved, above the detail page. */
+export function MonitorNotice() {
+  const failures = useContext(LumaMonitorContext)?.failures ?? 0;
+  const [seen, setSeen] = useState(0);
+  if (failures <= seen) return null;
+  return createPortal(
+    <div style={{ position: 'relative', zIndex: MOTION.z.toast }}>
+      <NoticeToast key={failures} text={SAVE_FAILED} onDone={() => setSeen(failures)} />
+    </div>, document.body);
 }
 
 /** The series toggle (hero action row). */

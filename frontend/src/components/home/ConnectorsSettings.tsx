@@ -4,6 +4,7 @@
  * (static/images/connectors, same origin) and Connected / Not set up (saved config, not a live check). A row opens its form in a modal.
  * Keys stay on the server; the browser only learns whether one is saved and its last 4
  * (never any of the qBittorrent password). Web Push lives under Settings > Notifications. */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch } from '@/apiClient';
@@ -81,6 +82,7 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const [toast, setToast] = useState('');
   const wide = useKioskWidth();
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const [k, p, q, h] = await Promise.all([
       call<View>('/api/settings/connectors'),
@@ -88,14 +90,14 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
       call<{ url?: string; password?: { set: boolean } }>('/api/settings/connectors/qbittorrent'),
       call<{ url?: string; access_token?: { set: boolean } }>('/api/settings/connectors/homeassistant'),
     ]);
-    if (k.ok) setView(k.data);
+    if (k.ok) setView(k.data); else setFailed(true);
     if (p.ok) setPlex({ on: !!p.data.connected, sub: p.data.connected ? (p.data.server || '') : '' });
     if (q.ok) setQbit({ on: !!q.data.url && !!q.data.password?.set, sub: hostOf(q.data.url || '') });
     if (h.ok) setHa({ on: !!h.data.url && !!h.data.access_token?.set, sub: hostOf(h.data.url || '') });
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  if (!view) return null;
+  if (!view) return failed ? <LoadFailed text="Couldn't load connectors" /> : null;
   const status = (id: ConnectorId): Status => id === 'plex' ? plex : id === 'qbittorrent' ? qbit : id === 'homeassistant' ? ha
     : { on: !!view[id]?.set, sub: '' };
   const close = () => {

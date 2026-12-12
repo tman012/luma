@@ -16,7 +16,7 @@ import { CLOSE_SYMBOL, SYMBOL_VIEWBOX } from '@/assets/desktop-nav/symbols';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import {
   openResult, resultIds, warmResult, warmResults, resultWarmKey,
-  performSearch, getPosterUrl, getProfileUrl, getTitle, getYear, TMDB_BUSY_TEXT,
+  performSearch, SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
   type SearchMovie, type SearchPerson, type SearchResults,
 } from '@/services/searchApi';
 import { sizedPlexImg } from '@/utils/image';
@@ -26,6 +26,7 @@ import { loadTv, loadTvLibrary } from '@/components/library/tvLibraryApi';
 import { addShow, loadProfiles, type MonitorOption } from '@/components/library/tvCalendarApi';
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { WatchlistAddSheet } from '@/components/movies/WatchlistAddSheet';
+import { NoticeToast } from '@/components/start/SetupToast';
 import { DEBOUNCE_MS, MIN_QUERY, SKELETON_DELAY_MS } from './HomeSearchPalette';
 import { rankTitles } from '@/services/searchRank';
 
@@ -101,13 +102,13 @@ export function HomeSearchR3() {
     setTvBusy(true);
     const out = await addShow(id, tv.paths.length >= 2 ? pathId : undefined, opts);
     setTvBusy(false);
-    if (out.ok) { setTv(p => p && { ...p, ids: new Set([...p.ids, id]) }); setTvAdd(null); }
+    if (out.ok) { setTv(p => p && { ...p, ids: new Set([...p.ids, id]) }); setTvAdd(null); } else setNotice(n => n + 1);
   };
+  const [notice, setNotice] = useState(0);
   const [query, setQuery] = useState('');
   const [res, setRes] = useState<SearchResults | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [skeleton, setSkeleton] = useState(false);
-  const [, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const debRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +119,6 @@ export function HomeSearchR3() {
     abortRef.current?.abort();
     if (skelRef.current) clearTimeout(skelRef.current);
     lastQ.current = q;
-    setExpanded(false);
     if (q.length < MIN_QUERY) { setPhase('idle'); setRes(null); setSkeleton(false); return; }
     const ctl = new AbortController();
     abortRef.current = ctl;
@@ -141,7 +141,7 @@ export function HomeSearchR3() {
   const clear = useCallback(() => {
     abortRef.current?.abort();
     if (debRef.current) clearTimeout(debRef.current);
-    setQuery(''); setRes(null); setPhase('idle'); setExpanded(false); lastQ.current = '';
+    setQuery(''); setRes(null); setPhase('idle'); lastQ.current = '';
   }, []);
 
   const searching = query.trim().length >= MIN_QUERY;
@@ -241,6 +241,7 @@ export function HomeSearchR3() {
   return (
     <div data-r3-search data-testid="r3-search" data-searching={searching ? 'true' : 'false'} style={{ fontFamily: FONT }}>
       <style>{r3Css}</style>
+      {notice > 0 && <NoticeToast key={notice} text="Couldn't add the show" onDone={() => setNotice(0)} />}
       {wlAdd && wlId(wlAdd) && (
         <WatchlistAddSheet tmdbId={wlId(wlAdd)!} title={getTitle(wlAdd)} year={getYear(wlAdd) || null} onClose={() => setWlAdd(null)}
           onAdded={() => { const id = wlId(wlAdd)!; setWlIds(p => new Set([...(p ?? []), id])); setWlAdd(null); }} />
@@ -284,10 +285,10 @@ export function HomeSearchR3() {
                   <div className="r3-grid">{[0, 1, 2, 3, 4].map(i => <div key={i} className="r3-po r3-sk" />)}</div>
                 </div>
               )}
-              {nothing && <div className="r3-empty" data-testid="search-empty">{res?.rateLimited ? TMDB_BUSY_TEXT : 'No results'}</div>}
+              {nothing && <div className="r3-empty" data-testid="search-empty">{emptySearchText(res)}</div>}
               {phase === 'error' && (
                 <div className="r3-empty" data-testid="search-error">
-                  <div>Couldn't search</div>
+                  <div>{SEARCH_FAILED_TEXT}</div>
                   <button type="button" className="r3-btn r3-primary" style={{ marginTop: 16 }} onClick={() => void run(lastQ.current)}>Try again</button>
                 </div>
               )}

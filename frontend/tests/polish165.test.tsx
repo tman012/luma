@@ -13,7 +13,7 @@ describe('calendar time line', () => {
     expect(AIR_SIZE).toBe(12);
     expect(tvCalendarCss).not.toMatch(/cqi|tv-air|tvcard/);                 // no shrinking, no ellipsis rule
     const card = readFileSync(resolve(__dirname, '../src/components/library/TvCalendar.tsx'), 'utf8');
-    expect(card).toMatch(/data-testid="tv-air" style=\{\{ display: 'block', fontSize: AIR_SIZE, lineHeight: '16px', color: W50, whiteSpace: 'nowrap' \}\}/);
+    expect(card).toMatch(/data-testid="tv-air" style=\{\{[^}]*fontSize: AIR_SIZE,[^}]*whiteSpace: 'nowrap'/);
     expect(card).not.toContain('tv-air-part');                              // v179: no range on the card, so nothing to split
   });
 });

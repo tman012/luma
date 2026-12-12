@@ -226,6 +226,10 @@ export function PlaybackModal({
           roomFirst.start(data.rooms.filter(roomHasAvailableDevice), data.defaultPlaybackTarget?.roomId);
         }
       }
+    }).catch(() => {
+      if (cancelled) return;
+      setRoomsLoading(false);
+      setStep({ type: 'error', message: "Couldn't load rooms" });
     });
     return () => { cancelled = true; };
   }, []);

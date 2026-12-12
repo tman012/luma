@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { apiFetch } from '../../../apiClient';
 import { addToNativeWatchlist } from '@/services/watchlistApi';
 
-const DISMISS_THRESHOLD = 120;
 
 interface QualityProfile {
   id: number;
@@ -27,8 +27,6 @@ export function MobileUpgradeSheet({
   onAdded,
 }: MobileUpgradeSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [entered, setEntered] = useState(false);
 
@@ -36,6 +34,7 @@ export function MobileUpgradeSheet({
   const [error, setError] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<QualityProfile[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     requestAnimationFrame(() => setEntered(true));
@@ -47,7 +46,7 @@ export function MobileUpgradeSheet({
     apiFetch('/api/movies/watchlist/profiles')
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: QualityProfile[]) => { if (!cancelled) setProfiles(data); })
-      .catch(() => { if (!cancelled) setProfiles([]); });
+      .catch(() => { if (!cancelled) { setProfiles([]); setFailed(true); } });
     return () => { cancelled = true; };
   }, []);
 
@@ -67,33 +66,7 @@ export function MobileUpgradeSheet({
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-sheet-handle]') && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(dy);
-    }
-  }, []);
-
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) {
-      handleDismiss();
-    } else {
-      setDragOffset(0);
-    }
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
   const handleSelect = useCallback(async (qualityProfile: string) => {
     if (adding) return;
@@ -128,9 +101,7 @@ export function MobileUpgradeSheet({
     >
       <div className="luma-bleed-panel"
         ref={sheetRef}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -180,7 +151,7 @@ export function MobileUpgradeSheet({
             </div>
           ) : profiles.length === 0 ? (
             <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.3)', padding: '16px', fontSize: '14px' }}>
-              No profiles available
+              {failed ? "Couldn't load profiles" : 'No profiles available'}
             </div>
           ) : profiles.map((opt) => {
             const isAdding = adding === opt.name;

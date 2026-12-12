@@ -2,6 +2,7 @@
  * category, Test and Save. Pre-filled from the server's qbittorrent settings
  * (the section downloads use). The password never comes back: a saved one
  * shows only as dots and is sent again only when retyped. */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { apiFetch } from '@/apiClient';
@@ -41,12 +42,16 @@ const withDefaults = (v: QbitView): QbitView => ({
 /** bare: inside the Connectors modal (the modal shows the title). */
 export function QbitConnector({ onSaved, bare = false }: { onSaved: (text: string) => void; bare?: boolean }) {
   const [view, setView] = useState<QbitView | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    call<QbitView>(QBIT_API).then(r => { if (alive && r.ok && r.data && typeof r.data.url === 'string') setView(withDefaults(r.data)); });
+    call<QbitView>(QBIT_API).then(r => {
+      if (!alive) return;
+      if (r.ok && r.data && typeof r.data.url === 'string') setView(withDefaults(r.data)); else setFailed(true);
+    });
     return () => { alive = false; };
   }, []);
-  if (!view) return null;
+  if (!view) return failed ? <LoadFailed /> : null;
   return <QbitForm key={JSON.stringify(view)} bare={bare} view={view} onSaved={v => { setView(v); onSaved('Saved'); }} />;
 }
 

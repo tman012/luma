@@ -9,6 +9,7 @@
  * Compact: bottom sheet, drag the handle/header down to close.
  * Expanded/tablet: centred panel, tap outside (or drag the header) to close.
  */
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
@@ -46,7 +47,6 @@ interface FixMatchSheetProps {
 
 const BG = '#111318';
 const RED = '#ff6b6b';
-const DISMISS_THRESHOLD = 90;
 
 function Spinner({ size = 28 }: { size?: number }) {
   return (
@@ -91,8 +91,6 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
 
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
   const searchSeq = useRef(0);
   const busy = applying !== null;
 
@@ -192,28 +190,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
       });
   }, [busy, ratingKey, onMatched]);
 
-  // Drag down from the handle/header to close
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (!target.closest('[data-sheet-handle]') || target.closest('input,button') || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    dragRef.current = { active: true, startY: y, currentY: y };
-  }, []);
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    if (y - dragRef.current.startY > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(y - dragRef.current.startY);
-    }
-  }, []);
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD && !busy) handleDismiss();
-    else setDragOffset(0);
-  }, [handleDismiss, busy]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, threshold: 90, canDismiss: !busy });
 
   const inputStyle: React.CSSProperties = {
     minWidth: 0,
@@ -382,9 +359,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
       }}
     >
       <div className="luma-bleed-panel"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           height: 'calc(100% - max(env(safe-area-inset-top, 0px), 20px) - 24px)',
           display: 'flex', flexDirection: 'column', background: BG, borderRadius: '20px 20px 0 0',
@@ -415,9 +390,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
       }}
     >
       <div
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           width: '100%', maxWidth: Math.round(540 * zoom), height: 'min(82vh, 860px)', display: 'flex', flexDirection: 'column',
           background: BG, borderRadius: 20, border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 24px 80px rgba(0,0,0,0.6)', overflow: 'hidden',

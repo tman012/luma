@@ -2050,6 +2050,8 @@ def get_downloads_queue():
     """Every currently-active torrent in qBittorrent (whoever added it), with
     its poster and tmdb id where the name can be matched. Powers the
     "downloading now" section of the Activity feed. Sorted most-complete first.
+    ``unavailable`` is set when qBittorrent didn't answer, so an empty list
+    then doesn't mean nothing is downloading.
     """
     import requests as req
 
@@ -2070,14 +2072,14 @@ def get_downloads_queue():
             'password': settings.get('qbittorrent.password'),
         }, timeout=8, allow_redirects=False)
         if not _qbit_login_ok(lr):
-            return jsonify({'downloads': []})
+            return jsonify({'downloads': [], 'unavailable': True})
         tr = qs.get(f"{qbit_url}/api/v2/torrents/info", timeout=8)
         if tr.status_code != 200:
-            return jsonify({'downloads': []})
+            return jsonify({'downloads': [], 'unavailable': True})
         torrents = tr.json()
     except Exception as e:
         logger.error(f"Error fetching qBittorrent queue: {e}")
-        return jsonify({'downloads': []})
+        return jsonify({'downloads': [], 'unavailable': True})
 
     # 2) Keep torrents that are still downloading (progress < 100%), skipping
     #    paused/errored ones. Everything actively working counts as "downloading".
@@ -3375,18 +3377,23 @@ def get_tmdb_person_credits_by_id(tmdb_person_id):
         # Process cast and crew separately to tag the role
         cast_credits = [(c, 'cast') for c in credits_data.get('cast', [])]
         crew_credits = [(c, 'crew') for c in credits_data.get('crew', [])]
-        all_tagged = cast_credits + crew_credits
 
-        # Deduplicate by ID (prefer cast entry over crew)
-        seen_ids = set()
+        # One credit per title (a movie and a show can share a TMDB id). A cast entry wins over crew, and a
+        # directing job over other crew jobs; 'directed' keeps a film they also acted in on the Director tab.
+        def title_key(c):
+            return c.get('media_type', 'movie'), c.get('id')
+
+        directed = {title_key(c) for c, kind in crew_credits if c.get('department') == 'Directing'}
+        crew_credits.sort(key=lambda tagged: tagged[0].get('department') != 'Directing')
+        all_tagged = cast_credits + crew_credits
+        seen = set()
 
         for credit, credit_type in all_tagged:
-            credit_id = credit.get('id')
-            if credit_id in seen_ids:
+            key = title_key(credit)
+            if key in seen:
                 continue
-            seen_ids.add(credit_id)
-
-            media_type = credit.get('media_type', 'movie')
+            seen.add(key)
+            media_type, credit_id = key
 
             # Get title and year based on media type
             if media_type == 'movie':
@@ -3419,6 +3426,7 @@ def get_tmdb_person_credits_by_id(tmdb_person_id):
                 'imdb_id': credit.get('imdb_id', ''),
                 'credit_type': credit_type,
                 'department': department,
+                'directed': key in directed,
                 'role': role,
             })
 
@@ -3444,8 +3452,8 @@ def get_tmdb_person_credits_by_id(tmdb_person_id):
             }
         }
 
-        # Cache the result
-        _person_credits_cache[cache_key] = (time.time(), result)
+        if person_response.ok:          # a missing name and photo is tried again next time
+            _person_credits_cache[cache_key] = (time.time(), result)
 
         return jsonify(result)
 

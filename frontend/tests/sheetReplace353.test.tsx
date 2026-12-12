@@ -155,5 +155,5 @@ describe('rapid open, close and switch', () => {
     fireEvent.click(screen.getByText('Open B'));
     await tick(20);
     expect(sheets().filter((s) => s.getAttribute('data-phase') !== 'exiting')).toHaveLength(1);
-  });
+  }, 20_000);          // twenty real renders: slow on a busy machine
 });

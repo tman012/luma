@@ -74,7 +74,7 @@ export async function fetchRooms(): Promise<{
   defaultPlaybackTarget: PlaybackTarget;
 }> {
   const resp = await apiFetch('/api/settings/rooms');
-  if (!resp.ok) return { rooms: [], defaultPlaybackTarget: { roomId: '', deviceId: '', serviceId: '' } };
+  if (!resp.ok) throw new Error(`Failed to load rooms (${resp.status})`);
   const data = await resp.json();
   return {
     rooms: (data.rooms ?? []) as Room[],

@@ -1,10 +1,10 @@
 /**
  * v173 (PM): the global search settings, moved here from Explore's old indexer card
  * (settings tracker_search.*; values migrated from indexer.*). Saved on blur.
- * v174 (PM): only Movie categories, the one wired setting (max age, minimum seeders and result
- * limit were never used by any search and are gone). Reads and writes /api/trackers/search-settings
+ * Only Movie categories. Reads and writes /api/trackers/search-settings
  * (owner only, validated: known movie categories only); Luma serves no /api/settings.
  */
+import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useState } from 'react';
 import type React from 'react';
 import { fetchSearchSettings, saveSearchSettings } from './trackersApi';
@@ -14,10 +14,10 @@ import { DANGER_TEXT, FONT, GLASS, GLASS_BORDER, TEXT, TEXT_2 } from './trackers
 export const SEARCH_TITLE = 'Search';
 export type SearchKey = 'movie_categories';
 
-interface FieldDef { key: SearchKey; label: string; numeric: boolean; min?: number; max?: number }
+interface FieldDef { key: SearchKey; label: string }
 
 export const SEARCH_FIELDS: FieldDef[] = [
-  { key: 'movie_categories', label: 'Movie categories', numeric: false },
+  { key: 'movie_categories', label: 'Movie categories' },
 ];
 
 export const CATEGORIES_ERROR = 'Enter movie category numbers separated by commas';
@@ -26,17 +26,10 @@ export const CATEGORIES_MAX = 80;
 export const KNOWN_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080];
 
 /** The error for a value, or '' when it can be saved. */
-export function searchFieldError(f: FieldDef, raw: string, known: number[] = KNOWN_CATEGORIES): string {
+export function searchFieldError(raw: string, known: number[] = KNOWN_CATEGORIES): string {
   const v = raw.trim();
-  if (!f.numeric) {
-    if (v.length > CATEGORIES_MAX || !/^\d{1,6}(\s*,\s*\d{1,6})*$/.test(v)) return CATEGORIES_ERROR;
-    return v.split(',').every(x => known.includes(Number(x.trim()))) ? '' : CATEGORIES_ERROR;
-  }
-  if (!/^\d+$/.test(v)) return 'Enter a whole number';
-  const n = Number(v);
-  if (f.min !== undefined && n < f.min) return f.max !== undefined ? `Enter ${f.min} to ${f.max}` : `Enter ${f.min} or more`;
-  if (f.max !== undefined && n > f.max) return `Enter ${f.min ?? 0} to ${f.max}`;
-  return '';
+  if (v.length > CATEGORIES_MAX || !/^\d{1,6}(\s*,\s*\d{1,6})*$/.test(v)) return CATEGORIES_ERROR;
+  return v.split(',').every(x => known.includes(Number(x.trim()))) ? '' : CATEGORIES_ERROR;
 }
 
 type Values = Record<SearchKey, string>;
@@ -45,12 +38,14 @@ export function SearchSettings({ wide, onSaved }: { wide: boolean; onSaved: (tex
   const [saved, setSaved] = useState<Values | null>(null);
   const [values, setValues] = useState<Values | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SearchKey, string>>>({});
+  const [failed, setFailed] = useState(false);
   const [known, setKnown] = useState<number[]>(KNOWN_CATEGORIES);
 
   useEffect(() => {
     let alive = true;
     fetchSearchSettings().then(r => {
-      if (!alive || !r.ok) return;
+      if (!alive) return;
+      if (!r.ok) { setFailed(r.status !== 403); return; }          // not the owner: nothing to show
       const v = { movie_categories: typeof r.data.movie_categories === 'string' ? r.data.movie_categories : '' };
       if (Array.isArray(r.data.known_categories) && r.data.known_categories.length) setKnown(r.data.known_categories);
       setSaved(v); setValues(v);
@@ -58,12 +53,12 @@ export function SearchSettings({ wide, onSaved }: { wide: boolean; onSaved: (tex
     return () => { alive = false; };
   }, []);
 
-  if (!values || !saved) return null;
+  if (!values || !saved) return failed ? <LoadFailed text="Couldn't load search settings" /> : null;
 
   const commit = async (f: FieldDef) => {
     const raw = values[f.key].trim();
     if (raw === saved[f.key]) { setErrors(e => ({ ...e, [f.key]: '' })); return; }
-    const err = searchFieldError(f, raw, known);
+    const err = searchFieldError(raw, known);
     setErrors(e => ({ ...e, [f.key]: err }));
     if (err) return;
     const value = raw.split(',').map(x => x.trim()).join(',');
@@ -88,7 +83,7 @@ export function SearchSettings({ wide, onSaved }: { wide: boolean; onSaved: (tex
       <div key={f.key}>
         <label htmlFor={id} style={label}>{f.label}</label>
         <input id={id} data-testid={id} className="lt-input" autoComplete="off" spellCheck={false}
-          type="text" inputMode={f.numeric ? 'numeric' : 'text'} maxLength={CATEGORIES_MAX}
+          type="text" inputMode="text" maxLength={CATEGORIES_MAX}
           aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-error` : undefined}
           value={values[f.key]} onChange={e => setValues(v => (v ? { ...v, [f.key]: e.target.value } : v))}
           onBlur={() => commit(f)} />

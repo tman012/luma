@@ -9,6 +9,7 @@
  * accent) — not Plex grey. Compact: bottom sheet (drag the handle or tap the
  * scrim to dismiss). Expanded/tablet: centred panel.
  */
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
@@ -76,7 +77,6 @@ interface FileInfoSheetProps {
 }
 
 const GREEN = '#4ade80';
-const DISMISS_THRESHOLD = 90;
 
 // ---------------------------------------------------------------------------
 // Formatting — mirrors Plex's File Info strings
@@ -326,8 +326,6 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
 
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setEntered(true));
@@ -370,28 +368,7 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
     return () => window.removeEventListener('keydown', onKey, true);
   }, [handleDismiss]);
 
-  // Drag from the handle only (content scrolls vertically)
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (!target.closest('[data-sheet-handle]') || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    dragRef.current = { active: true, startY: y, currentY: y };
-  }, []);
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    if (y - dragRef.current.startY > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(y - dragRef.current.startY);
-    }
-  }, []);
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) handleDismiss();
-    else setDragOffset(0);
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, threshold: 90 });
 
   const versions = data?.versions ?? [];
   const version = versions[Math.min(versionIdx, Math.max(versions.length - 1, 0))];
@@ -598,9 +575,7 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
       }}
     >
       <div className="luma-bleed-panel"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           maxHeight: 'calc(100% - max(env(safe-area-inset-top, 0px), 20px) - 24px)',
           display: 'flex',

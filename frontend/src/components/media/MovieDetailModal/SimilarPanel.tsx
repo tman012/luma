@@ -15,14 +15,14 @@
  * still open (restoreSimilar), so you can keep browsing More Like This.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { useState, useEffect, useCallback } from 'react';
 import { useUiDensity } from '@/hooks/useUiDensity';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSimilarMovies } from '@/hooks/useSimilarMovies';
 import { openModalForItem } from '@/utils/modalNavigation';
 import type { NormalizedMediaItem } from '@/types/media';
 
-const DISMISS_THRESHOLD = 120;
 
 interface SimilarPanelProps {
   tmdbId: number | null;
@@ -190,8 +190,6 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
   const modalHost = useModalHost();
   const { owned, unowned, loading, error } = useSimilarMovies(tmdbId, ratingKey);
 
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const [dragOffset, setDragOffset] = useState(0);
   const [dismissing, setDismissing] = useState(false);
   const [entered, setEntered] = useState(false);
 
@@ -204,33 +202,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
     setTimeout(onClose, 250);
   }, [onClose]);
 
-  // Drag from the handle ONLY. The usual "or the scroll area is at the top"
-  // condition is wrong for this sheet: its content is short and laid out as
-  // horizontal rails, so scrollTop is 0 nearly always and every swipe over a
-  // poster — including the vertical drift in a horizontal flick — grabbed the
-  // whole sheet and made it bounce.
-  const onSheetTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (!target.closest('[data-sheet-handle]') || e.touches.length === 0) return;
-    dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-  }, []);
-
-  const onSheetTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    if (y - dragRef.current.startY > 0) {
-      dragRef.current.currentY = y;
-      setDragOffset(y - dragRef.current.startY);
-    }
-  }, []);
-
-  const onSheetTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > DISMISS_THRESHOLD) handleDismiss();
-    else setDragOffset(0);
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
   // ESC closes the panel, not the modal underneath it.
   useEffect(() => {
@@ -345,9 +317,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
         onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
       >
         <div className="luma-bleed-panel"
-          onTouchStart={onSheetTouchStart}
-          onTouchMove={onSheetTouchMove}
-          onTouchEnd={onSheetTouchEnd}
+          {...dragHandlers}
           style={{
             maxHeight: 'calc(100% - 60px)',
             display: 'flex', flexDirection: 'column',

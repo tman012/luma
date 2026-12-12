@@ -27,7 +27,7 @@ import {
   openResult, resultIds,
   getTitle,
   getYear,
-  TMDB_BUSY_TEXT,
+  emptySearchText,
   type SearchMovie,
   type SearchPerson,
   type PersonCredit,
@@ -177,6 +177,8 @@ type TabState = { all: boolean; movies: boolean; tv: boolean; people: boolean };
 // Relevance scoring for unified "All" view
 // ---------------------------------------------------------------------------
 
+const FAILED_RESULTS: SearchResults = { owned: [], unowned: [], ownedPeople: [], unownedPeople: [], failed: true };
+
 type UnifiedResult =
   | { kind: 'media'; item: SearchMovie; owned: boolean }
   | { kind: 'person'; item: SearchPerson };
@@ -299,6 +301,14 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
 
   // Refs
   const abortRef = useRef<AbortController | null>(null);
+  /** The latest person asked for; a new search also outdates it. */
+  const personAskRef = useRef(0);
+  const leavePerson = () => {
+    personAskRef.current++;
+    setPersonView(null);
+    setPersonLoading(false);
+    setOwnershipLoading(false);
+  };
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -326,7 +336,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
     // Reset expand state on new search
     setOwnedExpanded(false);
     setUnownedExpanded(false);
-    setPersonView(null);
+    leavePerson();
 
     // Sync URL params
     const currentTabs = tabsRef.current;
@@ -399,7 +409,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
-        setResults({ owned: [], unowned: [], ownedPeople: [], unownedPeople: [] });
+        setResults(FAILED_RESULTS);
       }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
@@ -427,9 +437,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
     setFocused(false);
     setOwnedExpanded(false);
     setUnownedExpanded(false);
-    setPersonView(null);
-    setPersonLoading(false);
-    setOwnershipLoading(false);
+    leavePerson();
     setTabs({ all: true, movies: false, tv: false, people: false });
     inputRef.current?.blur();
     if (abortRef.current) abortRef.current.abort();
@@ -461,8 +469,10 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
 
       // No personId — search by name and auto-select matching person
       setPersonLoading(true);
+      const ask = ++personAskRef.current;
       performSearch(name.trim())
         .then((data) => {
+          if (personAskRef.current !== ask) return;
           const people = [
             ...(data.ownedPeople ?? []),
             ...(data.unownedPeople ?? []),
@@ -479,7 +489,9 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
           }
         })
         .catch(() => {
+          if (personAskRef.current !== ask) return;
           setPersonLoading(false);
+          setResults(prev => prev ?? FAILED_RESULTS);
         });
     },
     [],
@@ -642,6 +654,8 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
   const handlePersonClick = async (person: SearchPerson) => {
     const tmdbId = person.id;
     if (!tmdbId) return;
+    const ask = ++personAskRef.current;
+    const stale = () => personAskRef.current !== ask;
 
     setPersonLoading(true);
     setPersonView(null);
@@ -650,6 +664,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
 
     try {
       const data = await fetchPersonCredits(tmdbId);
+      if (stale()) return;
       const credits = data.credits || [];
 
       // Phase 1: Show all credits as "unowned" immediately
@@ -670,6 +685,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
         tv: tvCredits.map((c) => ({ title: c.title, year: c.year, tmdb_id: c.tmdb_id })),
       });
 
+      if (stale()) return;
       const ownedCredits: PersonCredit[] = [];
       const unownedCredits: PersonCredit[] = [];
 
@@ -695,9 +711,11 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
       });
       setOwnershipLoading(false);
     } catch {
+      if (stale()) return;
       setPersonView(null);
       setPersonLoading(false);
       setOwnershipLoading(false);
+      setResults(prev => prev ?? FAILED_RESULTS);
     }
   };
 
@@ -921,7 +939,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
           {/* All tab — no results (compact only) */}
           {d.mode === 'compact' && tabs.all && showResults && !loading && results && unifiedResults.length === 0 && (
             <div className="border-t border-white/10 py-8 text-center text-[16px] text-text-muted">
-              {results?.rateLimited ? TMDB_BUSY_TEXT : 'No results'}
+              {emptySearchText(results)}
             </div>
           )}
         </div>
@@ -987,7 +1005,7 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
           {/* No results */}
           {!loading && results && ownedCount === 0 && unownedCount === 0 && (tabs.all ? unifiedResults.length === 0 : true) && !personView && !personLoading && (
             <p className="py-12 text-center text-[20px] text-text-muted">
-              {results?.rateLimited ? TMDB_BUSY_TEXT : 'No results'}
+              {emptySearchText(results)}
             </p>
           )}
 

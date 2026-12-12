@@ -190,9 +190,9 @@ describe('Settings > Rooms', () => {
     const page = screen.getByTestId('room-edit');
     expect(page.lastElementChild!.getAttribute('data-testid')).toBe('room-remove-open');   // Remove room is the last item
     expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
-    expect(screen.queryByTestId('room-port')).toBeNull();               // Advanced starts collapsed
+    expect(screen.queryByTestId('room-port-input')).toBeNull();               // Advanced starts collapsed
     fireEvent.click(screen.getByTestId('room-advanced-toggle'));
-    expect(screen.getByTestId('room-port')).toBeTruthy();
+    expect(screen.getByTestId('room-port-input')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Wake-on-LAN' }));
     await waitFor(() => expect((screen.getByTestId('room-mac') as HTMLInputElement).value).toBe('AA:BB:CC:DD:EE:FF'));
     expect((screen.getByTestId('room-save') as HTMLButtonElement).style.opacity).toBe('1');

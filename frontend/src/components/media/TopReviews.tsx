@@ -10,6 +10,7 @@
  * The row hides itself when there are no reviews. Cards scroll horizontally
  * with snap (inner scroll only — the page never pans sideways).
  */
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RATING_ICONS } from '@/utils/ratingIcons';
@@ -354,9 +355,7 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
   const isCompact = variant === 'compact';
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
   const [revealed, setRevealed] = useState(!review.has_spoilers);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setEntered(true));
@@ -381,23 +380,7 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
     return () => window.removeEventListener('keydown', onKey, true);
   }, [handleDismiss]);
 
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const t = e.target as HTMLElement;
-    if (!t.closest('[data-sheet-handle]') || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    dragRef.current = { active: true, startY: y, currentY: y };
-  }, []);
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    if (y > dragRef.current.startY) { dragRef.current.currentY = y; setDragOffset(y - dragRef.current.startY); }
-  }, []);
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > 90) handleDismiss(); else setDragOffset(0);
-  }, [handleDismiss]);
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, threshold: 90 });
 
   const visible = entered && !dismissing;
   const zoom = isCompact ? 1 : 1.25;
@@ -483,9 +466,7 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
       }}
     >
       <div className="luma-bleed-panel"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
+        {...dragHandlers}
         style={{
           maxHeight: 'calc(100% - max(env(safe-area-inset-top, 0px), 20px) - 24px)',
           display: 'flex', flexDirection: 'column', background: 'var(--color-kiosk-black, #111318)',

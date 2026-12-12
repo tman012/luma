@@ -351,7 +351,7 @@ function UnmatchedSessionCard({ session }: { session: SessionData }) {
         </div>
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
-            className={cn('h-full rounded-full', isPlaying ? 'bg-green-500' : 'bg-amber-500')}
+            className={cn('h-full origin-left rounded-full', isPlaying ? 'bg-green-500' : 'bg-amber-500')}
             style={{ transform: `scaleX(${pct / 100})` }}
           />
         </div>

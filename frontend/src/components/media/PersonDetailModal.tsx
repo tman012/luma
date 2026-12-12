@@ -42,6 +42,8 @@ interface Credit {
   media_type: string;
   credit_type?: string;
   department?: string;
+  /** A film they acted in and directed is one credit, with this set. */
+  directed?: boolean;
   role?: string;
 }
 
@@ -68,6 +70,13 @@ interface PersonDetailModalProps {
 // Component
 // ---------------------------------------------------------------------------
 
+/** Which credits each tab lists. */
+const IN_TAB: Record<FilterTab, (c: Credit) => boolean> = {
+  movies: c => c.media_type === 'movie' && c.credit_type !== 'crew',
+  tv: c => c.media_type === 'tv' && c.credit_type !== 'crew',
+  director: c => c.department === 'Directing' || !!c.directed,
+};
+
 export function PersonDetailModal({
   personId,
   personName,
@@ -79,8 +88,9 @@ export function PersonDetailModal({
   const [person, setPerson] = useState<PersonData | null>(null);
   const [credits, setCredits] = useState<Credit[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [bioOpen, setBioOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<FilterTab>('movies');
+  const [pickedTab, setActiveTab] = useState<FilterTab>('movies');
   const [sortBy, setSortBy] = useState<SortBy>('rating');
   const [unownedOnly, setUnownedOnly] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -116,7 +126,7 @@ export function PersonDetailModal({
         setPerson(data.person);
         setCredits(data.credits ?? []);
       } catch {
-        // leave empty
+        if (!cancelled) setFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -165,14 +175,12 @@ export function PersonDetailModal({
 
   const availableTabs = useMemo(() => {
     const tabs: FilterTab[] = [];
-    const hasMovies = credits.some(c => c.media_type === 'movie' && c.credit_type !== 'crew');
-    const hasTv = credits.some(c => c.media_type === 'tv' && c.credit_type !== 'crew');
-    const hasDirecting = credits.some(c => c.department === 'Directing');
-    if (hasMovies) tabs.push('movies');
-    if (hasTv) tabs.push('tv');
-    if (hasDirecting) tabs.push('director');
+    if (credits.some(IN_TAB.movies)) tabs.push('movies');
+    if (credits.some(IN_TAB.tv)) tabs.push('tv');
+    if (credits.some(IN_TAB.director)) tabs.push('director');
     return tabs;
   }, [credits]);
+  const activeTab = availableTabs.includes(pickedTab) ? pickedTab : availableTabs[0] ?? 'movies';
 
   const isCreditOwned = useCallback(
     (c: Credit) => ownedKeys.has(mediaKey({ title: c.title, year: c.year, mediaType: c.media_type === 'tv' ? 'tv' : 'movie' })),
@@ -180,18 +188,7 @@ export function PersonDetailModal({
   );
 
   const filteredCredits = useMemo(() => {
-    let result: Credit[];
-    switch (activeTab) {
-      case 'movies':
-        result = credits.filter(c => c.media_type === 'movie' && c.credit_type !== 'crew');
-        break;
-      case 'tv':
-        result = credits.filter(c => c.media_type === 'tv' && c.credit_type !== 'crew');
-        break;
-      case 'director':
-        result = credits.filter(c => c.department === 'Directing');
-        break;
-    }
+    let result = credits.filter(IN_TAB[activeTab]);
     // Apply Unowned filter — independent of sort
     if (unownedOnly) {
       result = result.filter(c => !isCreditOwned(c));
@@ -341,6 +338,7 @@ export function PersonDetailModal({
             onTouchStart={isCompact ? swipeHandlers.onTouchStart : undefined}
             onTouchMove={isCompact ? swipeHandlers.onTouchMove : undefined}
             onTouchEnd={isCompact ? swipeHandlers.onTouchEnd : undefined}
+            onTouchCancel={isCompact ? swipeHandlers.onTouchCancel : undefined}
             data-scroll-container={isCompact ? true : undefined}
             className={isCompact ? 'luma-scroll-y' : undefined}
             style={{
@@ -438,9 +436,7 @@ export function PersonDetailModal({
             }}>
               {availableTabs.length > 1 && availableTabs.map((tab) => {
                 const isActive = activeTab === tab;
-                const count = tab === 'movies' ? credits.filter(c => c.media_type === 'movie' && c.credit_type !== 'crew').length
-                  : tab === 'tv' ? credits.filter(c => c.media_type === 'tv' && c.credit_type !== 'crew').length
-                  : credits.filter(c => c.department === 'Directing').length;
+                const count = credits.filter(IN_TAB[tab]).length;
                 return (
                   <button
                     key={tab}
@@ -583,7 +579,7 @@ export function PersonDetailModal({
                 </div>
               ) : filteredCredits.length === 0 ? (
                 <p style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', fontSize: '15px', marginTop: '24px' }}>
-                  {unownedOnly ? 'Nothing unowned in this category.' : 'No credits found for this filter.'}
+                  {failed ? "Couldn't load credits" : unownedOnly ? 'Nothing unowned in this category.' : 'No credits found for this filter.'}
                 </p>
               ) : isCompact ? (
                 /* Compact: list view \u2014 small poster thumbnail + title/year */

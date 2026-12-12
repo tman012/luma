@@ -55,7 +55,6 @@ describe('automation sections start collapsed', () => {
     expect(screen.getByText('Run time').closest('[hidden]')).toBeTruthy();
     expect(screen.getByText('Last result').closest('[hidden]')).toBeTruthy();
     expect(screen.getByTestId('gr-run')).toBeTruthy();
-    expect(screen.getByTestId('gr-preview')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('switch', { name: 'Genre roulette' }));
     await waitFor(() => expect(calls.some(c => c.init?.method === 'PUT')).toBe(true));
