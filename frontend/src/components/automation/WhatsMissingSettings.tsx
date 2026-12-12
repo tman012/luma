@@ -3,7 +3,7 @@
  * languages) are that card's (WymListSettings); this card keeps how the rail deals: movies shown, don't repeat,
  * genres left out, require poster, and dismissed movies. Whether the rail shows, and where, is Settings > Home
  * screen's. Owner only; changes need the signed-in owner and save as they change. */
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { Select, Toggle, SAVE_ERROR, glassBtn, tvEditCss } from '@/components/library/TvEdit';
 import { Chip, Field, NumField, Poster, grCss, when, type ChipState } from './GenreRouletteSettings';
@@ -13,12 +13,8 @@ import {
 } from './whatsMissingApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
+import { W95, RED, panel, group, tile } from './automationStyles';
 
-const W95 = 'rgba(255,255,255,0.95)';
-const RED = '#fca5a5';
-const panel: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box' };
-const group: CSSProperties = { margin: '0 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' };
-const tile: CSSProperties = { borderRadius: 12, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', padding: '10px 12px', minWidth: 0 };
 export const daysLabel = (n: number) => (n === 0 ? 'Off' : n === 1 ? '1 day' : `${n} days`);
 export const count = (n: number) => n.toLocaleString('en-US');
 

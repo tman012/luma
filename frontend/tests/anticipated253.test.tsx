@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { AnticipatedSettings, counts, normAn, skips } from '@/components/automation/AnticipatedSettings';
+import { AnticipatedSettings, normAn } from '@/components/automation/AnticipatedSettings';
+import { counts, skips } from '@/components/automation/traktAdder';
 
 const G = {
   enabled: false, limit: 20, profile_id: null, search_on_add: true, languages: ['en'], allow_unknown_language: true,

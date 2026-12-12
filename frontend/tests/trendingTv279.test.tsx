@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { TrendingTvSettings, counts, normTtv, skips } from '@/components/automation/TrendingTvSettings';
+import { TrendingTvSettings, normTtv } from '@/components/automation/TrendingTvSettings';
+import { counts, skips } from '@/components/automation/traktAdder';
 
 const SETTINGS = {
   enabled: true, limit: 10, profile_id: null, search_on_add: true, languages: ['en'],
@@ -63,6 +64,8 @@ describe('v279 Settings > Automation > Trending TV', () => {
     expect(screen.getByTestId('ttv-one-season-toggle').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Fallout')).toBeTruthy();
     expect(screen.getByText('Added 2 of 10')).toBeTruthy();
+    const names = screen.getAllByTestId('ttv-tile').map(x => x.firstElementChild!.textContent);
+    expect(names).toEqual(['Last ran', 'Next run', 'Shows']);   // each once
   });
 
   it('saves enabled and one_season_only patches', async () => {

@@ -1,6 +1,7 @@
 /** v253 Settings > Automation > Anticipated: /api/settings/automation/anticipated (automation.db; owner only). */
 import { jsonInit } from '@/services/requestJson';
 import { call } from './genreRouletteApi';
+import type { TraktCounts, TraktEntry, TraktOption, TraktSchedule, TraktStatus } from './traktAdder';
 import type { MonitorOption } from '@/components/library/tvCalendarApi';
 
 export type Kind = 'shows' | 'movies';
@@ -9,14 +10,12 @@ export interface AnGroup {
   allow_unknown_language: boolean; skip_plex: boolean; skip_if_plex_unreadable: boolean; no_readd: boolean; page: number;
   path_id?: string | null; monitor?: MonitorOption; require_tvdb?: boolean;
 }
-export interface AnSettings { shows: AnGroup; movies: AnGroup; interval_hours: number; when_busy: 'skip' | 'retry'; history_kept: 50 | 200 | 500 }
-export interface AnCounts { checked: number; added: number; skipped: Record<string, number>; errors: string[]; error: string | null }
-export interface AnResult { shows: AnCounts | null; movies: AnCounts | null; error: string | null }
-export interface AnStatus { running: boolean; enabled: boolean; next_run: number | null; last_run: number | null; last_kind: string | null; last_result: AnResult | null }
-export interface AnEntry { id: number; kind: Kind; tmdb_id: number; tvdb_id: number | null; title: string; year: number | null; added_at: number }
-export interface AnOption { id: number; name: string; default?: boolean }
+export interface AnSettings extends TraktSchedule { shows: AnGroup; movies: AnGroup }
+export interface AnResult { shows: TraktCounts | null; movies: TraktCounts | null; error: string | null }
+export interface AnStatus extends TraktStatus { last_result: AnResult | null }
+export interface AnEntry extends TraktEntry { kind: Kind }
 export interface AnView {
-  settings: AnSettings; profiles: AnOption[]; movie_profiles: AnOption[]; libraries: { id: string; name: string }[];
+  settings: AnSettings; profiles: TraktOption[]; movie_profiles: TraktOption[]; libraries: { id: string; name: string }[];
   monitor: string[]; languages: string[]; status: AnStatus; history: AnEntry[];
 }
 export type AnPatch = Partial<Omit<AnSettings, Kind>> & { shows?: Partial<AnGroup>; movies?: Partial<AnGroup> };

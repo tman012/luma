@@ -15,15 +15,10 @@ import {
   type DgTrackerSummary, type DgView, type Scope,
 } from './downloadsGuardApi';
 import { W50, W70 } from '@/theme/tokens';
+import { W95, RED, panel, group, tile, pill } from './automationStyles';
 
-const W95 = 'rgba(255,255,255,0.95)';
-const RED = '#fca5a5';
 const AMBER = '#fcd34d';
 const GREEN = '#4ade80';
-const panel: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box' };
-const group: CSSProperties = { margin: '0 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' };
-const tile: CSSProperties = { borderRadius: 12, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', padding: '10px 12px', minWidth: 0 };
-const pill: CSSProperties = { borderRadius: 20, height: 40, padding: '0 20px' };
 const danger: CSSProperties = { background: 'rgba(248,113,113,0.16)', border: '1px solid rgba(248,113,113,0.4)', color: '#fecaca' };
 const rowBtn: CSSProperties = { ...glassBtn, height: 30, width: 30, padding: 0, borderRadius: 15, fontSize: 14, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' };
 

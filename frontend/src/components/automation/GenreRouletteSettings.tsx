@@ -11,15 +11,10 @@ import {
 } from './genreRouletteApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
+import { W95, RED, panel, group, tile, pill, arr, isObj } from './automationStyles';
 
-const W95 = 'rgba(255,255,255,0.95)';
-const RED = '#fca5a5';
 const ET = 'America/New_York';
-const panel: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box' };
-const group: CSSProperties = { margin: '0 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' };
 const lab: CSSProperties = { display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 500, color: W70 };
-const tile: CSSProperties = { borderRadius: 12, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.06)', padding: '10px 12px', minWidth: 0 };
-const pill: CSSProperties = { borderRadius: 20, height: 40, padding: '0 20px' };
 
 export const DISPLAY: Record<string, string> = { 'Science Fiction': 'Sci-Fi' };
 export const LANGUAGES: Record<string, string> = {
@@ -329,8 +324,6 @@ function StatusPanel({ status, history }: { status: GrStatus; history: GrRun[] }
 
 // ---------------------------------------------------------------- page
 
-const arr = <T,>(x: T[] | null | undefined): T[] => (Array.isArray(x) ? x : []);
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 /** A view missing its settings or status is a failed load, never a crash; list fields that aren't arrays read as empty. */
 export function normGr(v: unknown): GrView | null {
   if (!isObj(v) || !isObj(v.settings) || !isObj(v.status)) return null;

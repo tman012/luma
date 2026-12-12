@@ -19,6 +19,9 @@ describe('automation inputs never render undefined', () => {
     expect(v.settings.history_kept).toBe(200);
     expect(v.profiles).toEqual([]);
   });
+  it('a reply without the on/off value reads as off, the server default', () => {
+    expect(normTtv({ ...sparse, settings: {} })!.settings.enabled).toBe(false);
+  });
   it('NumField shows an empty field for a missing value', () => {
     render(<NumField id="x" value={undefined as unknown as number} onCommit={() => {}} />);
     expect((screen.getByTestId('x-input') as HTMLInputElement).value).toBe('');

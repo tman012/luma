@@ -2,7 +2,7 @@
  * doesn't have (app/automation/wym_full, built from IMDb's datasets). Genre Roulette picks from it and SmartHome
  * shows it. Settings save as they change; rating, votes, year and documentaries rebuild the list in the background,
  * languages apply at once. Owner only. */
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { SAVE_ERROR, glassBtn, tvEditCss } from '@/components/library/TvEdit';
 import { Chip, Field, NumField, grCss, when } from './GenreRouletteSettings';
@@ -10,12 +10,8 @@ import { Switch, count } from './WhatsMissingSettings';
 import { loadWymList, refreshWymList, saveWymList, type WymListSettings as S, type WymListView } from './whatsMissingApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
+import { W95, RED, panel, group, pill } from './automationStyles';
 
-const W95 = 'rgba(255,255,255,0.95)';
-const RED = '#fca5a5';
-const panel: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box' };
-const group: CSSProperties = { margin: '0 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' };
-const pill: CSSProperties = { borderRadius: 20, height: 40, padding: '0 20px' };
 
 export function listSub(v: WymListView): string {
   const st = v.status;
