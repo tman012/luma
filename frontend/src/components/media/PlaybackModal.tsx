@@ -11,145 +11,9 @@
  * Centered bounce dialog — not a bottom sheet.
  */
 
-import { useRoomFirst } from '@/components/rooms/PlayIn';
-import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  fetchRooms,
-  getResumeInfo,
-  startPlayback,
-  createPlayQueue,
-  roomIcon,
-  type Room,
-  type Device,
-  type Service,
-  type PlaybackTarget,
-  type ResumeInfo,
-} from '@/services/playbackApi';
 import { assetUrl } from '@/urlHelpers';
-
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
-
-export interface PlaybackModalProps {
-  /** Plex rating key for the media item */
-  ratingKey: number;
-  /** Display title */
-  title: string;
-  /** Clearlogo URL for branding display */
-  clearLogoUrl?: string | null;
-  /** Library names this item exists in (e.g. ["Movies", "4K", "Full Rips"]) */
-  libraries?: string[];
-  /** Mapping from library name to its specific rating key */
-  libraryKeys?: Record<string, number>;
-  /** Shuffle mode — skip resume, create play queue before playback */
-  shuffle?: boolean;
-  /** Label shown during shuffle playback (e.g. "Shuffling Season 2...") */
-  shuffleLabel?: string;
-  /** Close callback */
-  onClose: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Step types
-// ---------------------------------------------------------------------------
-
-type Step =
-  | { type: 'library' }
-  | { type: 'room' }
-  | { type: 'device'; room: Room }
-  | { type: 'service'; room: Room; device: Device }
-  | { type: 'resume'; info: ResumeInfo }
-  | { type: 'playing'; roomName: string }
-  | { type: 'success'; roomName: string }
-  | { type: 'error'; message: string };
-
-// ---------------------------------------------------------------------------
-// Room icon SVGs (scaled up)
-// ---------------------------------------------------------------------------
-
-function RoomIcon({ name, size = 42 }: { name: string; size?: number }) {
-  const iconType = roomIcon(name);
-
-  switch (iconType) {
-    case 'bed':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 4v16" /><path d="M2 8h18a2 2 0 012 2v10" /><path d="M2 17h20" /><path d="M6 8v9" />
-        </svg>
-      );
-    case 'film':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-          <line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" />
-          <line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" />
-          <line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" />
-          <line x1="17" y1="17" x2="22" y2="17" />
-        </svg>
-      );
-    case 'laptop':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-          <line x1="2" y1="20" x2="22" y2="20" />
-        </svg>
-      );
-    default: // tv
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="7" width="20" height="15" rx="2" ry="2" />
-          <polyline points="17 2 12 7 7 2" />
-        </svg>
-      );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Platform icon for device selection
-// ---------------------------------------------------------------------------
-
-function PlatformIcon({ platform, size = 28 }: { platform: string; size?: number }) {
-  if (platform === 'chromecast_gtv') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
-        <line x1="2" y1="20" x2="2.01" y2="20" />
-      </svg>
-    );
-  }
-  if (platform === 'network') {
-    // Network device icon (e.g. Kodi box, generic streamer)
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
-        <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
-        <line x1="6" y1="6" x2="6.01" y2="6" />
-        <line x1="6" y1="18" x2="6.01" y2="18" />
-      </svg>
-    );
-  }
-  // Default: Android TV / Shield icon
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="7" width="20" height="15" rx="2" ry="2" />
-      <polyline points="17 2 12 7 7 2" />
-    </svg>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Check if a room has any device with a host configured */
-/** v231e: a non-admin's room list has no hosts, only available (the server resolves the host from the room id). */
-const canPlay = (d: { host?: string; available?: boolean }) => !!(d.host || d.available);
-
-function roomHasAvailableDevice(room: Room): boolean {
-  return room.devices.some(canPlay);
-}
+import { PlatformIcon, RoomIcon, canPlay, roomHasAvailableDevice, usePlaybackFlow, type PlaybackProps } from './usePlaybackFlow';
 
 /** Format platform name for display */
 function platformLabel(platform: string): string {
@@ -161,13 +25,35 @@ function platformLabel(platform: string): string {
   }
 }
 
+interface PlaybackModalProps extends PlaybackProps {
+  /** Clearlogo URL for branding display */
+  clearLogoUrl?: string | null;
+}
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+const checkingResume = (
+  <div style={{
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '12px',
+    marginTop: '24px',
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: '16px',
+  }}>
+    <div style={{
+      width: '20px',
+      height: '20px',
+      borderRadius: '50%',
+      border: '2px solid rgba(255,255,255,0.15)',
+      borderTopColor: 'rgba(255,255,255,0.6)',
+      animation: 'playbackSpin 0.8s linear infinite',
+    }} />
+    Checking resume point...
+  </div>
+);
 
 export function PlaybackModal({
-  ratingKey: initialRatingKey,
+  ratingKey,
   title,
   clearLogoUrl,
   libraries,
@@ -176,200 +62,43 @@ export function PlaybackModal({
   shuffleLabel,
   onClose,
 }: PlaybackModalProps) {
-  const [step, setStep] = useState<Step>(() => {
-    // If multiple libraries, start with library selection
-    if (libraries && libraries.length > 1) {
-      return { type: 'library' };
-    }
-    return { type: 'room' };
-  });
+  const {
+    step, rooms, defaultPlaybackTarget, roomsLoading, resumeLoading,
+    handleLibrarySelect, handleRoomSelect, handleDeviceSelect, handleServiceSelect, handleResume, handleStartOver,
+    tryAgain, roomUi,
+  } = usePlaybackFlow({ ratingKey, title, libraries, libraryKeys, shuffle, onClose });
 
-  // The active rating key (may change after library selection)
-  const [activeRatingKey, setActiveRatingKey] = useState(initialRatingKey);
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [defaultPlaybackTarget, setDefaultPlaybackTarget] = useState<PlaybackTarget>({ roomId: '', deviceId: '', serviceId: '' });
-  const [roomsLoading, setRoomsLoading] = useState(true);
-  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
-  const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [resumeLoading, setResumeLoading] = useState(false);
-
-  // Refs to avoid stale closures in resume/start-over handlers
-  const selectedRoomRef = useRef<Room | null>(null);
-  const selectedDeviceRef = useRef<Device | null>(null);
-  const selectedServiceRef = useRef<Service | null>(null);
-  useEffect(() => { selectedRoomRef.current = selectedRoom; }, [selectedRoom]);
-  useEffect(() => { selectedDeviceRef.current = selectedDevice; }, [selectedDevice]);
-  useEffect(() => { selectedServiceRef.current = selectedService; }, [selectedService]);
-
-  // Fetch rooms on mount
-  useEffect(() => {
-    let cancelled = false;
-    fetchRooms().then((data) => {
-      if (!cancelled) {
-        setRooms(data.rooms);
-        setDefaultPlaybackTarget(data.defaultPlaybackTarget);
-        setRoomsLoading(false);
-
-        // Only auto-select if there is exactly one room with one device
-        // v225 room first (Option A): one usable room plays at once with the 'Playing in' toast; several open
-        // 'Play in' / 'Shuffle in' with the default room preselected; none shows prod's room step.
-        if (step.type === 'room') {
-          roomFirst.start(data.rooms.filter(roomHasAvailableDevice), data.defaultPlaybackTarget?.roomId);
-        }
-      }
-    }).catch(() => {
-      if (cancelled) return;
-      setRoomsLoading(false);
-      setStep({ type: 'error', message: "Couldn't load rooms" });
-    });
-    return () => { cancelled = true; };
-  }, []);
-
-
-  // --- Library selection ---
-  const handleLibrarySelect = useCallback((libraryName: string) => {
-    const key = libraryKeys?.[libraryName] ?? initialRatingKey;
-    setActiveRatingKey(key);
-    setStep({ type: 'room' });
-  }, [libraryKeys, initialRatingKey]);
-
-  // --- Room selection ---
-  const handleRoomSelect = useCallback(async (room: Room) => {
-    if (!roomHasAvailableDevice(room)) return;
-    setSelectedRoom(room);
-
-    // Find available devices in this room
-    const availableDevices = room.devices.filter(canPlay);
-
-    const singleDevice = availableDevices.length === 1 ? availableDevices[0] : undefined;
-    if (singleDevice) {
-      // Single device — auto-select it, skip device step
-      setSelectedDevice(singleDevice);
-      await proceedAfterDeviceSelect(room, singleDevice);
-    } else if (availableDevices.length > 1) {
-      // Multiple devices — show device selection
-      setStep({ type: 'device', room });
-    }
-  }, [activeRatingKey, shuffle]);
-  const roomSelectRef = useRef(handleRoomSelect);
-  roomSelectRef.current = handleRoomSelect;
-  const roomFirst = useRoomFirst<Room>({ action: shuffle ? 'Shuffle' : 'Play', select: r => { void roomSelectRef.current(r); }, onCancel: () => onClose() });
-
-  // --- Device selection ---
-  const handleDeviceSelect = useCallback(async (room: Room, device: Device) => {
-    if (!canPlay(device)) return;
-    setSelectedDevice(device);
-    await proceedAfterDeviceSelect(room, device);
-  }, [activeRatingKey, shuffle]);
-
-  // --- After device is selected (shared by auto-select and manual select) ---
-  const proceedAfterDeviceSelect = useCallback(async (room: Room, device: Device) => {
-    // If device has multiple services, show service selection
-    const services = (device.services ?? []).filter((s) => !!s.id);
-    if (services.length > 1) {
-      setStep({ type: 'service', room, device });
-      return;
-    }
-    // Single or no service — auto-select and continue
-    const svc = services[0] ?? null;
-    setSelectedService(svc);
-    await proceedAfterServiceSelect(room, device, svc);
-  }, [activeRatingKey, shuffle]);
-
-  // --- Service selection ---
-  const handleServiceSelect = useCallback(async (room: Room, device: Device, service: Service) => {
-    setSelectedService(service);
-    await proceedAfterServiceSelect(room, device, service);
-  }, [activeRatingKey, shuffle]);
-
-  // --- After service is selected ---
-  const proceedAfterServiceSelect = useCallback(async (room: Room, device: Device, service: Service | null) => {
-    // Shuffle mode: skip resume check, create play queue, start immediately
-    if (shuffle) {
-      setStep({ type: 'playing', roomName: room.name });
-      try {
-        const pq = await createPlayQueue(activeRatingKey, true);
-        if (!pq.success || !pq.play_queue_id) {
-          roomFirst.failed();
-          setStep({ type: 'error', message: pq.error ?? 'Failed to create play queue' });
-          return;
-        }
-        await initiatePlayback(room, device, 0, pq.play_queue_id, service);
-      } catch {
-        roomFirst.failed();
-        setStep({ type: 'error', message: 'Network error creating play queue' });
-      }
-      return;
-    }
-
-    setResumeLoading(true);
-    try {
-      const info = await getResumeInfo(activeRatingKey);
-      if (info.has_resume_point) {
-        setStep({ type: 'resume', info });
-      } else {
-        // No resume point — start immediately
-        await initiatePlayback(room, device, 0, undefined, service);
-      }
-    } catch {
-      await initiatePlayback(room, device, 0, undefined, service);
-    } finally {
-      setResumeLoading(false);
-    }
-  }, [activeRatingKey, shuffle]);
-
-  // --- Start playback ---
-  const initiatePlayback = useCallback(async (room: Room, device: Device, offset: number, playQueueId?: number, service?: Service | null) => {
-    const roomName = room.name;
-    setStep({ type: 'playing', roomName });
-
-    const serviceId = service?.id ?? device.services?.[0]?.id;
-
-    try {
-      const result = await startPlayback(
-        activeRatingKey,
-        device.host ?? '',
-        room.id,
-        offset,
-        playQueueId,
-        device.id,
-        serviceId,
-      );
-      if (!result.success) {
-        roomFirst.failed();   // v231: the toast goes back to the room still playing
-        setStep({ type: 'error', message: result.message ?? 'Playback failed' });
-        return;
-      }
-
-      // Optimistic success — backend confirmed command was sent
-      window.dispatchEvent(new CustomEvent('playback-started', {
-        detail: { roomId: room.id, ratingKey: String(activeRatingKey), title },
-      }));
-      setStep({ type: 'success', roomName });
-      roomFirst.closeAfter(2000);   // v225: prod's 2s close, after the Playing in toast / picker
-    } catch {
-      roomFirst.failed();
-      setStep({ type: 'error', message: 'Network error' });
-    }
-  }, [activeRatingKey, onClose]);
-
-  // --- Resume handlers ---
-  const handleResume = useCallback((info: ResumeInfo) => {
-    const room = selectedRoomRef.current;
-    const device = selectedDeviceRef.current;
-    const service = selectedServiceRef.current;
-    if (!room || !device) return;
-    initiatePlayback(room, device, info.offset_ms, undefined, service);
-  }, [initiatePlayback]);
-
-  const handleStartOver = useCallback(() => {
-    const room = selectedRoomRef.current;
-    const device = selectedDeviceRef.current;
-    const service = selectedServiceRef.current;
-    if (!room || !device) return;
-    initiatePlayback(room, device, 0, undefined, service);
-  }, [initiatePlayback]);
+  /** Clearlogo or title, above a step. */
+  const titleOrLogo = (oneLine: boolean) => (
+    <div style={{
+      display: 'flex',
+      justifyContent: 'center',
+      margin: '0 0 28px',
+    }}>
+      {clearLogoUrl ? (
+        <img
+          src={clearLogoUrl}
+          alt={title}
+          style={{
+            maxHeight: '60px',
+            maxWidth: '70%',
+            objectFit: 'contain',
+          }}
+        />
+      ) : (
+        <p style={{
+          fontSize: '22px',
+          fontWeight: 600,
+          color: '#fff',
+          margin: 0,
+          textAlign: 'center',
+          ...(oneLine ? { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } : {}),
+        }}>
+          {title}
+        </p>
+      )}
+    </div>
+  );
 
   // --- Render step content ---
   function renderContent() {
@@ -381,34 +110,7 @@ export function PlaybackModal({
             position: 'relative',
             zIndex: 1,
           }}>
-            {/* Clearlogo or title */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              margin: '0 0 28px',
-            }}>
-              {clearLogoUrl ? (
-                <img
-                  src={clearLogoUrl}
-                  alt={title}
-                  style={{
-                    maxHeight: '60px',
-                    maxWidth: '70%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <p style={{
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#fff',
-                  margin: 0,
-                  textAlign: 'center',
-                }}>
-                  {title}
-                </p>
-              )}
-            </div>
+            {titleOrLogo(false)}
             {/* 2-column grid */}
             <div style={{
               display: 'grid',
@@ -473,37 +175,7 @@ export function PlaybackModal({
       case 'room':
         return (
           <div style={{ padding: '24px 40px 36px' }}>
-            {/* Clearlogo or title */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              margin: '0 0 28px',
-            }}>
-              {clearLogoUrl ? (
-                <img
-                  src={clearLogoUrl}
-                  alt={title}
-                  style={{
-                    maxHeight: '60px',
-                    maxWidth: '70%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <p style={{
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#fff',
-                  margin: 0,
-                  textAlign: 'center',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}>
-                  {title}
-                </p>
-              )}
-            </div>
+            {titleOrLogo(true)}
 
             {roomsLoading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
@@ -526,7 +198,6 @@ export function PlaybackModal({
                 No rooms configured. Add rooms in Settings.
               </p>
             ) : (
-              <>
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: rooms.length === 1 ? '1fr' : 'repeat(2, 1fr)',
@@ -577,7 +248,6 @@ export function PlaybackModal({
                   );
                 })}
               </div>
-              </>
             )}
 
             {/* Subtext below rooms */}
@@ -594,64 +264,14 @@ export function PlaybackModal({
               </p>
             )}
 
-            {resumeLoading && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                marginTop: '24px',
-                color: 'rgba(255,255,255,0.6)',
-                fontSize: '16px',
-              }}>
-                <div style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: '2px solid rgba(255,255,255,0.15)',
-                  borderTopColor: 'rgba(255,255,255,0.6)',
-                  animation: 'playbackSpin 0.8s linear infinite',
-                }} />
-                Checking resume point...
-              </div>
-            )}
+            {resumeLoading && checkingResume}
           </div>
         );
 
       case 'device':
         return (
           <div style={{ padding: '24px 40px 36px' }}>
-            {/* Clearlogo or title */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              margin: '0 0 28px',
-            }}>
-              {clearLogoUrl ? (
-                <img
-                  src={clearLogoUrl}
-                  alt={title}
-                  style={{
-                    maxHeight: '60px',
-                    maxWidth: '70%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <p style={{
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#fff',
-                  margin: 0,
-                  textAlign: 'center',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}>
-                  {title}
-                </p>
-              )}
-            </div>
+            {titleOrLogo(true)}
 
             {/* 2-column grid */}
             <div style={{
@@ -716,63 +336,14 @@ export function PlaybackModal({
               Select a device in {step.room.name}
             </p>
 
-            {resumeLoading && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                marginTop: '24px',
-                color: 'rgba(255,255,255,0.6)',
-                fontSize: '16px',
-              }}>
-                <div style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: '2px solid rgba(255,255,255,0.15)',
-                  borderTopColor: 'rgba(255,255,255,0.6)',
-                  animation: 'playbackSpin 0.8s linear infinite',
-                }} />
-                Checking resume point...
-              </div>
-            )}
+            {resumeLoading && checkingResume}
           </div>
         );
 
       case 'service':
         return (
           <div style={{ padding: '24px 40px 36px' }}>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              margin: '0 0 28px',
-            }}>
-              {clearLogoUrl ? (
-                <img
-                  src={clearLogoUrl}
-                  alt={title}
-                  style={{
-                    maxHeight: '60px',
-                    maxWidth: '70%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <p style={{
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#fff',
-                  margin: 0,
-                  textAlign: 'center',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}>
-                  {title}
-                </p>
-              )}
-            </div>
+            {titleOrLogo(true)}
 
             <div style={{
               display: 'grid',
@@ -821,60 +392,14 @@ export function PlaybackModal({
               Select a playback service
             </p>
 
-            {resumeLoading && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                marginTop: '24px',
-                color: 'rgba(255,255,255,0.6)',
-                fontSize: '16px',
-              }}>
-                <div style={{
-                  width: '20px',
-                  height: '20px',
-                  borderRadius: '50%',
-                  border: '2px solid rgba(255,255,255,0.15)',
-                  borderTopColor: 'rgba(255,255,255,0.6)',
-                  animation: 'playbackSpin 0.8s linear infinite',
-                }} />
-                Checking resume point...
-              </div>
-            )}
+            {resumeLoading && checkingResume}
           </div>
         );
 
       case 'resume':
         return (
           <div style={{ padding: '24px 40px 36px', textAlign: 'center' }}>
-            {/* Clearlogo or title */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              margin: '0 0 28px',
-            }}>
-              {clearLogoUrl ? (
-                <img
-                  src={clearLogoUrl}
-                  alt={title}
-                  style={{
-                    maxHeight: '60px',
-                    maxWidth: '70%',
-                    objectFit: 'contain',
-                  }}
-                />
-              ) : (
-                <p style={{
-                  fontSize: '22px',
-                  fontWeight: 600,
-                  color: '#fff',
-                  margin: 0,
-                }}>
-                  {title}
-                </p>
-              )}
-            </div>
+            {titleOrLogo(false)}
 
             <p style={{
               fontSize: '20px',
@@ -1050,7 +575,7 @@ export function PlaybackModal({
             </p>
             <button
               type="button"
-              onClick={() => setStep({ type: 'room' })}
+              onClick={tryAgain}
               style={{
                 marginTop: '4px',
                 padding: '16px 36px',
@@ -1071,8 +596,6 @@ export function PlaybackModal({
     }
   }
 
-  const showClose = true;
-
   return createPortal(
     <div className="luma-fullscreen luma-bleed"
       data-modal="PlaybackModal"
@@ -1087,7 +610,7 @@ export function PlaybackModal({
     >
       {/* Backdrop */}
       <div
-        onClick={showClose ? onClose : undefined}
+        onClick={onClose}
         style={{
           position: 'absolute',
           inset: 0,
@@ -1113,8 +636,6 @@ export function PlaybackModal({
           animation: 'playbackBounceIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both',
         }}
       >
-        {/* Mobile library backdrop — covers entire dialog */}
-
         {/* Step content */}
         {renderContent()}
       </div>
@@ -1136,7 +657,7 @@ export function PlaybackModal({
           to { transform: rotate(360deg); }
         }
       `}</style>
-      {roomFirst.ui}
+      {roomUi}
     </div>,
     document.body,
   );

@@ -127,6 +127,14 @@ describe('v225 room-first playback', () => {
     expect(screen.queryByTestId('playing-toast')).toBeNull();
     expect(after(calls)).toEqual([]);
   });
+  it.each(['desktop', 'phone'])('%s: a non-admin (no hosts, only available) can pick between two players in a room', async (kind) => {
+    const open = (id: string) => ({ id, name: id, platform: 'android_tv', available: true, services: [{ id: `${id}-p`, type: 'plex' }] });
+    stub([{ id: 'lr', name: 'Living Room', devices: [open('shield'), open('chromecast')] }]);
+    const Popup = kind === 'desktop' ? PlaybackModal : MobilePlaybackSheet;
+    render(<Popup ratingKey={11} title="Dune" onClose={() => {}} />);
+    expect(await screen.findByText('shield')).toBeTruthy();
+    expect(screen.getByText('chromecast')).toBeTruthy();
+  });
   it('phone TV Shuffle: Shuffle in picker', async () => {
     stub([LR, BR], 'lr');
     render(<MobilePlaybackSheet ratingKey={5} title="Severance" shuffle shuffleLabel="Shuffling Severance..." onClose={() => {}} />);

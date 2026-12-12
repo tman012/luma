@@ -12,162 +12,25 @@
  * 5. Playing / Success / Error status
  */
 
-import { useSheetDrag } from '@/hooks/useSheetDrag';
-import { useRoomFirst } from '@/components/rooms/PlayIn';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  fetchRooms,
-  getResumeInfo,
-  startPlayback,
-  createPlayQueue,
-  roomIcon,
-  type Room,
-  type Device,
-  type Service,
-  type PlaybackTarget,
-  type ResumeInfo,
-} from '@/services/playbackApi';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { assetUrl } from '@/urlHelpers';
-
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
-
-interface MobilePlaybackSheetProps {
-  ratingKey: number;
-  title: string;
-  libraries?: string[];
-  libraryKeys?: Record<string, number>;
-  shuffle?: boolean;
-  shuffleLabel?: string;
-  onClose: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Step types
-// ---------------------------------------------------------------------------
-
-type Step =
-  | { type: 'library' }
-  | { type: 'room' }
-  | { type: 'device'; room: Room }
-  | { type: 'service'; room: Room; device: Device }
-  | { type: 'resume'; info: ResumeInfo }
-  | { type: 'playing'; roomName: string }
-  | { type: 'success'; roomName: string }
-  | { type: 'error'; message: string };
-
-
-// ---------------------------------------------------------------------------
-// Room icon SVGs
-// ---------------------------------------------------------------------------
-
-function RoomIcon({ name, size = 32 }: { name: string; size?: number }) {
-  const iconType = roomIcon(name);
-  switch (iconType) {
-    case 'bed':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2 4v16" /><path d="M2 8h18a2 2 0 012 2v10" /><path d="M2 17h20" /><path d="M6 8v9" />
-        </svg>
-      );
-    case 'film':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-          <line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" />
-          <line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" />
-          <line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" />
-          <line x1="17" y1="17" x2="22" y2="17" />
-        </svg>
-      );
-    case 'laptop':
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-          <line x1="2" y1="20" x2="22" y2="20" />
-        </svg>
-      );
-    default:
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="7" width="20" height="15" rx="2" ry="2" />
-          <polyline points="17 2 12 7 7 2" />
-        </svg>
-      );
-  }
-}
-
-function PlatformIcon({ platform, size = 28 }: { platform: string; size?: number }) {
-  if (platform === 'chromecast_gtv') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
-        <line x1="2" y1="20" x2="2.01" y2="20" />
-      </svg>
-    );
-  }
-  if (platform === 'network') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
-        <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
-        <line x1="6" y1="6" x2="6.01" y2="6" />
-        <line x1="6" y1="18" x2="6.01" y2="18" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="2" y="7" width="20" height="15" rx="2" ry="2" />
-      <polyline points="17 2 12 7 7 2" />
-    </svg>
-  );
-}
-
-/** v231e: a non-admin's room list has no hosts, only available (the server resolves the host from the room id). */
-const canPlay = (d: { host?: string; available?: boolean }) => !!(d.host || d.available);
-
-function roomHasAvailableDevice(room: Room): boolean {
-  return room.devices.some(canPlay);
-}
-
-
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
+import { PlatformIcon, RoomIcon, canPlay, roomHasAvailableDevice, usePlaybackFlow, type PlaybackProps } from '../usePlaybackFlow';
 
 export function MobilePlaybackSheet({
-  ratingKey: initialRatingKey,
+  ratingKey,
   title,
   libraries,
   libraryKeys,
   shuffle,
   shuffleLabel,
   onClose,
-}: MobilePlaybackSheetProps) {
-  const [step, setStep] = useState<Step>(() =>
-    libraries && libraries.length > 1 ? { type: 'library' } : { type: 'room' },
-  );
-
-  const [activeRatingKey, setActiveRatingKey] = useState(initialRatingKey);
-  const [rooms, setRooms] = useState<Room[]>([]);
-  const [defaultPlaybackTarget, setDefaultPlaybackTarget] = useState<PlaybackTarget>({ roomId: '', deviceId: '', serviceId: '' });
-  const [roomsLoading, setRoomsLoading] = useState(true);
-  const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
-  const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [resumeLoading, setResumeLoading] = useState(false);
-
-  // Refs to avoid stale closures in resume/start-over handlers
-  const selectedRoomRef = useRef<Room | null>(null);
-  const selectedDeviceRef = useRef<Device | null>(null);
-  const selectedServiceRef = useRef<Service | null>(null);
-  useEffect(() => { selectedRoomRef.current = selectedRoom; }, [selectedRoom]);
-  useEffect(() => { selectedDeviceRef.current = selectedDevice; }, [selectedDevice]);
-  useEffect(() => { selectedServiceRef.current = selectedService; }, [selectedService]);
-
+}: PlaybackProps) {
+  const {
+    step, rooms, defaultPlaybackTarget, roomsLoading, resumeLoading,
+    handleLibrarySelect, handleRoomSelect, handleDeviceSelect, handleServiceSelect, handleResume, handleStartOver,
+    tryAgain, roomUi,
+  } = usePlaybackFlow({ ratingKey, title, libraries, libraryKeys, shuffle, onClose });
 
   // Sheet animation
   const [dismissing, setDismissing] = useState(false);
@@ -185,29 +48,6 @@ export function MobilePlaybackSheet({
 
   useEffect(() => {
     requestAnimationFrame(() => setEntered(true));
-  }, []);
-
-  // Fetch rooms on mount
-  useEffect(() => {
-    let cancelled = false;
-    fetchRooms().then((data) => {
-      if (!cancelled) {
-        setRooms(data.rooms);
-        setDefaultPlaybackTarget(data.defaultPlaybackTarget);
-        setRoomsLoading(false);
-
-        // v225 room first (Option A): one usable room plays at once with the 'Playing in' toast; several open
-        // 'Play in' / 'Shuffle in' with the default room preselected; none shows prod's room step.
-        if (step.type === 'room') {
-          roomFirst.start(data.rooms.filter(roomHasAvailableDevice), data.defaultPlaybackTarget?.roomId);
-        }
-      }
-    }).catch(() => {
-      if (cancelled) return;
-      setRoomsLoading(false);
-      setStep({ type: 'error', message: "Couldn't load rooms" });
-    });
-    return () => { cancelled = true; };
   }, []);
 
   // ESC to close
@@ -228,140 +68,6 @@ export function MobilePlaybackSheet({
   }, [onClose]);
 
   const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
-
-  // --- Library selection ---
-  const handleLibrarySelect = useCallback((libraryName: string) => {
-    const key = libraryKeys?.[libraryName] ?? initialRatingKey;
-    setActiveRatingKey(key);
-    setStep({ type: 'room' });
-  }, [libraryKeys, initialRatingKey]);
-
-  // --- Room selection ---
-  const handleRoomSelect = useCallback(async (room: Room) => {
-    if (!roomHasAvailableDevice(room)) return;
-    setSelectedRoom(room);
-
-    const availableDevices = room.devices.filter(canPlay);
-    const singleDevice = availableDevices.length === 1 ? availableDevices[0] : undefined;
-    if (singleDevice) {
-      setSelectedDevice(singleDevice);
-      await proceedAfterDeviceSelect(room, singleDevice);
-    } else if (availableDevices.length > 1) {
-      setStep({ type: 'device', room });
-    }
-  }, [activeRatingKey, shuffle]);
-  const roomSelectRef = useRef(handleRoomSelect);
-  roomSelectRef.current = handleRoomSelect;
-  const roomFirst = useRoomFirst<Room>({ action: shuffle ? 'Shuffle' : 'Play', select: r => { void roomSelectRef.current(r); }, onCancel: () => onClose() });
-
-  // --- Device selection ---
-  const handleDeviceSelect = useCallback(async (room: Room, device: Device) => {
-    if (!canPlay(device)) return;
-    setSelectedDevice(device);
-    await proceedAfterDeviceSelect(room, device);
-  }, [activeRatingKey, shuffle]);
-
-  // --- After device is selected ---
-  const proceedAfterDeviceSelect = useCallback(async (room: Room, device: Device) => {
-    const services = (device.services ?? []).filter((s) => !!s.id);
-    if (services.length > 1) {
-      setStep({ type: 'service', room, device });
-      return;
-    }
-    const svc = services[0] ?? null;
-    setSelectedService(svc);
-    await proceedAfterServiceSelect(room, device, svc);
-  }, [activeRatingKey, shuffle]);
-
-  // --- Service selection ---
-  const handleServiceSelect = useCallback(async (room: Room, device: Device, service: Service) => {
-    setSelectedService(service);
-    await proceedAfterServiceSelect(room, device, service);
-  }, [activeRatingKey, shuffle]);
-
-  // --- After service is selected ---
-  const proceedAfterServiceSelect = useCallback(async (room: Room, device: Device, service: Service | null) => {
-    if (shuffle) {
-      setStep({ type: 'playing', roomName: room.name });
-      try {
-        const pq = await createPlayQueue(activeRatingKey, true);
-        if (!pq.success || !pq.play_queue_id) {
-          roomFirst.failed();
-          setStep({ type: 'error', message: pq.error ?? 'Failed to create play queue' });
-          return;
-        }
-        await initiatePlayback(room, device, 0, pq.play_queue_id, service);
-      } catch {
-        roomFirst.failed();
-        setStep({ type: 'error', message: 'Network error creating play queue' });
-      }
-      return;
-    }
-
-    setResumeLoading(true);
-    try {
-      const info = await getResumeInfo(activeRatingKey);
-      if (info.has_resume_point) {
-        setStep({ type: 'resume', info });
-      } else {
-        await initiatePlayback(room, device, 0, undefined, service);
-      }
-    } catch {
-      await initiatePlayback(room, device, 0, undefined, service);
-    } finally {
-      setResumeLoading(false);
-    }
-  }, [activeRatingKey, shuffle]);
-
-  // --- Start playback ---
-  const initiatePlayback = useCallback(async (room: Room, device: Device, offset: number, playQueueId?: number, service?: Service | null) => {
-    const roomName = room.name;
-    setStep({ type: 'playing', roomName });
-
-    const serviceId = service?.id ?? device.services?.[0]?.id;
-    try {
-      const result = await startPlayback(
-        activeRatingKey,
-        device.host ?? '',
-        room.id,
-        offset,
-        playQueueId,
-        device.id,
-        serviceId,
-      );
-      if (!result.success) {
-        roomFirst.failed();   // v231: the toast goes back to the room still playing
-        setStep({ type: 'error', message: result.message ?? 'Playback failed' });
-        return;
-      }
-
-      // Optimistic success — backend confirmed command was sent
-      window.dispatchEvent(new CustomEvent('playback-started', {
-        detail: { roomId: room.id, ratingKey: String(activeRatingKey), title },
-      }));
-      setStep({ type: 'success', roomName });
-      roomFirst.closeAfter(2000);   // v225: prod's 2s close, after the Playing in toast / picker
-    } catch {
-      roomFirst.failed();
-      setStep({ type: 'error', message: 'Network error' });
-    }
-  }, [activeRatingKey, onClose]);
-
-  const handleResume = useCallback((info: ResumeInfo) => {
-    const room = selectedRoomRef.current;
-    const device = selectedDeviceRef.current;
-    const service = selectedServiceRef.current;
-    if (!room || !device) return;
-    initiatePlayback(room, device, info.offset_ms, undefined, service);
-  }, [initiatePlayback]);
-
-  const handleStartOver = useCallback(() => {
-    const room = selectedRoomRef.current;
-    const device = selectedDeviceRef.current;
-    const service = selectedServiceRef.current;
-    if (!room || !device) return;
-    initiatePlayback(room, device, 0, undefined, service);
-  }, [initiatePlayback]);
 
   const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
 
@@ -513,7 +219,7 @@ export function MobilePlaybackSheet({
                         opacity: resumeLoading ? 0.5 : 1,
                       }}
                     >
-                      <RoomIcon name={room.name} />
+                      <RoomIcon name={room.name} size={32} />
                       <span style={{ flex: 1, textAlign: 'left' }}>{room.name}</span>
                       {!available && (
                         <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.3)', fontWeight: 500 }}>
@@ -546,7 +252,7 @@ export function MobilePlaybackSheet({
               Select Device
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {step.room.devices.filter(d => !!d.host).map((device) => (
+              {step.room.devices.filter(canPlay).map((device) => (
                 <button
                   key={device.id}
                   type="button"
@@ -571,7 +277,7 @@ export function MobilePlaybackSheet({
                     opacity: resumeLoading ? 0.5 : 1,
                   }}
                 >
-                  <PlatformIcon platform={device.platform} />
+                  <PlatformIcon platform={device.platform} size={28} />
                   {device.name}
                 </button>
               ))}
@@ -750,7 +456,7 @@ export function MobilePlaybackSheet({
             <p style={{ fontSize: '18px', fontWeight: 600, color: '#f87171', margin: 0 }}>{step.message}</p>
             <button
               type="button"
-              onClick={() => setStep({ type: 'room' })}
+              onClick={tryAgain}
               style={{
                 width: '100%',
                 maxWidth: '300px',
@@ -776,7 +482,7 @@ export function MobilePlaybackSheet({
           @keyframes pbSpin { to { transform: rotate(360deg); } }
         `}</style>
       </div>
-      {roomFirst.ui}
+      {roomUi}
     </div>
   );
 }
