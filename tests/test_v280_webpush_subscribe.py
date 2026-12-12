@@ -13,8 +13,6 @@ def test_minimal_allowlists_notifications_page_and_push_apis():
     assert minimal.path_allowed('/settings/notifications', 'GET')
     assert minimal.path_allowed('/api/push/vapid-key', 'GET')
     assert minimal.path_allowed('/api/push/subscribe', 'POST')
-    assert minimal.path_allowed('/api/push/unsubscribe', 'POST')
-    assert minimal.path_allowed('/api/push/test', 'POST')
     assert minimal.path_allowed('/api/settings/connectors/webpush', 'GET')
     assert minimal.path_allowed('/api/settings/connectors/webpush', 'PUT')
     assert minimal.path_allowed('/api/settings/connectors/webpush/test', 'POST')

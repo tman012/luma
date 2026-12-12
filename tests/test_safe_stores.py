@@ -229,13 +229,10 @@ def test_a_failed_read_loses_no_notification_device(tmp_path, monkeypatch):
     back = _unreadable(monkeypatch, 'push.json')
     with pytest.raises(OSError):
         ps.add_subscription(4, {'endpoint': 'https://p/4'})
-    with pytest.raises(OSError):
-        ps.remove_subscription('https://p/1')
     assert ps.get_subscription_count() == 0 and ps._subscriptions_for_send(1) == []    # a send never fails its caller
     back()
     ps.add_subscription(4, {'endpoint': 'https://p/4'})
     assert ps.get_subscription_count() == 4 and ps.get_subscription_count(1) == 1
-    assert ps.remove_subscription('https://p/1') and ps.get_subscription_count() == 3
 
 
 def test_the_old_flat_notification_list_is_still_taken_over(tmp_path, monkeypatch):

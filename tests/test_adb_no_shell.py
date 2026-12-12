@@ -118,16 +118,6 @@ def users(test_app):
     return ids
 
 
-def test_default_device_ip_reads_host():
-    sm = app.main.settings
-    sm.update({'devices': {'rooms': [{'id': 'a', 'host': '10.0.0.8'}]}})
-    assert sm.get_default_device_ip() == '10.0.0.8'
-    sm.update({'devices': {'rooms': [{'id': 'a', 'devices': [{'host': 'tv.lan'}]}]}})
-    assert sm.get_default_device_ip() == 'tv.lan'
-    sm.update({'devices': {'rooms': [{'id': 'a', 'ip': '10.0.0.9'}]}})
-    assert sm.get_default_device_ip() == '10.0.0.9'
-
-
 # ---- /api/plex/client/control 'back' ------------------------------------------
 
 def _client_back(client, ip):

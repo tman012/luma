@@ -18,10 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture(autouse=True)
 def _clean_notify():
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
     yield
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
 
 

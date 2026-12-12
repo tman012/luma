@@ -121,6 +121,3 @@ if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-moti
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);
 }
-
-/** Delay (ms) of the item at `index` in a staggered entrance: MOTION.stagger steps, never more than MOTION.staggerMax. */
-export const staggerMs = (index: number): number => Math.min(Math.max(index, 0) * MOTION.stagger, MOTION.staggerMax);

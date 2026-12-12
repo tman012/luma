@@ -414,10 +414,11 @@ def _dummy_hash() -> str:
 # ---------------------------------------------------------------------------
 
 def create_session(user_id: int) -> str:
-    """Create a 30-day session token. Returns the token string."""
+    """Create a 30-day session token. Returns the token string. Sessions that ran out are dropped here."""
     token = secrets.token_urlsafe(32)
     expires_at = (datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)).isoformat()
     with _get_db() as conn:
+        conn.execute("DELETE FROM user_sessions WHERE expires_at <= datetime('now')")
         conn.execute(
             "INSERT INTO user_sessions (user_id, token, expires_at) VALUES (?, ?, ?)",
             (user_id, token, expires_at),
@@ -426,7 +427,7 @@ def create_session(user_id: int) -> str:
 
 
 def validate_session(token: str) -> Optional[Dict]:
-    """Validate a session token. Returns user dict if valid."""
+    """Validate a session token. Returns the user dict when it hasn't run out and the account is active."""
     if not token:
         return None
     with _get_db() as conn:
@@ -438,6 +439,7 @@ def validate_session(token: str) -> Optional[Dict]:
             JOIN   users u ON s.user_id = u.id
             WHERE  s.token = ?
               AND  s.expires_at > datetime('now')
+              AND  u.status = 'active'
             """,
             (token,),
         ).fetchone()

@@ -11,6 +11,16 @@ import app.main
 from app import instance, minimal
 from tests.test_home_rails import REMOTE, _client
 
+# The routes the owned Play/Watch and Home's owned orbs read: GET, plus the batch check's POST body query.
+OWNERSHIP_READ = (
+    ('GET', '/api/plex/lookup'),
+    ('POST', '/api/check-ownership-batch'),
+    ('GET', '/api/plex/movie/<int:rating_key>'),
+    ('GET', '/api/plex/tv/<int:rating_key>'),
+    ('GET', '/api/plex/tv/<int:rating_key>/seasons'),
+    ('GET', '/api/tv/ownership/<int:tvdb_id>/cached'),
+)
+
 GATED_20 = {
     'auto_rename', 'downloads_guard', 'franchise_completer', 'roulette', 'movie_night',
     'anticipated_watchlist', 'now_available_watchlist', 'trending_watchlist', 'trending_tv_watchlist',
@@ -35,11 +45,11 @@ def _rule(path: str):
 
 
 def test_inventory_is_the_six_reads():
-    assert [m for m, _ in minimal.OWNERSHIP_READ] == ['GET', 'POST', 'GET', 'GET', 'GET', 'GET']
-    assert len({p for _, p in minimal.OWNERSHIP_READ}) == 6
+    assert [m for m, _ in OWNERSHIP_READ] == ['GET', 'POST', 'GET', 'GET', 'GET', 'GET']
+    assert len({p for _, p in OWNERSHIP_READ}) == 6
 
 
-@pytest.mark.parametrize('method,path', minimal.OWNERSHIP_READ)
+@pytest.mark.parametrize('method,path', OWNERSHIP_READ)
 def test_each_route_is_on_in_minimal_for_its_method_only(method, path):
     sample = _sample(path)
     assert minimal.path_allowed(sample, method), path
@@ -51,7 +61,7 @@ def test_each_route_is_on_in_minimal_for_its_method_only(method, path):
     assert sample not in minimal.SIGNED_OUT_PATHS
 
 
-@pytest.mark.parametrize('method,path', minimal.OWNERSHIP_READ)
+@pytest.mark.parametrize('method,path', OWNERSHIP_READ)
 def test_no_route_is_a_gated_write(method, path):
     view = app.main.app.view_functions[_rule(path).endpoint]
     src = inspect.getsource(inspect.unwrap(view))

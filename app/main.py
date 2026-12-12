@@ -520,31 +520,15 @@ def handle_settings_save_error(e):
     return jsonify({'error': "Couldn't save settings. Check the server's disk."}), 500
 
 # Configuration
-
-class Config:
-    TMDB_API_KEY = os.environ.get('TMDB_API_KEY', '')
-    OMDB_API_KEY = os.environ.get('OMDB_API_KEY', '')
-    PLEX_URL = os.environ.get('PLEX_URL', '')
-    PLEX_TOKEN = os.environ.get('PLEX_TOKEN', '')
-
-    # qBittorrent settings
-    QBITTORRENT_URL = os.environ.get('QBITTORRENT_URL', '')
-    QBITTORRENT_USER = os.environ.get('QBITTORRENT_USER', '')
-    QBITTORRENT_PASS = os.environ.get('QBITTORRENT_PASS', '')
-
-
+from app.config import Config
 
 # No env TMDB key: only a key saved in Settings > Connectors counts (settings.get gates it),
 # so TMDB stays off on a fresh install.
 Config.TMDB_API_KEY = settings.get('apis.tmdb.api_key') or ''
-import app.config as _legacy_config
-_legacy_config.Config.TMDB_API_KEY = Config.TMDB_API_KEY
 if Config.TMDB_API_KEY:
     os.environ['TMDB_API_KEY'] = Config.TMDB_API_KEY
 else:
     os.environ.pop('TMDB_API_KEY', None)
-
-config = Config()
 
 # Note: Settings already initialized at startup for URL base resolution
 logger.info(f"Settings loaded from {settings.path}")
@@ -1214,24 +1198,6 @@ class TMDBClient:
         except Exception as e:
             logger.error(f"TMDB TV details error: {_redact_secrets(e)}")
             return None
-
-    def get_trending(self, media_type: str = 'movie', time_window: str = 'week') -> List[Dict]:
-        """Get trending content from TMDB."""
-        if not self.api_key:
-            return []
-
-        try:
-            response = requests.get(
-                f"{self.BASE_URL}/trending/{media_type}/{time_window}",
-                params={'api_key': self.api_key},
-                timeout=10
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get('results', [])
-        except Exception as e:
-            logger.error(f"TMDB trending error: {_redact_secrets(e)}")
-            return []
 
 # Initialize TMDB client
 tmdb = TMDBClient(settings.get('apis.tmdb.api_key'))
@@ -7497,7 +7463,7 @@ def plex_active_sessions():
                         pass
 
         # Collect unmatched sessions from other users (Friends & Family)
-        owner_id = str(config.PLEX_ACCOUNT_ID) if hasattr(config, 'PLEX_ACCOUNT_ID') else '1'
+        owner_id = str(Config.PLEX_ACCOUNT_ID)
         unmatched = []
         for si, sess in enumerate(plex_sessions):
             if si not in used_sessions and sess.get('_userId') != owner_id:
@@ -8242,24 +8208,6 @@ def _normalize_tracker_url(tracker_url: str) -> str | None:
     return None
 
 
-def _dest_path_to_library_name(dest_path: str) -> str:
-    """Map a destination file path to a human-readable Plex library name."""
-    from app.config import Config
-    _map = {
-        Config.RECENT_ROOT:   'Recently Released',
-        Config.MOVIES_ROOT:   'Movies',
-        Config.FOURKAY_ROOT:  '4K Movies',
-        Config.FULLRIPS_ROOT: 'Full Rips',
-        Config.TV_ROOT:       'TV Shows',
-        Config.TV_4K_ROOT:    '4K TV',
-    }
-    if hasattr(Config, 'TV_REMUX_ROOT'):
-        _map[Config.TV_REMUX_ROOT] = 'Remux TV'
-    for root, name in _map.items():
-        if dest_path.startswith(root):
-            return name
-    return 'Library'
-
 # Lightweight TMDb cache for notification items: {(title,year,type): (timestamp, {id, poster_path})}
 _notification_tmdb_cache: dict = {}
 _notification_tmdb_cache_lock = threading.Lock()
@@ -8424,94 +8372,6 @@ def _resolve_tmdb_info(title: str, year: str, media_type: str,
         pass
     return result
 
-
-@app.route('/api/notifications/unseen')
-def get_unseen_notifications():
-    """Get unseen download notifications (successful downloads since last seen)"""
-    try:
-        # Determine seen-at file path
-        if os.name == 'nt':
-            seen_file = os.path.join('logs', 'notifications_seen_at.json')
-        else:
-            seen_file = '/app/data/notifications_seen_at.json'
-
-        # Read last-seen timestamp
-        seen_at = 0.0
-        if os.path.exists(seen_file):
-            try:
-                with open(seen_file, 'r') as f:
-                    seen_at = json.load(f).get('seen_at', 0.0)
-            except Exception:
-                seen_at = 0.0
-
-        # --- Source 1: import notifications ---
-        with _webhook_notifications_lock:
-            webhook_items = [
-                item for item in _webhook_notifications
-                if item.get('completed_timestamp', 0) > seen_at
-            ]
-
-        # --- Source 2: Luma library_notify local buffer (when the bell hook was unset) ---
-        try:
-            from app import library_notify as _ln
-            for item in _ln.local_records(seen_at):
-                webhook_items.append(item)
-        except Exception:
-            pass
-
-        unified = []
-        for item in webhook_items:
-            title = item.get('title', '')
-            year = item.get('year', '')
-            ts = item.get('completed_timestamp', 0)
-            # The importer usually knows the tmdb_id already
-            tmdb_id = item.get('tmdb_id')
-            tmdb_info = _resolve_tmdb_info(title, str(year), item.get('media_type', 'movie'))
-            poster_path = tmdb_info.get('poster_path')
-            if not tmdb_id:
-                tmdb_id = tmdb_info.get('tmdb_id')
-            unified.append({
-                'tmdb_title': title,
-                'tmdb_year': year,
-                'media_type': item.get('media_type', 'movie'),
-                'completed_timestamp': ts,
-                'library_name': _dest_path_to_library_name(item.get('dest_path', '')),
-                'poster_path': poster_path,
-                'tmdb_id': tmdb_id,
-                'season_number': item.get('season_number'),
-                'episode_number': item.get('episode_number'),
-            })
-
-        # Sort by timestamp descending, cap at 20
-        unified.sort(key=lambda x: x.get('completed_timestamp', 0), reverse=True)
-        unseen = unified[:20]
-
-        return jsonify({'count': len(unseen), 'items': unseen})
-
-    except Exception as e:
-        logger.error(f"Error getting unseen notifications: {e}")
-        return jsonify({'count': 0, 'items': []})
-
-@app.route('/api/notifications/mark-seen', methods=['POST'])
-def mark_notifications_seen():
-    """Mark all notifications as seen"""
-    try:
-        import time as _time
-
-        if os.name == 'nt':
-            seen_file = os.path.join('logs', 'notifications_seen_at.json')
-        else:
-            seen_file = '/app/data/notifications_seen_at.json'
-
-        os.makedirs(os.path.dirname(seen_file), exist_ok=True)
-        with open(seen_file, 'w') as f:
-            json.dump({'seen_at': _time.time()}, f)
-
-        return jsonify({'success': True})
-
-    except Exception as e:
-        logger.error(f"Error marking notifications seen: {e}")
-        return jsonify({'success': False, 'error': _public_error(e)}), 500
 
 # ---------------------------------------------------------------------------
 # Downloads
@@ -9170,39 +9030,6 @@ def push_subscribe():
     except Exception as e:
         logger.error(f"Error saving push subscription: {e}")
         return jsonify({'error': _public_error(e)}), 500
-
-@app.route('/api/push/unsubscribe', methods=['POST'])
-def push_unsubscribe():
-    """Remove a push subscription."""
-    try:
-        from app.push_service import remove_subscription
-        data = request.get_json()
-        endpoint = data.get('endpoint', '') if data else ''
-        remove_subscription(endpoint)
-        return jsonify({'success': True})
-    except Exception as e:
-        logger.error(f"Error removing push subscription: {e}")
-        return jsonify({'error': _public_error(e)}), 500
-
-@app.route('/api/push/test', methods=['POST'])
-def push_test():
-    """Send a test push notification to all subscribers."""
-    try:
-        from app.push_service import send_push_notification, get_subscription_count
-        count = get_subscription_count()
-        if count == 0:
-            return jsonify({'success': False, 'message': 'No subscribers'}), 200
-        sent = send_push_notification(
-            title='Test Movie (2025) added!',
-            body='Tap to view details',
-            tag='test',
-            url='/',
-        )
-        return jsonify({'success': sent, 'message': f'Sent to {count} subscriber(s)' if sent else 'Push disabled'})
-    except Exception as e:
-        logger.error(f"Error sending test push: {e}")
-        return jsonify({'error': _public_error(e)}), 500
-
 
 # TV Show Endpoints
 _tv_seasons_cache: Dict[int, tuple] = {}   # tmdb_id → (timestamp, result)

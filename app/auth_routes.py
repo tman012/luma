@@ -1,9 +1,8 @@
 """Authentication routes for forms-based login."""
 
 import logging
-from flask import Blueprint, request, jsonify, make_response, redirect, url_for, session, current_app
+from flask import Blueprint, request, jsonify, make_response, redirect, url_for, current_app
 import app.user_auth as user_auth
-import app.access as access
 
 logger = logging.getLogger(__name__)
 

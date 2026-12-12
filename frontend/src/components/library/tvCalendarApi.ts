@@ -83,7 +83,6 @@ export const resetGrabsAllowed = () => { grabsAsk = null; };
 
 /** v158c: a TV download job that failed (the mover: failed/refused; a grab that never reached
  * qBittorrent: grab_failed). retry: a no-space failure, offered the Retry button. */
-export interface TvJob { hash: string; name: string | null; state: 'failed' | 'refused' | 'grab_failed'; error: string | null; at: number | null; retry: boolean }
 /** One short line for a search's outcome (status, not helper text). */
 export function searchOutcome(r: { ok: true; data: SearchResult } | { ok: false; status: number; error: string }): string {
   if (!r.ok) return r.error;

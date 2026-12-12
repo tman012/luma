@@ -12,10 +12,8 @@ from app import library_notify, library_mover
 
 @pytest.fixture(autouse=True)
 def _clean():
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
     yield
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
 
 
@@ -104,8 +102,7 @@ def test_never_logs_token(caplog, captured, monkeypatch):
 def test_minimal_allowlists_webpush_not_telegram():
     from app import minimal
     for p in (
-        '/api/push/vapid-key', '/api/push/subscribe', '/api/push/unsubscribe', '/api/push/test',
-        '/api/notifications/unseen', '/api/notifications/mark-seen',
+        '/api/push/vapid-key', '/api/push/subscribe',
         '/api/settings/connectors/webpush', '/api/settings/connectors/webpush/test',
     ):
         assert minimal.path_allowed(p, 'GET') or minimal.path_allowed(p, 'POST') or minimal.path_allowed(p, 'PUT')

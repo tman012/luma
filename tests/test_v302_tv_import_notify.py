@@ -11,10 +11,8 @@ from app import library_notify
 
 @pytest.fixture(autouse=True)
 def _clean():
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
     yield
-    library_notify.clear_local()
     library_notify.set_bell_hook(None)
 
 

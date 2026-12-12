@@ -11,31 +11,26 @@ Copy (v302 — TV episode detail; movies unchanged):
   TV multi-ep range:     "{Show} ({Year}) · SxxEyy–Ezz added!"
   body always:           "Tap to view details"
 
-Channels: PWA Web Push and the in-app bell.
+Channels: PWA Web Push, and the list Activity reads.
 Tokens are never logged.
 """
 from __future__ import annotations
 
 import logging
 import re
-import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
 _bell_hook: Optional[Callable[[dict], None]] = None
-_lock = threading.Lock()
-# In-process records when main has not registered the bell hook yet (tests).
-_local: List[dict] = []
-_LOCAL_CAP = 200
 
 # Continue Watching / request_portal: drop placeholder episode titles.
 _GENERIC_EP_TITLE = re.compile(r'(episode|ep\.?)\s*\d+', re.I)
 
 
 def set_bell_hook(fn: Optional[Callable[[dict], None]]) -> None:
-    """main registers `_add_webhook_notification` so the Activity/bell list sees imports."""
+    """main registers `_add_webhook_notification`; Activity takes its episode titles from that list."""
     global _bell_hook
     _bell_hook = fn
 
@@ -147,18 +142,8 @@ def _bell(record: dict) -> None:
     if hook is not None:
         try:
             hook(record)
-            return
         except Exception as e:
             logger.warning('Library notify: bell hook failed (%s)', type(e).__name__)
-    with _lock:
-        _local.insert(0, record)
-        del _local[_LOCAL_CAP:]
-
-
-def local_records(since: float = 0.0) -> List[dict]:
-    """Records held only in this module (when the bell hook is unset)."""
-    with _lock:
-        return [r for r in _local if float(r.get('completed_timestamp') or 0) > since]
 
 
 def notify_library_added(
@@ -218,7 +203,3 @@ def notify_library_added(
     logger.info('Library notify: %s (%s)', push_title, kind)
     return record
 
-
-def clear_local() -> None:
-    with _lock:
-        _local.clear()

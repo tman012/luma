@@ -1,16 +1,10 @@
-"""OMDb: IMDb rating and votes by IMDb id (one reusable helper).
-
-Mirrors prod genre_roulette (1b4ea74): lookups by id, never by title; a dict of
-nulls means "asked, and IMDb has nothing" (cached as a verdict); None means
-"could not ask" (no key, network/HTTP error), which callers treat as no verdict
-(fail open). Failures are never cached. Verdicts are reused for 90 days, at most
-5,000 kept. The key is never logged.
-"""
+"""OMDb: the saved key, its Test, and the request guard the ratings routes share (not-found memory, daily budget,
+warm-up caps). The key is never logged."""
 
 from __future__ import annotations
 
 import logging
-import re
+import os
 import threading
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
@@ -21,12 +15,6 @@ logger = logging.getLogger(__name__)
 
 OMDB_URL = 'https://www.omdbapi.com/'
 TEST_IMDB_ID = 'tt0162222'          # Cast Away: the Settings Test lookup
-CACHE_DAYS = 90
-CACHE_MAX = 5000
-_IMDB_ID = re.compile(r'^tt\d{5,10}$')
-_NO_TITLE = frozenset({'Movie not found!', 'Incorrect IMDb ID.'})
-_cache: Dict[str, Dict[str, Any]] = {}
-_lock = threading.Lock()
 
 
 def api_key() -> str:
@@ -39,70 +27,6 @@ def api_key() -> str:
     if key:
         return key
     return ''
-
-
-def lookup(imdb_id: str, key: str, timeout: float = 15) -> Optional[Dict[str, Any]]:
-    """One OMDb call: {'rating', 'votes', 'at'} (nulls when IMDb has nothing), None on failure."""
-    today = datetime.now().strftime('%Y-%m-%d')
-    count_call()
-    try:
-        o = requests.get(OMDB_URL, params={'apikey': key, 'i': imdb_id}, timeout=timeout)
-        o.raise_for_status()
-        body = o.json() or {}
-    except Exception as e:             # noqa: BLE001 - fail open
-        logger.warning('OMDb lookup for %s failed: %s', imdb_id, type(e).__name__)
-        return None
-    if body.get('Response') != 'True':
-        # Only "IMDb has nothing" is a verdict; a limit, bad key or anything else is "could not ask".
-        if str(body.get('Error') or '').strip() in _NO_TITLE:
-            return {'rating': None, 'votes': None, 'at': today}
-        logger.warning('OMDb lookup for %s refused: %s', imdb_id, str(body.get('Error') or 'unknown')[:80])
-        return None
-    votes = str(body.get('imdbVotes') or '').replace(',', '')
-    rating = str(body.get('imdbRating') or '').strip()
-    try:
-        r = float(rating) if rating not in ('', 'N/A') else None
-    except ValueError:
-        r = None
-    return {'rating': r, 'votes': int(votes) if votes.isdigit() else None, 'at': today}
-
-
-def _fresh(hit: Any) -> bool:
-    if not isinstance(hit, dict) or 'at' not in hit:
-        return False
-    cutoff = (datetime.now() - timedelta(days=CACHE_DAYS)).strftime('%Y-%m-%d')
-    return str(hit.get('at') or '') >= cutoff
-
-
-def _prune() -> None:
-    fresh = {k: v for k, v in _cache.items() if _fresh(v)}
-    if len(fresh) > CACHE_MAX:
-        fresh = dict(sorted(fresh.items(), key=lambda kv: str(kv[1].get('at') or ''), reverse=True)[:CACHE_MAX])
-    _cache.clear()
-    _cache.update(fresh)
-
-
-def get_ratings(imdb_id: str) -> Optional[Dict[str, Any]]:
-    """IMDb rating and votes for *imdb_id*: {'rating': float|None, 'votes': int|None}.
-    None when it could not ask (no key, bad id, OMDb error): fail open."""
-    imdb_id = str(imdb_id or '').strip()
-    if not _IMDB_ID.match(imdb_id):
-        return None
-    with _lock:
-        hit = _cache.get(imdb_id)
-    if _fresh(hit):
-        return {'rating': hit['rating'], 'votes': hit['votes']}
-    key = api_key()
-    if not key:
-        return None
-    hit = lookup(imdb_id, key)
-    if hit is None:
-        return None
-    with _lock:
-        _cache[imdb_id] = hit
-        if len(_cache) > CACHE_MAX:
-            _prune()
-    return {'rating': hit['rating'], 'votes': hit['votes']}
 
 
 def test_key(key: str) -> Optional[str]:
@@ -127,11 +51,6 @@ def test_key(key: str) -> Optional[str]:
     if r.status_code != 200 or body.get('Response') != 'True' or body.get('imdbID') != TEST_IMDB_ID:
         return 'Unexpected response'
     return None
-
-
-def forget() -> None:
-    with _lock:
-        _cache.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -205,11 +124,7 @@ def daily_quota() -> int:
     except Exception:                  # noqa: BLE001
         val = None
     if not val:
-        try:
-            from app.config import Config
-            val = getattr(Config, 'OMDB_DAILY_QUOTA', None)
-        except Exception:              # noqa: BLE001
-            val = None
+        val = os.environ.get('OMDB_DAILY_QUOTA')
     try:
         n = int(val)
     except (TypeError, ValueError):
@@ -226,7 +141,6 @@ def _budget_path() -> Optional[str]:
     """The budget DB (data dir / omdb_budget.db); None under pytest unless a test sets the override."""
     if _BUDGET_PATH_OVERRIDE:
         return _BUDGET_PATH_OVERRIDE
-    import os
     if 'PYTEST_CURRENT_TEST' in os.environ:
         return None
     try:

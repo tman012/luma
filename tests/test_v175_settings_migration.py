@@ -123,7 +123,7 @@ def test_update_refuses_unknown_top_level_keys(tmp_path, bad):
     ok, errors = sm.update(bad)
     assert ok is False and errors and all(e.startswith('Unknown setting: ') for e in errors)
     assert p.read_bytes() == before and sm.get('plex.url') != 'http://plex:32400'
-    assert 'tracker_search.movie_categories' not in sm.get_all()
+    assert 'tracker_search.movie_categories' not in sm._settings
 
 
 def test_update_still_takes_known_keys(tmp_path):

@@ -41,11 +41,10 @@ def call(title, headers=None, year=''):
 
 
 def test_quota_configurable(monkeypatch):
-    from app.config import Config
-    monkeypatch.setattr(Config, 'OMDB_DAILY_QUOTA', 5000, raising=False)
+    monkeypatch.setenv('OMDB_DAILY_QUOTA', '5000')
     monkeypatch.setattr('app.settings_manager.SettingsFile.get', lambda self, k, d=None: None)
     assert omdb.daily_quota() == 5000
-    monkeypatch.setattr(Config, 'OMDB_DAILY_QUOTA', None, raising=False)
+    monkeypatch.delenv('OMDB_DAILY_QUOTA')
     assert omdb.daily_quota() == omdb.DEFAULT_DAILY_QUOTA == 1000
 
 

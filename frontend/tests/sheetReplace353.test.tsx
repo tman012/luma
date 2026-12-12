@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModalHost } from '@/contexts/AppModalHost';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { exitMs } from '@/theme/motion';
-import { detailSurfaceOpen } from '@/loading/sheetOpenGate';
 import { _resetImageLoader } from '@/loading/imageLoader';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { SHEET_READY_HOLD_MS } from '@/loading/sheetPresent';
@@ -77,7 +76,7 @@ describe.each(['compact', 'expanded'] as const)('modal host (%s)', (mode) => {
     host();
     fireEvent.click(screen.getByText('Open A'));
     expect(sheets()).toHaveLength(1);
-    expect(detailSurfaceOpen()).toBe(true);
+    expect(sheets()[0]!.getAttribute('data-phase')).not.toBe('exiting');
   });
 
   it('the same title opened twice is one open', () => {

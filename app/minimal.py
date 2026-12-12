@@ -34,9 +34,8 @@ ALLOWED_PATHS = frozenset({
     # v280: Settings > Notifications page (subscribe UX); APIs stay under connectors/webpush.
     '/settings/notifications',
     '/api/settings/connectors/webpush', '/api/settings/connectors/webpush/test',
-    # v270: push subscribe + in-app bell (import-complete notifies need these on minimal).
-    '/api/push/vapid-key', '/api/push/subscribe', '/api/push/unsubscribe', '/api/push/test',
-    '/api/notifications/unseen', '/api/notifications/mark-seen',
+    # v270: push subscribe (import-complete notifies need these on minimal).
+    '/api/push/vapid-key', '/api/push/subscribe',
     # Search and the detail popup: TMDB images through prod's proxy (works when
     # the browser can't reach image.tmdb.org) and the read-only ownership check.
     '/api/img/tmdb', '/api/check-ownership-batch',
@@ -116,18 +115,6 @@ DETAIL_READ_PREFIXES = (
     '/api/plex/file-info/',
     # v217: prod 1b4ea74's reviews (the popup's 'Cast & Reviews' and the RT score fill). Keyless RT reads.
     '/api/reviews/top', '/api/rt/reviews',
-)
-# v180: library ownership (Plex match). These are the routes the
-# owned Play/Watch and Home's owned orbs read; every one was already on above
-# (no new allowance). All are reads: GET, plus the batch check's POST body query.
-# tests/test_v180_ownership_routes.py keeps them reads and off the gated list.
-OWNERSHIP_READ = (
-    ('GET', '/api/plex/lookup'),
-    ('POST', '/api/check-ownership-batch'),
-    ('GET', '/api/plex/movie/<int:rating_key>'),
-    ('GET', '/api/plex/tv/<int:rating_key>'),
-    ('GET', '/api/plex/tv/<int:rating_key>/seasons'),
-    ('GET', '/api/tv/ownership/<int:tvdb_id>/cached'),
 )
 # v219 (PM): prod 1b4ea74's playback (Play/Watch in the movie and TV popups, the TV
 # Shuffle). Exactly the routes PlaybackModal / MobilePlaybackSheet call, each on

@@ -5,7 +5,6 @@ Loads configuration from environment variables
 """
 
 import os
-from datetime import datetime
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -22,9 +21,7 @@ class Config:
     QBITTORRENT_USER = os.environ.get('QBITTORRENT_USER', '')
     QBITTORRENT_PASS = os.environ.get('QBITTORRENT_PASS', '')
 
-    # Media paths - Docker environment
-    IS_DOCKER = os.environ.get('IS_DOCKER', 'true').lower() == 'true'
-    DOWNLOADS_ROOT = os.environ.get('DOWNLOADS_ROOT', '/downloads')
+    # Media paths: what a new install's settings start with
     MOVIES_ROOT = os.environ.get('MOVIES_ROOT', '/media/movies')
     RECENT_ROOT = os.environ.get('RECENT_ROOT', '/media/recent')
     TV_ROOT = os.environ.get('TV_ROOT', '/media/tv')
@@ -33,31 +30,10 @@ class Config:
     FULLRIPS_ROOT = os.environ.get('FULLRIPS_ROOT', '/media/fullrips')
     FOURKAY_ROOT = os.environ.get('FOURKAY_ROOT', '/media/4k')
 
-    # Recent year threshold - includes current year and previous year
-    # Movies from current year or last year will go to RECENT_ROOT
-    RECENT_YEAR = str(datetime.now().year - 1)
-
-    # Video file extensions
-    VIDEO_EXTS = ['.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.mpg', '.mpeg', '.m2ts']
-
     # Plex settings (from existing config)
     PLEX_URL = os.environ.get('PLEX_URL', '')
     PLEX_TOKEN = os.environ.get('PLEX_TOKEN', '')
     PLEX_ACCOUNT_ID = int(os.environ.get('PLEX_ACCOUNT_ID', '1'))  # Default to account 1 (server owner)
 
-    # Database path
     # Database path (blank: resolved by app.paths.database_path)
     DATABASE_PATH = os.environ.get('DATABASE_PATH', '')
-
-    @classmethod
-    def validate(cls):
-        """Validate required configuration"""
-        required = {
-            'TMDB_API_KEY': cls.TMDB_API_KEY,
-        }
-
-        missing = [key for key, value in required.items() if not value]
-        if missing:
-            raise ValueError(f"Missing required configuration: {', '.join(missing)}")
-
-        return True

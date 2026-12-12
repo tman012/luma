@@ -73,10 +73,10 @@ def test_defaults_match_prod():
     d = dg_store.defaults()
     assert d['enabled'] is False
     assert d['check_interval_minutes'] == dg._DEFAULT_CHECK_MINUTES == 15
-    assert d['min_free_gb'] == dg._DEFAULT_MIN_FREE_GB == 150
-    assert d['reclaim_gb'] == dg._DEFAULT_RECLAIM_GB == 100
-    assert d['daily_cap_gb'] == dg._DEFAULT_DAILY_CAP_GB == 500
-    assert d['trackers'] == list(dg._DEFAULT_TRACKERS) == []          # v385: no preset tracker
+    assert d['min_free_gb'] == 150
+    assert d['reclaim_gb'] == 100
+    assert d['daily_cap_gb'] == 500
+    assert d['trackers'] == []          # v385: no preset tracker
     assert d['pill_gb'] * GIB == sc.DEFAULT_TARGET_BYTES == 100 * GIB
     assert d['min_age_days'] == 2 and d['min_age_days'] * 24 == sc.MIN_AGE_HOURS == 48   # stored in days
     assert d['max_run_gb'] * GIB == sc.MAX_TARGET_BYTES == 2 * 1024 ** 4

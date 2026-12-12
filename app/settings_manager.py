@@ -66,7 +66,7 @@ SECRET_MASK = "********"
 # Schema definition
 # ---------------------------------------------------------------------------
 # Each leaf node has: type, default, sensitive (bool), validation constraints.
-# "sensitive" fields are masked on GET and skipped on PUT when value == SECRET_MASK.
+# No route returns these settings. A PUT whose value is SECRET_MASK is skipped, so a masked field keeps its secret.
 #
 # Phase 2.5 changes:
 #   - homeassistant section re-added for TV power control via HA scenes
@@ -91,46 +91,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
         "app_category":    {"type": "string", "default": "luma", "sensitive": False, "description": "Category for manual app downloads"},
         "add_paused":      {"type": "boolean", "default": False, "sensitive": False, "description": "Add downloads paused"},
         "radarr_category": {"type": "string", "default": "radarr", "sensitive": False, "description": "Category for Radarr downloads"},
-    },
-    "sonarr": {
-        "_type": "object",
-        "url":                        {"type": "string",  "default": "", "sensitive": False, "description": "Sonarr API base URL"},
-        "api_key":                    {"type": "string",  "default": "", "sensitive": True,  "description": "Sonarr API key"},
-        "preferred_profile_name":     {"type": "string",  "default": "", "sensitive": False, "description": "Quality profile name to use when no default profile id is set (matched case-insensitively)"},
-        "default_quality_profile_id": {"type": "integer", "default": 0, "sensitive": False, "description": "Default quality profile for added shows (0 = use first available)", "min": 0},
-    },
-    "radarr": {
-        "_type": "object",
-        "url":                        {"type": "string",  "default": "", "sensitive": False, "description": "Radarr API base URL"},
-        "api_key":                    {"type": "string",  "default": "", "sensitive": True,  "description": "Radarr API key"},
-        "preferred_profile_name":     {"type": "string",  "default": "", "sensitive": False, "description": "Quality profile name to use when no default profile id is set (matched case-insensitively)"},
-        "default_quality_profile_id": {"type": "integer", "default": 0, "sensitive": False, "description": "Default quality profile for added movies (0 = use first available)", "min": 0},
-        "monitoring_enabled":         {"type": "boolean", "default": True,  "sensitive": False, "description": "Enable Radarr download monitoring"},
-        "minimum_availability":       {"type": "string",  "default": "announced", "sensitive": False, "description": "Minimum availability for added movies", "enum": ["announced", "inCinemas", "released"]},
-        "upgrade_quality_profiles": {
-            "type": "array",
-            "default": [],
-            "sensitive": False,
-            "description": "Quality profiles shown in upgrade/watchlist modal",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id":   {"type": "integer", "description": "Radarr quality profile ID"},
-                    "name": {"type": "string",  "description": "Quality profile display name"},
-                },
-                "required": ["id", "name"],
-            },
-        },
-    },
-    "sources": {
-        "_type": "object",
-        "movie_provider": {
-            "type": "string",
-            "default": "radarr",
-            "sensitive": False,
-            "description": "Movie sources provider (radarr)",
-            "enum": ["radarr"],
-        },
     },
     "indexer": {
         # v172 (tracker port step 4): searching and grabbing use Settings > Trackers only. The old
@@ -177,19 +137,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "client_id":     {"type": "string",  "default": "",    "sensitive": True,  "description": "Trakt API client ID"},
             "client_secret": {"type": "string",  "default": "",    "sensitive": True,  "description": "Trakt API client secret (optional)"},
             "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Client ID saved in Settings > Connectors (minimal builds use only that one)"},
-        },
-        "openai": {
-            "_type": "object",
-            "enabled":  {"type": "boolean", "default": False, "sensitive": False, "description": "Enable AI-powered natural language search"},
-            "api_key":  {"type": "string",  "default": "",    "sensitive": True,  "description": "OpenAI API key"},
-            "model":    {"type": "string",  "default": "gpt-4o-mini", "sensitive": False, "description": "OpenAI model for structured extraction"},
-            "custom_instructions": {"type": "string", "default": "", "sensitive": False, "description": "Custom instructions appended to AI prompt (e.g. content preferences)"},
-            "temperature": {"type": "number", "default": 0.7, "sensitive": False, "description": "AI creativity (0.0 = focused, 1.0 = creative)"},
-            "max_tokens": {"type": "integer", "default": 1500, "sensitive": False, "description": "Maximum response length in tokens"},
-            "voice_enabled": {"type": "boolean", "default": False, "sensitive": False, "description": "Enable voice assistant for playback control"},
-            "wake_word": {"type": "string", "default": "alfred", "sensitive": False, "description": "Wake word to activate voice assistant (e.g. alfred, jarvis, luma)"},
-            "tts_provider": {"type": "string", "default": "openai", "sensitive": False, "description": "TTS provider (openai or elevenlabs)"},
-            "tts_voice": {"type": "string", "default": "nova", "sensitive": False, "description": "OpenAI TTS voice (nova, alloy, echo, fable, onyx, shimmer)"},
         },
         "elevenlabs": {
             "_type": "object",
@@ -309,53 +256,13 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
     "ui": {
         "_type": "object",
         "theme_color":    {"type": "string", "default": "#15102a", "sensitive": False, "description": "App theme color (PWA)"},
-        "placeholder_poster_url": {"type": "string", "default": "https://via.placeholder.com/342x513/1a1a1a/808080?text=No+Poster", "sensitive": False, "description": "Fallback poster image URL"},
-        "kiosk_mode":     {"type": "string", "default": "movie", "sensitive": False, "description": "Kiosk home page mode (movie or daily)"},
-        "daily_kiosk": {
-            "_type": "object",
-            "widget_seconds": {"type": "integer", "default": 8, "sensitive": False, "description": "Seconds each widget stays on screen before rotating", "min": 3, "max": 60},
-            "weather": {
-                "_type": "object",
-                "api_key":  {"type": "string", "default": "", "sensitive": True, "description": "OpenWeatherMap API key"},
-                "zip_code": {"type": "string", "default": "", "sensitive": False, "description": "ZIP/postal code for weather"},
-                "country_code": {"type": "string", "default": "US", "sensitive": False, "description": "Country code (ISO 3166)"},
-                "units":    {"type": "string", "default": "imperial", "sensitive": False, "description": "Temperature units (imperial, metric, standard)"},
-                "state":    {"type": "string", "default": "", "sensitive": False, "description": "State/region abbreviation (e.g. MD, CA) shown after city name"},
-            },
-            "sports": {
-                "_type": "object",
-                "enabled":   {"type": "boolean", "default": False, "sensitive": False, "description": "Enable sports widget on Daily Kiosk"},
-                "team_id":   {"type": "integer", "default": 0, "sensitive": False, "description": "MLB team ID"},
-                "team_name": {"type": "string", "default": "", "sensitive": False, "description": "MLB team display name"},
-            },
-            "news": {
-                "_type": "object",
-                "enabled":  {"type": "boolean", "default": False, "sensitive": False, "description": "Enable news widget on Daily Kiosk"},
-                "feed_url": {"type": "string", "default": "", "sensitive": False, "description": "RSS feed URL"},
-                "feed_name": {"type": "string", "default": "", "sensitive": False, "description": "Display name for the feed"},
-            },
-        },
-        "screensaver": {
-            "_type": "object",
-            "enabled":           {"type": "boolean", "default": True, "sensitive": False, "description": "Enable the orb screensaver"},
-            "idle_timeout_ms":   {"type": "integer", "default": 10000, "sensitive": False, "description": "Idle timeout before screensaver (ms)", "min": 5000, "max": 600000},
-            "orb_count":         {"type": "integer", "default": 9, "sensitive": False, "description": "Number of orbs on screensaver", "min": 1, "max": 20},
-            "cache_ttl_seconds": {"type": "integer", "default": 1800, "sensitive": False, "description": "Screensaver movie data cache TTL", "min": 300, "max": 7200},
-            "library_name":      {"type": "string",  "default": "Recently Released", "sensitive": False, "description": "Plex library name for screensaver movies"},
-        },
         "hero": {
             "_type": "object",
             "library_section_id": {"type": "integer", "default": 0, "sensitive": False, "description": "Plex library section ID for hero content (0 = first movie library)"},
             "limit":              {"type": "integer", "default": 10, "sensitive": False, "description": "Number of movies to show in hero rotation", "min": 1, "max": 50},
-            "max_age_days":       {"type": "integer", "default": 30, "sensitive": False, "description": "Only show movies added within this many days", "min": 1, "max": 365},
             "excluded_genres":    {"type": "array", "default": [], "sensitive": False, "description": "Genres to exclude from hero content"},
             "boost_popular_titles": {"type": "boolean", "default": False, "sensitive": False, "description": "Sort hero by popularity instead of recently added"},
             "popularity_source":  {"type": "string", "default": "tmdb", "sensitive": False, "description": "Popularity data source (tmdb or imdb)"},
-            "backdrop_source":    {"type": "string", "default": "plex", "sensitive": False, "description": "Hero backdrop image source (plex or tmdb)"},
-        },
-        "kiosk": {
-            "_type": "object",
-            "home_area_id": {"type": "string", "default": "", "sensitive": False, "description": "Home Assistant area this device lives in (e.g. 'living_room'). Smart-home panel opens to this area by default."},
         },
     },
     "notifications": {
@@ -372,7 +279,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
         "_type": "object",
         "flask_port":       {"type": "integer", "default": 5001, "sensitive": False, "description": "Flask application port", "min": 1, "max": 65535},
         "flask_secret_key": {"type": "string",  "default": "",   "sensitive": True,  "description": "Flask session secret key"},
-        "is_docker":        {"type": "boolean", "default": True,  "sensitive": False, "description": "Whether running in Docker"},
         "tunnel": {
             "_type": "object",
             "enabled": {"type": "boolean", "default": False, "sensitive": False, "description": "Enable Cloudflare Tunnel for remote access"},
@@ -382,29 +288,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
     "automation": {
         "_type": "object",
         "interval_hours":     {"type": "integer", "default": 2,     "sensitive": False, "description": "Global hours between automation checks", "min": 1, "max": 24},
-        # Feature switches (see app/automation_features.py). A grouped job runs
-        # only when its group switch and its own "enabled" flag are both on.
-        "auto_grab": {
-            "_type": "object",
-            "enabled": {"type": "boolean", "default": False, "sensitive": False, "description": "Auto-grab: add/grab new titles from the sources switched on below"},
-        },
-        "upgrades": {
-            "_type": "object",
-            "enabled": {"type": "boolean", "default": False, "sensitive": False, "description": "4K & upgrades: daily upgrade scan and 4K Remux auto-grab"},
-        },
-        "upgrade_scheduler": {
-            "_type": "object",
-            "enabled":  {"type": "boolean", "default": True, "sensitive": False, "description": "Daily upgrade scan (sync Plex, search indexers, enrich ratings)"},
-            "run_hour": {"type": "integer", "default": 3,    "sensitive": False, "description": "Hour (0-23) for the daily upgrade scan", "min": 0, "max": 23},
-        },
-        "trending_watchlist": {
-            "_type": "object",
-            "enabled":            {"type": "boolean", "default": False, "sensitive": False, "description": "Automatically add trending Trakt movies to Radarr"},
-            "quality_profile_id": {"type": "integer", "default": 0,     "sensitive": False, "description": "Radarr quality profile (0 = use first available)", "min": 0},
-            "limit":              {"type": "integer", "default": 15,    "sensitive": False, "description": "Number of trending movies to check per cycle", "min": 1, "max": 40},
-            "interval_hours":     {"type": "integer", "default": 2,     "sensitive": False, "description": "Hours between trending watchlist checks (legacy, use global)", "min": 1, "max": 24},
-            "search_on_add":      {"type": "boolean", "default": True,  "sensitive": False, "description": "Trigger Radarr search when adding a movie"},
-        },
         "trending_tv_watchlist": {
             "_type": "object",
             "enabled":            {"type": "boolean", "default": False, "sensitive": False, "description": "Automatically add trending Trakt first-season TV shows to Sonarr"},
@@ -412,13 +295,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "limit":              {"type": "integer", "default": 10,    "sensitive": False, "description": "Number of trending shows to check per cycle", "min": 1, "max": 40},
             "search_on_add":      {"type": "boolean", "default": True,  "sensitive": False, "description": "Trigger Sonarr search when adding a show"},
             "allowed_languages":  {"type": "array",   "default": ["en"], "sensitive": False, "description": "Only auto-add shows whose TMDb original language is in this list (ISO 639-1 codes, e.g. en). Empty = allow all languages."},
-        },
-        "now_available_watchlist": {
-            "_type": "object",
-            "enabled":            {"type": "boolean", "default": False, "sensitive": False, "description": "Automatically add top available indexer movies to Radarr"},
-            "quality_profile_id": {"type": "integer", "default": 0,     "sensitive": False, "description": "Radarr quality profile (0 = use first available)", "min": 0},
-            "limit":              {"type": "integer", "default": 15,    "sensitive": False, "description": "Number of available movies to check per cycle", "min": 1, "max": 100},
-            "search_on_add":      {"type": "boolean", "default": True,  "sensitive": False, "description": "Trigger Radarr search when adding a movie"},
         },
         "anticipated_watchlist": {
             "_type": "object",
@@ -430,31 +306,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "limit":                    {"type": "integer", "default": 20,    "sensitive": False, "description": "Number of anticipated titles to check per cycle (per media type)", "min": 1, "max": 40},
             "search_on_add":            {"type": "boolean", "default": True,  "sensitive": False, "description": "Trigger a search on add (harmless for unreleased titles; catches any already-available)"},
             "tv_allowed_languages":     {"type": "array",   "default": ["en"], "sensitive": False, "description": "Only auto-add shows whose TMDb original language is in this list (ISO 639-1). Empty = allow all."},
-        },
-        "latest_auto_grab": {
-            "_type": "object",
-            "enabled":                {"type": "boolean", "default": False, "sensitive": False, "description": "Auto-grab high-seeder releases from the Latest feed before they enter Trending/Now Available"},
-            "min_seeders":            {"type": "integer", "default": 60,    "sensitive": False, "description": "Minimum seeders required to auto-grab", "min": 1, "max": 5000},
-            "max_age_hours":          {"type": "integer", "default": 24,    "sensitive": False, "description": "Only consider releases published within this many hours", "min": 1, "max": 168},
-            "scan_interval_minutes":  {"type": "integer", "default": 15,    "sensitive": False, "description": "Minutes between automatic scans", "min": 5, "max": 120},
-            "quality_profile_id":     {"type": "integer", "default": 0,     "sensitive": False, "description": "Radarr quality profile (0 = use Radarr default). Should NOT include 2160p Remux — that's the 4K auto-grab's job", "min": 0},
-        },
-        "franchise_completer": {
-            "_type": "object",
-            "enabled":              {"type": "boolean", "default": False, "sensitive": False, "description": "Auto-grab missing parts of super-popular almost-complete TMDb franchises"},
-            "hour":                 {"type": "integer", "default": 23,    "sensitive": False, "description": "Hour (0-23, server clock) for nightly franchise completer run", "min": 0, "max": 23},
-            "minute":               {"type": "integer", "default": 30,    "sensitive": False, "description": "Minute (0-59) for nightly franchise completer run", "min": 0, "max": 59},
-            "quality_profile_id":   {"type": "integer", "default": 0,     "sensitive": False, "description": "Radarr quality profile (0 = Radarr default profile from Settings)", "min": 0},
-            "min_fame":             {"type": "integer", "default": 500000,"sensitive": False, "description": "Minimum collection fame_score (max IMDb votes across released parts)", "min": 0, "max": 5000000},
-            "max_missing_parts":    {"type": "integer", "default": 1,     "sensitive": False, "description": "Only consider franchises missing at most this many released parts", "min": 1, "max": 10},
-            "movies_per_night":     {"type": "integer", "default": 1,     "sensitive": False, "description": "Max movies to grab per nightly run", "min": 1, "max": 10},
-            "min_year":             {"type": "integer", "default": 0,     "sensitive": False, "description": "Oldest release year to consider (0 = no floor)", "min": 0, "max": 2100},
-        },
-        "watchlist_digital_dates": {
-            "_type": "object",
-            "enabled": {"type": "boolean", "default": False, "sensitive": False, "description": "Morning check for newly dated watchlist movies (US digital TMDb type-4)"},
-            "hour":    {"type": "integer", "default": 6,    "sensitive": False, "description": "Hour (0-23, America/New_York) for morning digital-date check", "min": 0, "max": 23},
-            "minute":  {"type": "integer", "default": 0,    "sensitive": False, "description": "Minute (0-59, America/New_York) for morning digital-date check", "min": 0, "max": 59},
         },
         "upgrade_4k_auto_grab": {
             "_type": "object",
@@ -482,18 +333,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "genres":               {"type": "array",   "default": [],    "sensitive": False, "description": "Genres in play (empty = all)"},
             "trackers":             {"type": "array",   "default": [],    "sensitive": False, "description": "Tracker names to search (empty = all movie trackers)"},
         },
-        "movie_night": {
-            "_type": "object",
-            "enabled":              {"type": "boolean", "default": False, "sensitive": False, "description": "Weekly canon film grab in 2160p Remux"},
-            "weekday":              {"type": "integer", "default": 4,     "sensitive": False, "description": "Weekday to run (0=Mon … 6=Sun)", "min": 0, "max": 6},
-            "hour":                 {"type": "integer", "default": 18,    "sensitive": False, "description": "Hour (0-23) to run", "min": 0, "max": 23},
-            "minute":               {"type": "integer", "default": 0,     "sensitive": False, "description": "Minute (0-59) to run", "min": 0, "max": 59},
-            "quality_profile_id":   {"type": "integer", "default": 0,     "sensitive": False, "description": "Radarr quality profile (must accept 2160p Remux)", "min": 0},
-            "min_year":             {"type": "integer", "default": 0,     "sensitive": False, "description": "Oldest release year to consider (0 = no floor)", "min": 0, "max": 2100},
-            "trackers":             {"type": "array",   "default": [],    "sensitive": False, "description": "Tracker names to search (empty = all movie trackers)"},
-            "imdb_min_votes":       {"type": "integer", "default": 200000,"sensitive": False, "description": "IMDb vote fame floor for weekly remux grabs", "min": 0, "max": 10000000},
-            "imdb_min_rating":      {"type": "number",  "default": 7.0,   "sensitive": False, "description": "IMDb rating quality floor for weekly remux grabs", "min": 0, "max": 10},
-        },
     },
 }
 
@@ -514,7 +353,6 @@ ENV_VAR_MAP: Dict[str, str] = {
     # APIs
     "TMDB_API_KEY":       "apis.tmdb.api_key",
     "OMDB_API_KEY":       "apis.omdb.api_key",
-    "OPENAI_API_KEY":     "apis.openai.api_key",
     # Indexer
     "INDEXER_PROVIDER": "indexer.provider",
     "INDEXER_BASE_URL": "indexer.base_url",
@@ -522,7 +360,6 @@ ENV_VAR_MAP: Dict[str, str] = {
     # Network
     "PORT":        "network.flask_port",
     "SECRET_KEY":  "network.flask_secret_key",
-    "IS_DOCKER":   "network.is_docker",
 }
 
 # ---------------------------------------------------------------------------
@@ -658,55 +495,6 @@ def _get_nested(data: dict, dotted_path: str, default: Any = None) -> Any:
     return node
 
 
-def _mask_secrets(data: dict, schema: dict, prefix: str = "") -> dict:
-    """Return a deep copy of *data* with sensitive fields replaced by SECRET_MASK.
-
-    Handles both object-schema nodes and top-level array nodes whose items
-    have sensitive properties.
-    """
-    result = {}
-    for key, value in data.items():
-        full = f"{prefix}.{key}" if prefix else key
-        schema_entry = schema.get(key)
-        if schema_entry is None:
-            # Key not in schema -- pass through as-is
-            result[key] = copy.deepcopy(value)
-            continue
-        if isinstance(schema_entry, dict) and schema_entry.get("_type") == "object":
-            if isinstance(value, dict):
-                result[key] = _mask_secrets(value, schema_entry, full)
-            else:
-                result[key] = copy.deepcopy(value)
-        elif isinstance(schema_entry, dict) and schema_entry.get("type") == "array" and isinstance(value, list):
-            # Mask sensitive fields inside array items
-            items_schema = schema_entry.get("items", {})
-            item_props = items_schema.get("properties", {})
-            sensitive_keys = {k for k, v in item_props.items() if isinstance(v, dict) and v.get("sensitive")}
-            if sensitive_keys:
-                masked_list = []
-                for item in value:
-                    if isinstance(item, dict):
-                        masked_item = copy.deepcopy(item)
-                        for sk in sensitive_keys:
-                            if sk in masked_item and masked_item[sk] and str(masked_item[sk]).strip():
-                                masked_item[sk] = SECRET_MASK
-                        masked_list.append(masked_item)
-                    else:
-                        masked_list.append(copy.deepcopy(item))
-                result[key] = masked_list
-            else:
-                result[key] = copy.deepcopy(value)
-        elif isinstance(schema_entry, dict) and schema_entry.get("sensitive"):
-            # Replace with mask
-            if value and str(value).strip():
-                result[key] = SECRET_MASK
-            else:
-                result[key] = ""
-        else:
-            result[key] = copy.deepcopy(value)
-    return result
-
-
 def _strip_mask_values(data: dict, schema: dict) -> dict:
     """Remove any key whose value is SECRET_MASK so it won't overwrite the real
     secret during a PUT / deep-merge.  Works recursively.
@@ -833,40 +621,6 @@ def _validate_settings(data: dict, schema: dict, prefix: str = "") -> List[str]:
             if not ok:
                 errors.append(f"{full}: {msg}")
     return errors
-
-
-def _schema_to_json_schema(schema: dict) -> dict:
-    """Convert our internal schema format to a JSON Schema (draft-07) object
-    suitable for returning from the /api/settings/schema endpoint.
-    """
-    properties: Dict[str, Any] = {}
-    for key, value in schema.items():
-        if key.startswith("_"):
-            continue
-        if isinstance(value, dict) and value.get("_type") == "object":
-            properties[key] = _schema_to_json_schema(value)
-            properties[key]["type"] = "object"
-        elif isinstance(value, dict) and "type" in value:
-            prop: Dict[str, Any] = {"type": value["type"]}
-            if "default" in value:
-                prop["default"] = value["default"]
-            if "description" in value:
-                prop["description"] = value["description"]
-            if value.get("sensitive"):
-                prop["sensitive"] = True
-            if "min" in value:
-                prop["minimum"] = value["min"]
-            if "max" in value:
-                prop["maximum"] = value["max"]
-            if "enum" in value:
-                prop["enum"] = value["enum"]
-            if "max_length" in value:
-                prop["maxLength"] = value["max_length"]
-            if value["type"] == "array" and "items" in value:
-                prop["items"] = value["items"]
-            properties[key] = prop
-    result: Dict[str, Any] = {"type": "object", "properties": properties}
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -1018,7 +772,7 @@ def _migrate_media_paths(data: dict) -> bool:
 
 
 def _migrate_remove_trackers(data: dict) -> bool:
-    """Remove legacy tracker and jackett keys; fix deprecated movie_provider.
+    """Remove legacy tracker and jackett keys.
     Tracker APIs (PHD/BHD) and Jackett were removed — strip stale config.
     Returns True if migration occurred.
     """
@@ -1027,12 +781,8 @@ def _migrate_remove_trackers(data: dict) -> bool:
         if key in data:
             del data[key]
             changed = True
-    sources = data.get("sources")
-    if isinstance(sources, dict) and sources.get("movie_provider") in ("auto", "internal"):
-        sources["movie_provider"] = "radarr"
-        changed = True
     if changed:
-        _log_migration("Migrated: removed legacy trackers/jackett, set sources.movie_provider=radarr")
+        _log_migration("Migrated: removed legacy trackers/jackett")
     return changed
 
 
@@ -1287,58 +1037,6 @@ def _migrate_remove_dead_plex_fields(data: dict) -> bool:
         logger.info(f"Removed retired Plex fields: {', '.join(removed)}")
         return True
     return False
-
-
-def _migrate_automation_features(data: dict) -> bool:
-    """Introduce the Auto-grab / 4K & upgrades feature switches.
-
-    Before this, every job had only its own ``enabled`` flag, and two jobs
-    defaulted ON when the key was missing (the daily upgrade scan and the
-    watchlist release-date check). New installs now start with everything
-    OFF, so for an existing settings file this pins each job's effective
-    state explicitly and turns a group switch on when any of its jobs was
-    running. Net effect: exactly the same jobs keep running after upgrade.
-
-    Runs only on settings that predate the switches (no ``auto_grab`` /
-    ``upgrades`` block yet). A fresh bootstrap already has both blocks.
-    """
-    from app.automation_features import GROUPS, MEMBER_DEFAULTS
-
-    auto = data.get("automation")
-    if not isinstance(auto, dict):
-        return False
-    if "auto_grab" in auto and "upgrades" in auto:
-        return False
-
-    # Defaults the jobs used before the switches existed.
-    old_defaults = dict(MEMBER_DEFAULTS)
-    changed = []
-    for group, members in GROUPS.items():
-        if group in auto:
-            continue
-        any_on = False
-        for job in members:
-            block = auto.get(job)
-            if not isinstance(block, dict):
-                block = {}
-                auto[job] = block
-            on = bool(block.get("enabled", old_defaults.get(job, False)))
-            if "enabled" not in block:
-                block["enabled"] = on
-            any_on = any_on or on
-        auto[group] = {"enabled": any_on}
-        changed.append(f"{group}={'on' if any_on else 'off'}")
-
-    wdd = auto.get("watchlist_digital_dates")
-    if not isinstance(wdd, dict):
-        wdd = {}
-        auto["watchlist_digital_dates"] = wdd
-    if "enabled" not in wdd:
-        wdd["enabled"] = True  # was default-on
-        changed.append("watchlist_digital_dates=on (kept)")
-
-    logger.info(f"Automation feature switches added: {', '.join(changed)}")
-    return True
 
 
 def _migrate_genre_roulette_block(data: dict) -> bool:
@@ -1679,7 +1377,6 @@ def _run_all_migrations(data: dict, data_dir=None, existing: bool = False) -> bo
     changed |= _migrate_remove_fanart(data)
     changed |= _migrate_hero_schema(data)
     changed |= _migrate_remove_dead_plex_fields(data)
-    changed |= _migrate_automation_features(data)
     changed |= _migrate_genre_roulette_block(data)
     changed |= _migrate_legacy_request_excludes(data, existing)
     changed |= _migrate_legacy_qbit_category(data, existing)
@@ -1805,11 +1502,6 @@ class SettingsManager:
                 return blank
             return _get_nested(self._settings, dotted_path, default)
 
-    def get_all(self) -> Dict[str, Any]:
-        """Return a deep copy of the full settings dict."""
-        with self._lock:
-            return copy.deepcopy(self._settings)
-
     def get_section(self, section: str) -> Dict[str, Any]:
         """Return a deep copy of a top-level section."""
         with self._lock:
@@ -1882,19 +1574,6 @@ class SettingsManager:
         if 0 <= index < len(rooms):
             return copy.deepcopy(rooms[index])
         return None
-
-    def get_default_device_ip(self) -> str:
-        """Return the IP of the first room (replaces devices.shield.ip)."""
-        room = self.get_room(0)
-        if not room:
-            return ""
-        host = room.get("host") or room.get("ip")
-        if not host:
-            for dev in room.get("devices") or []:
-                if isinstance(dev, dict) and dev.get("host"):
-                    host = dev["host"]
-                    break
-        return host or ""
 
     def get_default_adb_port(self) -> int:
         """Return the ADB port of the first room (replaces devices.shield.adb_port)."""

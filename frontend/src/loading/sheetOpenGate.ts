@@ -13,16 +13,6 @@ import { SHEET_PRIORITY_MS } from '@/loading/sheetPriority';
 
 export const SHEET_OPEN_BOUND_MS = SHEET_PRIORITY_MS;
 
-const NOT_EXITING = ':not([data-phase="exiting"])';
-const DETAIL_SHEET = `[data-modal="MovieDetailModal"]${NOT_EXITING}, [data-modal="TvDetailModal"]${NOT_EXITING}`;
-const PERSON_SHEET = `[data-modal="PersonDetailModal"]${NOT_EXITING}`;
-
-/** True when that surface is portaled and not on its way out (an exiting sheet is not a surface to return to). */
-export function detailSurfaceOpen(which: 'detail' | 'person' = 'detail'): boolean {
-  if (typeof document === 'undefined') return false;
-  return !!document.querySelector(which === 'person' ? PERSON_SHEET : DETAIL_SHEET);
-}
-
 export function detailSheetReady(
   loading: boolean, error: boolean, hasDetail: boolean, title: string | null | undefined,
   hero: 'hold' | 'logo' | 'text', ownedKnown = true,

@@ -55,12 +55,7 @@ logger = logging.getLogger(__name__)
 
 GIB = 1024 ** 3
 
-_DEFAULT_MIN_FREE_GB = 150
-_DEFAULT_RECLAIM_GB = 100
 _DEFAULT_CHECK_MINUTES = 15
-_DEFAULT_DAILY_CAP_GB = 500
-# IPTorrents. Keys, not labels — see tracker_files.TRACKERS.
-_DEFAULT_TRACKERS: tuple = ()               # v385: none preset; the owner picks them
 
 _MAX_LOG_ENTRIES = 200
 

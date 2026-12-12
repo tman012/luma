@@ -73,22 +73,6 @@ def add_subscription(user_id: int, info: dict) -> bool:
     return True
 
 
-def remove_subscription(endpoint: str) -> bool:
-    """Remove a subscription by endpoint URL (searches all users)."""
-    removed = 0
-    with _subs_lock:
-        subs = _load_subscriptions()
-        for key in list(subs.keys()):
-            before = len(subs[key])
-            subs[key] = [s for s in subs[key] if s.get("endpoint") != endpoint]
-            removed += before - len(subs[key])
-        if removed:
-            _save_subscriptions(subs)
-    total = sum(len(v) for v in subs.values())
-    logger.info(f"Push subscription removed ({removed} removed, {total} remaining)")
-    return removed > 0
-
-
 def get_subscription_count(user_id: int | None = None) -> int:
     """Return number of stored subscriptions.
 

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SimpleSheet } from '@/components/layout/SimpleSheet';
 import { StagedBox, StagedProvider } from '@/components/motion/useStagedMount';
-import { MOTION, SHEET_MOTION, staggerMs } from '@/theme/motion';
+import { MOTION, SHEET_MOTION } from '@/theme/motion';
 import { afterNextFrame, yieldToMain } from '@/utils/scheduling';
 
 const SRC = join(__dirname, '../src');
@@ -57,7 +57,7 @@ describe('Phase 2 token usage per surface', () => {
     expect(literalTimings("style={{ transition: 'opacity 0.3s ease' }}")).toHaveLength(1);
     expect(literalTimings('.a{animation:x 180ms ease-out}')).toHaveLength(1);
     expect(literalTimings('.a{animation:x var(--m-dur-standard) var(--m-ease-decel) both}')).toHaveLength(0);
-    expect(literalTimings("style={{ animation: `x var(--m-dur-fast) ${staggerMs(2)}ms var(--m-ease-decel) both` }}")).toHaveLength(0);
+    expect(literalTimings("style={{ animation: `x var(--m-dur-fast) ${delay}ms var(--m-ease-decel) both` }}")).toHaveLength(0);
     expect(literalTimings("style={{ animation: 'spin 0.8s linear infinite' }}")).toHaveLength(0);
     expect(twLiterals('className="transition-all duration-300 active:scale-95"')).toHaveLength(1);
     expect(twLiterals('className="transition-all duration-(--m-dur-fast) active:scale-(--m-press-scale)"')).toHaveLength(0);
@@ -88,10 +88,6 @@ describe('Phase 2 token usage per surface', () => {
     expect(read('components/home/HomePills.tsx')).not.toMatch(/onTouchStart|setPressed/);
     expect(read('components/storage/StoragePill.tsx')).toContain('m-interactive');
     expect(read('components/home/Rails.tsx')).toContain('m-interactive');
-  });
-
-  it('staggers come from the one helper: 30 ms steps, capped at 240 ms', () => {
-    expect([0, 1, 2, 7, 8, 40].map(staggerMs)).toEqual([0, 30, 60, 210, 240, 240]);
   });
 });
 

@@ -283,7 +283,6 @@ def connectors_omdb_save():
         return no_store(jsonify(_view()))
     if raw in ('', None):
         _cfg['settings'].update({'apis': {'omdb': {'api_key': '', 'connector_saved': True}}})
-        omdb.forget()
         logger.info('OMDb key removed')
         return no_store(jsonify(_view()))
     key = _clean(raw)
@@ -295,7 +294,6 @@ def connectors_omdb_save():
     if problem:
         return no_store(jsonify({'error': problem}), 400)
     _cfg['settings'].update({'apis': {'omdb': {'api_key': key, 'connector_saved': True}}})
-    omdb.forget()
     logger.info('OMDb key saved')
     return no_store(jsonify(_view()))
 
