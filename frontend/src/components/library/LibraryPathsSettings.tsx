@@ -219,7 +219,8 @@ function TransferAddress({ view, onView, onToast }: {
   const [addr, setAddr] = useState(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setAddr(saved); setError(''); }, [saved]);
+  const [shown, setShown] = useState(saved);
+  if (shown !== saved) { setShown(saved); setAddr(saved); setError(''); }   // only a new saved address replaces what's typed
   const trimmed = addr.trim();
   const canSave = trimmed !== saved && !busy;
   const save = async () => {
