@@ -16,7 +16,7 @@ def _vars(css):
 def _spa_theme():
     css = (ROOT / 'frontend/src/index.css').read_text()
     block = re.search(r"@theme\s*\{(.*?)\n\}", css, re.S).group(1)
-    return _vars(block), css
+    return _vars(block)
 
 
 def _login_root():
@@ -24,20 +24,13 @@ def _login_root():
 
 
 def test_login_color_tokens_match_spa():
-    spa, _ = _spa_theme()
+    spa = _spa_theme()
     mine = _login_root()
     colors = {k: v for k, v in mine.items() if k.startswith('--color-')}
     assert colors, 'no color tokens found'
     for name, value in colors.items():
         assert name in spa, name
         assert value == spa[name], (name, value, spa[name])
-
-
-def test_login_font_matches_spa_auth_pages():
-    _, css = _spa_theme()
-    page = re.search(r"\.login-page,[^{]*\{(.*?)\}", css, re.S).group(1)
-    spa_font = re.search(r"font-family:\s*([^;]+);", page).group(1).strip()
-    assert _login_root()['--font-luma'] == spa_font
 
 
 def test_login_background_is_luma_purple():

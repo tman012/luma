@@ -10,7 +10,7 @@ DOCK = (SRC / 'components' / 'home' / 'DesktopDock.tsx').read_text()
 ROUTES = (SRC / 'minimalRoutes.ts').read_text()
 APP = (SRC / 'App.tsx').read_text()
 
-DEST_RE = re.compile(r"\{ id: '(\w+)', name: '(\w+)', href: '([^']+)'(?:, minimalHref: '([^']+)')? \}")
+DEST_RE = re.compile(r"\{ id: '(\w+)', name: '(\w+)', href: '([^']+)' \}")
 
 
 def _destinations():
@@ -33,13 +33,13 @@ def _in_minimal_router(href: str) -> bool:
 
 
 def test_the_bar_lists_the_four_destinations_in_order():
-    assert [(i, n, h) for i, n, h, _ in _destinations()] == [
-        ('libraries', 'Libraries', '/browse'), ('explore', 'Explore', '/explore'),
+    assert _destinations() == [
+        ('libraries', 'Libraries', '/settings/tv?view=series'), ('explore', 'Explore', '/explore'),
         ('calendar', 'Calendar', '/settings/tv'), ('watchlist', 'Watchlist', '/watchlist')]
 
 
 def test_minimal_destinations_are_pages_the_minimal_server_and_router_serve():
-    offered = [(name, mhref or href) for _, name, href, mhref in _destinations() if _in_minimal_router(mhref or href)]
+    offered = [(name, href) for _, name, href in _destinations() if _in_minimal_router(href)]
     assert offered == [('Libraries', '/settings/tv?view=series'), ('Calendar', '/settings/tv')]
     for _, href in offered:
         assert minimal.path_allowed(re.split(r'[?#]', href)[0], 'GET')
@@ -58,4 +58,4 @@ def test_pages_without_a_minimal_screen_stay_closed():
 def test_no_silent_no_op_navigation_left_in_the_bar():
     assert 'desktopDestNavigates' not in DOCK
     assert "startsWith('/settings')) return" not in DOCK
-    assert 'minimalRouteExists(href)' in DOCK
+    assert 'minimalRouteExists(d.href)' in DOCK

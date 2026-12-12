@@ -97,9 +97,7 @@ LOGIN_PAGE_HTML = '''<!DOCTYPE html>
            tests/test_login_theme_tokens.py keeps them in sync. */
         :root {
             --color-kiosk-black: #15102a;
-            --color-glass-5: rgb(255 255 255 / 0.05);
             --color-glass-10: rgb(255 255 255 / 0.10);
-            --color-glass-15: rgb(255 255 255 / 0.15);
             --color-glass-20: rgb(255 255 255 / 0.20);
             --color-accent: #3b82f6;
             --color-accent-hover: #60a5fa;
