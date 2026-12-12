@@ -128,11 +128,10 @@ def test_tv_sources_open_without_a_tvdb_id():
     for f in LAYOUTS[2:]:
         src = _read(f)
         assert 'showSources && tvdbId' not in src, f
-        assert 'tvdbId={tvdbId ?? 0}' in src, f
         assert 'onOpenSources={tvdbId && isOwner' not in src, f
     hook = _read('components/media/TvDetailModal/useTvSourcesData.ts')
-    assert 'if (!tvdbId) {' in hook
-    assert '!sonarrOk && !indexerOk && merged.length === 0' in hook
+    assert 'tvdbId' not in hook                  # the trackers search by title; no TVDB id, no Sonarr
+    assert '!indexerOk && found.length === 0' in hook
 
 
 def test_zero_trackers_empty_state_is_clean():

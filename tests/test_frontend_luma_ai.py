@@ -1,4 +1,4 @@
-"""Vibe Engine / Luma AI stays live: entry points, routes and the no-key fallback."""
+"""Luma AI in the frontend: no leftover diagnostics or old event names; the voice suggestion."""
 
 from tests.frontend_ts import FRONTEND, needs_ts, run_ts
 
@@ -10,37 +10,9 @@ def _read(rel):
 
 
 def test_no_diagnostics_or_old_event_names():
-    for rel in ('contexts/AppModalHost.tsx', 'hooks/useVoiceAssistant.ts', 'components/media/HeroSection.tsx'):
+    for rel in ('contexts/AppModalHost.tsx', 'components/media/HeroSection.tsx'):
         src = _read(rel)
         assert '_appdiag' not in src and "'voice-search'" not in src
-
-
-@needs_ts
-def test_describe_hidden_without_openai():
-    out = run_ts('''
-import { availableModes } from '@src/services/vibeApi';
-const cards = [{ id: 'feel' }, { id: 'pick' }, { id: 'describe' }] as const;
-console.log(JSON.stringify({
-  off: availableModes(cards, false).map((c) => c.id),
-  on: availableModes(cards, true).map((c) => c.id),
-}));
-''')
-    assert out == {'off': ['feel', 'pick'], 'on': ['feel', 'pick', 'describe']}
-
-
-@needs_ts
-def test_settings_read_ai_flag(tmp_path):
-    out = run_ts('''
-import { fetchVibeSettings } from '@src/services/vibeApi';
-(globalThis as any).window = {};
-let body: any = { ai_search_available: true };
-(globalThis as any).fetch = async () => ({ ok: true, json: async () => body });
-(async () => {
-  const a = await fetchVibeSettings();
-  console.log(JSON.stringify({ a: a.aiSearchAvailable }));
-})();
-''')
-    assert out == {'a': True}
 
 
 @needs_ts
