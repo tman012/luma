@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # dir (never Radarr, Sonarr, qBittorrent or a library file). tests/test_v254_whats_missing.py holds daily_missing
 # to that.
 DATA_DIR_ONLY: Dict[str, str] = {
-    'daily_missing': "What you're missing pool (reads Plex, Trakt, TMDb and OMDb; writes only "
+    'daily_missing': "What you're missing (reads Plex, IMDb's datasets and TMDb; writes only "
                      "what_youre_missing_*.json in the data dir)",
     'home_trakt_rails': "Home's Trakt rails warm-up (reads Trakt, TMDb and OMDb; writes only "
                         "home_trakt_rails.json in the data dir)",

@@ -180,17 +180,14 @@ def test_anticipated_first_load_reads_settings_json_without_rewriting_it(sparse)
 def test_whats_missing_connector_reads_never_rewrite_settings_json(sparse):
     from app import daily_missing
     before = (sparse.read_bytes(), sparse.stat().st_mtime_ns)
-    assert daily_missing.trakt_client_id() == 'cid-1' and daily_missing.tmdb_key() == 'tk-1'
+    assert daily_missing.tmdb_key() == 'tk-1'
     assert _same(sparse, before)
 
 
-def test_whats_missing_omdb_read_never_rewrites_settings_json(sparse):
-    """v259 (Tester LOW): the OMDb key behind WYM's status, rebuild and Settings view (omdb_on -> omdb.api_key)."""
-    from app import daily_missing, omdb
+def test_the_omdb_key_read_never_rewrites_settings_json(sparse):
+    from app import omdb
     before = (sparse.read_bytes(), sparse.stat().st_mtime_ns)
-    assert omdb.api_key() == 'ok-1' and daily_missing.omdb_on() is True
-    assert daily_missing.sources_sig() == {'trakt': True, 'tmdb': True, 'omdb': True}
-    daily_missing.current_sig()
+    assert omdb.api_key() == 'ok-1'
     assert _same(sparse, before) and sorted(x.name for x in sparse.parent.iterdir()) == ['settings.json']
 
 
@@ -202,9 +199,8 @@ def test_no_settings_json_is_created_by_a_read(tmp_path, monkeypatch):
     monkeypatch.setenv('LUMA_DATA_DIR', str(d))
     monkeypatch.setitem(gr_store._cfg, 'db_path', str(tmp_path / 'automation.db'))
     from app import omdb
-    assert gr_store.settings()['enabled'] is False and daily_missing.trakt_client_id() == ''
+    assert gr_store.settings()['enabled'] is False and daily_missing.tmdb_key() == ''
     omdb.api_key()
-    daily_missing.sources_sig()
     assert list(d.iterdir()) == []
 
 

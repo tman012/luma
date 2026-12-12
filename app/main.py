@@ -34,8 +34,8 @@ _INSTALL_SECRETS = first_run.load_or_create_secrets()
 
 if __name__ == '__main__':
     # Fail fast (exit 1) before the cache modules below touch the disk, if
-    # LUMA_DATA_DIR / LUMA_CACHE_DIR / HERO_CACHE_DIR or a database in them is
-    # not writable (e.g. a populated read-only mount).
+    # LUMA_DATA_DIR / LUMA_CACHE_DIR or a database in them is not
+    # writable (e.g. a populated read-only mount).
     # Under gunicorn the same check runs from gunicorn.conf.py on_starting.
     from app.paths import ensure_writable_or_exit
     ensure_writable_or_exit()
@@ -50,7 +50,6 @@ from app.library_cache import library_cache
 from app.rt_scraper import rt_scraper
 
 # Import hero cache
-from app.hero_cache import hero_cache
 
 # Import Plex service
 from app.plex_service import plex_service
@@ -153,8 +152,6 @@ def _resolve_spa_dir(static_dir: str, image_spa_dir: str = '/app/spa') -> str:
 
 app.config['SPA_DIR'] = _resolve_spa_dir(static_folder)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or _INSTALL_SECRETS['flask_secret_key']
-# HERO_CACHE_DIR is resolved once in HeroCache.__init__
-app.config['HERO_CACHE_DIR'] = str(hero_cache.cache_dir)
 
 # Initialize settings (needed for URL base resolution)
 from app.settings_manager import SettingsManager
@@ -641,10 +638,6 @@ def start_services(app_instance):
 
 
 # Note: Background thread initialization moved to start_services()
-
-# Re-initialise hero_cache with values from settings (it was created at
-# module-import time before the settings object existed).
-hero_cache.init_from_settings(settings)
 
 # Initialize Plex service from settings
 plex_service.update_config(

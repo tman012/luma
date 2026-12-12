@@ -119,8 +119,7 @@ def test_static_no_jsonify_str_e():
     root = Path(app.main.__file__).parent
     allowed = {"return jsonify({'error': str(e)}), 409", "return jsonify({'error': str(e)}), 400",
                "return jsonify({'error': str(exc)}), exc.status",
-               "return _no_store(jsonify({'error': str(e)}), 502)",   # TmdbError: fixed constants
-               "isinstance(e, daily_missing.PoolError)"}
+               "return _no_store(jsonify({'error': str(e)}), 502)"}   # TmdbError: fixed constants
     pat = re.compile(r"jsonify\(.*(str\((e|exc|err)\)|\{(e|exc|err|_\w*err)(!r)?\}|repr\((e|exc)\))")
     bad = []
     for p in root.rglob('*.py'):

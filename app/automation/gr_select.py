@@ -44,7 +44,7 @@ def tmdb_get(path: str, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def plex_index() -> Optional[Dict[str, Any]]:
     from app.plex_service import plex_service
-    return plex_service.build_ownership_index()
+    return plex_service.ownership_for_grabs()
 
 
 def omdb_key_set() -> bool:

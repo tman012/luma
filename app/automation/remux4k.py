@@ -749,12 +749,13 @@ def run(kind: str = 'scheduled', now: Optional[float] = None) -> Dict[str, Any]:
             return {'error': 'Already running'}
         _run.update(running=True, kind=kind)
     now = time.time() if now is None else now
-    cfg = settings()
     dry = kind == 'preview'
-    run_id = None if dry else _start_run(kind, now)
+    cfg, run_id = dict(DEFAULTS), None
     if dry:
         _preview.update(running=True)
-    try:
+    try:                                                # everything that can fail is in here: _run is always released
+        cfg = settings()
+        run_id = None if dry else _start_run(kind, now)
         result = _cycle(cfg, now, dry, run_id)
     except Exception:                                   # noqa: BLE001
         logger.exception('4K Remux: run failed')
@@ -765,7 +766,8 @@ def run(kind: str = 'scheduled', now: Optional[float] = None) -> Dict[str, Any]:
     if dry:
         _preview.update(running=False, result=result, at=now)
         return result
-    _finish_run(run_id, result, time.time())
+    if run_id is not None:
+        _finish_run(run_id, result, time.time())
     st = state()
     upd: Dict[str, Any] = {'last_run': now, 'last_kind': kind, 'last_result': _slim(result),
                            'cycle_count': int(st.get('cycle_count') or 0) + 1}

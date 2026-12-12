@@ -5,7 +5,8 @@ the movie is skipped when
     Movies: movie_import.ROUTE_FOLDERS, siblings of library_root) or library_root itself; or
 (b) qBittorrent already has a torrent for it: GET /api/v2/torrents/info (every category and tag, Radarr's
     too) through Luma's own qBittorrent Web API session (library_mover._qbit_session, the one grabs use),
-    each torrent name parsed with movie_scanner.parse and matched on normalized title and year.
+    each torrent name parsed with movie_scanner.parse and matched on normalized title and year. A torrent on
+    the movie blocklist (it finished without a usable video) doesn't count: it isn't a copy of the movie.
 qBittorrent unreachable, or a bad answer: fail closed (skip; the scanner retries on its next pass).
 Every skip is logged at INFO. Reads only."""
 from __future__ import annotations
@@ -75,6 +76,19 @@ def on_disk(title: str, year: Any, scope: Optional[str] = None) -> Optional[str]
     return None
 
 
+def _blocklisted() -> set:
+    """Hashes on the movie blocklist; empty when it can't be read (the torrent then counts as a duplicate)."""
+    try:
+        from app import movie_scanner, movie_settings as ms
+        with ms.connect() as conn:
+            movie_scanner.ensure(conn)
+            return {str(r['info_hash']).lower() for r in
+                    conn.execute('SELECT info_hash FROM movie_blocklist WHERE info_hash IS NOT NULL')}
+    except Exception as e:                              # noqa: BLE001
+        logger.warning('Movie duplicate check: blocklist unreadable (%s)', type(e).__name__)
+        return set()
+
+
 def in_qbit(title: str, year: Any, session_factory: Callable = requests.Session,
             now: Optional[float] = None, scope: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """{'hit': name or None} after asking qBittorrent; None when it can't be asked (fail closed). v359: *scope*
@@ -93,8 +107,11 @@ def in_qbit(title: str, year: Any, session_factory: Callable = requests.Session,
             return None
         want = tv_match.normalize(title)
         y = int(year) if str(year or '').isdigit() else None
+        bad = _blocklisted()
         for t in got:
             name = str((t or {}).get('name') or '') if isinstance(t, dict) else ''
+            if bad and isinstance(t, dict) and str(t.get('hash') or '').lower() in bad:
+                continue
             if scope == '4k' and not is_4k(name):
                 continue
             n, ty = movie_scanner.parse(name)

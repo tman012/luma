@@ -113,3 +113,54 @@ def test_start_ownership_warm_runs_once(monkeypatch):
     assert cu.start_ownership_warm(5) is True
     assert cu.start_ownership_warm(5) is False
     assert _wait(lambda: calls == [False])
+
+
+# ------------------------------------------------------------------ a library Plex doesn't answer for
+
+def _xml_svc(monkeypatch, down):
+    """A service over a fake Plex with two movie libraries and a show one; *down* holds the paths that fail."""
+    import xml.etree.ElementTree as ET
+    svc = ps.PlexService('http://plex.invalid', 'x')
+    svc._ownership_index, svc._ownership_index_ts, svc._ownership_refresh_after = None, 0, 0
+    kinds = {'1': 'movie', '2': 'movie', '3': 'show'}
+
+    def get(path, params=None, timeout=15):
+        if path in down:
+            return None
+        if path == '/library/sections':
+            return ET.fromstring('<M>' + ''.join(f'<Directory key="{k}" type="{v}" title="Lib {k}"/>'
+                                                 for k, v in kinds.items()) + '</M>')
+        sid = path.split('/')[3]
+        tag = 'Video' if kinds[sid] == 'movie' else 'Directory'
+        return ET.fromstring(f'<M totalSize="1"><{tag} ratingKey="{sid}" title="Title {sid}" year="2020"/></M>')
+    monkeypatch.setattr(svc, '_get', get)
+    return svc
+
+
+@pytest.mark.parametrize('path', ['/library/sections', '/library/sections/2/all', '/library/sections/3/all'])
+def test_a_library_that_does_not_answer_never_replaces_the_complete_index(monkeypatch, path):
+    down = set()
+    svc = _xml_svc(monkeypatch, down)
+    good = svc.build_ownership_index()
+    assert good['complete'] and len(good['movies']) == 2 and len(good['tv']) == 1
+    down.add(path)
+    assert svc.build_ownership_index(force=True) is good
+    svc._ownership_index_ts = time.time() - 10_000
+    assert svc.build_ownership_index() is good and svc.ownership_for_grabs() is good
+    down.clear()
+    fresh = svc.build_ownership_index(force=True)
+    assert fresh is not good and fresh['complete']
+
+
+def test_an_incomplete_first_index_is_shown_but_never_used_to_grab(monkeypatch):
+    down = {'/library/sections/2/all'}
+    svc = _xml_svc(monkeypatch, down)
+    first = svc.build_ownership_index()
+    assert first['complete'] is False and list(first['movies']) == ['title 1|2020']
+    assert svc.ownership_for_grabs() == {}
+    down.clear()
+    assert svc.build_ownership_index() is first               # inside the retry pause
+    svc._ownership_refresh_after = 0
+    svc.build_ownership_index()                               # incomplete: refreshed without waiting for the TTL
+    assert _wait(lambda: svc._ownership_index.get('complete'))
+    assert len(svc.ownership_for_grabs()['movies']) == 2

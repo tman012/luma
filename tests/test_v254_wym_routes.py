@@ -38,14 +38,12 @@ def test_rail_get_needs_sign_in(minimal_app, svc):  # noqa: F811
 
 
 def test_rail_get_and_limit(wym):
-    dm.build_pool(force=True)
     r = _req(wym, 'get', RAIL + '?limit=2')
     assert r.status_code == 200 and len(r.get_json()['movies']) == 2 and r.get_json()['title'] == "What you're missing"
     assert len(_req(wym, 'get', RAIL + '?limit=999').get_json()['movies']) == 6
 
 
 def test_dismiss_restore_round_trip(wym):
-    dm.build_pool(force=True)
     r = _req(wym, 'post', RAIL + '/dismiss', {'tmdb_id': 1})
     d = r.get_json()
     assert r.status_code == 200 and d['ok'] and 1 not in [m['tmdb_id'] for m in d['rail']['movies']]
@@ -59,14 +57,13 @@ def test_dismiss_restore_round_trip(wym):
 
 
 def test_changes_need_the_signed_in_owner(wym, monkeypatch):
-    dm.build_pool(force=True)
     monkeypatch.setitem(tv_settings._cfg, 'signed_in_owner', DENY)
     assert _req(wym, 'post', RAIL + '/dismiss', {'tmdb_id': 1}).status_code == 401
     assert _req(wym, 'post', RAIL + '/restore', {'tmdb_id': 1}).status_code == 401
     assert _req(wym, 'post', RAIL + '/refresh').status_code == 401
     assert _req(wym, 'put', API, {'movies_shown': 10}).status_code == 401
     assert _req(wym, 'get', RAIL).status_code == 200 and _req(wym, 'get', API).status_code == 200
-    assert dm.list_dismissed()['count'] == 0 and ws.settings()['movies_shown'] == 20 and wym.svc['started'] == []
+    assert dm.list_dismissed()['count'] == 0 and ws.settings()['movies_shown'] == 20
 
 
 def test_non_owners_get_no_settings(wym, monkeypatch):
@@ -81,7 +78,6 @@ def test_refresh_rebuilds_the_missing_movies_list(wym, monkeypatch):
     r = _req(wym, 'post', RAIL + '/refresh')
     assert r.status_code == 202 and r.get_json()['ok']
     assert _req(wym, 'post', RAIL + '/refresh').status_code == 409
-    assert wym.svc['started'] == []                               # never the old pool
 
 
 def test_settings_view_and_put(wym):
@@ -107,7 +103,6 @@ def home(plex, svc, test_app, monkeypatch):  # noqa: F811
     monkeypatch.setattr(dm, 'rail_on', lambda: home_rails.WYM_ID not in home_rails.load_prefs()['hidden'])
     from app import movie_watchlist
     monkeypatch.setattr(movie_watchlist, 'movies', lambda: [])
-    dm.build_pool(force=True)
     return _client(test_app)
 
 
@@ -126,20 +121,17 @@ def test_a_saved_arrangement_picks_it_up_at_the_end(home):
     assert [l['id'] for l in libs] == list(reversed(ids)) + ['what_youre_missing'] and libs[-1]['enabled']
 
 
-def test_reorder_and_hide_is_the_one_switch(home, monkeypatch):
-    woke = []
-    monkeypatch.setattr(dm, 'wake', lambda: woke.append(1))
+def test_reorder_and_hide_is_the_one_switch(home):
     libs = _libs(home)
     rows = [{'id': 'what_youre_missing', 'enabled': False}] + [{'id': l['id'], 'enabled': True} for l in libs if l['id'] != 'what_youre_missing']
     assert _save(home, rows).status_code == 200
     libs2 = _libs(home)
-    assert libs2[0]['id'] == 'what_youre_missing' and libs2[0]['enabled'] is False and woke == [1]
+    assert libs2[0]['id'] == 'what_youre_missing' and libs2[0]['enabled'] is False
     assert all(r['id'] != 'what_youre_missing' for r in home.get('/api/home', environ_base=REMOTE).get_json()['rails'])
-    assert dm.status()['on_home'] is False and dm.next_rebuild() is None
+    assert dm.status()['on_home'] is False
     rows[0]['enabled'] = True
     _save(home, rows)
     assert home.get('/api/home', environ_base=REMOTE).get_json()['rails'][0]['id'] == 'what_youre_missing'
-    assert woke == [1, 1]
 
 
 def test_home_rail_marks_dismiss_for_the_signed_in_owner(home, monkeypatch):
@@ -155,9 +147,9 @@ def test_home_uses_the_cached_plex_index(home, monkeypatch):
     assert seen and all(seen)
 
 
-def test_an_empty_rail_is_left_out_by_the_client_and_never_blocks(home, monkeypatch):
+def test_an_empty_rail_is_left_out_by_the_client_and_never_blocks(home, svc):  # noqa: F811
     dm._forget_memory()
-    monkeypatch.setattr(dm, '_read_pool', lambda: None)
+    svc['pool'] = []
     rails = home.get('/api/home', environ_base=REMOTE).get_json()['rails']
     wr = [r for r in rails if r['id'] == 'what_youre_missing']
     assert wr == [] or wr[0]['items'] == []

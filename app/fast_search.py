@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 _SECTION_TYPES = {'movie': ('movie', 1), 'show': ('show', 2)}
 
 REFRESH_INTERVAL = 900  # 15 minutes
+RETRY_INTERVAL = 60     # after a build some Plex library didn't answer for; doubles up to REFRESH_INTERVAL
 
 # Leading articles to strip for normalization (case-insensitive)
 _LEADING_ARTICLES = {'the', 'a', 'an', 'el', 'la', 'le', 'les', 'un', 'une', 'das', 'der', 'die'}
@@ -333,9 +334,9 @@ class FastSearchIndex:
     def _fetch_section(self, plex_url: str, plex_token: str,
                        section_id: int, section_name: str,
                        media_type: str = 'movie',
-                       plex_type: int = 1) -> List[Dict[str, Any]]:
-        """Fetch all items from one Plex section using the JSON API.
-        
+                       plex_type: int = 1) -> Optional[List[Dict[str, Any]]]:
+        """Fetch all items from one Plex section using the JSON API; None when any page of it fails.
+
         plex_type: 1 = movies, 2 = shows
         media_type: 'movie' or 'show'
         """
@@ -362,7 +363,7 @@ class FastSearchIndex:
                 data = resp.json()
             except Exception as e:
                 logger.error(f"fast_search: error fetching section {section_id} at offset {start}: {e}")
-                break
+                return None
 
             container = data.get('MediaContainer', {})
             items = container.get('Metadata', [])
@@ -402,17 +403,18 @@ class FastSearchIndex:
         logger.info(f"fast_search: loaded {len(items_out)} {media_type}s from section {section_id} ({section_name})")
         return items_out
 
-    def _build_index(self):
-        """Fetch all sections and rebuild the in-memory index."""
+    def _build_index(self) -> bool:
+        """Fetch all sections and rebuild the in-memory index. A section Plex doesn't answer for keeps the items
+        it had. False when Plex failed for any of them (the worker retries sooner)."""
         plex_url, plex_token = self._get_plex_config()
         if not plex_url or not plex_token:
             logger.warning("fast_search: Plex not configured yet, skipping index build")
-            return
+            return True
 
         all_items: List[Dict[str, Any]] = []
 
         # Fetch sections in parallel
-        results: Dict[int, List] = {}
+        results: Dict[int, Optional[List]] = {}
         threads = []
 
         def fetch(sid, sname, media_type, plex_type):
@@ -421,7 +423,7 @@ class FastSearchIndex:
         sections = self._discover_sections(plex_url, plex_token)
         if not sections:
             logger.warning("fast_search: no Plex movie/show sections found, skipping index build")
-            return
+            return False
         for sid, sname, media_type, plex_type in sections:
             t = threading.Thread(target=fetch, args=(sid, sname, media_type, plex_type), daemon=True)
             t.start()
@@ -430,8 +432,15 @@ class FastSearchIndex:
         for t in threads:
             t.join()
 
+        failed = [sid for sid, *_ in sections if results.get(sid) is None]
+        if failed:
+            with self._lock:
+                held = list(self._index)
+            for sid in failed:
+                results[sid] = [it for it in held if it.get('section_id') == sid]
+            logger.warning("fast_search: Plex did not answer for section(s) %s; keeping what they had", failed)
         for sid, *_ in sections:
-            all_items.extend(results.get(sid, []))
+            all_items.extend(results[sid] or [])
 
         # Build library title dictionary and normalized->display map for spelling correction
         library_titles = {item['title_normalized'] for item in all_items if item.get('title_normalized')}
@@ -463,6 +472,7 @@ class FastSearchIndex:
         ttl = 86400 if cached else 3600  # 24h if cached successfully, 1h if not
         if not cached or cache_age > ttl:
             self._maybe_start_tmdb_refresh()
+        return not failed
 
     def _maybe_start_tmdb_refresh(self) -> bool:
         """Start the background TMDb titles refresh unless TMDb has us backed off."""
@@ -657,19 +667,23 @@ class FastSearchIndex:
                 self._tmdb_refreshing = False
 
     def _refresh_worker(self):
-        """Background thread: build index once, then refresh every 15 min."""
+        """Background thread: build index once, then refresh every 15 min (sooner after a failed build)."""
         # Initial build
+        ok, retry = False, RETRY_INTERVAL
         try:
-            self._build_index()
+            ok = self._build_index()
         except Exception as e:
             logger.error(f"fast_search: initial index build failed: {e}")
 
         # Periodic refresh
         while True:
-            time.sleep(REFRESH_INTERVAL)
+            wait = REFRESH_INTERVAL if ok else retry
+            retry = RETRY_INTERVAL if ok else min(retry * 2, REFRESH_INTERVAL)
+            time.sleep(wait)
+            ok = False
             try:
                 logger.info("fast_search: starting scheduled index refresh")
-                self._build_index()
+                ok = self._build_index()
             except Exception as e:
                 logger.error(f"fast_search: scheduled refresh failed: {e}")
 

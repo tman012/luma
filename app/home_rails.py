@@ -772,12 +772,5 @@ def save_libraries():
         order = [s for s in order if s in known or s in KEEP_IDS]
         hidden = [s for s in hidden if s in known or s in KEEP_IDS]
     with _lock:
-        before = WYM_ID in set(load_prefs().get('hidden') or [])
         save_prefs({'order': order, 'hidden': hidden})
-    if before != (WYM_ID in hidden):
-        try:
-            from app import daily_missing
-            daily_missing.wake()        # shown again: the pool refresher looks now, not at its next check
-        except Exception:  # noqa: BLE001
-            pass
     return jsonify({'libraries': arrange(_sections(plex) if plex else [], load_prefs(), extra_rails())})

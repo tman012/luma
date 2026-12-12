@@ -315,7 +315,7 @@ def show_details(tmdb_id: int) -> Dict[str, Any]:
 
 def plex_index() -> Dict[str, Any]:
     from app.plex_service import plex_service
-    return plex_service.build_ownership_index()
+    return plex_service.ownership_for_grabs()
 
 
 def in_tv_db(tmdb: Optional[int], tvdb: Optional[int]) -> bool:

@@ -67,6 +67,9 @@ DB_NAME = 'import_reconcile.db'
 # episodes it was grabbed for (tv_downloads.WRONG_EPISODES), a QA disposable
 # (LUMA_QA_DISPOSABLE_TAG, default 'qa-disposable', on the torrent).
 PERMANENT = ('already imported', 'episode not monitored', 'does not have the episodes it was grabbed for')
+# Import errors that mean the download itself is no good (movie_import, library_mover): retrying is worth it while
+# files settle, but once out of requeues the release is blocklisted and the movie searched again.
+BAD_RELEASE = ('no video file',)
 QA_TAG_ENV = 'LUMA_QA_DISPOSABLE_TAG'
 QA_TAG_DEFAULT = 'qa-disposable'
 
@@ -595,10 +598,29 @@ def _log(out: Dict[str, int], decision: str, name: Any, h: str, why: str) -> Non
     logger.info('Import reconcile: %s %s [%s]: %s', decision, name or '?', h[:8], why)
 
 
-def _refused(out: Dict[str, int], name: Any, h: str, why: str, msg: str, now: float) -> None:
-    """A claim was refused: backing off (skipped), or out of requeues (import_failed, pushed once)."""
+def _replace_bad_movie(g: Optional[Dict[str, Any]], j: Optional[Dict[str, Any]], name: Any, h: str, err: str,
+                       now: float) -> str:
+    """A movie download out of requeues: when the download itself is no good (BAD_RELEASE), blocklist it and search
+    again, like a lost one. Any other failure (a full or missing folder) isn't the release's fault: ''."""
+    tmdb = (g or {}).get('tmdb_id') or (j or {}).get('tmdb_id')
+    if not tmdb or not any(x in err.casefold() for x in BAD_RELEASE):
+        return ''
+    from app import movie_grabs
+    if g and g.get('state') in ('grabbed', 'importing'):        # the mover gave up on it; the grab isn't active
+        movie_grabs.set_state(h, 'failed', error=err, now=now)
+    return research_lost({'kind': 'movie', 'hash': h, 'tmdb_id': int(tmdb),
+                          'name': (g or {}).get('release_title') or name}, now)
+
+
+def _refused(out: Dict[str, int], name: Any, h: str, why: str, msg: str, now: float,
+             replace: Optional[Callable[[], str]] = None) -> None:
+    """A claim was refused: backing off (skipped), or out of requeues (import_failed, pushed once; then *replace*
+    looks for another release, once)."""
     if why == IMPORT_FAILED:
-        mark_import_failed(h, name, msg, now)
+        if mark_import_failed(h, name, msg, now) and replace:
+            found = replace()
+            if found:
+                logger.info('Import reconcile: %s [%s]: %s', name or '?', h[:8], found)
         return _log(out, IMPORT_FAILED, name, h, f'{msg} (after {MAX_REQUEUES} requeues)')
     return _log(out, 'skipped', name, h, msg)
 
@@ -679,7 +701,8 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
             return _log(out, 'skipped', name, h, f"{j['state']} recently, retry after {RETRY_AFTER_S // 60} min")
         why = claim(h, 'movie', now)
         if why:
-            return _refused(out, name, h, why, f"{j['state']}: {err}: {why}", now)
+            return _refused(out, name, h, why, f"{j['state']}: {err}: {why}", now,
+                            lambda: _replace_bad_movie(g, j, name, h, err, now))
         if not _requeue_mover(h, j, now):
             unclaim(h)
             return _log(out, 'skipped', name, h, 'job changed meanwhile')
@@ -692,7 +715,8 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
             return _log(out, 'skipped', name, h, f'failed recently, retry after {RETRY_AFTER_S // 60} min')
         why = claim(h, 'movie', now)
         if why:
-            return _refused(out, name, h, why, f'failed: {err}: {why}', now)
+            return _refused(out, name, h, why, f'failed: {err}: {why}', now,
+                            lambda: _replace_bad_movie(g, j, name, h, err, now))
         from app import movie_grabs
         if not movie_grabs.requeue_failed(h, expect_error=g.get('error') or '', now=now):
             unclaim(h)

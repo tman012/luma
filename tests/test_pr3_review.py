@@ -1,7 +1,5 @@
-"""Merge of #3 into #2: startup probe, scheduler hook, hero file containment,
-compose fallback, refresh lock and e2e docs."""
+"""Merge of #3 into #2: startup probe, scheduler hook, compose fallback and e2e docs."""
 
-import errno
 import os
 import re
 import subprocess
@@ -78,33 +76,7 @@ def test_data_dir_resolvers_use_app_paths(tmp_path, monkeypatch):
     assert settings_manager._infer_data_dir() == tmp_path
 
 
-# 2) hero image containment ----------------------------------------------------
-
-@pytest.fixture
-def hero_client(test_app, tmp_path, monkeypatch):
-    # test_app resets the sign-in mode, so random test order can't leave this
-    # local client behind a login redirect.
-    import app.main as m
-    hero = tmp_path / 'hero'
-    hero.mkdir()
-    (hero / 'ok.jpg').write_bytes(b'ok')
-    outside = tmp_path / 'outside'
-    outside.mkdir()
-    (outside / 'secret.txt').write_text('secret')
-    os.symlink(outside / 'secret.txt', hero / 'link.jpg')
-    os.symlink(outside, hero / 'dir')
-    os.symlink(hero / 'ok.jpg', hero / 'inside.jpg')
-    monkeypatch.setitem(m.app.config, 'HERO_CACHE_DIR', str(hero))
-    return m.app.test_client()
-
-
-@pytest.mark.parametrize('name', ['link.jpg', 'dir/secret.txt', '../outside/secret.txt'])
-def test_hero_symlink_out_of_base_rejected(hero_client, name):
-    r = hero_client.get('/static/hero_cache/' + name)
-    assert r.status_code == 404 and b'secret' not in r.data
-
-
-# 3) compose fallback -----------------------------------------------------------
+# 2) compose fallback -----------------------------------------------------------
 
 
 def test_dockerfile_spa_and_cache_dir():
@@ -112,44 +84,7 @@ def test_dockerfile_spa_and_cache_dir():
     assert '/app/spa' in src and re.search(r'mkdir -p [^\n]*/app/cache', src)
 
 
-# 4) refresh lock -----------------------------------------------------------------
-
-def _hero(tmp_path):
-    from app.hero_cache import HeroCache
-    with patch.dict(os.environ, {'HERO_CACHE_DIR': str(tmp_path / 'h'),
-                                 'LUMA_DATA_DIR': str(tmp_path / 'd')}):
-        return HeroCache()
-
-
-def test_lock_file_opened_without_truncation(tmp_path):
-    h = _hero(tmp_path)
-    lock = h.cache_dir / '.refresh.lock'
-    lock.write_text('keep')
-    with patch.object(h, '_refresh_hero_content_unlocked', return_value=[]):
-        h.refresh_hero_content()
-    assert lock.read_text() == 'keep'
-    src = (ROOT / 'app' / 'hero_cache.py').read_text()
-    assert 'os.O_CREAT | os.O_RDWR' in src
-
-
-def test_lock_open_error_skips_refresh(tmp_path):
-    h = _hero(tmp_path)
-    real_open = os.open
-
-    def boom(path, *a, **k):
-        if str(path).endswith('.refresh.lock'):
-            raise OSError(errno.EACCES, 'denied')
-        return real_open(path, *a, **k)
-
-    with patch('app.hero_cache.os.open', side_effect=boom), \
-            patch.object(h, '_refresh_hero_content_unlocked') as run, \
-            patch.object(h, 'load_cache', return_value=['cached']):
-        assert h.refresh_hero_content() == ['cached']
-    run.assert_not_called()
-    assert h._refresh_lock.acquire(blocking=False)  # released after the error
-
-
-# 5) e2e docs ------------------------------------------------------------------------
+# 3) e2e docs ------------------------------------------------------------------------
 
 def test_e2e_readme_exports_spa_dir():
     src = (ROOT / 'tests' / 'e2e' / 'README.md').read_text()

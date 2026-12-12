@@ -52,7 +52,6 @@ jobs:
           FLASK_STATIC_FOLDER: ${{ github.workspace }}/static
           LUMA_SKIP_BACKGROUND_THREADS: '1'
         run: |
-          export HERO_CACHE_DIR="$RUNNER_TEMP/hero"
           python -m pytest -p randomly tests
           test -f static/spa/index.html
           python -m pytest tests/test_url_base_spa.py -rs | tee spa.log

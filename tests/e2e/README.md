@@ -27,7 +27,7 @@ If you need to run tests with custom mock servers:
     MOCK_SEED_ITEMS=10000 python tests/e2e/mock_upstreams.py 6399 &
     
     # Private app dir with spare port
-    mkdir -p /tmp/luma-e2e-test/data /tmp/luma-e2e-test/static/hero_cache
+    mkdir -p /tmp/luma-e2e-test/data /tmp/luma-e2e-test/static
     DATABASE_PATH=/tmp/luma-e2e-test/data/media.db \
       SERVICE_API_KEY=qa-key \
       LUMA_DISABLE_AUTOMATIONS=1 \
@@ -41,7 +41,7 @@ If you need to run tests with custom mock servers:
     
     cd tests/e2e && pytest -q
 
-Env: LUMA_E2E_BASE_URL and LUMA_MOCK_URL are required (no defaults; the run exits if unset); run_luma_mock.py also requires LUMA_E2E_PORT; set HERO_CACHE_DIR to the same value for Luma and pytest; LUMA_E2E_API_KEY, LUMA_E2E_USER/PIN, LUMA_E2E_SHOTS.
+Env: LUMA_E2E_BASE_URL and LUMA_MOCK_URL are required (no defaults; the run exits if unset); run_luma_mock.py also requires LUMA_E2E_PORT; LUMA_E2E_API_KEY, LUMA_E2E_USER/PIN, LUMA_E2E_SHOTS.
 
 **Never use port 5199 or shared /app during testing** - use private directories and spare ports to avoid conflicts.
 

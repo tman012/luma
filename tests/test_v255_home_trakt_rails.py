@@ -185,10 +185,8 @@ def test_a_connector_change_drops_the_last_good_cards(minimal, trakt):
     assert home_rails.trakt_last('trakt_anticipated_movies') is None
 
 
-def test_the_connectors_key_check_and_daily_missing_send_the_user_agent(monkeypatch):
+def test_the_connectors_key_check_sends_the_user_agent(monkeypatch):
     seen = []
     monkeypatch.setattr(connectors, '_test_get', lambda url, **kw: (seen.append(kw.get('headers') or {}), R(200))[1])
     assert connectors.test_trakt_client_id('abc') is None
     assert seen[0]['User-Agent'] == trakt_http.USER_AGENT
-    from app import daily_missing
-    assert daily_missing._trakt_headers('abc')['User-Agent'] == trakt_http.USER_AGENT

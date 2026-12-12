@@ -8,8 +8,8 @@ import shutil
 
 
 # Unit-test sandbox: every Luma data/cache path points at a private temp dir.
-# Set in pytest_configure, before any test module imports app.* (app.main and
-# app.hero_cache read them at import), so a bare `pytest` never touches the
+# Set in pytest_configure, before any test module imports app.* (app.main reads
+# them at import), so a bare `pytest` never touches the
 # container-only /app paths or a LUMA_* dir set in the shell. Skipped when only
 # tests/e2e is collected: e2e talks to a separately started server and must
 # see that server's paths.
@@ -73,11 +73,9 @@ def pytest_configure(config):
     data = tempfile.mkdtemp(prefix='luma_test_data_')
     _TEMP_DIRS.extend([cache, data])
     _SANDBOX['data'] = data
-    os.makedirs(os.path.join(cache, 'hero'), exist_ok=True)
     os.environ.update({
         'LUMA_DATA_DIR': data,
         'LUMA_CACHE_DIR': cache,
-        'HERO_CACHE_DIR': os.path.join(cache, 'hero'),
         'DATABASE_PATH': os.path.join(data, 'media.db'),
         'SETTINGS_PATH': os.path.join(data, 'settings.json'),
         'LUMA_SKIP_BACKGROUND_THREADS': '1',

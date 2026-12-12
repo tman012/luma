@@ -143,44 +143,6 @@ def test_no_token_query_params_in_app():
         assert "'X-Plex-Token': token,\n" not in src, f
 
 
-def test_hero_cache_plex_download_token_in_header_and_no_redirects(tmp_path, monkeypatch):
-    """A fake Plex that 302s elsewhere: the download fails and nothing is
-    fetched from the redirect target; the token is never in a URL."""
-    import requests
-    from requests.adapters import BaseAdapter
-    from requests.models import Response as RResponse
-    from app.hero_cache import HeroCache
-
-    seen = []
-
-    class FakePlex(BaseAdapter):
-        def send(self, request, **kwargs):
-            seen.append((request.url, request.headers.get('X-Plex-Token')))
-            r = RResponse()
-            r.request, r.url = request, request.url
-            r.raw = __import__('io').BytesIO(b'stolen')
-            if request.url.startswith('http://plex.test/'):
-                r.status_code = 302
-                r.headers['Location'] = 'http://evil.test/steal'
-            else:
-                r.status_code = 200
-            return r
-
-        def close(self):
-            pass
-
-    hc = HeroCache.__new__(HeroCache)
-    hc.plex_url, hc.plex_token = 'http://plex.test', TOKEN
-    hc.cache_dir = tmp_path
-    hc.session = requests.Session()
-    hc.session.mount('http://', FakePlex())
-    url = hc._plex_download_url('/library/metadata/5/thumb/1')
-    assert TOKEN not in url
-    assert hc.download_image(url, 'p.jpg', headers=hc._plex_headers()) is None
-    assert seen == [('http://plex.test/library/metadata/5/thumb/1', TOKEN)]
-    assert not (tmp_path / 'p.jpg').exists()
-
-
 # --- plexapi clients/sessions/control -----------------------------------------
 
 def _fake_plexapi_server(client_title='Shield'):
@@ -213,18 +175,3 @@ def test_shield_helper_host_must_fully_match(monkeypatch, host):
     assert seen == []
 
 
-def test_hero_rt_score_lookup_does_not_follow_redirects(monkeypatch):
-    import requests
-    from app.hero_cache import HeroCache
-    hc = HeroCache.__new__(HeroCache)
-    hc.plex_url, hc.plex_token = 'http://plex.test', TOKEN
-    hc.session = requests.Session()
-    seen = []
-
-    def fake_get(url, **k):
-        seen.append((url, k))
-        return _Resp(302, b'')
-    monkeypatch.setattr(hc.session, 'get', fake_get)
-    assert hc.get_rt_score_from_plex(5) is None
-    [(url, k)] = seen
-    assert TOKEN not in url and k['headers']['X-Plex-Token'] == TOKEN and k['allow_redirects'] is False

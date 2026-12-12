@@ -514,3 +514,43 @@ def _snap_hashes(snap):
                 out.add(m.group(1))
     walk(snap)
     return out
+
+
+# ------------------------------------------------------------------ a movie download that is no good
+
+def _out_of_requeues(h):
+    with ir._db() as conn:
+        conn.execute('INSERT OR REPLACE INTO reconcile_keys (key, hash, requeues, last_requeue, updated) VALUES (?, ?, ?, 0, 0)',
+                     (ir.key_for(h), h, ir.MAX_REQUEUES))
+
+
+@pytest.mark.parametrize('error,replaced', [('no video file', True), ('OSError: share not mounted', False)])
+def test_a_bad_movie_download_is_blocklisted_and_searched_again_once(rec, monkeypatch, error, replaced):
+    from app import library_notify, movie_scanner
+    searched = []
+    monkeypatch.setattr(library_notify, '_push', lambda *a: None)
+    monkeypatch.setattr(movie_scanner, 'search_movie', lambda tid, origin='auto', now=None: searched.append(tid) or {'ok': True})
+    movie_grabs.record(3082, 'Heat.1995.RAWDVD', H2, now=NOW)
+    movie_grabs.set_state(H2, 'failed', error=error, now=NOW - 3600)
+    _out_of_requeues(H2)
+    t = {'hash': H2, 'name': 'Heat.1995.RAWDVD', 'tags': 'luma-movies', 'category': 'luma-movies', 'progress': 1,
+         'state': 'stalledUP', 'amount_left': 0}
+    assert rec.run(ts=[t])['import_failed'] == 1
+    assert rec.run(ts=[t], now=NOW + 600)['import_failed'] == 1                # later passes: nothing more
+    assert searched == ([3082] if replaced else [])
+    with movie_settings.connect() as conn:
+        movie_scanner.ensure(conn)
+        assert movie_scanner._blocked(conn, 3082) == ({'Heat.1995.RAWDVD'} if replaced else set())
+
+
+def test_a_bad_download_filed_by_the_mover_frees_the_grab(rec, monkeypatch):
+    from app import library_notify, movie_scanner
+    searched = []
+    monkeypatch.setattr(library_notify, '_push', lambda *a: None)
+    monkeypatch.setattr(movie_scanner, 'search_movie', lambda tid, origin='auto', now=None: searched.append(tid) or {'ok': True})
+    _heat(rec)
+    movie_grabs.record(3082, 'Heat.1995', H1, now=NOW)
+    _skip_job(H1, 'no video files')
+    _out_of_requeues(H1)
+    assert rec.run()['import_failed'] == 1
+    assert searched == [3082] and movie_grabs.by_hash(H1)['state'] == 'failed'    # no longer an active grab

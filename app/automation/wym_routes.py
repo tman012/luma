@@ -8,7 +8,7 @@ POST /api/rails/what-youre-missing/refresh               v384: rebuild the Missi
 GET  /api/rails/what-youre-missing/all                   v379: the full list (automation/wym_full.py), read-only
 
 Settings (minimal builds only, like Genre roulette):
-GET  /api/settings/automation/what-youre-missing         {settings, lists, genres, languages, status, dismissed, ...}
+GET  /api/settings/automation/what-youre-missing         {settings, genres, limits, status, dismissed, ...}
 PUT  /api/settings/automation/what-youre-missing         partial settings -> the same view (400 {errors})
 GET  /api/settings/automation/what-youre-missing/status  {status} (the page polls it)
 GET  /api/settings/automation/what-youre-missing/list    v382 the full list's rules (wym_full): {settings, languages,

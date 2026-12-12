@@ -80,6 +80,7 @@ def w(tmp_path, monkeypatch):
     monkeypatch.setattr(remux4k, 'note_origin', lambda h, it, c: None)
     monkeypatch.setitem(remux4k._sleep, 'fn', lambda s: world.sleeps.append(s))
     monkeypatch.setitem(remux4k._preview, 'result', None)
+    monkeypatch.setitem(remux4k._preview, 'running', False)
     return world
 
 
@@ -372,3 +373,10 @@ def test_get_put_run_and_preview(api):
 def test_run_while_running_is_409(api, monkeypatch):
     monkeypatch.setattr(remux4k, 'running', lambda: True)
     assert _req(api, 'post', API + '/run').status_code == 409
+
+
+@pytest.mark.parametrize('kind', ['scheduled', 'preview'])
+def test_a_run_that_cannot_read_its_settings_does_not_stay_running(w, monkeypatch, kind):
+    monkeypatch.setattr(remux4k, 'settings', lambda: (_ for _ in ()).throw(RuntimeError('database is locked')))
+    assert remux4k.run(kind)['error'] == 'Run failed'
+    assert not remux4k.running() and not remux4k._preview['running']

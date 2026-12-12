@@ -2,7 +2,6 @@
 
 LUMA_DATA_DIR   persistent data (settings, databases, JSON state); default /app/data
 LUMA_CACHE_DIR  rebuildable caches (explore, library, hero); default /app/cache
-HERO_CACHE_DIR  hero images; default $LUMA_CACHE_DIR/hero
 DATABASE_PATH   application SQLite database; see database_path()
 """
 
@@ -31,14 +30,6 @@ def data_path(*parts: str) -> Path:
 def cache_dir() -> Path:
     """Root of the cache tree (LUMA_CACHE_DIR, default /app/cache)."""
     return Path(os.environ.get('LUMA_CACHE_DIR') or DEFAULT_CACHE_DIR)
-
-
-def hero_cache_dir() -> Path:
-    """Hero image directory: HERO_CACHE_DIR, else $LUMA_CACHE_DIR/hero."""
-    explicit = os.environ.get('HERO_CACHE_DIR')
-    if explicit:
-        return Path(explicit)
-    return cache_dir() / 'hero'
 
 
 LEGACY_DATA_DIR = '/app/data'        # the data dir before LUMA_DATA_DIR existed
@@ -148,8 +139,7 @@ def check_writable_dirs(dirs=None) -> None:
     Raises StartupCheckError listing every problem.
     """
     if dirs is None:
-        dirs = {'LUMA_DATA_DIR': data_dir(), 'LUMA_CACHE_DIR': cache_dir(),
-                'HERO_CACHE_DIR': hero_cache_dir()}
+        dirs = {'LUMA_DATA_DIR': data_dir(), 'LUMA_CACHE_DIR': cache_dir()}
     problems = []
     for name, d in dirs.items():
         d = Path(d)

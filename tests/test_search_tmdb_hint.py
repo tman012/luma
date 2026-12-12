@@ -145,3 +145,27 @@ def test_type_cache_is_bounded(monkeypatch):
     cache = app_main._tmdb_type_validation_cache
     assert len(cache) == 3
     assert list(cache) == ['movie:4', 'movie:5', 'movie:6']
+
+
+def test_a_library_plex_does_not_answer_for_keeps_its_items(monkeypatch):
+    """One failed page used to leave that library out of search until the next refresh."""
+    import app.fast_search as fs
+    ix, down = FastSearchIndex(), set()
+    monkeypatch.setattr(ix, '_get_plex_config', lambda: ('http://plex', 'tok'))
+    monkeypatch.setattr(ix, '_maybe_start_tmdb_refresh', lambda: True)
+    monkeypatch.setattr(ix, '_discover_sections', lambda u, t: [(1, 'A', 'movie', 1), (2, 'B', 'movie', 1)])
+
+    def get(url, params=None, **k):
+        sid, start = int(url.split('/')[-2]), params['X-Plex-Container-Start']
+        if (sid, start) in down:
+            raise fs.requests.Timeout('slow')
+        r = Mock()
+        r.json.return_value = {'MediaContainer': {'totalSize': 501, 'Metadata': [{'ratingKey': f'{sid}{start}', 'title': f'F {sid} {start}'}]}}
+        return r
+    monkeypatch.setattr(fs.requests, 'get', get)
+    keys = lambda: sorted(i['rating_key'] for i in ix._index)      # noqa: E731
+    assert ix._build_index() is True and keys() == ['10', '1500', '20', '2500']
+    down.add((2, 500))                                             # the second page: a partial library is no better
+    assert ix._build_index() is False and keys() == ['10', '1500', '20', '2500']
+    down.clear()
+    assert ix._build_index() is True

@@ -43,8 +43,8 @@ def server(tmp_path_factory):
         env.pop(var, None)
     env.update(LUMA_BIND='127.0.0.1', LUMA_PORT=str(port),
                LUMA_DATA_DIR=str(tmp / 'data'), LUMA_CACHE_DIR=str(tmp / 'cache'),
-               HERO_CACHE_DIR=str(tmp / 'hero'), DATABASE_PATH=str(tmp / 'data' / 't.db'))
-    for d in ('data', 'cache', 'hero'):
+               DATABASE_PATH=str(tmp / 'data' / 't.db'))
+    for d in ('data', 'cache'):
         (tmp / d).mkdir()
     proc = subprocess.Popen(
         [sys.executable, '-m', 'gunicorn', '-c', str(conf), 'app.main:app'],

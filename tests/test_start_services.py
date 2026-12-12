@@ -37,10 +37,10 @@ print("JOBS", json.dumps(sorted(called)))
 '''
     env = {k: v for k, v in os.environ.items() if k not in ('LUMA_SKIP_BACKGROUND_THREADS', 'LUMA_DISABLE_AUTOMATIONS')}
     env.update(LUMA_DATA_DIR=str(tmp_path / 'data'), LUMA_CACHE_DIR=str(tmp_path / 'cache'), BASE_DIR=str(tmp_path),
-               HERO_CACHE_DIR=str(tmp_path / 'hero'), DATABASE_PATH=str(tmp_path / 'data' / 'media.db'),
+               DATABASE_PATH=str(tmp_path / 'data' / 'media.db'),
                SETTINGS_PATH=str(tmp_path / 'data' / 'settings.json'), LUMA_LOG_DIR=str(tmp_path / 'logs'),
                PYTHONPATH=str(ROOT), **({'LUMA_DISABLE_AUTOMATIONS': '1'} if disabled else {}))
-    for d in ('data', 'cache', 'hero'):
+    for d in ('data', 'cache'):
         (tmp_path / d).mkdir()
     r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env, capture_output=True, text=True, timeout=240)
     line = next((x for x in r.stdout.splitlines() if x.startswith('JOBS ')), None)

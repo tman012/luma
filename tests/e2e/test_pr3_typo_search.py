@@ -168,25 +168,6 @@ def test_pwa_manifest_and_sw(page):
         new Promise(res => setTimeout(() => res(null), 5000))]); return n && n.scope; }""")
     assert scope, "no service worker registered"
 
-# ---------- Hero cache ----------
-def test_hero_static_served(api):
-    """A file in the configured hero cache dir is served at /static/hero_cache/."""
-    import pathlib
-    # Required: must be the HERO_CACHE_DIR the Luma under test was started with
-    # (no guessing from LUMA_CACHE_DIR or a shared /app/cache).
-    hero_dir = os.environ.get("HERO_CACHE_DIR")
-    if not hero_dir:
-        pytest.fail("Set HERO_CACHE_DIR to the hero cache dir of the Luma under test")
-    p = pathlib.Path(hero_dir) / "__qa_probe.jpg"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(b"\xff\xd8\xff\xe0qa")
-    try:
-        r = api.get("/static/hero_cache/__qa_probe.jpg")
-        assert r.ok, r.status
-        assert r.body() == b"\xff\xd8\xff\xe0qa"
-    finally:
-        p.unlink(missing_ok=True)
-
 # ---------- TMDb 429 (keep last: Luma backs off for Retry-After) ----------
 def test_tmdb_rate_limited_graceful(api, mock):
     mock.get("/__ctl?mode=429&reset=1")

@@ -93,3 +93,15 @@ def test_scanner_grab_skips_a_duplicate_and_sends_nothing(tmp_path, monkeypatch,
     assert g['error'] == movie_dupes.IN_QBIT and _grabs() == []
     monkeypatch.setattr(movie_dupes, 'in_qbit', lambda *a, **k: {'hit': None})
     assert sc.grab(rel('Dune.Part.Two.2024.1080p.WEB-DL-GRP'), MOVIE['tmdb_id'], 'auto', NOW)['ok'] is True
+
+
+def test_a_blocklisted_torrent_is_not_a_copy_of_the_movie(mv):  # noqa: F811
+    """A finished download with no usable video stays in qBittorrent (seeding): it must not block a better release."""
+    from app import movie_scanner, movie_settings as ms
+    f, _ = qbit([{'name': 'Dune.Part.Two.2024.1080p.BAD-GRP', 'hash': 'A' * 40}])
+    assert movie_dupes.in_qbit('Dune: Part Two', 2024, f, NOW) == {'hit': 'Dune.Part.Two.2024.1080p.BAD-GRP'}
+    with ms.connect() as conn:
+        movie_scanner.ensure(conn)
+        conn.execute('INSERT INTO movie_blocklist (tmdb_id, release_title, info_hash, added_at) VALUES (1, ?, ?, 1)',
+                     ('Dune.Part.Two.2024.1080p.BAD-GRP', 'a' * 40))
+    assert movie_dupes.in_qbit('Dune: Part Two', 2024, f, NOW) == {'hit': None}

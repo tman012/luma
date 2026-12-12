@@ -446,7 +446,7 @@ class PlexService:
                        timeout: int = 15) -> Dict[str, Any]:
         """Browse all movies in a section with pagination and sorting.
 
-        Returns dict with keys: movies, total, offset, limit, has_more
+        Returns dict with keys: movies, total, offset, limit, has_more (and failed: True when Plex didn't answer)
         """
         params: Dict[str, Any] = {
             'type': 1,  # movies
@@ -461,7 +461,7 @@ class PlexService:
         root = self._get(f'/library/sections/{section_id}/all', params=params,
                          timeout=timeout)
         if root is None:
-            return {'movies': [], 'total': 0, 'offset': offset, 'limit': limit, 'has_more': False}
+            return {'movies': [], 'total': 0, 'offset': offset, 'limit': limit, 'has_more': False, 'failed': True}
 
         total = int(root.get('totalSize', 0))
         movies = [self._parse_video(v) for v in root.findall('.//Video')]
@@ -813,7 +813,7 @@ class PlexService:
                       timeout: int = 15) -> Dict[str, Any]:
         """Browse all TV shows in a section with pagination.
 
-        Returns dict with keys: shows, total, offset, limit, has_more
+        Returns dict with keys: shows, total, offset, limit, has_more (and failed: True when Plex didn't answer)
         """
         params: Dict[str, Any] = {
             'type': 2,  # shows
@@ -828,7 +828,7 @@ class PlexService:
         root = self._get(f'/library/sections/{section_id}/all', params=params,
                          timeout=timeout)
         if root is None:
-            return {'shows': [], 'total': 0, 'offset': offset, 'limit': limit, 'has_more': False}
+            return {'shows': [], 'total': 0, 'offset': offset, 'limit': limit, 'has_more': False, 'failed': True}
 
         total = int(root.get('totalSize', 0))
         shows = []
@@ -963,6 +963,11 @@ class PlexService:
             tv_by_title: {title_lower: [{...}], ...}
             tv_by_tmdb: {tmdb_id: {...}, ...}
             tv_by_tvdb: {tvdb_id: {...}, ...}
+            complete: False when a library didn't answer, so "not in the index" doesn't mean "not owned"
+
+        An incomplete walk never replaces a complete index. It is only served when there is nothing better (Plex
+        was already failing at startup), and is retried every _OWNERSHIP_RETRY_S; anything that grabs by itself
+        uses ownership_for_grabs() instead.
 
         A request never waits on a rebuild once an index exists. Past its 5-minute age the held index is returned
         at once and a single background refresh replaces it (a rebuild walks every section, 10-20 s, longer than
@@ -973,10 +978,16 @@ class PlexService:
         now = time.time()
         held = self._ownership_index
         if not force and held:
-            if (now - self._ownership_index_ts) >= self._OWNERSHIP_TTL:
+            if not held.get('complete', True) or (now - self._ownership_index_ts) >= self._OWNERSHIP_TTL:
                 self._refresh_ownership_index_async()
             return held
         return self._build_ownership_index_shared(newer_than=now if force else 0.0)
+
+    def ownership_for_grabs(self) -> Dict[str, Any]:
+        """The ownership index for automations that grab: {} while a library is missing from it (they treat that
+        as "Plex can't be read"), so an owned title is never taken for a missing one."""
+        index = self.build_ownership_index() or {}
+        return index if index.get('complete', True) else {}
 
     def _build_ownership_index_shared(self, newer_than: float) -> Dict[str, Any]:
         """Build under the one build lock. A build that began at or after newer_than (finished while this call
@@ -1010,6 +1021,7 @@ class PlexService:
         start = time.time()
 
         sections = self.get_sections_lean()
+        failed: List[str] = [] if sections else ['the library list']
         movie_sections = [s for s in sections if s['type'] == 'movie']
         tv_sections = [s for s in sections if s['type'] == 'show']
 
@@ -1028,6 +1040,9 @@ class PlexService:
             while True:
                 result = self.get_all_movies(section['id'], limit=page_size,
                                              offset=offset, timeout=30)
+                if result.get('failed'):
+                    failed.append(section['title'])
+                    break
                 for item in result.get('movies', []):
                     title = item.get('title', '')
                     year = item.get('year')
@@ -1068,6 +1083,9 @@ class PlexService:
             while True:
                 result = self.get_all_shows(section['id'], limit=page_size,
                                             offset=offset, timeout=30)
+                if result.get('failed'):
+                    failed.append(section['title'])
+                    break
                 for item in result.get('shows', []):
                     title = item.get('title', '')
                     year = item.get('year')
@@ -1118,7 +1136,16 @@ class PlexService:
             'tv_by_title': tv_by_title,
             'tv_by_tmdb': tv_by_tmdb,
             'tv_by_tvdb': tv_by_tvdb,
+            'complete': not failed,
         }
+        if failed:
+            self._ownership_refresh_after = time.time() + self._OWNERSHIP_RETRY_S
+            held = self._ownership_index
+            keep = bool(held) and held.get('complete', True)
+            logger.warning('Ownership index: Plex did not answer for %s; %s', ', '.join(failed),
+                           'keeping the last complete index' if keep else 'serving what was read until it does')
+            if keep:
+                return held
         self._ownership_index = index
         self._ownership_index_ts = time.time()
         self._ownership_index_started = start
