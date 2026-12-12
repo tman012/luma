@@ -234,16 +234,16 @@ describe('v364: the mobile and TV sheets are unchanged', () => {
     'components/media/MovieDetailModal/index.tsx': 'b42af631a5b06bf8394ce9d8d7167c76431a94dbcc9347a00b308a153aa6d539',
     'components/media/MovieDetailModal/types.ts': '19537505815c528f7acfc95525aefa3e7fc5cc27ac2ecb3fb00455a60841f4eb',
     'hooks/useSimilarMovies.ts': '298b40c12ea1fb3ba767bfa84b12ecfa0f49b3b76349bb926d7dd2c83cf7ca88',
-    'components/media/TvDetailModal/CompactLayout.tsx': '6fe11069301ef426b799cb763944596c3689eba7a4677e85eb0f592b5845c35a',
+    'components/media/TvDetailModal/CompactLayout.tsx': '335f3dd0b89fb7ba0cf081211dd00c498f4ec9f17eba9615843cdf8c7dc5197d',
     'components/media/TvDetailModal/EpisodeHeader.tsx': '2965da2ca620f15f82637a3c11dd4f60916f6bd3e73610569595b24ce62516ee',
-    'components/media/TvDetailModal/ExpandedLayout.tsx': 'a78753fe480d034d157adf064d8e3ff2b6aca7cfe2604197eb11a1bad3bdde72',
-    'components/media/TvDetailModal/TvSourcesPanel.tsx': 'd28a22b7af586d7d1e055b31555e6eb14b3146e0aec699a9e3f1efdf6c5d7c37',
+    'components/media/TvDetailModal/ExpandedLayout.tsx': 'fc2c5427382daa641eab86a1d9f6691fc14bca57c72e1d8af45d509da9da041d',
+    'components/media/TvDetailModal/TvSourcesPanel.tsx': 'c400b228ba87ac2f34b7caf6254727d5d39cdc09874448218447cdb70cad453b',
     'components/media/TvDetailModal/expandedLayoutTokens.ts': '941e5d76260c404efb3dd153db800d10a2a2eb02678d549166d2f664097286e6',
     'components/media/TvDetailModal/index.tsx': '828f219b17c574bf38b3e0e9c34b09c965d8c1b4464aeb1920d1040d36755eaf',
     'components/media/TvDetailModal/seasonLabels.ts': '64a8b8657552c982d730e06266ea2fbe652f972ef63d00c7701c32e70fd3ad52',
     'components/media/TvDetailModal/tvSourcesUtils.ts': 'c07fe768d2fcb5eb496dadb9c04ccd4aef6973a6aeca6e1e6dfe109d3ecf2cef',
     'components/media/TvDetailModal/types.ts': '7e076df77e0cb1f560afb35dd475638d438d5d858522ee17beebcc09b92f5b73',
-    'components/media/TvDetailModal/useTvSourcesData.ts': '00097bcb94817c66a604a323e907562fefdc7507abeda09bf0ab7610739f337f',
+    'components/media/TvDetailModal/useTvSourcesData.ts': '222b393867c5e176375f825d4ea84176941271dfd4956c41c1eca26c17231b6b',
   };
   it('the phone sheet and every TV sheet file keep their SW 366 bytes (the poster-seed fix re-pinned the two phone layouts it touches)', () => {
     for (const [file, hash] of Object.entries(PINNED)) expect(sha(file), file).toBe(hash);

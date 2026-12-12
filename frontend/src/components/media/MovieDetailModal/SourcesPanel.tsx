@@ -712,6 +712,7 @@ function ReleaseCard({
   expanded,
   grabbing,
   grabbed,
+  error,
   onToggle,
   onGrab,
   recommended,
@@ -721,6 +722,7 @@ function ReleaseCard({
   expanded: boolean;
   grabbing: boolean;
   grabbed: boolean;
+  error?: string | null;
   onToggle: (guid: string) => void;
   onGrab: (release: ProcessedRelease) => void;
   recommended?: boolean;
@@ -811,6 +813,15 @@ function ReleaseCard({
               fontSize: '12px', color: '#cbd5e1', lineHeight: 1.5, textAlign: 'center',
             }}>
               {disabledReason}
+            </div>
+          )}
+          {error && (
+            <div role="alert" style={{
+              background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: '12px', padding: '12px 16px', marginBottom: '12px',
+              fontSize: '13px', color: '#fca5a5', lineHeight: 1.5, textAlign: 'center',
+            }}>
+              {error}
             </div>
           )}
           <button
@@ -934,7 +945,8 @@ function CompactSourcesView({
   const [expandedGuid, setExpandedGuid] = useState<string | null>(null);
   const [grabbingGuid, setGrabbingGuid] = useState<string | null>(null);
   const [grabbedGuids, setGrabbedGuids] = useState<Set<string>>(() => new Set());
-  const [grabErrorMsg, setGrabErrorMsg] = useState<string | null>(null);
+  // Shown on the card that failed: the list is scrolled to it, so a message at the top would be out of sight.
+  const [grabError, setGrabError] = useState<{ key: string; text: string } | null>(null);
   const [matchPickerFor, setMatchPickerFor] = useState<ProcessedRelease | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   /** Anchor for type-step expand scroll-into-view (SegmentRow + recommended). */
@@ -1080,7 +1092,7 @@ function CompactSourcesView({
     grabInFlightRef.current = true;
     const rk = releaseKey(release);
     setGrabbingGuid(rk);
-    setGrabErrorMsg(null);
+    setGrabError(null);
     try {
       const result = await grabToLibrary({
         downloadUrl: release.downloadUrl ?? '',
@@ -1097,7 +1109,7 @@ function CompactSourcesView({
         if (onGrabbed) setTimeout(() => onGrabbed(), 600);
         return;
       }
-      setGrabErrorMsg(result.error || 'Failed to add download');
+      setGrabError({ key: rk, text: result.error || 'Failed to add download' });
     } finally {
       setGrabbingGuid(null);
       grabInFlightRef.current = false;
@@ -1108,14 +1120,14 @@ function CompactSourcesView({
   const handleGrab = useCallback(async (release: ProcessedRelease) => {
     if (grabInFlightRef.current) return;
     const disabled = grabDisabledReason(release);
-    if (disabled) { setGrabErrorMsg(disabled); return; }
+    if (disabled) { setGrabError({ key: releaseKey(release), text: disabled }); return; }
 
     // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
     if (needsLibraryGrab(release)) {
       // No confident identity → confirm the match first (no POST yet).
       // Keep modal media identity for rename — only open picker when missing.
       if (!grabContext.tmdbId) {
-        setGrabErrorMsg(null);
+        setGrabError(null);
         setMatchPickerFor(release);
         return;
       }
@@ -1127,7 +1139,7 @@ function CompactSourcesView({
     grabInFlightRef.current = true;
     const rk = releaseKey(release);
     setGrabbingGuid(rk);
-    setGrabErrorMsg(null);
+    setGrabError(null);
     try {
       const resp = await apiFetch('/api/radarr/movie/grab', {
         method: 'POST',
@@ -1145,9 +1157,9 @@ function CompactSourcesView({
         return;
       }
       const data = await resp.json().catch(() => ({}));
-      setGrabErrorMsg(data.error || 'Failed to grab release');
+      setGrabError({ key: rk, text: data.error || 'Failed to grab release' });
     } catch {
-      setGrabErrorMsg('Network error — could not reach server');
+      setGrabError({ key: rk, text: 'Network error — could not reach server' });
     } finally {
       setGrabbingGuid(null);
       grabInFlightRef.current = false;
@@ -1486,21 +1498,6 @@ function CompactSourcesView({
             <p style={{ fontSize: '15px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 20px' }}>
               Select type
             </p>
-            {grabErrorMsg && (
-              <div style={{
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: '12px',
-                padding: '12px 16px',
-                marginBottom: '12px',
-                fontSize: '13px',
-                color: '#fca5a5',
-                lineHeight: 1.5,
-                textAlign: 'center',
-              }}>
-                {grabErrorMsg}
-              </div>
-            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {availableSourceTypes.map(t => {
                 const open = selectedType === t;
@@ -1525,6 +1522,7 @@ function CompactSourcesView({
                           expanded={expandedGuid === releaseKey(rec)}
                           grabbing={grabbingGuid === releaseKey(rec)}
                           grabbed={grabbedGuids.has(releaseKey(rec))}
+                          error={grabError?.key === releaseKey(rec) ? grabError.text : null}
                           onToggle={handleToggleExpand}
                           onGrab={handleGrab}
                           recommended
@@ -1614,21 +1612,6 @@ function CompactSourcesView({
                 padding: '4px 12px 32px',
               }}
             >
-              {grabErrorMsg && (
-                <div style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: '12px',
-                  padding: '12px 16px',
-                  marginBottom: '12px',
-                  fontSize: '13px',
-                  color: '#fca5a5',
-                  lineHeight: 1.5,
-                  textAlign: 'center',
-                }}>
-                  {grabErrorMsg}
-                </div>
-              )}
               {filteredReleases.length === 0 && (
                 <div style={{ textAlign: 'center', padding: '40px 0', color: 'rgba(255,255,255,0.3)', fontSize: '14px' }}>
                   No matches for current filters
@@ -1644,6 +1627,7 @@ function CompactSourcesView({
                   expanded={expandedGuid === rk}
                   grabbing={grabbingGuid === rk}
                   grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
                   onToggle={handleToggleExpand}
                   onGrab={handleGrab}
                   recommended={!!seeAllRecommended && isSameRelease(release, seeAllRecommended)}
@@ -1670,21 +1654,6 @@ function CompactSourcesView({
                 padding: '4px 12px 32px',
               }}
             >
-              {grabErrorMsg && (
-                <div style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: '12px',
-                  padding: '12px 16px',
-                  marginBottom: '12px',
-                  fontSize: '13px',
-                  color: '#fca5a5',
-                  lineHeight: 1.5,
-                  textAlign: 'center',
-                }}>
-                  {grabErrorMsg}
-                </div>
-              )}
               {overrideFlatReleases.map((release, i) => {
                 const rk = releaseKey(release);
                 return (
@@ -1695,6 +1664,7 @@ function CompactSourcesView({
                   expanded={expandedGuid === rk}
                   grabbing={grabbingGuid === rk}
                   grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
                   onToggle={handleToggleExpand}
                   onGrab={handleGrab}
                 />

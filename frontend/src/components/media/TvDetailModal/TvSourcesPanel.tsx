@@ -140,7 +140,6 @@ function SourcesScreen({ children, zIndex, onBack, headerText, large }: {
 
 function ExpandedTvSourcesView({
   target,
-  tvdbId,
   tmdbId,
   title,
   year,
@@ -157,7 +156,7 @@ function ExpandedTvSourcesView({
   // everything, segmented by resolution → type and sorted by seeders within each
   // segment — no filtering, no toggle.
   const { loading, error, releases, handleGrab, trackers, retry } = useTvSourcesData({
-    target, tvdbId, tmdbId, title, year, indexerQuery,
+    target, tmdbId, title, year, indexerQuery,
   });
 
   const grabContext: MediaGrabContext = { tmdbId, title: title ?? '', year: year ?? null };
@@ -632,6 +631,7 @@ function ReleaseCard({
   expanded,
   grabbing,
   grabbed,
+  error,
   onToggle,
   onGrab,
   recommended,
@@ -641,6 +641,7 @@ function ReleaseCard({
   expanded: boolean;
   grabbing: boolean;
   grabbed: boolean;
+  error?: string | null;
   onToggle: (guid: string) => void;
   onGrab: (release: TvProcessedRelease) => void;
   recommended?: boolean;
@@ -727,6 +728,15 @@ function ReleaseCard({
               {disabledReason}
             </div>
           )}
+          {error && (
+            <div role="alert" style={{
+              background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: '12px', padding: '12px 16px', marginBottom: '12px',
+              fontSize: '13px', color: '#fca5a5', lineHeight: 1.5, textAlign: 'center',
+            }}>
+              {error}
+            </div>
+          )}
           <button
             type="button"
             disabled={grabbing || grabbed || !!disabledReason}
@@ -805,7 +815,6 @@ function ReleaseCard({
 
 function CompactTvSourcesView({
   target,
-  tvdbId,
   tmdbId,
   title,
   year,
@@ -818,7 +827,7 @@ function CompactTvSourcesView({
   targetName = null,
 }: TvSourcesPanelProps) {
   const { loading, error, releases, handleGrab, trackers, retry } = useTvSourcesData({
-    target, tvdbId, tmdbId, title, year, indexerQuery,
+    target, tmdbId, title, year, indexerQuery,
   });
 
   const grabContext: MediaGrabContext = { tmdbId, title: title ?? '', year: year ?? null };
@@ -835,7 +844,8 @@ function CompactTvSourcesView({
   const [expandedGuid, setExpandedGuid] = useState<string | null>(null);
   const [grabbingGuid, setGrabbingGuid] = useState<string | null>(null);
   const [grabbedGuids, setGrabbedGuids] = useState<Set<string>>(() => new Set());
-  const [grabErrorMsg, setGrabErrorMsg] = useState<string | null>(null);
+  // Shown on the card that failed: the list is scrolled to it, so a message at the top would be out of sight.
+  const [grabError, setGrabError] = useState<{ key: string; text: string } | null>(null);
   const [matchPickerFor, setMatchPickerFor] = useState<TvProcessedRelease | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   /** Anchor for type-step expand scroll-into-view (SegmentRow + recommended). */
@@ -1004,7 +1014,7 @@ function CompactTvSourcesView({
     grabInFlightRef.current = true;
     const rk = releaseKey(release);
     setGrabbingGuid(rk);
-    setGrabErrorMsg(null);
+    setGrabError(null);
     try {
       // v300: TV grabToLibrary → /api/settings/tv/grab (tv_grab / luma-tv), never movie add.
       const result = await grabToLibrary({
@@ -1024,7 +1034,7 @@ function CompactTvSourcesView({
         setTimeout(() => onGrabbed(), 600);
         return;
       }
-      setGrabErrorMsg(result.error || 'Failed to add download');
+      setGrabError({ key: rk, text: result.error || 'Failed to add download' });
     } finally {
       setGrabbingGuid(null);
       grabInFlightRef.current = false;
@@ -1035,13 +1045,13 @@ function CompactTvSourcesView({
   const onGrabRelease = useCallback(async (release: TvProcessedRelease) => {
     if (grabInFlightRef.current) return;
     const disabled = tvGrabDisabledReason(release);
-    if (disabled) { setGrabErrorMsg(disabled); return; }
+    if (disabled) { setGrabError({ key: releaseKey(release), text: disabled }); return; }
 
     // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
     if (tvNeedsLibraryGrab(release)) {
       // Keep modal media identity for rename — only open picker when missing.
       if (!grabContext.tmdbId) {
-        setGrabErrorMsg(null);
+        setGrabError(null);
         setMatchPickerFor(release);
         return;
       }
@@ -1053,7 +1063,7 @@ function CompactTvSourcesView({
     grabInFlightRef.current = true;
     const rk = releaseKey(release);
     setGrabbingGuid(rk);
-    setGrabErrorMsg(null);
+    setGrabError(null);
     try {
       const success = await handleGrab(release.guid, release.indexerId);
       if (success) {
@@ -1062,8 +1072,8 @@ function CompactTvSourcesView({
         setTimeout(() => onGrabbed(), 600);
         return;
       }
-      setGrabErrorMsg('Failed to grab release');
-    } catch { setGrabErrorMsg('Network error — could not reach server'); }
+      setGrabError({ key: rk, text: 'Failed to grab release' });
+    } catch { setGrabError({ key: rk, text: 'Network error — could not reach server' }); }
     finally {
       setGrabbingGuid(null);
       grabInFlightRef.current = false;
@@ -1447,21 +1457,6 @@ function CompactTvSourcesView({
               Select type
             </p>
             <TrackerStatusLine trackers={trackers} />
-            {grabErrorMsg && (
-              <div style={{
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                borderRadius: '12px',
-                padding: '12px 16px',
-                marginBottom: '12px',
-                fontSize: '13px',
-                color: '#fca5a5',
-                lineHeight: 1.5,
-                textAlign: 'center',
-              }}>
-                {grabErrorMsg}
-              </div>
-            )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {availableSourceTypes.map(t => {
                 const open = selectedType === t;
@@ -1486,6 +1481,7 @@ function CompactTvSourcesView({
                           expanded={expandedGuid === releaseKey(rec)}
                           grabbing={grabbingGuid === releaseKey(rec)}
                           grabbed={grabbedGuids.has(releaseKey(rec))}
+                          error={grabError?.key === releaseKey(rec) ? grabError.text : null}
                           onToggle={handleToggleExpand}
                           onGrab={onGrabRelease}
                           recommended
@@ -1575,21 +1571,6 @@ function CompactTvSourcesView({
                 padding: '4px 12px 32px',
               }}
             >
-              {grabErrorMsg && (
-                <div style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: '12px',
-                  padding: '12px 16px',
-                  marginBottom: '12px',
-                  fontSize: '13px',
-                  color: '#fca5a5',
-                  lineHeight: 1.5,
-                  textAlign: 'center',
-                }}>
-                  {grabErrorMsg}
-                </div>
-              )}
               {filteredReleases.length === 0 && (
                 <div style={{ textAlign: 'center', padding: '40px 0', color: 'rgba(255,255,255,0.3)', fontSize: '14px' }}>
                   No matches for current filters
@@ -1605,6 +1586,7 @@ function CompactTvSourcesView({
                   expanded={expandedGuid === rk}
                   grabbing={grabbingGuid === rk}
                   grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
                   onToggle={handleToggleExpand}
                   onGrab={onGrabRelease}
                   recommended={!!seeAllRecommended && isSameRelease(release, seeAllRecommended)}
@@ -1631,21 +1613,6 @@ function CompactTvSourcesView({
                 padding: '4px 12px 32px',
               }}
             >
-              {grabErrorMsg && (
-                <div style={{
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                  borderRadius: '12px',
-                  padding: '12px 16px',
-                  marginBottom: '12px',
-                  fontSize: '13px',
-                  color: '#fca5a5',
-                  lineHeight: 1.5,
-                  textAlign: 'center',
-                }}>
-                  {grabErrorMsg}
-                </div>
-              )}
               {overrideFlatReleases.map((release, i) => {
                 const rk = releaseKey(release);
                 return (
@@ -1656,6 +1623,7 @@ function CompactTvSourcesView({
                   expanded={expandedGuid === rk}
                   grabbing={grabbingGuid === rk}
                   grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
                   onToggle={handleToggleExpand}
                   onGrab={onGrabRelease}
                 />
@@ -1689,7 +1657,6 @@ function CompactTvSourcesView({
 
 interface TvSourcesPanelProps {
   target: SourcesTarget;
-  tvdbId: number;
   tmdbId?: number;
   /** Show title — feeds the ungated indexer sweep + grab-to-library identity. */
   title?: string;

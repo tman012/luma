@@ -56,6 +56,7 @@ describe('season browse merges both answers and keeps only this season', () => {
     const queries: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (u: string) => {
       const url = new URL(String(u), 'http://x');
+      expect(url.pathname).not.toContain('/api/sonarr/');   // the trackers are the only source
       if (url.pathname.endsWith('/api/sources/all-results')) {
         const q = url.searchParams.get('title') || '';
         queries.push(q);
@@ -64,7 +65,7 @@ describe('season browse merges both answers and keeps only this season', () => {
       }
       return new Response(JSON.stringify({ success: false }), { status: 503 });
     }));
-    const opts = { target: { type: 'season', season: 1 }, tvdbId: 1, tmdbId: 1, title: 'Breaking Bad', year: 2008 } as never;
+    const opts = { target: { type: 'season', season: 1 }, tmdbId: 1, title: 'Breaking Bad', year: 2008 } as never;
     const { result, unmount } = renderHook(() => useTvSourcesData(opts));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(queries.sort()).toEqual(['Breaking Bad', 'Breaking Bad S01']);

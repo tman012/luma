@@ -4,8 +4,6 @@ import { getSeriesByTmdb } from '@/components/library/tvCalendarApi';
  * Sonarr TV API — shared service for kiosk TV modal.
  *
  * Endpoints:
- *   GET  /api/sonarr/season/search            → season pack releases
- *   GET  /api/sonarr/episode/search           → episode releases
  *   POST /api/sonarr/episode/download         → grab a release
  *   GET  /api/tv/seasons/<tmdb_id>            → TMDb seasons & episodes
  *   GET  /api/tv/ownership/<tvdb_id>/cached   → Plex episode ownership
@@ -68,22 +66,6 @@ interface TvOwnershipResult {
   episodes: OwnershipMap;
   total_owned: number;
   is_owned: boolean;
-}
-
-export interface SonarrRelease {
-  guid: string;
-  indexer_id: number;
-  indexer: string;
-  title: string;
-  size: number;
-  quality: string;
-  seeders: number;
-  leechers?: number;
-  proper?: boolean;
-  age: number | null;
-  publishDate: string | null;
-  ageMinutes?: number;
-  fullSeason?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -167,48 +149,6 @@ export async function autoSearchEpisode(
     return resp.json();
   } catch {
     return { success: false, message: 'Network error' };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Release search (interactive — returns list for user selection)
-// ---------------------------------------------------------------------------
-
-export async function searchSeasonReleases(
-  tvdbId: number,
-  season: number,
-  tmdbId?: number,
-): Promise<{ success: boolean; releases: SonarrRelease[]; series_id?: number; season?: number }> {
-  const params = new URLSearchParams({
-    tvdb_id: String(tvdbId),
-    season: String(season),
-  });
-  if (tmdbId) params.set('tmdb_id', String(tmdbId));
-  try {
-    const resp = await apiFetch(`/api/sonarr/season/search?${params}`);
-    return resp.json();
-  } catch {
-    return { success: false, releases: [] };
-  }
-}
-
-export async function searchEpisodeReleases(
-  tvdbId: number,
-  season: number,
-  episode: number,
-  tmdbId?: number,
-): Promise<{ success: boolean; releases: SonarrRelease[]; episode_id?: number; series_id?: number }> {
-  const params = new URLSearchParams({
-    tvdb_id: String(tvdbId),
-    season: String(season),
-    episode: String(episode),
-  });
-  if (tmdbId) params.set('tmdb_id', String(tmdbId));
-  try {
-    const resp = await apiFetch(`/api/sonarr/episode/search?${params}`);
-    return resp.json();
-  } catch {
-    return { success: false, releases: [] };
   }
 }
 

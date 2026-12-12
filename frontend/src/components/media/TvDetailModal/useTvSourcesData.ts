@@ -1,18 +1,13 @@
 /**
- * useTvSourcesData — shared hook for fetching Sonarr TV releases.
+ * useTvSourcesData — shared hook for fetching TV releases from the trackers.
  *
  * Extracts the fetch logic previously duplicated between TvSourcesPanel (expanded)
  * and TvMobileSourcesPanel (compact). Both modes now use this single hook.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import {
-  searchSeasonReleases,
-  searchEpisodeReleases,
-  downloadRelease,
-  type SonarrRelease,
-} from '@/services/sonarrApi';
-import { fetchAllResults, mergeReleases, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';
+import { downloadRelease } from '@/services/sonarrApi';
+import { fetchAllResults, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';
 import { classifySourceType } from '@/components/media/sourcesShared';
 import type { SourcesTarget } from './types';
 
@@ -79,42 +74,6 @@ function extractResolution(quality: string, title: string): string {
   const match = combined.match(/(\d{3,4}p)/i);
   if (match?.[1]) return match[1].toLowerCase();
   return 'Unknown';
-}
-
-function processReleases(raw: SonarrRelease[]): TvProcessedRelease[] {
-  return raw
-    .map((r) => {
-      const relTitle = r.title ?? '';
-      const qualityName = r.quality ?? '';
-      const resolution = extractResolution(qualityName, relTitle);
-      const sourceType = classifySourceType(`${qualityName} ${relTitle}`);
-      const size = r.size ?? 0;
-      const sizeGb = size ? (size / (1024 * 1024 * 1024)).toFixed(2) : null;
-      const rr = r as SonarrRelease & Record<string, unknown>;
-      return {
-        guid: r.guid ?? '',
-        title: relTitle,
-        indexer: r.indexer || 'Unknown',
-        indexerId: r.indexer_id ?? 0,
-        size,
-        seeders: r.seeders ?? 0,
-        leechers: r.leechers ?? 0,
-        quality: qualityName,
-        age: r.age ?? null,
-        resolution,
-        sourceType,
-        sizeGb,
-        // Passthrough for all-results merge. Default origin 'arr' for Sonarr rows.
-        rejected: (rr.rejected as boolean) ?? false,
-        rejectionReasons: (rr.rejection_reasons as string[]) ?? [],
-        origin: (rr.origin as 'arr' | 'indexer') ?? 'arr',
-        downloadUrl: (rr.download_url as string) ?? (rr.downloadUrl as string) ?? '',
-        infoHash: (rr.info_hash as string) ?? (rr.infoHash as string) ?? '',
-        protocol: (rr.protocol as string) ?? 'torrent',
-        ...detectTvScope(relTitle),
-      };
-    })
-    .sort((a, b) => b.seeders - a.seeders);
 }
 
 /** Adapt a raw all-results indexer release into the TvProcessedRelease shape. */
@@ -193,7 +152,6 @@ export function tvIndexerQuery(title: string | undefined, target: SourcesTarget)
 
 interface UseTvSourcesDataOptions {
   target: SourcesTarget;
-  tvdbId: number;
   tmdbId?: number;
   /** Show title — used for the ungated indexer sweep in all-results mode. */
   title?: string;
@@ -210,7 +168,6 @@ interface UseTvSourcesDataResult {
   loading: boolean;
   error: boolean;
   releases: TvProcessedRelease[];
-  downloadIds: { seriesId?: number; episodeId?: number };
   handleGrab: (guid: string, indexerId: number) => Promise<boolean>;
   /** Trackers that were not searched or failed (sign-in, limits). */
   trackers: TrackerStatus[];
@@ -220,7 +177,6 @@ interface UseTvSourcesDataResult {
 
 export function useTvSourcesData({
   target,
-  tvdbId,
   tmdbId,
   title,
   year,
@@ -229,10 +185,6 @@ export function useTvSourcesData({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [releases, setReleases] = useState<TvProcessedRelease[]>([]);
-  const [downloadIds, setDownloadIds] = useState<{
-    seriesId?: number;
-    episodeId?: number;
-  }>({});
   // Override search / clear override is an explicit retry: skip server caches.
   const lastQuery = useRef<string | null | undefined>(undefined);
   const [trackers, setTrackers] = useState<TrackerStatus[]>([]);
@@ -254,41 +206,7 @@ export function useTvSourcesData({
       setError(false);
       setTrackers([]);
       try {
-        let data: {
-          success: boolean;
-          releases: SonarrRelease[];
-          series_id?: number;
-          episode_id?: number;
-        };
-        if (!tvdbId) {
-          // No TVDB id: Sonarr can't search this show; the trackers still can.
-          data = { success: false, releases: [] };
-        } else if (target.type === 'season') {
-          data = await searchSeasonReleases(tvdbId, target.season, tmdbId);
-        } else {
-          data = await searchEpisodeReleases(
-            tvdbId,
-            target.season,
-            target.episode!,
-            tmdbId,
-          );
-        }
-
-        if (cancelled) return;
-
-        // A Sonarr failure (show not in Sonarr, Sonarr down, etc.) must NOT
-        // suppress the ungated indexer results — those bypass Arr entirely.
-        const sonarrOk = data.success;
-        setDownloadIds({
-          seriesId: data.series_id,
-          episodeId: data.episode_id,
-        });
-
-        const arrReleases = sonarrOk ? processReleases(data.releases || []) : [];
-
-        // Always fetch the ungated indexer sweep and merge it with the Sonarr
-        // rows (Arr wins on collision). Rejected rows are kept — the panel hides
-        // them client-side unless the user toggles "Show rejected".
+        // Every release comes from the owner's trackers (the indexer sweep).
         // Plain-text override replaces only this indexer query string. Omit year
         // while overriding so wrong matched metadata does not narrow to zero.
         // TV release names carry SxxEyy (or Sxx for a season), never the
@@ -296,8 +214,7 @@ export function useTvSourcesData({
         const override = (indexerQuery || '').trim();
         const queries = override ? [override] : tvIndexerQueries(title, target);
         const indexerYear = null;
-        // Without Sonarr (or with no trackers) an answered sweep is still an
-        // answer: only a sweep that failed outright counts toward an error.
+        // An answered sweep is an answer even with no rows: only one that failed outright is an error.
         let indexerOk = queries.length > 0;
         let answered = 0;
         const statuses = new Map<string, TrackerStatus>();
@@ -318,14 +235,12 @@ export function useTvSourcesData({
           // The bare-title query also brings other seasons: keep what covers this one.
           return override || target.type !== 'season' || coversSeason(r.title, target.season);
         });
-        const indexerReleases = indexerRaw.map(indexerToProcessed);
-        const merged = mergeReleases(arrReleases, indexerReleases) as TvProcessedRelease[];
-        merged.sort((a, b) => b.seeders - a.seeders);
+        const found = indexerRaw.map(indexerToProcessed).sort((a, b) => b.seeders - a.seeders);
         if (!cancelled) {
-          setReleases(merged);
+          setReleases(found);
           setTrackers([...statuses.values()]);
           // Only surface an error when we truly have nothing to show.
-          if (!sonarrOk && !indexerOk && merged.length === 0) setError(true);
+          if (!indexerOk && found.length === 0) setError(true);
         }
       } catch (err: unknown) {
         const e = err as { name?: string };
@@ -340,7 +255,7 @@ export function useTvSourcesData({
       cancelled = true;
       controller.abort();
     };
-  }, [tvdbId, tmdbId, target, title, year, indexerQuery, attempt]);
+  }, [tmdbId, target, title, year, indexerQuery, attempt]);
 
   const handleGrab = async (
     guid: string,
@@ -348,9 +263,7 @@ export function useTvSourcesData({
   ): Promise<boolean> => {
     try {
       const result = await downloadRelease(guid, indexerId, {
-        seriesId: downloadIds.seriesId,
         season: target.type === 'season' ? target.season : undefined,
-        episodeId: downloadIds.episodeId,
         tmdbId,
       });
       return result.success;
@@ -359,5 +272,5 @@ export function useTvSourcesData({
     }
   };
 
-  return { loading, error, releases, downloadIds, handleGrab, trackers, retry };
+  return { loading, error, releases, handleGrab, trackers, retry };
 }

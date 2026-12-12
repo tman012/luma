@@ -1115,7 +1115,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const {
     show: liveShow,
     seasons,
-    tvdbId,
     ownership,
     showOwned,
     sonarrStatus,
@@ -1819,7 +1818,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
             <TvSourcesPanel
               target={showSources}
               targetName={sourcesTargetName(showSources, seasons, episodeData)}
-              tvdbId={tvdbId ?? 0}
               tmdbId={resolvedTmdbId}
               title={show.title}
               year={show.year}
