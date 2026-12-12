@@ -66,7 +66,7 @@ describe('watchlist button guard (v169): by role and text', () => {
 
   it("v169 (Tester): desktop movie Sources 'No sources' has the blue Add to watchlist, like the phone sheet", () => {
     for (const [file, testid] of [['components/media/MovieDetailModal/ExpandedLayout.tsx', 'sources-add-watchlist-desktop'],
-                                  ['components/media/MovieDetailModal/SourcesPanel.tsx', 'sources-add-watchlist']]) {
+                                  ['components/media/PhoneSourcesSheet.tsx', 'sources-add-watchlist']]) {
       const src = readFileSync(join(SRC, file), 'utf8');
       const at = src.indexOf(`data-testid="${testid}"`);
       expect(at, file).toBeGreaterThan(0);

@@ -1,0 +1,1024 @@
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useSheetDrag } from '@/hooks/useSheetDrag';
+import { NEUTRAL_GLASS } from './chipGlass';
+import { SRC_BLUE, NO_SOURCES, sourcesCount } from './sourcesTheme';
+import { TrackerStatusLine, TrackerStatusNotice } from './sourcesTrackerStatus';
+import { ManualMatchPicker } from './ManualMatchPicker';
+import { grabToLibrary, type TrackerStatus } from '@/services/allSourcesApi';
+import { useIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
+import {
+  SegmentRow,
+  orderSourceTypes,
+  orderResolutions,
+  grabDisabledReason,
+  COMPACT_SOURCES_WIZARD_HEIGHT,
+  COMPACT_SOURCES_SHEET_MAX_HEIGHT,
+  COMPACT_SOURCES_RESULTS_HEIGHT,
+  scrollChildIntoContainer,
+  IndexerQueryOverride,
+  type MediaGrabContext,
+} from './sourcesShared';
+import { releaseKey, displayResolution, pinRecommendedFirst, pickBestInGroup, isSameRelease } from './releaseRecommend';
+import type { ProcessedRelease } from './MovieDetailModal/sourcesUtils';
+
+/** A movie or TV release (TV rows may have no protocol). */
+export type SheetRelease = Omit<ProcessedRelease, 'protocol'> & { protocol?: string };
+
+const byAge = (a: SheetRelease, b: SheetRelease) => (a.age ?? Infinity) - (b.age ?? Infinity) || b.seeders - a.seeders;
+
+const stepScroller: React.CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflowY: 'auto',
+  overflowX: 'hidden',
+  WebkitOverflowScrolling: 'touch',
+  touchAction: 'pan-y',
+  padding: '8px 20px 60px',
+};
+const stepHeading: React.CSSProperties = {
+  fontSize: '15px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 16px',
+};
+
+/** Back — large chevron, no box/border chrome. */
+function SourcesBack({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Back"
+      style={{
+        flexShrink: 0,
+        background: 'transparent',
+        border: 'none',
+        color: 'rgba(255,255,255,0.85)',
+        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '6px 2px',
+      }}
+    >
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="15 18 9 12 15 6" />
+      </svg>
+    </button>
+  );
+}
+
+type Step = 'scope' | 'resolution' | 'type' | 'results';
+
+function ReleaseCard<R extends SheetRelease>({
+  release,
+  index,
+  expanded,
+  grabbing,
+  grabbed,
+  error,
+  onToggle,
+  onGrab,
+  recommended,
+}: {
+  release: R;
+  index: number;
+  expanded: boolean;
+  grabbing: boolean;
+  grabbed: boolean;
+  error?: string | null;
+  onToggle: (guid: string) => void;
+  onGrab: (release: R) => void;
+  recommended?: boolean;
+}) {
+  const ageDays = release.age != null ? Math.round(release.age) : null;
+  const staggerDelay = index < 15 ? index * 30 : 0;
+  const disabledReason = grabDisabledReason(release);
+
+  return (
+    <div
+      role="button"
+      onClick={() => onToggle(releaseKey(release))}
+      style={{
+        background: expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)',
+        borderRadius: '14px',
+        padding: '14px 16px',
+        marginBottom: '8px',
+        cursor: 'pointer',
+        border: `1px solid ${recommended ? 'rgba(74, 222, 128, 0.45)' : (expanded ? NEUTRAL_GLASS.border : 'rgba(255,255,255,0.06)')}`,
+        borderLeft: `3px solid ${recommended ? '#4ade80' : 'rgba(255,255,255,0.18)'}`,
+        transition: 'background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
+        animation: `srcCardEnter var(--m-dur-standard) var(--m-ease-standard) ${staggerDelay}ms both`,
+      }}
+    >
+      {/* Row 0: tracker name + rejection badge (name always shown) */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px', alignItems: 'center' }}>
+        <span style={{
+          display: 'inline-block', padding: '2px 9px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
+          background: NEUTRAL_GLASS.bg, color: NEUTRAL_GLASS.fg, border: `1px solid ${NEUTRAL_GLASS.border}`,
+        }}>
+          {release.indexer}
+        </span>
+      </div>
+
+      {/* Row 1: Title */}
+      <div style={{ marginBottom: '8px' }}>
+        <span style={{
+          fontSize: '15px',
+          fontWeight: 600,
+          color: 'rgba(255,255,255,0.9)',
+          lineHeight: 1.4,
+          wordBreak: 'break-word',
+        }}>
+          {release.title}
+        </span>
+      </div>
+
+      {/* Row 2: Size + Seeds + Age */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <span style={{
+          fontSize: '13px',
+          fontWeight: 600,
+          color: 'rgba(255,255,255,0.5)',
+          fontVariantNumeric: 'tabular-nums',
+          flexShrink: 0,
+        }}>
+          {release.sizeGb ? `${release.sizeGb} GB` : '\u2014'}
+        </span>
+
+        <span style={{ display: 'flex', alignItems: 'center', gap: '3px', fontSize: '12px', fontWeight: 600, color: '#4ade80' }}>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+          {release.seeders}
+        </span>
+
+        {ageDays != null && (
+          <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.3)' }}>
+            {ageDays === 0 ? 'Today' : `${ageDays}d`}
+          </span>
+        )}
+
+      </div>
+
+      {/* Expanded: full title + download */}
+      {expanded && (
+        <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          {disabledReason && (
+            <div style={{
+              background: 'rgba(148,163,184,0.12)', border: '1px solid rgba(148,163,184,0.3)',
+              borderRadius: '10px', padding: '10px 12px', marginBottom: '12px',
+              fontSize: '12px', color: '#cbd5e1', lineHeight: 1.5, textAlign: 'center',
+            }}>
+              {disabledReason}
+            </div>
+          )}
+          {error && (
+            <div role="alert" style={{
+              background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: '12px', padding: '12px 16px', marginBottom: '12px',
+              fontSize: '13px', color: '#fca5a5', lineHeight: 1.5, textAlign: 'center',
+            }}>
+              {error}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={grabbing || grabbed || !!disabledReason}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!grabbing && !grabbed && !disabledReason) onGrab(release);
+            }}
+            style={{
+              width: '100%',
+              height: '48px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              borderRadius: '12px',
+              fontSize: '15px',
+              fontWeight: 600,
+              cursor: grabbing || grabbed || disabledReason ? 'default' : 'pointer',
+              transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
+              border: 'none',
+              background: grabbed ? '#166534' : SRC_BLUE,
+              color: '#fff',
+              opacity: grabbing ? 0.8 : disabledReason ? 0.4 : 1,
+            }}
+          >
+            {grabbed ? (
+              <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Sent
+              </>
+            ) : grabbing ? (
+              <>
+                <div style={{
+                  width: '16px', height: '16px',
+                  border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff',
+                  borderRadius: '50%', animation: 'srcSpin 0.8s linear infinite',
+                }} />
+                Sending…
+              </>
+            ) : (
+              <>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Keyframe for stagger entrance */}
+      {index === 0 && (
+        <style>{`
+          @keyframes srcCardEnter {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+          }
+        `}</style>
+      )}
+    </div>
+  );
+}
+
+interface PhoneSourcesSheetProps<R extends SheetRelease> {
+  mediaType: 'movie' | 'tv';
+  releases: R[];
+  loading: boolean;
+  error: boolean;
+  errorText?: string;
+  trackers: TrackerStatus[];
+  onRetry: () => void;
+  /** What the download is filed as; without a TMDb id the match picker asks first. */
+  grabContext: MediaGrabContext;
+  /** TV: the season and episode the download is for. */
+  grabTarget?: { season: number; episode: number | null };
+  /** TV: the season or episode, above the steps. */
+  heading?: string;
+  /** A season's releases also have a first step: the full season or one episode. */
+  scopes?: {
+    options: (releases: R[]) => { key: string; label: string; count: number }[];
+    filter: (releases: R[], key: string | null) => R[];
+  };
+  zIndex: number;
+  /** Plain-text override for the indexer search; it never replaces grabContext. */
+  indexerQuery: string | null;
+  seedQuery?: string | null;
+  onIndexerQueryApply: (query: string) => void;
+  onIndexerQueryClear: () => void;
+  onClose: () => void;
+  onGrabbed?: () => void;
+  onAddToWatchlist?: () => void;
+}
+
+/** The phone's Sources sheet for movies and TV: resolution, then type with its recommended release, then every release
+ *  of that type. */
+export function PhoneSourcesSheet<R extends SheetRelease>({
+  mediaType,
+  releases,
+  loading,
+  error,
+  errorText = 'Failed to load sources',
+  trackers,
+  onRetry,
+  grabContext,
+  grabTarget,
+  heading,
+  scopes,
+  zIndex,
+  indexerQuery,
+  seedQuery = null,
+  onIndexerQueryApply,
+  onIndexerQueryClear,
+  onClose,
+  onGrabbed,
+  onAddToWatchlist,
+}: PhoneSourcesSheetProps<R>) {
+  const firstStep: Step = scopes ? 'scope' : 'resolution';
+  const [step, setStep] = useState<Step>(firstStep);
+  const [selectedScope, setSelectedScope] = useState<string | null>(null);
+  const [selectedResolution, setSelectedResolution] = useState<string | null>(null);
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+
+  // Results state
+  const [sortMode, setSortMode] = useState<'seeders' | 'date'>('seeders');
+  const [expandedGuid, setExpandedGuid] = useState<string | null>(null);
+  const [grabbingGuid, setGrabbingGuid] = useState<string | null>(null);
+  const [grabbedGuids, setGrabbedGuids] = useState<Set<string>>(() => new Set());
+  // Shown on the card that failed: the list is scrolled to it, so a message at the top would be out of sight.
+  const [grabError, setGrabError] = useState<{ key: string; text: string } | null>(null);
+  const [matchPickerFor, setMatchPickerFor] = useState<R | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  /** Anchor for type-step expand scroll-into-view (SegmentRow + recommended). */
+  const typeExpandAnchorRef = useRef<HTMLDivElement>(null);
+  /** Anchor for expanded ReleaseCard (Download actions) scroll-into-view. */
+  const releaseExpandAnchorRef = useRef<HTMLDivElement>(null);
+  /** scrollTop of type list before expand; restored on collapse. */
+  const typeListScrollTopRef = useRef<number | null>(null);
+
+  // Sheet animation
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [dismissing, setDismissing] = useState(false);
+  const [entered, setEntered] = useState(false);
+
+  useEffect(() => {
+    requestAnimationFrame(() => setEntered(true));
+  }, []);
+
+  // ESC to close
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        handleDismiss();
+      }
+    }
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
+  }, [onClose]);
+
+  // Plain-text Override search: skip the steps; one flat list.
+  const flatOverride = !!indexerQuery;
+
+  // When override toggles, reset wizard selection (flat list owns the UI).
+  useEffect(() => {
+    setSelectedScope(null);
+    setSelectedResolution(null);
+    setSelectedType(null);
+    setExpandedGuid(null);
+    if (flatOverride) {
+      setSortMode('date');
+      setStep('results');
+    } else {
+      setSortMode('seeders');
+      setStep(firstStep);
+    }
+  }, [flatOverride, firstStep]);
+
+  // Override flat list (every release, no scope) — fixed newest-first (age), then seeders.
+  const overrideFlatReleases = useMemo(() => [...releases].sort(byAge), [releases]);
+
+  const availableScopes = useMemo(() => scopes?.options(releases) ?? [], [releases, scopes]);
+  // Everything downstream (resolution/type/results) works on the scoped subset.
+  const scopedReleases = useMemo(
+    () => scopes?.filter(releases, selectedScope) ?? releases,
+    [releases, selectedScope, scopes],
+  );
+
+  // Auto-advance: if there's only one scope (or none to choose), skip the step.
+  useEffect(() => {
+    if (flatOverride) return;
+    if (!loading && !error && step === 'scope' && availableScopes.length <= 1) {
+      if (availableScopes.length === 1) setSelectedScope(availableScopes[0]!.key);
+      setStep('resolution');
+    }
+  }, [loading, error, step, availableScopes, flatOverride]);
+
+  // Available resolutions, highest → lowest (Unknown last).
+  const availableQualities = useMemo(
+    () => orderResolutions(scopedReleases.map(r => r.resolution)),
+    [scopedReleases],
+  );
+
+  // Available types for selected resolution (curated order).
+  const availableSourceTypes = useMemo(() => {
+    if (!selectedResolution) return [];
+    const filtered = scopedReleases.filter(r => r.resolution === selectedResolution);
+    return orderSourceTypes(filtered.map(r => r.sourceType));
+  }, [scopedReleases, selectedResolution]);
+
+  // Auto-advance: if only 1 resolution, skip step 1 (not in override flat mode)
+  useEffect(() => {
+    if (flatOverride) return;
+    if (!loading && !error && scopedReleases.length > 0 && step === 'resolution') {
+      if (availableQualities.length === 1) {
+        setSelectedResolution(availableQualities[0]!);
+        setStep('type');
+      }
+    }
+  }, [loading, error, scopedReleases, availableQualities, step]);
+
+  // Auto-expand: if only 1 type, expand recommended under that pill (stay on type step)
+  useEffect(() => {
+    if (flatOverride) return;
+    if (step === 'type' && availableSourceTypes.length === 1 && !selectedType) {
+      setSelectedType(availableSourceTypes[0]!);
+    }
+  }, [step, availableSourceTypes, selectedType]);
+
+  // See-all list for one type — recommended pinned, seeders desc (no tracker-pill chrome).
+  const filteredReleases = useMemo(() => {
+    if (!selectedResolution || !selectedType) return [];
+    let result = scopedReleases.filter(
+      (r) => r.resolution === selectedResolution && r.sourceType === selectedType,
+    );
+    if (sortMode === 'date') {
+      result = [...result].sort(byAge);
+    } else {
+      result = [...result].sort((a, b) => b.seeders - a.seeders);
+    }
+    const recommended = pickBestInGroup(result);
+    return pinRecommendedFirst(result, recommended);
+  }, [scopedReleases, selectedResolution, selectedType, sortMode]);
+
+  const seeAllRecommended = useMemo(
+    () => pickBestInGroup(filteredReleases),
+    [filteredReleases],
+  );
+
+  // Counts per resolution
+  const qualityCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of scopedReleases) {
+      counts[r.resolution] = (counts[r.resolution] ?? 0) + 1;
+    }
+    return counts;
+  }, [scopedReleases]);
+
+  // Counts per type (for selected resolution)
+  const sourceTypeCounts = useMemo(() => {
+    const filtered = selectedResolution
+      ? scopedReleases.filter(r => r.resolution === selectedResolution)
+      : scopedReleases;
+    const counts: Record<string, number> = {};
+    for (const r of filtered) {
+      counts[r.sourceType] = (counts[r.sourceType] ?? 0) + 1;
+    }
+    return counts;
+  }, [scopedReleases, selectedResolution]);
+
+  // Guards against a rapid double-tap firing two grab POSTs before re-render.
+  const grabInFlightRef = useRef(false);
+
+  // Grab-to-library with an explicit identity (used directly, or after the picker).
+  const runLibraryGrab = useCallback(async (
+    release: R,
+    identity: { tmdbId?: number; title: string; year: number | null },
+  ) => {
+    if (grabInFlightRef.current) return;
+    grabInFlightRef.current = true;
+    const rk = releaseKey(release);
+    setGrabbingGuid(rk);
+    setGrabError(null);
+    try {
+      const result = await grabToLibrary({
+        downloadUrl: release.downloadUrl ?? '',
+        torrentName: release.title,
+        tmdbId: identity.tmdbId,
+        mediaType,
+        title: identity.title,
+        year: identity.year,
+        ...grabTarget,
+      });
+      if (result.success) {
+        setGrabbedGuids(prev => new Set(prev).add(rk));
+        setMatchPickerFor(null);
+        if (onGrabbed) setTimeout(() => onGrabbed(), 600);
+        return;
+      }
+      setGrabError({ key: rk, text: result.error || 'Failed to add download' });
+    } finally {
+      setGrabbingGuid(null);
+      grabInFlightRef.current = false;
+    }
+  }, [onGrabbed, mediaType, grabTarget]);
+
+  const handleGrab = useCallback(async (release: R) => {
+    if (grabInFlightRef.current) return;
+    const disabled = grabDisabledReason(release);
+    if (disabled) { setGrabError({ key: releaseKey(release), text: disabled }); return; }
+
+    // No confident identity → confirm the match first (no POST yet).
+    // Keep modal media identity for rename — only open picker when missing.
+    if (!grabContext.tmdbId) {
+      setGrabError(null);
+      setMatchPickerFor(release);
+      return;
+    }
+    await runLibraryGrab(release, grabContext);
+  }, [grabContext, runLibraryGrab]);
+
+  const handleSelectType = useCallback((t: string) => {
+    setSelectedType(prev => {
+      if (prev === t) return null; // collapse — restore scroll in layout effect
+      // Save list orientation only when expanding from collapsed (not type→type switch).
+      if (prev == null && scrollRef.current) {
+        typeListScrollTopRef.current = scrollRef.current.scrollTop;
+      }
+      return t;
+    });
+  }, []);
+
+  // Type-step: pin expanded type block to top of inner scroller (recommended + See all
+  // fully below); restore saved scrollTop on collapse. Sheet chrome stays fixed.
+  useLayoutEffect(() => {
+    if (step !== 'type') {
+      // Leaving type step — drop pending restore so it cannot apply on a later visit.
+      typeListScrollTopRef.current = null;
+      return;
+    }
+    const container = scrollRef.current;
+    if (!container) return;
+    if (selectedType) {
+      const anchor = typeExpandAnchorRef.current;
+      if (anchor) scrollChildIntoContainer(container, anchor, 'start', 20);
+    } else if (typeListScrollTopRef.current != null) {
+      container.scrollTop = typeListScrollTopRef.current;
+      typeListScrollTopRef.current = null;
+    }
+  }, [selectedType, step]);
+
+  // When recommended/results ReleaseCard expands, jump so Download clears the clip.
+  useLayoutEffect(() => {
+    if (!expandedGuid) return;
+    if (!flatOverride && step !== 'type' && step !== 'results') return;
+    const container = scrollRef.current;
+    if (!container) return;
+    if (!flatOverride && step === 'type') {
+      const anchor = typeExpandAnchorRef.current;
+      if (anchor) scrollChildIntoContainer(container, anchor, 'start', 20);
+    } else {
+      const anchor = releaseExpandAnchorRef.current;
+      if (anchor) scrollChildIntoContainer(container, anchor, 'nearest', 20);
+    }
+  }, [expandedGuid, step, flatOverride]);
+
+  const handleToggleExpand = useCallback((guid: string) => {
+    setExpandedGuid(prev => prev === guid ? null : guid);
+  }, []);
+
+  const handleDismiss = useCallback(() => {
+    setDismissing(true);
+    setTimeout(onClose, 250);
+  }, [onClose]);
+
+  const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, nested: true });
+
+  const noSources = !loading && !error && releases.length === 0;
+  const indexerConfigured = useIndexerConfigured();
+  useDownloadClientReady();   // re-render when qBit turns out to be missing
+  const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
+
+  return (
+    <>
+    <div className="luma-fullscreen luma-bleed"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-end',
+        background: entered && !dismissing ? 'rgba(0,0,0,0.4)' : 'transparent',
+        transition: 'background var(--m-dur-standard) var(--m-ease-standard)',
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleDismiss();
+      }}
+    >
+      <div className="luma-bleed-panel"
+        ref={sheetRef}
+        {...dragHandlers}
+        style={{
+          // scope+resolution+type(+expand) share fixed footprint so bottom sheet never jumps
+          height: (flatOverride || step === 'results') ? COMPACT_SOURCES_RESULTS_HEIGHT : COMPACT_SOURCES_WIZARD_HEIGHT,
+          maxHeight: COMPACT_SOURCES_SHEET_MAX_HEIGHT,
+          display: 'flex',
+          flexDirection: 'column',
+          background: 'var(--color-kiosk-black)',
+          borderRadius: '20px 20px 0 0',
+          overflow: 'hidden',
+          transform: `translateY(${sheetTranslate})`,
+          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
+          willChange: 'transform',
+        }}
+      >
+        {/* Sheet top chrome: type keeps back by pull tab; extra bottom pad vs resolution */}
+        {!flatOverride && step === 'type' ? (
+          <div
+            data-sheet-handle
+            style={{
+              position: 'relative',
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '12px 0 32px',
+              cursor: 'grab',
+            }}
+          >
+            {availableQualities.length > 1 && (
+              <div
+                style={{ position: 'absolute', left: 4, top: '50%', transform: 'translateY(-50%)', zIndex: 1 }}
+                onTouchStart={(e) => e.stopPropagation()}
+              >
+                <SourcesBack onClick={() => { setSelectedResolution(null); setSelectedType(null); setStep('resolution'); }} />
+              </div>
+            )}
+            <div style={{
+              width: '40px',
+              height: '5px',
+              borderRadius: '3px',
+              background: 'rgba(255,255,255,0.3)',
+            }} />
+          </div>
+        ) : (
+          <>
+            <div
+              data-sheet-handle
+              style={{
+                flexShrink: 0,
+                display: 'flex',
+                justifyContent: 'center',
+                padding: heading ? '12px 0 8px' : '12px 0 20px',
+                cursor: 'grab',
+              }}
+            >
+              <div style={{
+                width: '40px',
+                height: '5px',
+                borderRadius: '3px',
+                background: 'rgba(255,255,255,0.3)',
+              }} />
+            </div>
+            {heading && (
+              <div style={{ flexShrink: 0, padding: '0 20px 16px', textAlign: 'center' }}>
+                <span data-sources-title style={{
+                  display: 'block',
+                  maxWidth: '100%',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  fontSize: '15px',
+                  fontWeight: 600,
+                  color: 'rgba(255,255,255,0.5)',
+                }}>
+                  {heading}
+                </span>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Override chrome: enter via link when idle; hide entirely once active */}
+        {!flatOverride && (
+          <IndexerQueryOverride
+            mediaTitle={grabContext.title}
+            defaultQuery={seedQuery}
+            appliedQuery={indexerQuery}
+            onApply={onIndexerQueryApply}
+            onClear={onIndexerQueryClear}
+            disabled={loading}
+          />
+        )}
+
+        {/* Loading */}
+        {loading && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '24px', padding: '60px 0 80px' }}>
+            <div style={{
+              width: '56px', height: '56px',
+              border: '3px solid #2c2c2e', borderTopColor: 'rgba(255,255,255,0.7)',
+              borderRadius: '50%', animation: 'srcSpin 0.8s linear infinite',
+            }} />
+            <span style={{ fontSize: '16px', fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}>
+              Searching…
+            </span>
+            <style>{`
+              @keyframes srcSpin { to { transform: rotate(360deg) } }
+            `}</style>
+          </div>
+        )}
+
+        {/* Error */}
+        {!loading && error && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '60px 0 80px' }}>
+            <span style={{ fontSize: '15px', fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}>
+              {errorText}
+            </span>
+          </div>
+        )}
+
+        {/* No trackers (and no Prowlarr): a clean empty state */}
+        {noSources && indexerConfigured === false && (
+          <div data-sources-empty="" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '40px 24px 60px' }}>
+            <span style={{ fontSize: '17px', fontWeight: 600, color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
+              {NO_SOURCES}
+            </span>
+          </div>
+        )}
+
+        {/* No sources — prompt to add to watchlist */}
+        {noSources && indexerConfigured === true && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '40px 24px 60px', gap: '20px' }}>
+            {trackers.length > 0 ? <TrackerStatusNotice trackers={trackers} onRetry={onRetry} /> : (
+            <span style={{ fontSize: '17px', fontWeight: 600, color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
+              {NO_SOURCES}
+            </span>)}
+            {indexerQuery && (
+              <button
+                type="button"
+                onClick={onIndexerQueryClear}
+                style={{
+                  background: 'none', border: 'none', padding: '8px 12px',
+                  color: 'rgba(255,255,255,0.45)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+                }}
+              >
+                Clear override
+              </button>
+            )}
+            {onAddToWatchlist && (
+              <button
+                type="button"
+                data-testid="sources-add-watchlist"
+                onClick={() => {
+                  handleDismiss();
+                  setTimeout(() => onAddToWatchlist(), 280);
+                }}
+                style={{
+                  width: '100%',
+                  maxWidth: '300px',
+                  height: '56px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  borderRadius: '16px',
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  border: 'none',
+                  background: '#3b82f6',                  // v167 (Designer): the primary, as on detail
+                  color: '#ffffff',
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Add to watchlist
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* === TV: full season or one episode === */}
+        {!flatOverride && !loading && !error && releases.length > 0 && step === 'scope' && (
+          <div data-sources-scrollable style={stepScroller}>
+            <p style={stepHeading}>Full season or episode</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {availableScopes.map(s => (
+                <SegmentRow
+                  key={s.key}
+                  label={s.label}
+                  count={s.count}
+                  onClick={() => { setSelectedScope(s.key); setStep('resolution'); }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* === Resolution === */}
+        {!flatOverride && !loading && !error && releases.length > 0 && step === 'resolution' && (
+          <>
+            {scopes && (
+              <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-kiosk-black)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '8px' }}>
+                  <SourcesBack onClick={() => { setSelectedScope(null); setStep('scope'); }} />
+                  <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
+                    Select resolution
+                  </span>
+                  <div style={{ width: '32px', flexShrink: 0 }} />
+                </div>
+              </div>
+            )}
+            <div data-sources-scrollable style={stepScroller}>
+              {!scopes && <p style={stepHeading}>Select resolution</p>}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {availableQualities.map(q => (
+                  <SegmentRow
+                    key={q}
+                    label={displayResolution(q)}
+                    count={qualityCounts[q] ?? 0}
+                    onClick={() => { setSelectedResolution(q); setSelectedType(null); setStep('type'); }}
+                  />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* === Type pills with inline recommended expand === */}
+        {!flatOverride && !loading && !error && releases.length > 0 && step === 'type' && (
+          <>
+          <div
+            ref={scrollRef}
+            data-sources-scrollable
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              WebkitOverflowScrolling: 'touch',
+              touchAction: 'pan-y',
+              padding: '16px 20px 60px',
+            }}
+          >
+            <p style={{ fontSize: '15px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: '0 0 20px' }}>
+              Select type
+            </p>
+            {mediaType === 'tv' && <TrackerStatusLine trackers={trackers} />}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {availableSourceTypes.map(t => {
+                const open = selectedType === t;
+                const bucket = scopedReleases.filter(r => r.resolution === selectedResolution && r.sourceType === t);
+                const rec = open ? pickBestInGroup(bucket) : null;
+                return (
+                  <div key={t} ref={open ? typeExpandAnchorRef : undefined}>
+                    <SegmentRow
+                      label={t}
+                      count={sourceTypeCounts[t] ?? 0}
+                      onClick={() => handleSelectType(t)}
+                    />
+                    {open && rec && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px', padding: '0 2px' }}>
+                        <div ref={expandedGuid === releaseKey(rec) ? releaseExpandAnchorRef : undefined}>
+                        <ReleaseCard
+                          release={rec}
+                          index={0}
+                          expanded={expandedGuid === releaseKey(rec)}
+                          grabbing={grabbingGuid === releaseKey(rec)}
+                          grabbed={grabbedGuids.has(releaseKey(rec))}
+                          error={grabError?.key === releaseKey(rec) ? grabError.text : null}
+                          onToggle={handleToggleExpand}
+                          onGrab={handleGrab}
+                          recommended
+                        />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 4px' }}>
+                          {bucket.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => setStep('results')}
+                              style={{
+                                display: 'inline-flex', alignItems: 'center', gap: '4px',
+                                padding: 0, border: 'none', background: 'transparent',
+                                color: 'rgba(255,255,255,0.4)', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
+                              }}
+                            >
+                              See all {bucket.length}
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="9 18 15 12 9 6" />
+                              </svg>
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '12px', color: 'rgba(255,255,255,0.35)' }}>{sourcesCount(bucket.length)}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          </>
+        )}
+
+        {/* === See-all results for one type === */}
+        {!flatOverride && !loading && !error && releases.length > 0 && step === 'results' && (
+          <>
+            <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-kiosk-black)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '8px' }}>
+                <SourcesBack onClick={() => setStep('type')} />
+                <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
+                  {displayResolution(selectedResolution || '')} · {selectedType}
+                </span>
+                <div style={{ position: 'relative', flexShrink: 0 }}>
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as 'seeders' | 'date')}
+                    style={{
+                      appearance: 'none',
+                      WebkitAppearance: 'none',
+                      height: '42px',
+                      padding: '0 34px 0 14px',
+                      borderRadius: '10px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      background: '#1c1c1e',
+                      border: '1px solid #2c2c2e',
+                      color: '#fff',
+                      cursor: 'pointer',
+                      outline: 'none',
+                    }}
+                  >
+                    <option value="seeders">Seeders</option>
+                    <option value="date">Date</option>
+                  </select>
+                  <svg
+                    width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)"
+                    strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <div
+              ref={scrollRef}
+              data-sources-scrollable
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                WebkitOverflowScrolling: 'touch',
+                touchAction: 'pan-y',
+                padding: '4px 12px 32px',
+              }}
+            >
+              {filteredReleases.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'rgba(255,255,255,0.3)', fontSize: '14px' }}>
+                  No matches for current filters
+                </div>
+              )}
+              {filteredReleases.map((release, i) => {
+                const rk = releaseKey(release);
+                return (
+                <div key={rk || i} ref={expandedGuid === rk ? releaseExpandAnchorRef : undefined}>
+                <ReleaseCard
+                  release={release}
+                  index={i}
+                  expanded={expandedGuid === rk}
+                  grabbing={grabbingGuid === rk}
+                  grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
+                  onToggle={handleToggleExpand}
+                  onGrab={handleGrab}
+                  recommended={!!seeAllRecommended && isSameRelease(release, seeAllRecommended)}
+                />
+                </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {/* === Override: results-only flat list (date newest first; no chrome) === */}
+        {flatOverride && !loading && !error && releases.length > 0 && (
+          <>
+            <div
+              ref={scrollRef}
+              data-sources-scrollable
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                overflowX: 'hidden',
+                WebkitOverflowScrolling: 'touch',
+                touchAction: 'pan-y',
+                padding: '4px 12px 32px',
+              }}
+            >
+              {overrideFlatReleases.map((release, i) => {
+                const rk = releaseKey(release);
+                return (
+                <div key={rk || i} ref={expandedGuid === rk ? releaseExpandAnchorRef : undefined}>
+                <ReleaseCard
+                  release={release}
+                  index={i}
+                  expanded={expandedGuid === rk}
+                  grabbing={grabbingGuid === rk}
+                  grabbed={grabbedGuids.has(rk)}
+                  error={grabError?.key === rk ? grabError.text : null}
+                  onToggle={handleToggleExpand}
+                  onGrab={handleGrab}
+                />
+                </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+
+    {/* Manual match picker — blocks grab until an identity is confirmed */}
+    {matchPickerFor && (
+      <ManualMatchPicker
+        initialQuery={grabContext.title || matchPickerFor.title}
+        mediaType={mediaType}
+        onCancel={() => setMatchPickerFor(null)}
+        onSelect={(m) => runLibraryGrab(matchPickerFor, { tmdbId: m.tmdb_id, title: m.title, year: m.year })}
+      />
+    )}
+    </>
+  );
+}

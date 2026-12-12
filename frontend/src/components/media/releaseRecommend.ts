@@ -37,7 +37,7 @@ const STANDARD_SOURCE_BLOB_RE = /\b(?:WEB[ -]?DL|WEBDL|WEB[ -]?RIP|WEBRIP|BLU[ -
 const X265_RE = /x\.?\s?265|h\.?\s?265|hevc/i;
 const IPT_RE = /(^|[^A-Z0-9])(IPT|IPTORRENTS)($|[^A-Z0-9])/i;
 
-/** Stable identity — same fallback chain as SourcesPanel releaseKey. */
+/** Stable identity (the same for grab, open and recommended state): indexer rows can have an empty guid. */
 export function releaseKey(r: ReleaseLike): string {
   return r.guid || r.downloadUrl || r.infoHash || r.title;
 }

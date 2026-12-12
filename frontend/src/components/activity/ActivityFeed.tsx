@@ -9,7 +9,7 @@
  * (the sheet scrolls).
  */
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
-import { getBadgeColor } from '@/components/media/TvDetailModal/tvSourcesUtils';
+import { NEUTRAL_GLASS } from '@/components/media/chipGlass';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { openModalForItem } from '@/utils/modalNavigation';
 import { posterUrl } from '@/utils/image';
@@ -421,7 +421,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
       </div>
       <div className="space-y-3">
         {active.map((dl, i) => {
-          const c = dl.tracker ? getBadgeColor(dl.tracker) : null;
+          const c = dl.tracker ? NEUTRAL_GLASS : null;
           const pct = Math.round(dl.progress * 100);
           const stalled = dl.status === 'stalled';
           const importing = dl.status === 'importing';
@@ -612,7 +612,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
       {!embedded && trackers.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '14px' }}>
           {trackers.map((name) => {
-            const c = getBadgeColor(name);
+            const c = NEUTRAL_GLASS;
             return (
               <span
                 key={name}
@@ -633,7 +633,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
       )}
       <div className={listClass} style={listStyle}>
         {entries.map((entry, i) => {
-          const c = entry.tracker ? getBadgeColor(entry.tracker) : null;
+          const c = entry.tracker ? NEUTRAL_GLASS : null;
           return (
             <div
               key={`${entry.tmdbId ?? entry.title}-${i}`}

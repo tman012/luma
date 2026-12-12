@@ -130,7 +130,7 @@ def test_tv_sources_open_without_a_tvdb_id():
 
 
 def test_zero_trackers_empty_state_is_clean():
-    for f in ['components/media/MovieDetailModal/SourcesPanel.tsx', 'components/media/TvDetailModal/TvSourcesPanel.tsx']:
+    for f in ['components/media/PhoneSourcesSheet.tsx']:   # the phone sheet, movies and TV
         src = _read(f)
         i = src.index('noSources && indexerConfigured === false')
         block = src[i:src.index(')}', i)]
@@ -144,11 +144,12 @@ def test_sources_panels_use_the_kiosk_theme():
     glow = _read('components/start/StartUI.tsx')
     assert "export const START_GLOW = 'radial-gradient(" in glow
     assert 'background: START_GLOW' in glow
-    for rel in ('components/media/MovieDetailModal/SourcesPanel.tsx',
+    for rel in ('components/media/PhoneSourcesSheet.tsx',
                 'components/media/TvDetailModal/TvSourcesPanel.tsx'):
         src = _read(rel)
-        assert "expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'" in src
-        if 'TvDetailModal' in rel:                                  # it also has the desktop card
+        if 'PhoneSourcesSheet' in rel:
+            assert "expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'" in src
+        else:                                                       # the desktop card
             assert "linear-gradient(rgba(255,255,255,0.06), rgba(255,255,255,0.06)), #111318" in src  # v325: MOTION.md §7 #12, #111318 (was #15102a)
             assert "border: '1px solid rgba(255,255,255,0.08)'" in src
             assert '...srcPrimaryBtn' in src

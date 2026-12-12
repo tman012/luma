@@ -9,7 +9,7 @@ import { ManualMatchPicker, MATCH_PICKER_Z } from '@/components/media/ManualMatc
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 const SOURCES_FILES = [
   'components/media/MovieDetailModal/ExpandedLayout.tsx',
-  'components/media/MovieDetailModal/SourcesPanel.tsx',
+  'components/media/PhoneSourcesSheet.tsx',
   'components/media/TvDetailModal/TvSourcesPanel.tsx',
   'components/media/sourcesShared.tsx',
 ];
@@ -31,7 +31,7 @@ describe('Sources copy', () => {
   });
   it('empty state reads "No sources"', () => expect(NO_SOURCES).toBe('No sources'));
   it('SegmentRow says "1 source" on a glass row', () => {
-    const { container } = render(<SegmentRow label="4K" count={1} releases={[]} colorFor={() => ({ bg: '', text: '' }) as never} onClick={() => {}} />);
+    const { container } = render(<SegmentRow label="4K" count={1} releases={[]} onClick={() => {}} />);
     const row = container.querySelector('[data-source-row]') as HTMLElement;
     expect(row.textContent).toContain('1 source');
     expect(row.textContent).not.toContain('1 sources');
@@ -60,7 +60,7 @@ describe('desktop Sources (Expanded) is navy', () => {
     expect(srcCancelBtn.border).toBe('1px solid rgba(255,255,255,0.12)');
   });
   it('TV and phone Cancel are glass too', () => {
-    for (const p of ['components/media/MovieDetailModal/SourcesPanel.tsx', 'components/media/TvDetailModal/TvSourcesPanel.tsx']) {
+    for (const p of ['components/media/PhoneSourcesSheet.tsx', 'components/media/TvDetailModal/TvSourcesPanel.tsx']) {
       expect(read(p)).not.toContain("'1px solid #777'");
     }
   });
@@ -112,12 +112,10 @@ describe('Designer pass 2', () => {
   });
   it('TV scope label and heading are sentence case', () => {
     expect(read('components/media/TvDetailModal/tvSourcesUtils.ts')).toContain("label: 'Full season'");
-    expect(read('components/media/TvDetailModal/TvSourcesPanel.tsx')).toContain('Full season or episode');
+    expect(read('components/media/PhoneSourcesSheet.tsx')).toContain('Full season or episode');
   });
   it('phone Searching uses the ellipsis character', () => {
-    for (const p of ['components/media/MovieDetailModal/SourcesPanel.tsx', 'components/media/TvDetailModal/TvSourcesPanel.tsx']) {
-      expect(read(p)).toContain('Searching\u2026');
-    }
+    expect(read('components/media/PhoneSourcesSheet.tsx')).toContain('Searching\u2026');
   });
 });
 

@@ -62,8 +62,8 @@ describe('per-tracker status instead of the empty state (PM 1)', () => {
 
   it.each([
     ['components/media/MovieDetailModal/ExpandedLayout.tsx', 1],
-    ['components/media/MovieDetailModal/SourcesPanel.tsx', 1],
-    ['components/media/TvDetailModal/TvSourcesPanel.tsx', 2],
+    ['components/media/PhoneSourcesSheet.tsx', 1],
+    ['components/media/TvDetailModal/TvSourcesPanel.tsx', 1],
   ])('%s shows the status on every empty state', (p, n) => {
     expect(read(p).split('<TrackerStatusNotice').length - 1).toBe(n);
   });
@@ -88,9 +88,9 @@ describe('phone TV list, partial failure (Designer)', () => {
   });
 
   it('the "Select type" heading stays, with the status line right under it', () => {
-    const src = read('components/media/TvDetailModal/TvSourcesPanel.tsx');
+    const src = read('components/media/PhoneSourcesSheet.tsx');
     const at = src.indexOf('Select type');
     const after = src.slice(at, at + 200);
-    expect(after).toMatch(/^Select type\s*<\/p>\s*<TrackerStatusLine trackers=\{trackers\} \/>/);
+    expect(after).toMatch(/^Select type\s*<\/p>\s*\{mediaType === 'tv' && <TrackerStatusLine trackers=\{trackers\} \/>/);
   });
 });

@@ -10,6 +10,7 @@
  * TvProcessedRelease (TV) satisfy them.
  */
 
+import { NEUTRAL_GLASS } from './chipGlass';
 import { SRC_ROW_BG, sourcesCount } from './sourcesTheme';
 import { isDownloadClientReady } from '@/services/sourcesAvailability';
 import { useState, useEffect, useRef } from 'react';
@@ -110,6 +111,46 @@ export function sortTrackerTopsFirst<T extends SeedRow>(releases: T[]): T[] {
   return [...topList, ...rest];
 }
 
+export interface SourceTypeGroup<R> {
+  type: string;
+  items: R[];
+}
+
+export interface QualitySegment<R> {
+  quality: string;
+  totalCount: number;
+  sourceTypes: SourceTypeGroup<R>[];
+}
+
+/** Releases by resolution (highest first), then source type, seeders first within each. */
+export function buildQualityGroups<R extends { resolution: string; sourceType: string; seeders: number }>(releases: R[]): QualitySegment<R>[] {
+  const grouped: Record<string, Record<string, R[]>> = {};
+  for (const r of releases) {
+    if (!grouped[r.resolution]) grouped[r.resolution] = {};
+    if (!grouped[r.resolution]![r.sourceType]) grouped[r.resolution]![r.sourceType] = [];
+    grouped[r.resolution]![r.sourceType]!.push(r);
+  }
+  const sourceTypeOrder = SOURCE_TYPE_SEGMENT_ORDER;
+  const sortedQualities = orderResolutions(Object.keys(grouped));
+  return sortedQualities.map((quality) => {
+    const sourceTypes = grouped[quality]!;
+    const sortedTypes = Object.keys(sourceTypes).sort((a, b) => {
+      const aIdx = sourceTypeOrder.indexOf(a);
+      const bIdx = sourceTypeOrder.indexOf(b);
+      return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
+    });
+    const totalCount = Object.values(sourceTypes).reduce((sum, arr) => sum + arr.length, 0);
+    return {
+      quality,
+      totalCount,
+      sourceTypes: sortedTypes.map((type) => ({
+        type,
+        items: sourceTypes[type]!.sort((a, b) => b.seeders - a.seeders),
+      })),
+    };
+  });
+}
+
 /** Minimal shape the shared helpers read off a release row. */
 export interface ReleaseLike {
   rejected?: boolean;
@@ -124,15 +165,10 @@ export interface MediaGrabContext {
   year: number | null;
 }
 
-/** Back-compat alias — the movie panel referred to this as MovieGrabContext. */
-export type MovieGrabContext = MediaGrabContext;
-
 // ---------------------------------------------------------------------------
 // Tracker top-seeder preview pills (shown on segment tiles so you can judge
 // seed health per tracker WITHOUT drilling into the segment and backing out).
 // ---------------------------------------------------------------------------
-
-type BadgeColor = { bg: string; fg: string; border: string };
 
 /** Minimal shape needed to compute the top seeder per tracker. */
 export interface SeedRow {
@@ -160,18 +196,13 @@ export function topSeedersByTracker(releases: SeedRow[]): { indexer: string; see
 
 /** Row of mini pills: one per tracker, showing that tracker's best seed count
  *  within the given release set. Nothing renders when there are no releases. */
-export function TrackerSeedPills({ releases, colorFor, max = 6, align = 'flex-start' }: {
-  releases: SeedRow[];
-  colorFor: (indexer: string) => BadgeColor;
-  max?: number;
-  align?: 'flex-start' | 'center';
-}) {
-  const top = topSeedersByTracker(releases).slice(0, max);
+function TrackerSeedPills({ releases }: { releases: SeedRow[] }) {
+  const top = topSeedersByTracker(releases).slice(0, 6);
   if (top.length === 0) return null;
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: align }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-start' }}>
       {top.map(({ indexer, seeders }) => {
-        const c = colorFor(indexer);
+        const c = NEUTRAL_GLASS;
         return (
           <span
             key={indexer}
@@ -195,16 +226,14 @@ export function TrackerSeedPills({ releases, colorFor, max = 6, align = 'flex-st
   );
 }
 
-/** Full-width compact wizard row: label + source count, optionally with the
- *  tracker top-seeder pills (shown at the type level, hidden at the broad
- *  resolution level where a count is enough). */
-export function SegmentRow({ label, count, releases, colorFor, onClick, showPills = true }: {
+/** Full-width wizard row: label + source count, with the tracker top-seeder
+ *  pills when *releases* are given (the type level; at the broad resolution
+ *  level a count is enough). */
+export function SegmentRow({ label, count, releases, onClick }: {
   label: string;
   count: number;
-  releases: SeedRow[];
-  colorFor: (indexer: string) => BadgeColor;
+  releases?: SeedRow[];
   onClick: () => void;
-  showPills?: boolean;
 }) {
   return (
     <button
@@ -223,7 +252,7 @@ export function SegmentRow({ label, count, releases, colorFor, onClick, showPill
         <span style={{ fontSize: '18px', fontWeight: 700 }}>{label}</span>
         <span style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}>{sourcesCount(count)}</span>
       </div>
-      {showPills && <TrackerSeedPills releases={releases} colorFor={colorFor} />}
+      {releases && <TrackerSeedPills releases={releases} />}
     </button>
   );
 }

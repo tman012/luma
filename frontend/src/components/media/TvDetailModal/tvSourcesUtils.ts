@@ -6,9 +6,7 @@
  */
 
 import type { TvProcessedRelease } from './useTvSourcesData';
-import { NEUTRAL_GLASS, type ChipColor } from '@/components/media/chipGlass';
 import type { SonarrStatus } from '@/services/sonarrApi';
-import { SOURCE_TYPE_SEGMENT_ORDER, orderResolutions } from '@/components/media/sourcesShared';
 
 /** Whether a given season is currently monitored. */
 export function isSeasonMonitored(
@@ -18,31 +16,6 @@ export function isSeasonMonitored(
   const seasons = sonarrStatus?.series?.seasons;
   if (!seasons) return false;
   return seasons.some((s) => s.seasonNumber === seasonNumber && s.monitored);
-}
-
-// ---------------------------------------------------------------------------
-// Tracker chips: neutral glass for every tracker (v173, Designer)
-// ---------------------------------------------------------------------------
-
-export type BadgeColor = ChipColor;
-
-export function getBadgeColor(_indexer: string): BadgeColor {
-  return NEUTRAL_GLASS;
-}
-
-// ---------------------------------------------------------------------------
-// Quality grouping types
-// ---------------------------------------------------------------------------
-
-export interface SourceTypeGroup {
-  type: string;
-  items: TvProcessedRelease[];
-}
-
-export interface QualitySegment {
-  quality: string;
-  totalCount: number;
-  sourceTypes: SourceTypeGroup[];
 }
 
 // ---------------------------------------------------------------------------
@@ -86,36 +59,4 @@ export function filterByScope(releases: TvProcessedRelease[], scopeKey: string |
   if (scopeKey === 'season') return releases.filter((r) => r.packType === 'season');
   const ep = parseInt(scopeKey.slice(1), 10);
   return releases.filter((r) => r.packType === 'episode' && r.packEpisode === ep);
-}
-
-// ---------------------------------------------------------------------------
-// Grouping
-// ---------------------------------------------------------------------------
-
-export function buildQualityGroups(releases: TvProcessedRelease[]): QualitySegment[] {
-  const grouped: Record<string, Record<string, TvProcessedRelease[]>> = {};
-  for (const r of releases) {
-    if (!grouped[r.resolution]) grouped[r.resolution] = {};
-    if (!grouped[r.resolution]![r.sourceType]) grouped[r.resolution]![r.sourceType] = [];
-    grouped[r.resolution]![r.sourceType]!.push(r);
-  }
-  const sourceTypeOrder = SOURCE_TYPE_SEGMENT_ORDER;
-  const sortedQualities = orderResolutions(Object.keys(grouped));
-  return sortedQualities.map((quality) => {
-    const sourceTypes = grouped[quality]!;
-    const sortedTypes = Object.keys(sourceTypes).sort((a, b) => {
-      const aIdx = sourceTypeOrder.indexOf(a);
-      const bIdx = sourceTypeOrder.indexOf(b);
-      return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
-    });
-    const totalCount = Object.values(sourceTypes).reduce((sum, arr) => sum + arr.length, 0);
-    return {
-      quality,
-      totalCount,
-      sourceTypes: sortedTypes.map((type) => ({
-        type,
-        items: sourceTypes[type]!.sort((a, b) => b.seeders - a.seeders),
-      })),
-    };
-  });
 }

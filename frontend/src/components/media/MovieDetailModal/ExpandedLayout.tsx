@@ -24,13 +24,10 @@ import { useRatingsSettle } from '@/hooks/useRatingsSettle';
 import { RatingsSettle } from '@/components/media/RatingsSettle';
 import { PlaybackModal } from '@/components/media/PlaybackModal';
 import { FullPlotModal } from './FullPlotModal';
-import {
-  type ProcessedRelease,
-  buildQualityGroups,
-  getBadgeColor,
-} from './sourcesUtils';
+import type { ProcessedRelease } from './sourcesUtils';
 import { useMovieSourcesData } from './useMovieSourcesData';
-import { SegmentRow, sortTrackerTopsFirst, grabDisabledReason, IndexerQueryOverride, sourceTypeLabel } from '@/components/media/sourcesShared';
+import { NEUTRAL_GLASS } from '@/components/media/chipGlass';
+import { SegmentRow, buildQualityGroups, sortTrackerTopsFirst, grabDisabledReason, IndexerQueryOverride, sourceTypeLabel } from '@/components/media/sourcesShared';
 import { fetchIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
 import { grabToLibrary } from '@/services/allSourcesApi';
 import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
@@ -1249,13 +1246,12 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                 {!sourcesLoading && !sourcesError && sourcesReleases.length > 0 && (() => {
                   // Level 4: Confirm download
                   if (srcConfirmTarget) {
-                    const badge = getBadgeColor(srcConfirmTarget.indexer);
                     const ageDays = srcConfirmTarget.age != null ? Math.round(srcConfirmTarget.age) : null;
                     return (
                       <div data-sources-confirm="" style={{ textAlign: 'center', ...srcConfirmCard, padding: '36px', width: '520px', maxWidth: '90%', margin: '0 auto' }}>
                         <span style={{
                           display: 'inline-block', padding: '8px 20px', borderRadius: '12px', fontSize: '20px', fontWeight: 700,
-                          background: badge.bg, color: badge.fg, border: `1px solid ${badge.border}`, marginBottom: '16px',
+                          background: NEUTRAL_GLASS.bg, color: NEUTRAL_GLASS.fg, border: `1px solid ${NEUTRAL_GLASS.border}`, marginBottom: '16px',
                         }}>{srcConfirmTarget.indexer}</span>
                         <p style={{ fontSize: '22px', color: 'rgba(255,255,255,0.9)', lineHeight: 1.5, wordBreak: 'break-word', margin: '0 0 20px' }}>
                           {srcConfirmTarget.title}
@@ -1316,11 +1312,10 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                               All
                             </button>
                             {srcUniqueIndexers.map(indexer => {
-                              const iBadge = getBadgeColor(indexer);
                               const active = srcIndexerFilter === indexer;
                               return (
                                 <button key={indexer} type="button" onClick={() => setSrcIndexerFilter(indexer)}
-                                  style={{ padding: '6px 16px', borderRadius: '20px', cursor: 'pointer', fontSize: '16px', fontWeight: 600, background: iBadge.fg, color: '#000', border: active ? '2px solid #fff' : '1px solid transparent' }}>
+                                  style={{ padding: '6px 16px', borderRadius: '20px', cursor: 'pointer', fontSize: '16px', fontWeight: 600, background: NEUTRAL_GLASS.fg, color: '#000', border: active ? '2px solid #fff' : '1px solid transparent' }}>
                                   {indexer}
                                 </button>
                               );
@@ -1329,13 +1324,12 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                         )}
                         <div data-scroll-container className="luma-scroll-y" style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y', ...srcAbove }}>
                           {srcFilteredReleases.map((release, i) => {
-                            const rBadge = getBadgeColor(release.indexer);
                             const ageDays = release.age != null ? Math.round(release.age) : null;
                             return (
                               <div key={release.guid || i} role="button" data-source-row="" onClick={() => { setSrcConfirmTarget(release); setSrcGrabError(null); }}
                                 style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '18px 24px', background: SRC_ROW_BG, border: '1px solid rgba(255,255,255,0.08)', borderRadius: '14px', cursor: 'pointer', transition: 'background var(--m-dur-hover) var(--m-ease-standard)', ...srcAbove }}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                  <span style={{ display: 'inline-block', padding: '4px 12px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, alignSelf: 'flex-start', background: rBadge.bg, color: rBadge.fg, border: `1px solid ${rBadge.border}` }}>
+                                  <span style={{ display: 'inline-block', padding: '4px 12px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, alignSelf: 'flex-start', background: NEUTRAL_GLASS.bg, color: NEUTRAL_GLASS.fg, border: `1px solid ${NEUTRAL_GLASS.border}` }}>
                                     {release.indexer}
                                   </span>
                                   <span style={{ fontSize: '16px', fontWeight: 500, color: '#fff', wordBreak: 'break-word', lineHeight: 1.4 }}>
@@ -1371,7 +1365,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                             label={sourceTypeLabel(st.type)}
                             count={st.items.length}
                             releases={st.items}
-                            colorFor={getBadgeColor}
                             onClick={() => setSrcSourceType(st.type)}
                           />
                         ))}
@@ -1389,9 +1382,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                             key={group.quality}
                             label={group.quality}
                             count={group.totalCount}
-                            releases={[]}
-                            colorFor={getBadgeColor}
-                            showPills={false}
                             onClick={() => setSrcQuality(group.quality)}
                           />
                         ))}
