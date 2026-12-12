@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import calendar
 import copy
-import json
 import logging
 import os
 import re
@@ -107,19 +106,11 @@ def lock() -> threading.RLock:
 
 
 def load() -> Dict[str, Any]:
-    """The store, normalized. A missing or unreadable file reads as empty
-    (an unreadable one is quarantined, never trusted)."""
+    """The store, normalized. A missing or damaged file reads as empty (a damaged
+    one is quarantined, never trusted); one that can't be read right now raises."""
     p = store_path()
     with _lock:
-        try:
-            raw = json.loads(p.read_text())
-        except FileNotFoundError:
-            return empty()
-        except (OSError, ValueError) as e:
-            logger.error('Library paths store unreadable (%s); starting empty', type(e).__name__)
-            _paths.quarantine(p, 'unreadable', logger)
-            return empty()
-        return _normalize(raw)
+        return _normalize(_paths.read_store(p, logger))
 
 
 def save(data: Dict[str, Any]) -> None:

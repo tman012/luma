@@ -26,6 +26,10 @@ class FakeSettings:
         self._settings = copy.deepcopy(data or {})
         self._lock = threading.RLock()
         self.saves = 0
+        self._reload = False
+
+    def _read_for_save(self):
+        return None                     # no file: edit() starts from the dict in memory
 
     def _save(self):
         self.saves += 1
@@ -38,6 +42,8 @@ class FakeSettings:
             cur = cur[k]
         return copy.deepcopy(cur)
 
+    edit = SettingsManager.edit
+    _find_room = staticmethod(SettingsManager._find_room)
     add_room = SettingsManager.add_room
     update_room = SettingsManager.update_room
     delete_room = SettingsManager.delete_room

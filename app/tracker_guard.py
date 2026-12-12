@@ -45,7 +45,6 @@ an hour (fail closed).
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
@@ -94,6 +93,7 @@ _KIND_RE = __import__('re').compile(r'^[ib](:[a-z]{1,16})?$')
 # that day's count, and those caps are a subset of the shared ones). Files
 # written by 78d7f1e with [ts, 'b:tv'] in `log` are read as both.
 FAIL_CLOSED_S = 3600
+UNREAD_PAUSE_S = 60
 MAX_COOLDOWN_S = 24 * 3600
 FILENAME = 'tracker_guard.json'
 _FAIL = 'fail_closed'
@@ -134,18 +134,21 @@ class TrackerGuard:
     def _load(self) -> None:
         if self._loaded:
             return
-        self._loaded = True
-        from app.paths import quarantine
+        from app.paths import read_store
+        existed = self.path.exists()
         try:
-            with open(self.path, encoding='utf-8') as fh:
-                raw = json.load(fh)
-            if not isinstance(raw, dict) or any(not isinstance(raw.get(k, {}), dict)
-                                                for k in ('log', 'buckets', 'cooldown', 'streak')):
-                raise ValueError('wrong shape')
-        except FileNotFoundError:
+            raw = read_store(self.path, logger, lambda r: isinstance(r, dict) and all(
+                isinstance(r.get(k, {}), dict) for k in ('log', 'buckets', 'cooldown', 'streak')))
+        except OSError as e:
+            # The counts are still in the file: no searches now, nothing saved over it, and the next call reads it again.
+            self.fail_closed_until = time.time() + UNREAD_PAUSE_S
+            logger.warning('Tracker guard state not readable now (%s): tracker searches wait', type(e).__name__)
             return
-        except (OSError, ValueError, UnicodeDecodeError) as e:
-            quarantine(self.path, f'unreadable: {type(e).__name__}', logger)
+        self._loaded = True
+        self.fail_closed_until = 0.0
+        if raw is None:
+            if not existed:
+                return
             self.fail_closed_until = time.time() + FAIL_CLOSED_S
             logger.error('Tracker guard state lost: tracker searches paused for %d min', FAIL_CLOSED_S // 60)
             self._save()
@@ -204,6 +207,8 @@ class TrackerGuard:
             self.fail_closed_until = min(fc, now + FAIL_CLOSED_S)
 
     def _save(self) -> None:
+        if not self._loaded:                             # the file holds counts this guard hasn't read
+            return
         from app.paths import atomic_write_json
         state = {
             'log': {str(k): v for k, v in self.log.items() if v},

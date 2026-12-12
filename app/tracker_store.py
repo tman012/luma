@@ -115,7 +115,6 @@ class TrackerStore:
         self._key_path = Path(key_path) if key_path else None
         self._lock = threading.RLock()
         self._data: Dict[str, Any] = {'version': 1, 'next_id': 1, 'trackers': []}
-        self._stamp: Optional[Tuple[int, ...]] = None
         self._fernet = None
 
     # ------------------------------------------------------------ files
@@ -149,24 +148,10 @@ class TrackerStore:
         full read: an mtime/size check can miss a same-size write within the
         filesystem's timestamp granularity. The file is small (at most
         MAX_TRACKERS records) and callers hold the file lock."""
-        import json
-        from app.paths import quarantine
-        try:
-            st = os.stat(self.path)
-        except FileNotFoundError:
+        from app.paths import read_store
+        raw = read_store(self.path, logger, lambda r: isinstance(r, dict) and isinstance(r.get('trackers'), list))
+        if raw is None:
             self._data = {'version': 1, 'next_id': 1, 'trackers': []}
-            self._stamp = None
-            return
-        stamp = (st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
-        try:
-            with open(self.path, encoding='utf-8') as fh:
-                raw = json.load(fh)
-            if not isinstance(raw, dict) or not isinstance(raw.get('trackers'), list):
-                raise ValueError('wrong shape')
-        except (OSError, ValueError, UnicodeDecodeError) as e:
-            quarantine(self.path, f'unreadable: {type(e).__name__}', logger)
-            self._data = {'version': 1, 'next_id': 1, 'trackers': []}
-            self._stamp = None
             return
         trackers = [t for t in raw['trackers'] if self._valid_record(t)]
         if len(trackers) != len(raw['trackers']):
@@ -177,7 +162,6 @@ class TrackerStore:
         if isinstance(next_id, bool) or not isinstance(next_id, int) or next_id <= top:
             next_id = top + 1
         self._data = {'version': 1, 'next_id': next_id, 'trackers': trackers}
-        self._stamp = stamp
 
     @staticmethod
     def _valid_record(t: Any) -> bool:
@@ -189,8 +173,6 @@ class TrackerStore:
     def _save(self) -> None:
         from app.paths import atomic_write_json
         atomic_write_json(self.path, self._data, mode=0o600)
-        st = os.stat(self.path)
-        self._stamp = (st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
 
     # ------------------------------------------------------------ crypto
 

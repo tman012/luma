@@ -627,14 +627,14 @@ def start_plex_server():
     with _first_account:
         if not needs_start():
             return jsonify({'error': 'Luma is already set up'}), 409
+        # Luma never opens local addresses: every request signs in. Saved first: if it can't be, no account is left
+        # behind that nobody can sign in to.
+        _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
         try:
             user = ua.create_user(_owner_name(ua, account.get('name')), secrets.token_urlsafe(24), is_admin=True,
                                   status='active', email=account.get('email') or None)
         except ValueError as e:
             return jsonify({'error': str(e)}), 409
-    from app import minimal
-    # Luma never opens local addresses: every request signs in.
-    _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
     plex_id = str(account.get('id') or '')
     st.update(server_name=server['name'], admin_via_start=True, completed=False, pin_set=False,
               password_set=False, owner_uid=user['id'], owner_plex_id=plex_id)
@@ -726,12 +726,11 @@ def start_skip():
     with _first_account:
         if not needs_start():
             return jsonify({'error': 'Luma is already set up'}), 409
+        _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
         try:
             user = ua.create_user(username, password, is_admin=True, status='active')
         except ValueError as e:
             return jsonify({'error': str(e)}), 400
-        from app import minimal
-        _cfg['settings'].update({'security': {'auth_required': 'enabled'}})
         st = {'admin_via_start': True, 'completed': False, 'pin_set': False, 'password_set': True,
               'owner_uid': user['id'], 'owner_plex_id': '', 'server_name': '', 'plex_skipped': True}
         _save_state(st)

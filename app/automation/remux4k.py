@@ -746,6 +746,8 @@ def run(kind: str = 'scheduled', now: Optional[float] = None) -> Dict[str, Any]:
     'preview' (no grabs, nothing recorded or marked tried)."""
     with _lock:
         if _run['running']:
+            if kind == 'preview':                       # the route marked it running before this thread started
+                _preview.update(running=False)
             return {'error': 'Already running'}
         _run.update(running=True, kind=kind)
     now = time.time() if now is None else now

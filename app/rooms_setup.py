@@ -431,13 +431,12 @@ def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:
             patch[k] = None
     if patch:
         s.update_room(room_id, patch)
-        with s._lock:                                   # drop the legacy flat keys once the room is nested
-            for r in s._settings.get('devices', {}).get('rooms', []):
+        with s.edit() as saved:                         # drop the legacy flat keys once the room is nested
+            for r in saved.get('devices', {}).get('rooms', []):
                 if isinstance(r, dict) and r.get('id') == room_id:
                     for k in ('ip', 'adb_port', 'type', 'plex_client_port'):
                         if k in r and r[k] is None:
                             del r[k]
-            s._save()
     if body.get('default') is True:
         _set_default(room_id)
     elif body.get('default') is False and default_room_id() == room_id:
@@ -447,10 +446,8 @@ def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:
 
 
 def _set_default(room_id: str) -> None:
-    s = _cfg['settings']
-    with s._lock:
-        s._settings.setdefault('devices', {})['defaultRoomId'] = room_id
-        s._save()
+    with _cfg['settings'].edit() as saved:
+        saved.setdefault('devices', {})['defaultRoomId'] = room_id
 
 
 def delete(room_id: str) -> bool:

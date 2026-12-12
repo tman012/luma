@@ -10,12 +10,12 @@ Phase 2.5: List-driven schemas for entities, rooms, and media paths.
 import os
 import json
 import copy
-import stat
 import logging
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -224,7 +224,7 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
         "trusted_proxies": {"type": "string",
                             "default": "127.0.0.1/32, ::1/128",
                             "sensitive": False,
-                            "description": "Reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are believed (comma-separated IPs or CIDRs). Default covers loopback and Docker bridges used when Caddy (host network) reverse_proxies to a published container port."},
+                            "description": "Reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are believed (comma-separated IPs or CIDRs). Default: this machine only (loopback)"},
         "hostnames": {"type": "string", "default": "", "sensitive": False,
                       "description": "Host names Luma is reached by besides IP addresses and localhost (comma-separated). Needed for no-sign-in LAN access by name and for a trusted proxy's X-Forwarded-Host"},
     },
@@ -507,8 +507,6 @@ ENV_VAR_MAP: Dict[str, str] = {
     "PLEX_URL":         "plex.url",
     "PLEX_TOKEN":       "plex.token",
     "PLEX_MACHINE_ID":  "plex.machine_id",
-    "PLEX_ACCOUNT_ID":  "plex.account_id",
-    "PLEX_DB":          "plex.db_remote_path",
     # qBittorrent
     "QBITTORRENT_URL":  "qbittorrent.url",
     "QBITTORRENT_USER": "qbittorrent.username",
@@ -1717,7 +1715,6 @@ def _minimal_gated(data: dict, dotted_path: str):
     gate = _MINIMAL_CONNECTOR_GATED.get(dotted_path)
     if not gate:
         return False, None
-    from app import minimal
     if _get_nested(data, gate[0], False) is not True:
         return True, gate[1]
     return False, None
@@ -1758,13 +1755,18 @@ class SettingsFile:
         return _get_nested(self._settings, dotted_path, default)
 
 
-class SettingsVeto(Exception):
-    """SettingsManager.update(veto=...) refused the write; ``answer`` is what
-    the veto returned (for a route, its error response)."""
+class SettingsSaveError(OSError):
+    """settings.json couldn't be written, or couldn't be read first: nothing changed, on disk or in memory."""
 
-    def __init__(self, answer):
-        super().__init__('settings update vetoed')
-        self.answer = answer
+
+_path_locks: Dict[str, Any] = {}
+_path_locks_guard = threading.Lock()
+
+
+def _lock_for(path: Path):
+    """The one lock for a settings file: every SettingsManager of this process on that file shares it."""
+    with _path_locks_guard:
+        return _path_locks.setdefault(os.path.abspath(path), threading.RLock())
 
 
 class SettingsManager:
@@ -1777,14 +1779,16 @@ class SettingsManager:
     """
 
     def __init__(self, settings_path: Optional[str] = None):
-        self._lock = threading.Lock()
         if settings_path:
             self._path = Path(settings_path)
         else:
             self._path = _infer_data_dir() / "settings.json"
 
+        self._lock = _lock_for(self._path)
         self._settings: Dict[str, Any] = {}
-        self._load_or_bootstrap()
+        self._reload = False            # the file couldn't be read, or its migration saved: load it again before a save
+        with self._lock:
+            self._load_or_bootstrap()
 
     # ------------------------------------------------------------------
     # Public API
@@ -1811,26 +1815,36 @@ class SettingsManager:
         with self._lock:
             return copy.deepcopy(self._settings.get(section, {}))
 
-    def update(self, partial: Dict[str, Any], veto=None) -> Tuple[bool, List[str]]:
+    @contextmanager
+    def edit(self) -> Iterator[Dict[str, Any]]:
+        """Change settings: yields the settings dict to mutate, and saves it when the block ends.
+
+        It starts from settings.json as it is now, so a change another SettingsManager saved since this one loaded
+        is kept, not reverted. If the block raises, or the file can't be read first or saved (SettingsSaveError),
+        nothing changes."""
+        with self._lock:
+            if self._reload:
+                self._load()
+            on_disk = self._read_for_save()
+            now = self._settings if on_disk is None else _deep_merge(_build_defaults(SETTINGS_SCHEMA), on_disk)
+            self._settings = copy.deepcopy(now)
+            try:
+                yield self._settings
+                if on_disk is None or self._settings != now:
+                    self._save()
+            except BaseException:
+                self._settings = now
+                raise
+
+    def update(self, partial: Dict[str, Any]) -> Tuple[bool, List[str]]:
         """Deep-merge *partial* into the current settings.
 
         Masked sentinel values (``"********"``) are silently stripped so they
         do not overwrite real secrets.
 
-        For array fields (rooms, entities, paths), if the incoming
-        partial has masked items, the existing secret values are preserved
-        by merging per-item based on index.
-
         Returns ``(success, errors)`` where *errors* is a list of validation
-        error strings (empty on success).
-
-        *veto*, when given, is called as ``veto(current, candidate)`` under the
-        same lock as the write, with the settings as they are and as they
-        would be. A non-None answer aborts the write with
-        ``SettingsVeto(answer)``. Two concurrent saves can't slip a change past
-        a check made against settings the other one is about to replace.
-        The veto must not call back into this SettingsManager (the lock isn't
-        reentrant).
+        error strings (empty on success). Raises SettingsSaveError when the
+        file couldn't be saved.
         """
         # v175 (Tester): an unknown top-level key (a typo, or a dotted path like a literal
         # 'tracker_search.movie_categories') is refused, never stored next to the real settings.
@@ -1843,22 +1857,14 @@ class SettingsManager:
         if not cleaned:
             return True, []
 
-        with self._lock:
-            # Special handling for array fields with sensitive items:
-            # merge per-item secrets from current settings into cleaned data
-            self._restore_array_secrets(cleaned)
-
-            candidate = _deep_merge(self._settings, cleaned)
+        with self.edit() as data:
+            candidate = _deep_merge(data, cleaned)
             _coerce_types(candidate, SETTINGS_SCHEMA)
             errors = _validate_settings(candidate, SETTINGS_SCHEMA)
             if errors:
                 return False, errors
-            if veto is not None:
-                answer = veto(self._settings, candidate)
-                if answer is not None:
-                    raise SettingsVeto(answer)
-            self._settings = candidate
-            self._save()
+            data.clear()
+            data.update(candidate)
         return True, []
 
     @property
@@ -1912,10 +1918,8 @@ class SettingsManager:
         """
         import uuid
         data["id"] = uuid.uuid4().hex[:8]
-        with self._lock:
-            rooms = self._settings.setdefault("devices", {}).setdefault("rooms", [])
-            rooms.append(data)
-            self._save()
+        with self.edit() as settings:
+            settings.setdefault("devices", {}).setdefault("rooms", []).append(copy.deepcopy(data))
         return copy.deepcopy(data)
 
     def update_room(self, room_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1923,110 +1927,58 @@ class SettingsManager:
 
         Returns the updated room dict, or ``None`` if not found.
         """
-        with self._lock:
-            rooms = self._settings.get("devices", {}).get("rooms", [])
-            for r in rooms:
-                if isinstance(r, dict) and r.get("id") == room_id:
-                    r.update(updates)
-                    r["id"] = room_id  # prevent id overwrite
-                    self._save()
-                    return copy.deepcopy(r)
-        return None
+        with self.edit() as settings:
+            r = self._find_room(settings, room_id)
+            if r is None:
+                return None
+            r.update(copy.deepcopy(updates))
+            r["id"] = room_id  # prevent id overwrite
+            return copy.deepcopy(r)
 
     def delete_room(self, room_id: str) -> bool:
         """Remove the room with *room_id* from ``devices.rooms``.
 
         Returns ``True`` if found and removed, ``False`` otherwise.
         """
-        with self._lock:
-            rooms = self._settings.get("devices", {}).get("rooms", [])
-            for i, r in enumerate(rooms):
-                if isinstance(r, dict) and r.get("id") == room_id:
-                    rooms.pop(i)
-                    # Fix defaultRoomId if it pointed to the deleted room
-                    if self._settings.get("devices", {}).get("defaultRoomId") == room_id:
-                        self._settings["devices"]["defaultRoomId"] = ""
-                    # Fix defaultPlaybackTarget if it pointed to this room
-                    dpt = self._settings.get("devices", {}).get("defaultPlaybackTarget", {})
-                    if isinstance(dpt, dict) and dpt.get("roomId") == room_id:
-                        self._settings["devices"]["defaultPlaybackTarget"] = {}
-                    self._save()
-                    return True
-        return False
+        with self.edit() as settings:
+            room = self._find_room(settings, room_id)
+            if room is None:
+                return False
+            devices = settings["devices"]
+            devices["rooms"] = [r for r in devices["rooms"] if r is not room]
+            # Fix defaultRoomId and defaultPlaybackTarget if they pointed to this room
+            if devices.get("defaultRoomId") == room_id:
+                devices["defaultRoomId"] = ""
+            dpt = devices.get("defaultPlaybackTarget", {})
+            if isinstance(dpt, dict) and dpt.get("roomId") == room_id:
+                devices["defaultPlaybackTarget"] = {}
+            return True
 
     # ------------------------------------------------------------------
     # Device CRUD (nested inside a room)
     # ------------------------------------------------------------------
 
-    def _find_room(self, room_id: str):
-        """Return the live room dict (not a copy) inside self._settings, or None."""
-        rooms = self._settings.get("devices", {}).get("rooms", [])
-        for r in rooms:
+    @staticmethod
+    def _find_room(settings: Dict[str, Any], room_id: str) -> Optional[Dict[str, Any]]:
+        """The room dict (not a copy) inside *settings*, or None."""
+        for r in settings.get("devices", {}).get("rooms", []):
             if isinstance(r, dict) and r.get("id") == room_id:
                 return r
         return None
 
     def update_device(self, room_id: str, device_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Update a device inside a room. Returns updated device or None."""
-        with self._lock:
-            room = self._find_room(room_id)
-            if not room:
-                return None
-            for d in room.get("devices", []):
+        """Update a device inside a room (never its services). Returns the updated device or None."""
+        with self.edit() as settings:
+            for d in (self._find_room(settings, room_id) or {}).get("devices", []):
                 if isinstance(d, dict) and d.get("id") == device_id:
-                    # Preserve services array — don't let updates overwrite it
-                    updates.pop("services", None)
-                    d.update(updates)
+                    d.update({k: v for k, v in updates.items() if k != "services"})
                     d["id"] = device_id
-                    self._save()
                     return copy.deepcopy(d)
         return None
 
     # ------------------------------------------------------------------
-    # Service CRUD (nested inside a device inside a room)
-    # ------------------------------------------------------------------
-
-    # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------
-
-    def _restore_array_secrets(self, cleaned: dict) -> None:
-        """For array fields that have sensitive item properties, restore
-        real secret values from current settings where the cleaned data
-        has the field missing (stripped because it was SECRET_MASK).
-
-        Must be called while holding self._lock.
-        """
-        # Define which array fields have sensitive item keys
-        array_sensitive_map = {
-        }
-        for array_key, sensitive_keys in array_sensitive_map.items():
-            if array_key not in cleaned:
-                continue
-            new_items = cleaned[array_key]
-            old_items = self._settings.get(array_key, [])
-            if not isinstance(new_items, list) or not isinstance(old_items, list):
-                continue
-            for i, new_item in enumerate(new_items):
-                if not isinstance(new_item, dict):
-                    continue
-                # Try to find the matching old item by index or by name+type
-                old_item = None
-                if i < len(old_items) and isinstance(old_items[i], dict):
-                    old_item = old_items[i]
-                else:
-                    # Fallback: match by name+type
-                    for oi in old_items:
-                        if (isinstance(oi, dict) and
-                                oi.get("name") == new_item.get("name") and
-                                oi.get("type") == new_item.get("type")):
-                            old_item = oi
-                            break
-                if old_item is None:
-                    continue
-                for sk in sensitive_keys:
-                    if sk not in new_item and sk in old_item:
-                        new_item[sk] = old_item[sk]
 
     def _load_or_bootstrap(self) -> None:
         """Load settings from disk, or bootstrap from env vars + defaults."""
@@ -2037,38 +1989,51 @@ class SettingsManager:
             logger.info(f"No settings file found at {self._path} -- bootstrapping")
             self._bootstrap()
 
+    def _read(self) -> Optional[Dict[str, Any]]:
+        """settings.json as it is on disk; None when there is none (or it is empty). Raises OSError, or ValueError
+        when its content is damaged."""
+        from app.paths import read_text
+        try:
+            text = read_text(self._path)
+        except FileNotFoundError:
+            return None
+        if not text.strip():
+            return None
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("settings.json is not an object")
+        return data
+
+    def _read_for_save(self) -> Optional[Dict[str, Any]]:
+        try:
+            return self._read()
+        except (OSError, ValueError) as exc:
+            logger.error(f"Settings not saved: {self._path} can't be read ({type(exc).__name__}); it was left alone")
+            raise SettingsSaveError("settings.json can't be read") from exc
+
     def _load(self) -> None:
         """Read settings.json and merge with defaults to fill any missing keys.
         Then run migrations to convert Phase 1 data to Phase 2.5 format.
         """
+        # A file that can't be read is never overwritten with defaults, not now and not by a later save.
         try:
-            with open(self._path, "r") as f:
-                on_disk = json.load(f)
-        except (json.JSONDecodeError, OSError) as exc:
-            logger.error(f"Failed to read {self._path}: {exc} -- falling back to defaults")
+            on_disk = self._read() or {}
+            self._reload = False
+        except (OSError, ValueError) as exc:
+            logger.error(f"Failed to read {self._path}: {exc} -- running on defaults; nothing is saved over it")
             on_disk = {}
-
-        # Safety: if the read failed (on_disk is empty) but the file exists
-        # on disk, do NOT overwrite it with defaults — the file may contain
-        # valid data that we couldn't read due to a transient error.
-        read_failed = not on_disk and self._path.exists() and self._path.stat().st_size > 2
+            self._reload = True
 
         # Run migrations BEFORE merging with defaults so old fields are
         # converted into new list fields that will survive the merge.
         migrated = _run_all_migrations(on_disk, self._path.parent, existing=bool(on_disk))
 
         defaults = _build_defaults(SETTINGS_SCHEMA)
-        with self._lock:
-            self._settings = _deep_merge(defaults, on_disk)
-            if read_failed:
-                logger.warning("Settings read failed but file exists — NOT overwriting with defaults")
-            elif migrated:
-                # Only save when migrations actually changed data — avoids
-                # race conditions when multiple SettingsManager instances
-                # load/save concurrently (e.g. device_wake).
-                self._backup_before_migration()
-                self._save()
-                logger.info("Phase 2.5 migrations applied and saved")
+        self._settings = _deep_merge(defaults, on_disk)
+        if migrated and not self._reload:
+            self._backup_before_migration()
+            self._reload = not self._save_at_start()
+            logger.info("Phase 2.5 migrations applied")
 
     def _bootstrap(self) -> None:
         """First-run bootstrap: env vars -> Config class -> schema defaults."""
@@ -2092,10 +2057,17 @@ class SettingsManager:
         # Run migrations on the final result
         _run_all_migrations(defaults)
 
-        with self._lock:
-            self._settings = defaults
-            self._save()
+        self._settings = defaults
+        self._save_at_start()
         logger.info(f"Bootstrapped settings to {self._path}")
+
+    def _save_at_start(self) -> bool:
+        """Luma still starts when this save fails (a full disk): the settings hold in memory. False then."""
+        try:
+            self._save()
+        except SettingsSaveError:
+            return False
+        return True
 
     def _read_env_vars(self) -> Dict[str, Any]:
         """Read all known env vars and return a partial settings dict."""
@@ -2161,7 +2133,6 @@ class SettingsManager:
         config_map = {
             "PLEX_URL":            "plex.url",
             "PLEX_TOKEN":          "plex.token",
-            "PLEX_ACCOUNT_ID":     "plex.account_id",
             "TMDB_API_KEY":        "apis.tmdb.api_key",
             "QBITTORRENT_URL":     "qbittorrent.url",
             "QBITTORRENT_USER":    "qbittorrent.username",
@@ -2247,7 +2218,7 @@ class SettingsManager:
     def _save(self) -> None:
         """Write current settings to disk with restricted permissions.
 
-        Must be called while holding ``self._lock``.
+        Must be called while holding ``self._lock``. Raises SettingsSaveError.
         """
         # Never persist the /api backstop's mask: any write (update, rooms, set...) is
         # checked against what is on disk, and masked credentials are restored from it.
@@ -2261,39 +2232,10 @@ class SettingsManager:
             self._settings = unmask(self._settings, on_disk)
         except Exception:
             logger.exception('settings: unmask check failed')
+        # The old file stays until the new one is complete: a failed write (a full disk) never empties it.
+        from app.paths import atomic_write_json
         try:
-            # Ensure parent directory exists
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Write to a temp file then rename for atomicity
-            tmp_path = self._path.with_suffix(".tmp")
-            try:
-                with open(tmp_path, "w") as f:
-                    json.dump(self._settings, f, indent=2, sort_keys=True)
-                    f.write("\n")
-
-                # Set permissions to 0600 before moving into place
-                try:
-                    os.chmod(tmp_path, stat.S_IRUSR | stat.S_IWUSR)
-                except OSError:
-                    pass
-
-                # Atomic rename
-                tmp_path.replace(self._path)
-            except OSError:
-                # Atomic rename can fail on cross-filesystem Docker volumes;
-                # fall back to direct write (still safe under our lock).
-                try:
-                    tmp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-                with open(self._path, "w") as f:
-                    json.dump(self._settings, f, indent=2, sort_keys=True)
-                    f.write("\n")
-                try:
-                    os.chmod(self._path, stat.S_IRUSR | stat.S_IWUSR)
-                except OSError:
-                    pass
-
+            atomic_write_json(self._path, self._settings, mode=0o600, indent=2, sort_keys=True)
         except OSError as exc:
             logger.error(f"Failed to write settings to {self._path}: {exc}")
+            raise SettingsSaveError("settings.json can't be written") from exc

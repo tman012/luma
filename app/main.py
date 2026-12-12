@@ -56,7 +56,7 @@ from app.plex_service import plex_service
 from app.imdb_ratings import enrich_imdb_ratings
 
 # Import settings manager
-from app.settings_manager import SettingsManager
+from app.settings_manager import SettingsManager, SettingsSaveError
 import app.user_auth as user_auth
 
 # Import indexer API
@@ -511,6 +511,13 @@ def handle_405(e):
     if request.path.startswith('/api/'):
         return jsonify({'error': 'Method not allowed', 'path': request.path, 'method': request.method}), 405
     return e
+
+
+@app.errorhandler(SettingsSaveError)
+def handle_settings_save_error(e):
+    """A change that couldn't be written to settings.json (a full disk): nothing changed, and the page says so."""
+    logger.error('%s %s: %s', request.method, request.path, e)
+    return jsonify({'error': "Couldn't save settings. Check the server's disk."}), 500
 
 # Configuration
 

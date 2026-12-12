@@ -75,17 +75,17 @@ def database_path(saved: Optional[str] = None) -> Path:
     return path
 
 
-def atomic_write_json(path, data, mode: int = 0o644) -> None:
+def atomic_write_json(path, data, mode: int = 0o644, **dump) -> None:
     """Write *data* as JSON to *path* atomically: a temp file in the same
     directory, flush + fsync, then os.replace. On any error the temp file is
-    removed and the old file is left untouched; the error propagates."""
+    removed and the old file is left untouched; the error propagates. *dump* goes to json.dump."""
     import json
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f'.{path.name}.', dir=str(path.parent))
     try:
         with os.fdopen(fd, 'w') as fh:
-            json.dump(data, fh)
+            json.dump(data, fh, **dump)
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp, mode)
@@ -96,6 +96,41 @@ def atomic_write_json(path, data, mode: int = 0o644) -> None:
         except OSError:
             pass
         raise
+
+
+READ_TRIES, READ_WAIT_S = 3, 0.05
+
+
+def read_text(path) -> str:
+    """The file's text. A passing read error (too many open files, a disk hiccup) is tried again before it is raised."""
+    import time
+    for left in range(READ_TRIES - 1, -1, -1):
+        try:
+            return Path(path).read_text(encoding='utf-8')
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if not left:
+                raise
+            time.sleep(READ_WAIT_S)
+
+
+def read_store(path, logger: logging.Logger, valid=lambda raw: True):
+    """The JSON in the state file *path*; None when there is no file, or when its content is damaged (not JSON, or
+    not *valid*): that file is moved aside (quarantine). One that can't be read right now is fine as far as anyone
+    knows, so it stays where it is and the OSError is raised: never "empty", which the next save would make true."""
+    import json
+    try:
+        raw = json.loads(read_text(path))
+        if valid(raw):
+            return raw
+        why = 'wrong shape'
+    except FileNotFoundError:
+        return None
+    except ValueError as e:                              # not JSON, or not text
+        why = type(e).__name__
+    quarantine(path, f'unreadable: {why}', logger)
+    return None
 
 
 _quarantine_seq = itertools.count(1)

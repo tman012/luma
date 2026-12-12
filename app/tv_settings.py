@@ -33,7 +33,6 @@ Owner only.
 from __future__ import annotations
 
 import copy
-import json
 import logging
 import re
 import threading
@@ -157,14 +156,7 @@ def _normalize(raw: Any) -> Dict[str, Any]:
 def load() -> Dict[str, Any]:
     p = store_path()
     with _lock:
-        try:
-            raw = json.loads(p.read_text())
-        except FileNotFoundError:
-            return empty()
-        except (OSError, ValueError) as e:
-            logger.error('TV settings unreadable (%s); starting from defaults', type(e).__name__)
-            _paths.quarantine(p, 'unreadable', logger)
-            return empty()
+        raw = _paths.read_store(p, logger)
         _drop_removed(p, raw)
         return _normalize(raw)
 

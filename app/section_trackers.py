@@ -31,7 +31,6 @@ Owner only.
 
 from __future__ import annotations
 
-import json
 import logging
 import threading
 from pathlib import Path
@@ -93,15 +92,7 @@ def _normalize(raw: Any) -> Dict[str, Any]:
 def load() -> Dict[str, Any]:
     p = store_path()
     with _lock:
-        try:
-            raw = json.loads(p.read_text())
-        except FileNotFoundError:
-            return empty()
-        except (OSError, ValueError) as e:
-            logger.error('Section trackers store unreadable (%s); starting empty', type(e).__name__)
-            _paths.quarantine(p, 'unreadable', logger)
-            return empty()
-        return _normalize(raw)
+        return _normalize(_paths.read_store(p, logger))
 
 
 def save(data: Dict[str, Any]) -> None:
