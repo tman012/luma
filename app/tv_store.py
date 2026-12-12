@@ -705,3 +705,11 @@ def set_meta(key: str, value: Optional[str]) -> None:
         else:
             conn.execute('INSERT INTO meta (key, value) VALUES (?, ?)'
                          ' ON CONFLICT(key) DO UPDATE SET value = excluded.value', (key, value))
+
+
+def blocklist_add(conn, series_id: Optional[int], info_hash: str, title: Optional[str], reason: str, now: float) -> None:
+    """Put a release (hash and name) on a show's blocklist once, so it isn't grabbed for that show again."""
+    if series_id and not conn.execute('SELECT 1 FROM blocklist WHERE info_hash = ? AND series_id = ?',
+                                      (info_hash, series_id)).fetchone():
+        conn.execute('INSERT INTO blocklist (series_id, info_hash, release_title, reason, ts) VALUES (?, ?, ?, ?, ?)',
+                     (series_id, info_hash, title or None, reason, now))

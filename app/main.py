@@ -4,6 +4,7 @@ Media Search Application - Clean and focused media search interface
 """
 
 from app import safe_xml as _safe_xml   # v170 (Reviewer): every Plex XML parse is defused
+import copy
 import os
 import sys
 import re
@@ -872,12 +873,6 @@ def init_database():
     conn.commit()
     conn.close()
     logger.info("Database initialized successfully")
-
-def get_db_connection():
-    """Get a connection to the SQLite database."""
-    conn = sqlite3.connect(str(_database_file()))
-    conn.row_factory = sqlite3.Row
-    return conn
 
 # Module-level helper for TMDb spelling correction logic
 def _tmdb_needs_spelling_correction(results, query_str):
@@ -2085,7 +2080,8 @@ def get_downloads_queue():
 
     # 2) Keep torrents that are still downloading (progress < 100%), skipping
     #    paused/errored ones. Everything actively working counts as "downloading".
-    _SKIP_STATES = {'pausedDL', 'pausedUP', 'error', 'missingFiles'}
+    from app.library_mover import PAUSED_STATES
+    _SKIP_STATES = PAUSED_STATES | {'error', 'missingFiles'}
     downloads = []
     for t in torrents:
         progress = t.get('progress', 0) or 0
@@ -2395,25 +2391,6 @@ def search():
         item.pop('_corrected', None)
     # Lets the UI say TMDb is busy instead of showing nothing (Tester e).
     results['rate_limited'] = bool(fast_search_index._is_tmdb_rate_limited())
-
-    # Log search to history
-    conn = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute(
-            'INSERT INTO search_history (query, results_count) VALUES (?, ?)',
-            (query, len(results['movies']) + len(results['tv_shows']) + len(results.get('people', [])))
-        )
-        conn.commit()
-    except Exception as e:
-        logger.warning(f"Failed to log search history: {e}")
-    finally:
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
 
     return jsonify(results)
 
@@ -2894,30 +2871,25 @@ def _fetch_trakt_movie_related(imdb_id=None, tmdb_id=None, limit: int = 24):
         return []
 
 
-def _resolve_trakt_movie_images(tmdb_ids):
-    """Map tmdb_id → (poster_path, backdrop_path) using the shared trakt image cache."""
+def _resolve_trakt_images(tmdb_ids, tmdb_type='movie'):
+    """Map tmdb_id → (poster_path, backdrop_path) for 'movie' or 'tv', cached with the Trakt lists;
+    the ones not cached are fetched from TMDb in parallel."""
     tmdb_api_key = settings.get('apis.tmdb.api_key', '')
     img_map = {}
     ids_to_fetch = []
     for tid in tmdb_ids:
         if not tid:
             continue
-        tmdb_cache_key = f'trakt_tmdb_movie_img:{tid}'
-        img_cached = _trakt_cache.get(tmdb_cache_key)
+        img_cached = _trakt_cache.get(f'trakt_tmdb_{tmdb_type}_img:{tid}')
         if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-            img_map[tid] = (
-                img_cached[1].get('poster_path'),
-                img_cached[1].get('backdrop_path'),
-            )
+            img_map[tid] = (img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path'))
         else:
             ids_to_fetch.append(tid)
 
     def _one(tid):
-        if not tid or not tmdb_api_key:
-            return tid, None, None
         try:
             tmdb_resp = requests.get(
-                f'https://api.themoviedb.org/3/movie/{tid}',
+                f'https://api.themoviedb.org/3/{tmdb_type}/{tid}',
                 params={'api_key': tmdb_api_key},
                 timeout=5,
             )
@@ -2925,20 +2897,17 @@ def _resolve_trakt_movie_images(tmdb_ids):
                 tmdb_data = tmdb_resp.json()
                 poster = tmdb_data.get('poster_path')
                 backdrop = tmdb_data.get('backdrop_path')
-                _set_trakt_cache(
-                    f'trakt_tmdb_movie_img:{tid}',
-                    {'poster_path': poster, 'backdrop_path': backdrop},
-                )
+                _set_trakt_cache(f'trakt_tmdb_{tmdb_type}_img:{tid}',
+                                 {'poster_path': poster, 'backdrop_path': backdrop})
                 return tid, poster, backdrop
         except Exception:
             pass
         return tid, None, None
 
-    if ids_to_fetch:
+    if ids_to_fetch and tmdb_api_key:
         with ThreadPoolExecutor(max_workers=8) as pool:
             for tid, poster, backdrop in pool.map(_one, ids_to_fetch):
-                if tid:
-                    img_map[tid] = (poster, backdrop)
+                img_map[tid] = (poster, backdrop)
     return img_map
 
 
@@ -2950,7 +2919,7 @@ def _format_trakt_related_movies(raw_movies, owned_tmdb_ids, lib_by_tmdb, limit:
         tid = ids.get('tmdb')
         if tid:
             tmdb_ids.append(tid)
-    img_map = _resolve_trakt_movie_images(tmdb_ids)
+    img_map = _resolve_trakt_images(tmdb_ids)
 
     out = []
     seen = set(owned_tmdb_ids)
@@ -3254,276 +3223,17 @@ def _set_trakt_cache(key: str, value) -> None:
         del _trakt_cache[oldest]
 
 
-def trakt_trending_shows():
-    """Proxy Trakt trending TV shows with in-memory caching + rate-limit handling."""
-    # Gate on enabled + client_id
+def _fetch_trakt_list(media, kind):
+    """A Trakt list as rail cards, cached, with rate-limit handling. Returns (payload, status code).
+
+    *media* is 'movies' or 'shows' (also the payload key); *kind* is 'trending' (ranked by `watchers`) or
+    'anticipated' (unreleased titles, ranked by `list_count`: how many users have it listed)."""
     enabled = settings.get('apis.trakt.enabled', False)
     client_id = settings.get('apis.trakt.client_id', '')
     if not enabled or not client_id:
-        return jsonify({'shows': [], 'enabled': False})
+        return {media: [], 'enabled': False}, 200
 
-    limit = request.args.get('limit', '20')
-    page = request.args.get('page', '1')
-    cache_key = f"trakt_trending_shows:{page}:{limit}"
-
-    # Check cache
-    cached = _trakt_cache.get(cache_key)
-    if cached:
-        ts, data = cached
-        if time.time() - ts < _TRAKT_CACHE_TTL:
-            return jsonify(data)
-        _trakt_cache.pop(cache_key, None)
-
-    try:
-        resp = _trakt_http.get(
-            'https://api.trakt.tv/shows/trending', client_id,
-            params={'page': page, 'limit': limit, 'extended': 'full'},
-            timeout=10,
-        )
-
-        # Handle rate limiting (429)
-        if resp.status_code == 429:
-            retry_after = resp.headers.get('Retry-After', '30')
-            logger.warning(f"Trakt 429 rate-limited, retry after {retry_after}s")
-            return jsonify({
-                'shows': [],
-                'enabled': True,
-                'error': f'Trakt rate limited — retry in {retry_after}s',
-            }), 429
-
-        resp.raise_for_status()
-        raw_items = resp.json()  # list of {watchers, show: {...}}
-
-        # Normalize to our rail shape, including tmdb_id for poster resolution
-        tmdb_api_key = settings.get('apis.tmdb.api_key', '')
-
-        # Resolve TMDb images in parallel (was serial — 20 sequential HTTP calls)
-        def _resolve_show_images(tmdb_id):
-            if not tmdb_id or not tmdb_api_key:
-                return tmdb_id, None, None
-            tmdb_cache_key = f"trakt_tmdb_img:{tmdb_id}"
-            img_cached = _trakt_cache.get(tmdb_cache_key)
-            if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-                return tmdb_id, img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path')
-            try:
-                tmdb_resp = requests.get(
-                    f'https://api.themoviedb.org/3/tv/{tmdb_id}',
-                    params={'api_key': tmdb_api_key},
-                    timeout=5,
-                )
-                if tmdb_resp.status_code == 200:
-                    tmdb_data = tmdb_resp.json()
-                    poster = tmdb_data.get('poster_path')
-                    backdrop = tmdb_data.get('backdrop_path')
-                    _set_trakt_cache(tmdb_cache_key, {'poster_path': poster, 'backdrop_path': backdrop})
-                    return tmdb_id, poster, backdrop
-            except Exception:
-                pass
-            return tmdb_id, None, None
-
-        _omdb = _prefetch_imdb_ratings(raw_items, 'show')     # v263: OMDb beside TMDb, not after
-        # Collect IDs that need fetching, skip cache hits
-        img_map = {}  # tmdb_id → (poster, backdrop)
-        ids_to_fetch = []
-        for entry in raw_items:
-            tmdb_id = entry.get('show', {}).get('ids', {}).get('tmdb')
-            if not tmdb_id or not tmdb_api_key:
-                continue
-            tmdb_cache_key = f"trakt_tmdb_img:{tmdb_id}"
-            img_cached = _trakt_cache.get(tmdb_cache_key)
-            if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-                img_map[tmdb_id] = (img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path'))
-            else:
-                ids_to_fetch.append(tmdb_id)
-
-        if ids_to_fetch:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                for tid, poster, backdrop in pool.map(_resolve_show_images, ids_to_fetch):
-                    if tid:
-                        img_map[tid] = (poster, backdrop)
-
-        shows = []
-        for entry in raw_items:
-            show = entry.get('show', {})
-            ids = show.get('ids', {})
-            tmdb_id = ids.get('tmdb')
-            poster_path, backdrop_path = img_map.get(tmdb_id, (None, None))
-
-            shows.append({
-                'title': show.get('title', ''),
-                'year': show.get('year'),
-                'overview': show.get('overview', ''),
-                'trakt_id': ids.get('trakt'),
-                'tmdb_id': tmdb_id,
-                'imdb_id': ids.get('imdb'),
-                'tvdb_id': ids.get('tvdb'),
-                'poster_path': poster_path,
-                'backdrop_path': backdrop_path,
-                'watchers': entry.get('watchers', 0),
-                'rating': show.get('rating'),
-                'media_type': 'tv',
-            })
-
-        _await_prefetch(_omdb)
-        enrich_imdb_ratings(shows, settings=settings, max_items=40, replace_rating=True)
-
-        payload = {'shows': shows, 'enabled': True, 'total': len(shows)}
-        _set_trakt_cache(cache_key, payload)
-        return jsonify(payload)
-
-    except requests.exceptions.Timeout:
-        logger.error("Trakt API timed out (10s)")
-        return jsonify({'shows': [], 'enabled': True, 'error': 'Trakt API timed out'}), 504
-    except requests.exceptions.ConnectionError:
-        logger.error("Could not connect to Trakt API")
-        return jsonify({'shows': [], 'enabled': True, 'error': 'Could not connect to Trakt'}), 502
-    except Exception as e:
-        logger.error(f"Trakt trending error: {e}")
-        return jsonify({'shows': [], 'enabled': True, 'error': _public_error(e)}), 500
-
-
-# v254: What you're missing's routes live in app/automation/wym_routes.py (registered below).
-
-
-def trakt_trending_movies():
-    """Proxy Trakt trending movies with in-memory caching + rate-limit handling."""
-    enabled = settings.get('apis.trakt.enabled', False)
-    client_id = settings.get('apis.trakt.client_id', '')
-    if not enabled or not client_id:
-        return jsonify({'movies': [], 'enabled': False})
-
-    limit = request.args.get('limit', '20')
-    page = request.args.get('page', '1')
-    cache_key = f"trakt_trending_movies:{page}:{limit}"
-
-    cached = _trakt_cache.get(cache_key)
-    if cached:
-        ts, data = cached
-        if time.time() - ts < _TRAKT_CACHE_TTL:
-            return jsonify(data)
-        _trakt_cache.pop(cache_key, None)
-
-    try:
-        resp = _trakt_http.get(
-            'https://api.trakt.tv/movies/trending', client_id,
-            params={'page': page, 'limit': limit, 'extended': 'full'},
-            timeout=10,
-        )
-
-        if resp.status_code == 429:
-            retry_after = resp.headers.get('Retry-After', '30')
-            logger.warning(f"Trakt movies 429 rate-limited, retry after {retry_after}s")
-            return jsonify({
-                'movies': [],
-                'enabled': True,
-                'error': f'Trakt rate limited — retry in {retry_after}s',
-            }), 429
-
-        resp.raise_for_status()
-        raw_items = resp.json()  # list of {watchers, movie: {...}}
-
-        tmdb_api_key = settings.get('apis.tmdb.api_key', '')
-
-        # Resolve TMDb images in parallel (was serial — 20 sequential HTTP calls)
-        def _resolve_movie_images(tmdb_id):
-            if not tmdb_id or not tmdb_api_key:
-                return tmdb_id, None, None
-            tmdb_cache_key = f"trakt_tmdb_movie_img:{tmdb_id}"
-            img_cached = _trakt_cache.get(tmdb_cache_key)
-            if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-                return tmdb_id, img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path')
-            try:
-                tmdb_resp = requests.get(
-                    f'https://api.themoviedb.org/3/movie/{tmdb_id}',
-                    params={'api_key': tmdb_api_key},
-                    timeout=5,
-                )
-                if tmdb_resp.status_code == 200:
-                    tmdb_data = tmdb_resp.json()
-                    poster = tmdb_data.get('poster_path')
-                    backdrop = tmdb_data.get('backdrop_path')
-                    _set_trakt_cache(tmdb_cache_key, {'poster_path': poster, 'backdrop_path': backdrop})
-                    return tmdb_id, poster, backdrop
-            except Exception:
-                pass
-            return tmdb_id, None, None
-
-        _omdb = _prefetch_imdb_ratings(raw_items, 'movie')    # v263: OMDb beside TMDb, not after
-        img_map = {}
-        ids_to_fetch = []
-        for entry in raw_items:
-            tmdb_id = entry.get('movie', {}).get('ids', {}).get('tmdb')
-            if not tmdb_id or not tmdb_api_key:
-                continue
-            tmdb_cache_key = f"trakt_tmdb_movie_img:{tmdb_id}"
-            img_cached = _trakt_cache.get(tmdb_cache_key)
-            if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-                img_map[tmdb_id] = (img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path'))
-            else:
-                ids_to_fetch.append(tmdb_id)
-
-        if ids_to_fetch:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                for tid, poster, backdrop in pool.map(_resolve_movie_images, ids_to_fetch):
-                    if tid:
-                        img_map[tid] = (poster, backdrop)
-
-        movies = []
-        for entry in raw_items:
-            movie = entry.get('movie', {})
-            ids = movie.get('ids', {})
-            tmdb_id = ids.get('tmdb')
-            poster_path, backdrop_path = img_map.get(tmdb_id, (None, None))
-
-            movies.append({
-                'title': movie.get('title', ''),
-                'year': movie.get('year'),
-                'overview': movie.get('overview', ''),
-                'trakt_id': ids.get('trakt'),
-                'tmdb_id': tmdb_id,
-                'imdb_id': ids.get('imdb'),
-                'poster_path': poster_path,
-                'backdrop_path': backdrop_path,
-                'watchers': entry.get('watchers', 0),
-                'rating': movie.get('rating'),
-                'media_type': 'movie',
-            })
-
-        _await_prefetch(_omdb)
-        enrich_imdb_ratings(movies, settings=settings, max_items=40, replace_rating=True)
-
-        payload = {'movies': movies, 'enabled': True, 'total': len(movies)}
-        _set_trakt_cache(cache_key, payload)
-        return jsonify(payload)
-
-    except requests.exceptions.Timeout:
-        logger.error("Trakt movies API timed out (10s)")
-        return jsonify({'movies': [], 'enabled': True, 'error': 'Trakt API timed out'}), 504
-    except requests.exceptions.ConnectionError:
-        logger.error("Could not connect to Trakt API")
-        return jsonify({'movies': [], 'enabled': True, 'error': 'Could not connect to Trakt'}), 502
-    except Exception as e:
-        logger.error(f"Trakt trending movies error: {e}")
-        return jsonify({'movies': [], 'enabled': True, 'error': _public_error(e)}), 500
-
-
-def _fetch_trakt_anticipated(media):
-    """Shared implementation for Trakt anticipated movies/shows.
-
-    `media` is 'movies' or 'shows'. Returns (payload_dict, status_code).
-    Anticipated entries rank by `list_count` (how many users have it listed)
-    rather than `watchers`, and cover unreleased titles.
-    """
-    key = media  # response key: 'movies' or 'shows'
-    enabled = settings.get('apis.trakt.enabled', False)
-    client_id = settings.get('apis.trakt.client_id', '')
-    if not enabled or not client_id:
-        return {key: [], 'enabled': False}, 200
-
-    limit = request.args.get('limit', '20')
-    page = request.args.get('page', '1')
-    cache_key = f"trakt_anticipated_{media}:{page}:{limit}"
-
+    cache_key = f"trakt_{kind}_{media}"
     cached = _trakt_cache.get(cache_key)
     if cached:
         ts, data = cached
@@ -3531,68 +3241,28 @@ def _fetch_trakt_anticipated(media):
             return data, 200
         _trakt_cache.pop(cache_key, None)
 
-    item_key = 'show' if media == 'shows' else 'movie'
-    tmdb_type = 'tv' if media == 'shows' else 'movie'
-    mtype = 'tv' if media == 'shows' else 'movie'
-    tmdb_api_key = settings.get('apis.tmdb.api_key', '')
+    item_key, media_type = ('show', 'tv') if media == 'shows' else ('movie', 'movie')
 
-    def _resolve_images(tmdb_id):
-        if not tmdb_id or not tmdb_api_key:
-            return tmdb_id, None, None
-        tmdb_cache_key = f"trakt_tmdb_{tmdb_type}_img:{tmdb_id}"
-        img_cached = _trakt_cache.get(tmdb_cache_key)
-        if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-            return tmdb_id, img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path')
-        try:
-            tmdb_resp = requests.get(
-                f'https://api.themoviedb.org/3/{tmdb_type}/{tmdb_id}',
-                params={'api_key': tmdb_api_key},
-                timeout=5,
-            )
-            if tmdb_resp.status_code == 200:
-                tmdb_data = tmdb_resp.json()
-                poster = tmdb_data.get('poster_path')
-                backdrop = tmdb_data.get('backdrop_path')
-                _set_trakt_cache(tmdb_cache_key, {'poster_path': poster, 'backdrop_path': backdrop})
-                return tmdb_id, poster, backdrop
-        except Exception:
-            pass
-        return tmdb_id, None, None
+    def _failed(error, code):
+        return {media: [], 'enabled': True, 'error': error}, code
 
     try:
         resp = _trakt_http.get(
-            f'https://api.trakt.tv/{media}/anticipated', client_id,
-            params={'page': page, 'limit': limit, 'extended': 'full'},
+            f'https://api.trakt.tv/{media}/{kind}', client_id,
+            params={'page': '1', 'limit': '20', 'extended': 'full'},
             timeout=10,
         )
         if resp.status_code == 429:
             retry_after = resp.headers.get('Retry-After', '30')
-            logger.warning(f"Trakt anticipated {media} 429 rate-limited, retry after {retry_after}s")
-            return {key: [], 'enabled': True, 'error': f'Trakt rate limited — retry in {retry_after}s'}, 429
+            logger.warning(f"Trakt {kind} {media} 429 rate-limited, retry after {retry_after}s")
+            return _failed(f'Trakt rate limited — retry in {retry_after}s', 429)
 
         resp.raise_for_status()
-        raw_items = resp.json()  # [{list_count, movie/show: {...}}]
+        raw_items = resp.json()  # [{watchers or list_count, movie/show: {...}}]
 
         _omdb = _prefetch_imdb_ratings(raw_items, item_key)   # v263: OMDb beside TMDb, not after
-        # Resolve TMDb images in parallel, skipping cache hits
-        img_map = {}
-        ids_to_fetch = []
-        for entry in raw_items:
-            tmdb_id = entry.get(item_key, {}).get('ids', {}).get('tmdb')
-            if not tmdb_id or not tmdb_api_key:
-                continue
-            tmdb_cache_key = f"trakt_tmdb_{tmdb_type}_img:{tmdb_id}"
-            img_cached = _trakt_cache.get(tmdb_cache_key)
-            if img_cached and time.time() - img_cached[0] < _TRAKT_CACHE_TTL:
-                img_map[tmdb_id] = (img_cached[1].get('poster_path'), img_cached[1].get('backdrop_path'))
-            else:
-                ids_to_fetch.append(tmdb_id)
-
-        if ids_to_fetch:
-            with ThreadPoolExecutor(max_workers=8) as pool:
-                for tid, poster, backdrop in pool.map(_resolve_images, ids_to_fetch):
-                    if tid:
-                        img_map[tid] = (poster, backdrop)
+        img_map = _resolve_trakt_images(
+            [entry.get(item_key, {}).get('ids', {}).get('tmdb') for entry in raw_items], media_type)
 
         results = []
         for entry in raw_items:
@@ -3609,11 +3279,12 @@ def _fetch_trakt_anticipated(media):
                 'imdb_id': ids.get('imdb'),
                 'poster_path': poster_path,
                 'backdrop_path': backdrop_path,
-                'list_count': entry.get('list_count', 0),
-                'watchers': 0,
+                'watchers': entry.get('watchers', 0),
                 'rating': obj.get('rating'),
-                'media_type': mtype,
+                'media_type': media_type,
             }
+            if kind == 'anticipated':
+                item['list_count'] = entry.get('list_count', 0)
             if media == 'shows':
                 item['tvdb_id'] = ids.get('tvdb')
             results.append(item)
@@ -3621,31 +3292,19 @@ def _fetch_trakt_anticipated(media):
         _await_prefetch(_omdb)
         enrich_imdb_ratings(results, settings=settings, max_items=40, replace_rating=True)
 
-        payload = {key: results, 'enabled': True, 'total': len(results)}
+        payload = {media: results, 'enabled': True, 'total': len(results)}
         _set_trakt_cache(cache_key, payload)
         return payload, 200
 
     except requests.exceptions.Timeout:
-        logger.error(f"Trakt anticipated {media} API timed out (10s)")
-        return {key: [], 'enabled': True, 'error': 'Trakt API timed out'}, 504
+        logger.error(f"Trakt {kind} {media} API timed out (10s)")
+        return _failed('Trakt API timed out', 504)
     except requests.exceptions.ConnectionError:
-        logger.error(f"Could not connect to Trakt API ({media} anticipated)")
-        return {key: [], 'enabled': True, 'error': 'Could not connect to Trakt'}, 502
+        logger.error(f"Could not connect to Trakt API ({kind} {media})")
+        return _failed('Could not connect to Trakt', 502)
     except Exception as e:
-        logger.error(f"Trakt anticipated {media} error: {e}")
-        return {key: [], 'enabled': True, 'error': _public_error(e)}, 500
-
-
-def trakt_anticipated_movies():
-    """Proxy Trakt anticipated (unreleased) movies, ranked by list_count."""
-    payload, code = _fetch_trakt_anticipated('movies')
-    return jsonify(payload), code
-
-
-def trakt_anticipated_shows():
-    """Proxy Trakt anticipated (unreleased) shows, ranked by list_count."""
-    payload, code = _fetch_trakt_anticipated('shows')
-    return jsonify(payload), code
+        logger.error(f"Trakt {kind} {media} error: {e}")
+        return _failed(_public_error(e), 500)
 
 
 _person_credits_cache: Dict[str, tuple] = {}  # person_id → (timestamp, data)
@@ -4261,8 +3920,7 @@ def auth_login():
 
 
 def _signup_open() -> bool:
-    """Account requests: always from the local network, from elsewhere only
-    are off (owner-only install)."""
+    """Account requests are off: Luma is an owner-only install."""
     return False
 
 
@@ -4437,7 +4095,6 @@ def security_get():
         # Names LAN clients used in the last 30 days that aren't listed yet
         'seen_hostnames': [n for n in _lan_hosts.recent(_LAN_HOSTS_DIR, 30)
                            if n not in _access.configured_hostnames(settings)],
-        'allow_signup': bool(settings.get('security.allow_signup')),
     })
 
 
@@ -4485,9 +4142,6 @@ def security_put():
             return jsonify({'error': f'Not a host name: {bad[0]}'}), 400
         settings.update({'security': {'hostnames': ', '.join(n.lower() for n in names)}})
 
-    if 'allow_signup' in body:
-        settings.update({'security': {'allow_signup': body.get('allow_signup') is True}})
-    
     user = _get_current_user()
     if not user or not user.get('id'):
         return jsonify({'error': 'Sign in first'}), 400
@@ -4509,14 +4163,6 @@ def security_put():
         settings.update({'security': {'auth_required': auth_required}})
     
     resp = make_response(jsonify({'ok': True, 'auth_required': auth_required or (settings.get('security.auth_required') or 'disabled_local'), 'pin_set': _pin_state() or _start_flow.password_set()}))
-    
-    # Keep this browser signed in after enabling authentication
-    if auth_required == 'enabled' and getattr(g, 'implicit_user', False):
-        
-        token = user_auth.create_session(user['id'])
-        set_auth_cookie(resp, token)
-        
-    
     return resp
 
 
@@ -5625,25 +5271,11 @@ def _build_hero_movies():
     if excluded_genres:
         logger.debug(f"Hero excluded genres: {excluded_genres}")
 
-    # Max-age date filter (always applied)
-    max_age_days = settings.get('ui.hero.max_age_days', 30)
-    minimal_kiosk = True
-    if minimal_kiosk:
-        # Web kiosk (#12): the selected library's newest items, however old,
-        # so a library with items never shows an empty screen.
-        max_age_days = 0
-
-    # Fetch from Plex — boost mode needs a larger pool
-    if boost:
-        fetch_limit = max(limit * 5, 100)
-    else:
-        fetch_limit = limit * 3 if (excluded_genres or max_age_days) else limit
-
     # v237: Settings > Home screen 'Most popular' (cached TMDb ranking, rebuilt daily).
     popular = _hero_source.current()['source'] == 'popular'
     if popular:
         limit = _hero_source.clamp_limit(limit)
-        max_age_days, boost = 0, False
+        boost = False
         keys = _hero_source.ranked_keys(str(section_id))
         items = []
         if keys:
@@ -5656,10 +5288,9 @@ def _build_hero_movies():
             items = [by_key[k] for k in keys if k in by_key]
         if not items:
             popular = False   # no ranking yet: the newest movies until it's built
-    if popular:
-        pass
-    elif minimal_kiosk:
-        # Web kiosk (#12): the library's newest movies by date added. Plex's
+    if not popular:
+        # Web kiosk (#12): the library's newest movies by date added, however old, so a
+        # library with items never shows an empty screen. Plex's
         # /recentlyAdded applies its own recency window (it returned 2 items on
         # :5002, so the slideshow had almost nothing to rotate through). Only
         # items with backdrop art can be shown.
@@ -5670,16 +5301,7 @@ def _build_hero_movies():
             logger.warning(f"Hero: newest movies lookup failed: {e}")
             items = []
         items = [it for it in items if it.get('artPath')]
-    else:
-        items = plex.get_recently_added(section_id=section_id, limit=fetch_limit)
     logger.debug(f"Hero fetched {len(items)} items from Plex (boost={boost})")
-
-    # Date filter: only keep movies added within max_age_days
-    if max_age_days and max_age_days > 0:
-        cutoff = time.time() - (max_age_days * 24 * 3600)
-        before_count = len(items)
-        items = [it for it in items if (it.get('added_at') or it.get('addedAt') or 0) >= cutoff]
-        logger.info(f"Hero {max_age_days}-day filter: {before_count} -> {len(items)}")
 
     # Filter out excluded genres (applies in both modes)
     if excluded_genres:
@@ -5761,8 +5383,6 @@ def _build_hero_movies():
     # Build response with proxy image URLs
     movies = []
     for item in items:
-        if item.get('type', 'movie') != 'movie' and not minimal_kiosk:
-            continue
         movie = {
             'rating_key': item['rating_key'],
             'title': item['title'],
@@ -5777,8 +5397,7 @@ def _build_hero_movies():
             'genres': item.get('genres', []),
             'added_at': item.get('added_at', 0),
             'poster_url': f"/api/img/plex?url={item['thumbPath']}" if item.get('thumbPath') else None,
-            'backdrop_url': (f"/api/img/plex?url={item['artPath']}" + ('&w=1920' if minimal_kiosk else ''))
-                            if item.get('artPath') else None,
+            'backdrop_url': f"/api/img/plex?url={item['artPath']}&w=1920" if item.get('artPath') else None,
             'clearlogo_url': f"/api/img/plex?url={item['clearLogoPath']}" if item.get('clearLogoPath') else None,
             'tmdb_backdrop_url': f"/api/img/tmdb?path={tmdb_backdrops[item.get('tmdb_id')]}&size=original" if item.get('tmdb_id') and item.get('tmdb_id') in tmdb_backdrops else None,
         }
@@ -11053,31 +10672,26 @@ def _on_trakt_change() -> None:
     home_rails.clear_trakt_last()
 
 
-_TRAKT_VIEWS = {
-    'trakt_movies': lambda: trakt_trending_movies(),
-    'trakt_shows': lambda: trakt_trending_shows(),
-    'trakt_anticipated_movies': lambda: trakt_anticipated_movies(),
-    'trakt_anticipated_shows': lambda: trakt_anticipated_shows(),
+_TRAKT_RAILS = {
+    'trakt_movies': ('movies', 'trending'),
+    'trakt_shows': ('shows', 'trending'),
+    'trakt_anticipated_movies': ('movies', 'anticipated'),
+    'trakt_anticipated_shows': ('shows', 'anticipated'),
 }
 
 
 def _fetch_trakt_rail(rail_id: str) -> list:
-    """Prod's Trakt endpoint output for a Home rail (its cache, 429 handling
-    and TMDB poster lookup), called in-process with limit=20."""
-    view = _TRAKT_VIEWS.get(rail_id)
-    if view is None:
+    """The cards of a Home Trakt rail."""
+    if rail_id not in _TRAKT_RAILS:
         return []
-    with app.test_request_context('/', query_string={'limit': '20', 'page': '1'}):
-        rv = view()
-    resp, code = (rv if isinstance(rv, tuple) else (rv, 200))
-    data = resp.get_json(silent=True) or {}
+    data, code = _fetch_trakt_list(*_TRAKT_RAILS[rail_id])
     if code != 200:
         # never silent: the rail would otherwise show nothing with no trace (the error text holds no key)
         logger.warning('Home: Trakt rail %s got HTTP %s (%s)', rail_id, code, str(data.get('error') or '')[:120])
         raise TraktRailFailed(f'HTTP {code}')
     if data.get('enabled') is False:
         logger.warning('Home: Trakt rail %s: Trakt is not enabled or has no client ID', rail_id)
-    return data.get('movies') or data.get('shows') or []
+    return copy.deepcopy(data.get('movies') or data.get('shows') or [])   # the caller edits its cards; the cache stays as fetched
 
 
 class TraktRailFailed(Exception):

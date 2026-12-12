@@ -234,7 +234,7 @@ def _hydrate_status() -> None:
 _PENDING_IDLE_SECONDS = 3600
 
 # States where the remaining bytes are still genuinely on their way.
-# 'pausedDL' is excluded outright: paused is a decision, not a delay.
+# 'pausedDL' ('stoppedDL' in qBittorrent 5) is excluded outright: paused is a decision, not a delay.
 _PENDING_STATES = frozenset({
     'downloading', 'forcedDL', 'metaDL', 'allocating', 'checkingDL',
     'stalledDL', 'queuedDL',

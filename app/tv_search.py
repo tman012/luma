@@ -37,7 +37,7 @@ import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from app import tv_grab, tv_match, tv_monitor, tv_release, tv_safety, tv_settings, tv_store
+from app import tv_downloads, tv_grab, tv_match, tv_monitor, tv_release, tv_safety, tv_settings, tv_store
 
 logger = logging.getLogger(__name__)
 
@@ -449,9 +449,21 @@ def _rej(title: Any, why: str) -> None:
     logger.info('TV release rejected: %s (%s)', str(title or '')[:200], why)
 
 
+SHORT_PACK_S = 7 * 86400
+
+
+def short_seasons(conn, sid: int, now: float) -> set:
+    """Seasons whose season pack came without the wanted episodes in the last week. Automatic searches take
+    them episode by episode meanwhile, instead of downloading one short pack after another."""
+    return {r['season_number'] for r in conn.execute(
+        "SELECT DISTINCT season_number FROM grabs WHERE series_id = ? AND state = 'failed' AND error = ?"
+        ' AND finished_at > ?', (sid, tv_downloads.WRONG_EPISODES, now - SHORT_PACK_S))}
+
+
 def candidates(items: List[Dict[str, Any]], show: Dict[str, Any], want: List[Dict[str, Any]],
-               blocked: Optional[set] = None) -> List[Dict[str, Any]]:
-    """Releases for *show* covering *want*, each {item, covers (episode ids), rank, why}."""
+               blocked: Optional[set] = None, no_packs: Iterable[int] = ()) -> List[Dict[str, Any]]:
+    """Releases for *show* covering *want*, each {item, covers (episode ids), rank, why}. *no_packs*: the
+    seasons whose season packs are skipped (short_seasons)."""
     by_se = {(e['season_number'], e['episode_number']): e for e in want}
     by_date = {e['air_date']: e for e in want if e.get('air_date')}
     seasons: Dict[int, List[int]] = {}
@@ -478,6 +490,9 @@ def candidates(items: List[Dict[str, Any]], show: Dict[str, Any], want: List[Dic
         covers: List[int] = []
         if rel.kind in ('episode', 'multi') and rel.season is not None:
             covers = [by_se[(rel.season, n)]['id'] for n in rel.episodes if (rel.season, n) in by_se]
+        elif rel.kind == 'season' and rel.season in no_packs:
+            _rej(title, 'a season pack lacked the wanted episodes')
+            continue
         elif rel.kind == 'season' and rel.season in seasons and len(seasons[rel.season]) >= 2:
             covers = list(seasons[rel.season])
         elif rel.kind == 'daily' and rel.air_date in by_date:
@@ -705,6 +720,7 @@ def search_show(sid: int, episode_ids: Optional[Iterable[int]] = None, *, origin
             return {'ok': False, 'error': 'Not found'}
         want = wanted(conn, sid, ids=episode_ids, states=states if origin == 'manual' else ACTIVE_GRABS)
         blocked = {r['release_title'] for r in conn.execute('SELECT release_title FROM blocklist WHERE series_id = ?', (sid,))}
+        no_packs = short_seasons(conn, sid, now) if origin == 'auto' else set()
     out: Dict[str, Any] = {'ok': True, 'searched': 0, 'results': 0, 'picks': [], 'statuses': [], 'error': None,
                            'wanted': len(want)}
     if not want:
@@ -731,7 +747,7 @@ def search_show(sid: int, episode_ids: Optional[Iterable[int]] = None, *, origin
         # v233 (PM, Love Is Blind S11): a season query can stop at the tracker's cap (IPT answers 50 rows) and
         # miss episodes. Wanted episodes of a searched season that nothing found are searched one by one.
         seasons = {int(q.rsplit('S', 1)[1]) for p, q in plan_q if p == 'season'}
-        covered = {i for c in candidates(items, show, want, blocked) for i in c['covers']}
+        covered = {i for c in candidates(items, show, want, blocked, no_packs) for i in c['covers']}
         missed = [e for e in rest if _numbered(e) and e['season_number'] in seasons and e['id'] not in covered]
         for e in missed[:MAX_QUERIES]:
             got, st, n = _ask(show, _sxe(show, e), purpose or 'episode', sid, interactive, now, cfgs)
@@ -746,7 +762,7 @@ def search_show(sid: int, episode_ids: Optional[Iterable[int]] = None, *, origin
             _set_missed(sid, (marked | {e['id'] for e in missed}) & {e['id'] for e in want})
     out['results'] = len(items)
     out['answered'] = answered
-    cands = candidates(items, show, want, blocked)
+    cands = candidates(items, show, want, blocked, no_packs)
     if packs is not None:                    # v184: the monitor search asks for season packs only, or never
         cands = [c for c in cands if c['pack'] == packs]
     picks = choose(cands)
@@ -1533,9 +1549,10 @@ def feed(now: float) -> Dict[str, int]:
             with tv_store.connect() as conn:
                 want = [e for e in wanted(conn, sid) if e['id'] not in claimed]   # v253: however long ago it aired
                 blocked = {r['release_title'] for r in conn.execute('SELECT release_title FROM blocklist WHERE series_id = ?', (sid,))}
+                no_packs = short_seasons(conn, sid, now)
             if not want:
                 continue
-            for c in choose(candidates(its, shows[sid], want, blocked)):
+            for c in choose(candidates(its, shows[sid], want, blocked, no_packs)):
                 if claimed.intersection(c['covers']):
                     continue
                 season = next((e['season_number'] for e in want if e['id'] == c['covers'][0]), None)

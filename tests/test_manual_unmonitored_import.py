@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-from app import tv_downloads, tv_grab, tv_monitor, tv_search, tv_store, tv_watch
+from app import import_reconciler, tv_downloads, tv_grab, tv_monitor, tv_search, tv_store, tv_watch
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_download_watch_v158a import H1, H2, dl, grab  # noqa: F401
@@ -468,6 +468,35 @@ def test_a_combined_file_that_includes_an_unwanted_episode_is_not_imported(dl, t
     assert _linked(eps[3]) == [] and _linked(eps[4]) == []
     assert rows('SELECT state FROM grabs WHERE hash = ?', H1)[0]['state'] == 'downloading'
     assert (tv_downloads.status(H1) or {}).get('error') == tv_downloads.NO_EPISODES
+
+
+@pytest.mark.parametrize('origin', ['auto', 'manual'])
+def test_a_pack_without_the_wanted_episodes_frees_them_and_is_not_picked_again(dl, time_show, origin):
+    sid, eps = time_show
+    pack2 = 'Time.S03.1080p.WEB-DL.H264-OTHER'
+    _grab_row(H1, sid, [eps[3], eps[4]], title=PACK, origin=origin)
+    grab(dl, H1, PACK, [E1 + '.mkv'])                                      # only episode 1 is inside
+    now = time.time()
+    assert dl.tick()['imported'] == 0
+    assert tv_downloads.status(H1)['error'] == tv_downloads.WRONG_EPISODES
+    g = rows('SELECT state, error, finished_at FROM grabs WHERE hash = ?', H1)[0]
+    assert (g['state'], g['error']) == ('failed', tv_downloads.WRONG_EPISODES) and g['finished_at']
+    assert [dict(r) for r in rows('SELECT info_hash, release_title FROM blocklist WHERE series_id = ?', sid)] == [
+        {'info_hash': H1, 'release_title': PACK}]
+    with tv_store.connect() as conn:
+        want = tv_search.wanted(conn, sid, '2100-01-01', ids=[eps[3], eps[4]])
+        assert [e['id'] for e in want] == [eps[3], eps[4]]                 # searched for again
+        show = tv_search._show(conn, sid)
+        skip = tv_search.short_seasons(conn, sid, now)
+        assert skip == {3} and tv_search.short_seasons(conn, sid, now + 8 * 86400) == set()
+    show['profile'] = None
+    found = [{'title': t, 'seeders': 9, 'size': 1} for t in (PACK, pack2, E4)]
+    def picked(no_packs):
+        return [c['item']['title'] for c in tv_search.candidates(found, show, want, {PACK}, no_packs)]
+    assert picked(skip) == [E4]                                            # one by one, no second short pack yet
+    assert picked(()) == [pack2, E4]                                       # a week later, or the owner's own search
+    assert not tv_downloads.retry(H1) and import_reconciler.permanent(tv_downloads.WRONG_EPISODES)
+    assert dl.tick()['checked'] == 0
 
 
 # ---------------------------------------------------------------- file already landed by recovery

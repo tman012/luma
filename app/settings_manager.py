@@ -227,8 +227,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
                             "description": "Reverse proxies whose X-Forwarded-For and X-Forwarded-Proto headers are believed (comma-separated IPs or CIDRs). Default covers loopback and Docker bridges used when Caddy (host network) reverse_proxies to a published container port."},
         "hostnames": {"type": "string", "default": "", "sensitive": False,
                       "description": "Host names Luma is reached by besides IP addresses and localhost (comma-separated). Needed for no-sign-in LAN access by name and for a trusted proxy's X-Forwarded-Host"},
-        "allow_signup": {"type": "boolean", "default": False, "sensitive": False,
-                         "description": "Let visitors outside the local network request an account from the sign-in page"},
     },
     "homeassistant": {
         "_type": "object",

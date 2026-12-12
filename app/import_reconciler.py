@@ -63,9 +63,10 @@ WINDOW_DAYS = 14              # completed torrents older than this are not looke
 DB_NAME = 'import_reconcile.db'
 
 # PM spec: skipped/failed/unknown are all retryable (with BACKOFF_S, at most MAX_REQUEUES, then
-# 'import_failed'). Terminal only: imported, a user dismissal (an unmonitored episode), a QA disposable
+# 'import_failed'). Terminal only: imported, a user dismissal (an unmonitored episode), a torrent without the
+# episodes it was grabbed for (tv_downloads.WRONG_EPISODES), a QA disposable
 # (LUMA_QA_DISPOSABLE_TAG, default 'qa-disposable', on the torrent).
-PERMANENT = ('already imported', 'episode not monitored')
+PERMANENT = ('already imported', 'episode not monitored', 'does not have the episodes it was grabbed for')
 QA_TAG_ENV = 'LUMA_QA_DISPOSABLE_TAG'
 QA_TAG_DEFAULT = 'qa-disposable'
 
@@ -458,10 +459,7 @@ def blocklist_lost(g: Dict[str, Any], now: float) -> bool:
         if g['kind'] == 'tv' and g.get('series_id'):
             from app import tv_store
             with tv_store.write() as conn:
-                if not conn.execute('SELECT 1 FROM blocklist WHERE info_hash = ? AND series_id = ?',
-                                    (h, g['series_id'])).fetchone():
-                    conn.execute('INSERT INTO blocklist (series_id, info_hash, release_title, reason, ts)'
-                                 ' VALUES (?, ?, ?, ?, ?)', (g['series_id'], h, title or None, 'lost', now))
+                tv_store.blocklist_add(conn, g['series_id'], h, title, 'lost', now)
             return True
         if g['kind'] in ('movie', 'gr') and g.get('tmdb_id'):
             from app import movie_scanner, movie_settings as ms

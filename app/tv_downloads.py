@@ -40,6 +40,8 @@ JOB = 'tv_import'
 NOT_WRITABLE = 'library folder not writable'
 NO_SHOW = 'no show in the library'
 NO_EPISODES = 'no episodes of this show in the download'
+#: the torrent's files are other episodes of the show than the ones it was grabbed for (a short season pack)
+WRONG_EPISODES = 'the download does not have the episodes it was grabbed for'
 #: bumped when episode matching learns a new kind of name: a torrent refused NO_EPISODES under an older
 #: matcher is looked at once more (v278: dated releases on standard shows, not only series_type=daily).
 MATCHER = 3
@@ -498,6 +500,19 @@ def finish_grab(h: str, name: Optional[str], series_id: Optional[int], covered: 
     return state
 
 
+def _close_wrong(h: str, name: Optional[str], now: float) -> None:
+    """A finished torrent without the episodes it was grabbed for: its grab is closed as failed, so they are
+    wanted again, and the release goes on the show's blocklist, so it isn't picked for them again."""
+    with tv_store.write() as conn:
+        g = _grab_for(conn, h, name)
+        if g is None or g['state'] not in OPEN_GRABS:
+            return
+        conn.execute("UPDATE grabs SET state = 'failed', error = ?, finished_at = ? WHERE hash = ?",
+                     (WRONG_EPISODES, now, g['hash']))
+        tv_store.blocklist_add(conn, g['series_id'], g['hash'], g['release_title'] or name, 'wrong episodes', now)
+    logger.warning('TV import: %s closed as failed (%s)', name or h, WRONG_EPISODES)
+
+
 def reconcile(now: Optional[float] = None) -> int:
     """Self-heal (v184): a grab still downloading/importing whose torrent this watch already imported
     (tvdl:<hash> says imported), or whose every wanted episode has a linked file that is still on disk,
@@ -632,17 +647,18 @@ def _limit_plan(sid: int, plan: List[Tuple[Any, int, List[int]]], h: str, name: 
     An open manual request places only the episodes it named, monitored or not. Every other torrent
     places a file only when it was named by the grab (if there is one) and every episode in it is
     monitored on a monitored show. A category or a release name does not relax that. Raises
-    Pending(UNMONITORED) when monitoring removed every file, or Refused(NO_EPISODES) when a grab's
-    files are not the episodes it named."""
+    Pending(UNMONITORED) when monitoring removed every file, Refused(WRONG_EPISODES) when none of the
+    files is an episode the grab named, or Refused(NO_EPISODES) when a file only partly is."""
     with tv_store.connect() as conn:
         g = _grab_for(conn, (h or '').lower(), name)
     manual = _open_manual(g)
     wanted = set(_want(g)) if g and _want(g) else None
     kept = []
-    blocked = False
+    blocked = named = False
     for item in plan:
         _f, season, nums = item
         ids = _ids(sid, season, nums)
+        named = named or wanted is None or bool(set(ids) & wanted)
         if wanted is not None and (not ids or not set(ids) <= wanted):
             continue
         if not manual and not _fully_monitored(ids):
@@ -652,7 +668,7 @@ def _limit_plan(sid: int, plan: List[Tuple[Any, int, List[int]]], h: str, name: 
     if not kept:
         if blocked and not manual:
             raise mover.Pending(UNMONITORED)
-        raise mover.Refused(NO_EPISODES)
+        raise mover.Refused(NO_EPISODES if named else WRONG_EPISODES)
     if len(kept) != len(plan):
         logger.info('TV import: %s importing %d of %d episode file(s)', name, len(kept), len(plan))
     return kept
@@ -849,6 +865,8 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
                     _save(h, state='failed', error=mover.INSUFFICIENT_SPACE, at=now, finished=now, name=t.get('name'),
                           space={'path': e.path, 'need': e.need, 'free': mover._free_or_none(e.path)})
                 except mover.Refused as e:
+                    if str(e) == WRONG_EPISODES:
+                        _close_wrong(h, t.get('name'), now)
                     _save(h, state='refused', error=str(e), at=now, name=t.get('name'), matcher=MATCHER)
                 except mover.Pending as e:
                     _save(h, state='waiting', error=str(e), at=now, name=t.get('name'))
@@ -892,7 +910,7 @@ def retry(h: str) -> bool:
     no-space failure gets its one automatic retry again. False when there's nothing to retry."""
     h = (h or '').lower()
     st = status(h)
-    if not st or st.get('state') not in ('failed', 'refused', 'waiting'):
+    if not st or st.get('state') not in ('failed', 'refused', 'waiting') or st.get('error') == WRONG_EPISODES:
         return False
     st.update(state='waiting', error=None, os_errors=0, next_try=None)
     for k in ('auto_retried', 'space', 'finished'):

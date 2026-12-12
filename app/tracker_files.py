@@ -62,7 +62,7 @@ LABELS: Dict[str, str] = {key: label for key, label, _ in TRACKERS}
 # Kept here rather than in the caller because "is this torrent finished" is a
 # question about qBittorrent's vocabulary, which is this module's business.
 BUSY_STATES = frozenset({
-    'downloading', 'stalledDL', 'metaDL', 'queuedDL', 'pausedDL',
+    'downloading', 'stalledDL', 'metaDL', 'queuedDL', 'pausedDL', 'stoppedDL',
     'checkingDL', 'checkingUP', 'checkingResumeData', 'allocating',
     'moving', 'forcedDL',
 })

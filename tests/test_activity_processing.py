@@ -89,3 +89,9 @@ def test_other_and_older_torrents_are_not_flagged(queue, torrent):
 
 def test_one_still_downloading_is_unchanged(queue):
     assert queue(progress=0.5, state='downloading') == [(H, 'downloading')]
+
+
+@pytest.mark.parametrize('state', ['pausedDL', 'stoppedDL'])      # qBittorrent 4's name and 5's
+def test_a_paused_download_is_not_listed_as_downloading(queue, state):
+    assert queue(state=state, progress=0.4, completion_on=0) == []
+    assert queue(state='downloading', progress=0.4, completion_on=0) == [(H, 'downloading')]
