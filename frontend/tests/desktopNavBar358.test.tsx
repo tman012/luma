@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BAR, DENSITY, DESKTOP_DESTINATIONS, DesktopDock, HEADER, barAvailable, barBox, barDensity, barWidth,
+  BAR, DENSITY, DESKTOP_DESTINATIONS, DesktopDock, HEADER, barAvailable, barDensity, barWidth,
   desktopDestActive, desktopDestinations, dockCss, dockVisible, headerEdges,
 } from '@/components/home/DesktopDock';
 import { CLOSE_SYMBOL, DOCK_SYMBOLS, symbolPath } from '@/assets/desktop-nav/symbols';
@@ -18,7 +18,6 @@ const names = () => [...screen.getByTestId('desktop-dock').querySelectorAll('but
 
 afterEach(() => {
   cleanup();
-  delete window.__LUMA_MINIMAL__;
   window.history.pushState({}, '', '/');
 });
 
@@ -102,6 +101,9 @@ describe('Direction B tokens', () => {
     expect(dockCss).not.toMatch(/\.vgb-item:focus\{/);
   });
 });
+
+/** The bar is centered (left: 50%): its box at a viewport width. */
+const barBox = (vw: number, width: number) => ({ left: vw / 2 - width / 2, right: vw / 2 + width / 2, top: BAR.top, bottom: BAR.top + BAR.h, cy: BAR.cy });
 
 describe('narrow desktop: measured fit, never over the logo or the avatar', () => {
   // Label widths (px) at 15px/600: Chrome on Linux as measured, and two wider sets for other system fonts.
@@ -258,20 +260,15 @@ describe('desktop only: phone navigation is untouched', () => {
   });
 });
 
-describe('LUMA_MINIMAL: only destinations with a real page, never a dead button', () => {
+describe('only destinations with a real page, never a dead button', () => {
 
-  it('desktopDestinations: every one in the full app; on minimal Libraries (the TV Series library) and Calendar', () => {
-    expect(desktopDestinations(false).map(d => [d.name, d.href])).toEqual([
-      ['Libraries', '/browse'], ['Explore', '/explore'], ['Calendar', '/settings/tv'], ['Watchlist', '/watchlist']]);
-    expect(desktopDestinations(true).map(d => [d.name, d.href])).toEqual([
+  it('desktopDestinations: Libraries (the TV Series library) and Calendar', () => {
+    expect(desktopDestinations().map(d => [d.name, d.href])).toEqual([
       ['Libraries', '/settings/tv?view=series'], ['Calendar', '/settings/tv']]);
-    for (const d of desktopDestinations(true)) expect(minimalRouteExists(d.href)).toBe(true);
-    window.__LUMA_MINIMAL__ = true;
-    expect(desktopDestinations().map(d => d.id)).toEqual(['libraries', 'calendar']);
+    for (const d of desktopDestinations()) expect(minimalRouteExists(d.href)).toBe(true);
   });
 
   it('the bar draws Search, Libraries and Calendar; Explore and Watchlist are not drawn (no page), not disabled', () => {
-    window.__LUMA_MINIMAL__ = true;
     render(<DesktopDock />);
     expect(names()).toEqual(['Search', 'Libraries', 'Calendar']);
     expect(screen.queryByRole('link', { name: 'Explore' })).toBeNull();
@@ -281,7 +278,6 @@ describe('LUMA_MINIMAL: only destinations with a real page, never a dead button'
   });
 
   it.each([['Libraries', '/settings/tv', '?view=series'], ['Calendar', '/settings/tv', '']])('%s navigates (no silent no-op) to %s%s', (name, path, search) => {
-    window.__LUMA_MINIMAL__ = true;
     const before = vi.fn();
     render(<DesktopDock onBeforeNavigate={before} />);
     fireEvent.click(screen.getByRole('link', { name }));

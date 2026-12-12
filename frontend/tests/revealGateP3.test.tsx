@@ -6,7 +6,6 @@ import { SURFACE_DEADLINE_MS, deadlineLeft } from '@/loading/revealGate';
 import { loadImage, isDecoded, _resetImageLoader, IMAGE_LOADER_MAX } from '@/loading/imageLoader';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
 import { RATING_ICONS } from '@/utils/ratingIcons';
-import { HOME_DECODE_CAP_MS } from '@/components/home/Rails';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 
@@ -14,9 +13,8 @@ describe('P3 reveal gate', () => {
   beforeEach(() => { vi.useFakeTimers(); _resetImageLoader(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('one shared deadline for sheets and Home', () => {
+  it('one shared deadline for sheets', () => {
     expect(SURFACE_DEADLINE_MS).toBe(1000);
-    expect(HOME_DECODE_CAP_MS).toBe(SURFACE_DEADLINE_MS);
     expect(deadlineLeft(1000, 1400)).toBe(600);
     expect(deadlineLeft(1000, 5000)).toBe(0);
     expect(src('src/hooks/useRatingsSettle.ts')).not.toMatch(/RATINGS_CAP_MS|RATINGS_ICON_CAP_MS/);

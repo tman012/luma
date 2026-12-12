@@ -546,7 +546,8 @@ class Brain:
         if not movies and not tv:
             return Reply("The watchlist is empty.", intent="watchlist")
         today = dt.date.today()
-        soon = [m for m in movies if m.get("digital_release_date")][:3]
+        soon = sorted((m for m in movies if str(m.get("digital_release_date") or "")[:10] >= today.isoformat()),
+                      key=lambda m: m["digital_release_date"])[:3]
         say = f"You're waiting on {len(movies)} movie{'s' if len(movies) != 1 else ''}"
         say += f" and {len(tv)} show{'s' if len(tv) != 1 else ''}." if tv else "."
         if soon:

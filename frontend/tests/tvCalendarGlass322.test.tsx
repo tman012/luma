@@ -88,7 +88,7 @@ describe('v322 time and text', () => {
   });
   it('desktop untouched: the week grid card and Placeholder source are not glass', () => {
     const cal = readFileSync(resolve(__dirname, '../src/components/library/TvCalendar.tsx'), 'utf8');
-    const grid = cal.slice(cal.indexOf('export function WeekGrid'), cal.indexOf('export function Agenda'));
+    const grid = cal.slice(cal.indexOf('export function WeekGrid'), cal.indexOf("/** The week-grid card's bottom line"));
     expect(grid).not.toMatch(/Glass|glassArt|GLASS/);
   });
 });

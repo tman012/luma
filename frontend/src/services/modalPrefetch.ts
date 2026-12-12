@@ -15,34 +15,21 @@ import { finalBackdropUrl, plexSheetArt } from '@/utils/image';
 import { localBackdropFor, localLogoFor } from '@/services/localArt';
 import { parsePlexResponse, parsePlexTvResponse } from '@/utils/modalParsers';
 import { dropOtherColors, getSeedColors, modalColors, prefetchModalColors, setSeedColors } from '@/services/modalColors';
-import { isMinimal } from '@/minimal';
 
 /** The sheet's ratings requests (the detail hooks read them through detailFetch, so a warm-up serves them). */
 export function plexRatingsPath(ratingKey: number | string): string {
   return `/api/plex/ratings/${ratingKey}`;
 }
-export function titleRatingsPath(title: string, year?: number | string | null): string {
-  const params = new URLSearchParams();
-  if (year) params.set('year', String(year));
-  return `/api/ratings/${encodeURIComponent(title)}?${params}`;
-}
-/** Background ratings warm-ups per Home load (every platform): the server counts them too, by WARM_HEADER, and
- *  also stops them near its daily OMDb budget. A user's open is never counted or capped. */
-export const RATINGS_WARMS_PER_LOAD = 12;
+/** Background detail requests carry this id, so the server keeps their inline ratings inside its OMDb budget.
+ *  A user's open is never counted or capped. */
 export const WARM_HEADER = 'X-Luma-Warm';
 let warmLoad = '';
-let ratingsWarms = 0;
-/** A new Home load: a fresh warm id and ratings count. */
+/** A new Home load: a fresh warm id. */
 export function startWarmLoad(): void {
   warmLoad = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  ratingsWarms = 0;
 }
-/** Search's ratings warm-ups per query (they count against the load's cap and the server budget too). */
-export const SEARCH_RATINGS_WARMS = 4;
-let searchRatingsWarms = 0;
-/** A new search result set: its ratings warm count starts over. */
+/** A new search result set: its own id under the load's. */
 export function startSearchWarms(): void {
-  searchRatingsWarms = 0;
   searchQuery += 1;
 }
 /** The warm id background requests carry (the server caps OMDb per id: per Home load, and per query under it). */
@@ -51,20 +38,6 @@ function warmHeaders(search: boolean): Record<string, string> {
   if (!warmLoad) startWarmLoad();
   return { [WARM_HEADER]: search ? `${warmLoad}/${searchQuery}` : warmLoad };
 }
-function takeRatingsWarm(search: boolean): Record<string, string> | null {
-  if (ratingsWarms >= RATINGS_WARMS_PER_LOAD) return null;
-  if (search) {
-    if (searchRatingsWarms >= SEARCH_RATINGS_WARMS) return null;
-    searchRatingsWarms += 1;
-  }
-  ratingsWarms += 1;
-  return warmHeaders(search);
-}
-function yearOf(d: unknown): number | null {
-  const y = typeof d === 'string' ? Number(d.slice(0, 4)) : NaN;
-  return Number.isFinite(y) && y > 0 ? y : null;
-}
-
 export const DETAIL_TTL_MS = 5 * 60 * 1000;
 const MAX_ENTRIES = 150;
 
@@ -79,13 +52,11 @@ const inflight = new Map<string, AbortController>();
 type TitleIds = Set<number>;
 const owners = new Map<string, TitleIds[]>();
 /** Aborts in-flight detail requests that aren't for this title (they're forgotten, so a later open refetches). */
-function dropOtherWarms(ids: (number | undefined)[], title?: string): void {
+function dropOtherWarms(ids: (number | undefined)[]): void {
   dropOtherColors(ids.filter((x): x is number => !!x));
   const keep = ids.filter((x): x is number => !!x).map((x) => new RegExp(`/${x}(?:[/?&]|$)`));
-  // The opened title's own ratings warm is keyed by title, not id: it stays.
-  const ratingsOfTitle = title ? titleRatingsPath(title).split('?')[0] + '?' : null;
   for (const [url, ac] of Array.from(inflight)) {
-    if (keep.some((re) => re.test(url)) || (ratingsOfTitle && url.startsWith(ratingsOfTitle))) continue;
+    if (keep.some((re) => re.test(url))) continue;
     if ((owners.get(url) ?? []).some((o) => ids.some((x) => !!x && o.has(x)))) continue;
     inflight.delete(url); ac.abort();
     // Only this request's own entry is forgotten (a newer one for the same URL stays).
@@ -195,8 +166,7 @@ export async function fetchClearlogo(kind: 'movie' | 'tv', tmdbId: number, signa
 }
 
 /** Warm everything a movie/TV popup opened with these ids will need. */
-/** `ratings`: also warm the title ratings (background warm-ups: capped per load, flagged for the server's
- *  budget guard); `open`: a user's open, which fetches them unflagged and uncapped. */
+/** `open`: a user's open, which isn't flagged as a warm-up. */
 const skippedWarms = new Map<string, () => void>();
 const MAX_SKIPPED_WARMS = 12;
 function queueWarm(kind: 'movie' | 'tv', ratingKey: number | undefined, tmdbId: number | undefined,
@@ -213,7 +183,7 @@ function flushSkippedWarms(): void {
 }
 export async function warmDetail(
   kind: 'movie' | 'tv', ratingKey?: number, tmdbId?: number,
-  opts: { images?: boolean; ratings?: boolean; open?: boolean; search?: boolean; art?: (string | null | undefined)[]; logo?: KnownLogo } = {},
+  opts: { images?: boolean; open?: boolean; search?: boolean; art?: (string | null | undefined)[]; logo?: KnownLogo } = {},
 ): Promise<void> {
   if (!ratingKey && !tmdbId) return;
   // cw-logo: a logo the card already names seeds the lookup (any warm-up; nothing is fetched for it here).
@@ -234,19 +204,14 @@ export async function warmDetail(
   // A background warm-up stops at its next step while a sheet opens (an aborted step must not start the next).
   const yieldToSheet = () => !opts.open && sheetOpening();
   let plexBackdrop: string | null = null;
-  // Owned titles: the sheet asks for ratings by the Plex title and year, so the warm-up does too.
-  let plexTitle: { title: string; year: number | null } | null = null;
   const plexPath = ratingKey ? (kind === 'movie' ? `/api/plex/movie/${ratingKey}` : `/api/plex/tv/${ratingKey}`) : null;
   const readPlex = (plex: Record<string, unknown> | null) => {
     if (!plex) return null;
-    const parsed = kind === 'movie' ? parsePlexResponse(plex) : parsePlexTvResponse(plex);
-    if (parsed.title) plexTitle = { title: parsed.title, year: parsed.year ?? null };
-    return parsed;
+    return kind === 'movie' ? parsePlexResponse(plex) : parsePlexTvResponse(plex);
   };
   // A user's open: the Plex art (the sheet's art while TMDb is still out) starts at high priority as soon as the Plex
   // details name it, not after TMDb answers, so a slow TMDb never leaves the art deadline without a backdrop.
   const earlyArt = (u: string | null) => { if (opts.open && images && u) void preloadImage(finalBackdropUrl(u), 'high'); };
-  let plexDone: Promise<unknown> = Promise.resolve();
   if (plexPath && !tmdbId) {
     const plex = await json(plexPath, bg, own);
     if (yieldToSheet()) return;
@@ -261,9 +226,8 @@ export async function warmDetail(
   } else if (plexPath) {
     // Both ids (owned search results): warm Plex too, which runs the
     // server-side tmdb_id type check the popup waits on.
-    plexDone = json(plexPath, bg, own).then(readPlex).then((p) => {
+    void json(plexPath, bg, own).then(readPlex).then((p) => {
       earlyArt((p?.backdropUrl as string | undefined) ?? plexSheetArt((p as { plexBackdropUrl?: string | null } | null)?.plexBackdropUrl));
-      return p;
     });
   }
   if (kind === 'movie' && ratingKey) void json(plexRatingsPath(ratingKey));
@@ -275,21 +239,6 @@ export async function warmDetail(
     tid ? json(kind === 'movie' ? `/api/movie/${tid}` : `/api/tv/${tid}`, bg, own) : Promise.resolve(null),
     logoAsk,
   ]);
-  // Ratings with the details: the title-based ratings the sheet asks for (none in the minimal build).
-  // Only when the detail reply carried no inline ratings (an older server) is the ratings endpoint warmed.
-  if ((opts.ratings || opts.open) && !isMinimal() && tm?.ratings === undefined) {
-    void plexDone.then(() => {
-      const named = plexTitle as { title: string; year: number | null } | null;
-      const title = named?.title ?? ((tm?.title ?? tm?.name) as string | undefined);
-      if (!title) return;
-      const year = named ? named.year : yearOf(tm?.release_date ?? tm?.first_air_date);
-      const url = titleRatingsPath(title, year);
-      if (opts.open) { void json(url); return; }
-      if (cache.has(url)) return;
-      const hdr = takeRatingsWarm(!!opts.search);
-      if (hdr) void json(url, hdr);
-    });
-  }
   if (yieldToSheet()) return;
   if (!images) return; // metadata only (rows further down the list)
   const path = tm?.backdrop_path as string | undefined;
@@ -508,13 +457,8 @@ let pressTimer = 0;
 function release(el: HTMLElement | null = pressed) {
   window.clearTimeout(pressTimer);
   el?.removeAttribute('data-pressed');
-  if (el === pressed) { pressed = null; if (el) window.dispatchEvent(new Event(PRESS_RELEASED_EVENT)); }
+  if (el === pressed) pressed = null;
 }
-/** A tap is pending: a card is pressed and its sheet hasn't started moving (or the press hasn't timed out).
- *  Work that can wait (Home's skeleton crossfade) holds until PRESS_RELEASED_EVENT so it never competes with
- *  the sheet's first frames. */
-export const PRESS_RELEASED_EVENT = 'luma:press-released';
-export function tapPending(): boolean { return pressed !== null; }
 function holdFor(el: HTMLElement, ms: number) { window.clearTimeout(pressTimer); pressTimer = window.setTimeout(() => release(el), ms); }
 if (typeof window !== 'undefined' && !(window as { __lumaPress?: boolean }).__lumaPress) {
   (window as { __lumaPress?: boolean }).__lumaPress = true;
@@ -557,7 +501,7 @@ export async function openWhenReady(
   keepHomePostersOnOpen(!!card?.closest('[data-testid^="card-"]') && !card.closest(SEARCH_SURFACE + ',[role="dialog"]'));
   tapAt = now();
   beginSheetPriority();
-  dropOtherWarms([ratingKey, tmdbId], card ? tapTitle(card) : undefined);
+  dropOtherWarms([ratingKey, tmdbId]);
   const img = card?.querySelector('img') ?? null;
   const seed = colorsFromImage(img);
   if (seed) setSeedColors(kind, ratingKey, tmdbId, seed);
@@ -600,8 +544,6 @@ export function _resetModalPrefetch(): void {
   started.clear();
   groupCount.clear();
   warmLoad = '';
-  ratingsWarms = 0;
-  searchRatingsWarms = 0;
   gen += 1;
   active = 0;
   pending = false;

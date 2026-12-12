@@ -178,11 +178,8 @@ function DownloadsStatus({ view, onView, onToast }: {
     setBusy(true);
     setError('');
     const r = await saveDownloadsRoot(trimmed);
-    if (!r.ok) { setBusy(false); setError(r.error); return; }
-    const loaded = await loadLibrary();
     setBusy(false);
-    if (loaded.ok) { onView(loaded.view); onToast('Saved'); }
-    else onToast(loaded.error || SAVE_FAILED);
+    if (r.ok) { onView(r.view); onToast('Saved'); } else setError(r.error);
   };
   return (
     <div data-testid="lp-downloads">

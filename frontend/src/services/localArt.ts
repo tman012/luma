@@ -18,7 +18,7 @@ export const PHONE_W = { backdrop: 1280, logo: 300 } as const;
 /** Same value as app/wl_images.py URL_REV. Every request URL carries it, so a browser entry for the unversioned
  *  v348–v350 path (public, immutable, a week) is a different URL and is not reused. */
 export const WL_IMAGE_REV = '2';
-/** Same width cutoff as phone art elsewhere (phoneMinimal / KIOSK_MIN_WIDTH): below it, never the raw original. */
+/** Same width cutoff as phone art elsewhere (phoneWidth / KIOSK_MIN_WIDTH): below it, never the raw original. */
 const PHONE_COPY_MAX_W = 1024;
 
 /** The payload's `wl_images` ({backdrop, logo}: URLs or null) as LocalArt, or null. */

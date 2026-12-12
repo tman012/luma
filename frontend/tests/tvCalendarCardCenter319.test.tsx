@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const cal = readFileSync(resolve(__dirname, '../src/components/library/TvCalendar.tsx'), 'utf8');
-const card = cal.slice(cal.indexOf('function GridCard'), cal.indexOf('export function Agenda'));
+const card = cal.slice(cal.indexOf('function GridCard'), cal.indexOf("/** The week-grid card's bottom line"));
 const glass = cal.slice(cal.indexOf('function GlassCard'), cal.indexOf("/** '8:00 PM' in ET"));
 
 describe('v319 TV Calendar card centering', () => {

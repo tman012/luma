@@ -3,7 +3,7 @@
  *  logo lookup settles from the card's answer without a round trip. */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cardLogo, cardLogoOf } from '@/components/home/Rails';
+import { cardLogoOf } from '@/components/home/Rails';
 import { openWhenReady, primeClearlogo, _resetModalPrefetch } from '@/services/modalPrefetch';
 import { _resetModalColors } from '@/services/modalColors';
 import { beginSheetPriority, sheetOpening } from '@/loading/sheetPriority';
@@ -13,6 +13,7 @@ import { useSheetHero } from '@/hooks/useSheetBackdrop';
 import { useTvDetail } from '@/hooks/useTvDetail';
 import { logoInput } from '@/hooks/useTitleReveal';
 import type { Card } from '@/components/home/homeApi';
+import { logoImg } from '@/utils/image';
 
 const RAW = 'https://image.tmdb.org/t/p/original/cw-logo.png';
 const made: { src: string; prio?: string; resolve: () => void }[] = [];
@@ -33,14 +34,13 @@ afterEach(() => { vi.unstubAllGlobals(); _resetModalPrefetch(); });
 describe('cw-logo: the logo known on the card', () => {
   it('a card the server resolved names the sheet logo and its lookup answer', () => {
     const c = { key: '4591', type: 'episode', show_key: '4501', tmdb_hint: 6191, clearlogo_url: RAW, title: 'S', subtitle: '', poster: null } as Card;
-    expect(cardLogo(c)).toContain('cw-logo.png');
     expect(cardLogoOf(c, 'tv', 6191)).toEqual({ kind: 'tv', tmdbId: 6191, url: RAW });
     expect(cardLogoOf({ ...c, clearlogo_url: undefined, has_logo: false } as Card, 'tv', 6191)).toEqual({ kind: 'tv', tmdbId: 6191, url: null });
     expect(cardLogoOf({ ...c, clearlogo_url: undefined } as Card, 'tv', 6191)).toBeUndefined();
   });
 
   it('the tap starts the logo image at once at high priority, though the open hold is active', async () => {
-    const logo = cardLogo({ clearlogo_url: RAW } as Card)!;
+    const logo = logoImg(RAW)!;
     vi.useFakeTimers();   // the open itself never runs here (only the tap's first, synchronous steps)
     void openWhenReady('tv', 4501, 6191, null, () => {}, undefined, [], { kind: 'tv', tmdbId: 6191, url: RAW });
     expect(sheetOpening()).toBe(true);                       // the hold that pauses low-priority loads

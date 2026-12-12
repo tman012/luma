@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const auth = { authenticated: true, loading: false, implicit: false, logout: vi.fn(),
   user: { id: 1, name: 'taylor', is_admin: true } };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
-let minimalBuild = true;
-vi.mock('@/minimal', async orig => ({ ...(await orig<typeof import('@/minimal')>()), isMinimal: () => minimalBuild }));
 
 import { SectionTrackersList } from '@/components/settings/SectionTrackersList';
 import type { SectionTracker } from '@/components/settings/sectionTrackersApi';
@@ -45,7 +43,7 @@ function server() {
 }
 
 beforeEach(() => {
-  calls = []; state = base(); failPut = false; minimalBuild = true;
+  calls = []; state = base(); failPut = false;
   vi.stubGlobal('fetch', server());
   vi.stubGlobal('matchMedia', (q: string) => ({
     matches: q.includes('min-width: 1024px'), media: q, addEventListener: () => {}, removeEventListener: () => {},
@@ -206,11 +204,5 @@ describe('Settings > TV', () => {
     const nav = screen.getByTestId('settings-nav');
     await waitFor(() => expect(Array.from(nav.querySelectorAll('a')).map(a => a.textContent))
       .toEqual(['Home screen', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV', 'Automation']));
-  });
-
-  it('is not offered on production builds', async () => {
-    minimalBuild = false;
-    await act(async () => { page('/settings/home-screen'); });
-    expect(screen.queryByRole('link', { name: 'TV' })).toBeNull();
   });
 });

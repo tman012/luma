@@ -22,7 +22,7 @@
 
 // BUILD_ID is replaced at build time or bumped manually per deploy.
 // When sw.js byte-content changes, the browser installs a new SW.
-const CACHE_VERSION = 'media-kiosk-v390';
+const CACHE_VERSION = 'media-kiosk-v391';
 
 // Separate cache for large immutable assets — purged when version bumps
 const IMMUTABLE_CACHE = 'media-immutable-v24';
@@ -314,41 +314,6 @@ function storeDeepLink(url) {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-
-  // An action button was pressed rather than the notification body. The worker
-  // can POST the verdict itself, so on platforms that support actions this
-  // resolves without opening the app at all. Android only — iOS never gets
-  // here because it doesn't render the buttons.
-  const action = event.action;
-  if (action && action.startsWith('verdict:')) {
-    const verdict = action.slice('verdict:'.length);
-    const tmdbId = event.notification.data && event.notification.data.tmdb_id;
-    event.waitUntil(
-      fetch(at('/api/taste/rate'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ tmdb_id: tmdbId, verdict }),
-      })
-        .then(r => r.json())
-        .then(res => {
-          const n = (res.suggestions || []).length;
-          return self.registration.showNotification(
-            verdict === 'liked' ? 'Rating saved' : 'Rating saved',
-            {
-              body: n
-                ? `${n} similar film${n === 1 ? '' : 's'} you don't own — tap to review.`
-                : 'Noted. Nothing will be added.',
-              icon: at('/static/images/ic_launcher_round.png'),
-              tag: `taste-done-${tmdbId}`,
-              data: { url: n ? `/rate/${tmdbId}` : '/' },
-            },
-          );
-        })
-        .catch(err => console.error('[SW] Verdict POST failed:', err)),
-    );
-    return;
-  }
 
   const relativeUrl = (event.notification.data && event.notification.data.url) || '/';
   const absoluteUrl = new URL(linkPath(relativeUrl), self.location.origin).href;

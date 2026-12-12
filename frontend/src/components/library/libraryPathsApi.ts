@@ -5,6 +5,7 @@ import { SAVE_FAILED } from '@/utils/messages';
 export const LP_URL = '/api/settings/library-paths';
 export const RULES_URL = '/api/settings/library-rules';
 export const MAP_URL = '/api/settings/library-paths/mapping';
+export const DOWNLOADS_URL = '/api/settings/library-paths/downloads';
 
 /** 'unavailable' (v170, TV only): the last scan skipped the path as empty (not mounted?). */
 export type PathStatus = 'ok' | 'missing' | 'read_only' | 'unavailable';
@@ -67,24 +68,8 @@ export const deletePath = (id: string) => send(`${LP_URL}/${encodeURIComponent(i
 export const saveRules = (rules: Rule[], fallback_path_id: string | null) => send(RULES_URL, 'PUT', { rules, fallback_path_id });
 export const saveMapping = (body: { path_map?: PathMapRow[]; transfer?: Transfer; transfer_address?: string }) => send(MAP_URL, 'PUT', body);
 
-/** Persist media.downloads_root via PUT /api/settings (settings win over env). */
-export async function saveDownloadsRoot(path: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  try {
-    const res = await apiFetch('/api/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ media: { downloads_root: path } }),
-    });
-    const data = await res.json().catch(() => ({})) as { success?: boolean; errors?: string[]; error?: string; sign_in?: boolean };
-    if (res.status === 401 || data.sign_in) return { ok: false, error: 'Sign in first' };
-    if (res.status === 403) return { ok: false, error: 'Only the owner can change this' };
-    if (res.ok && data.success) return { ok: true };
-    const err = (Array.isArray(data.errors) && data.errors[0]) || data.error || SAVE_FAILED;
-    return { ok: false, error: String(err) };
-  } catch {
-    return { ok: false, error: UNREACHABLE };
-  }
-}
+/** Change the downloads folder (the server checks it's a folder it can read, apart from the library paths). */
+export const saveDownloadsRoot = (path: string) => send(DOWNLOADS_URL, 'PUT', { path });
 
 /** "Past 2 years · 2160p · Remux", or "All movies". */
 export function ruleSummary(r: Rule): string {

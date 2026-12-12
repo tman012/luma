@@ -39,7 +39,7 @@ export interface TvModalViewProps {
   show: TvShowDetail | null;
   seasons: TvSeason[];
   tvdbId: number | null;
-  ownership: OwnershipMap;
+  ownership: OwnershipMap | null;
   showOwned: boolean;
   sonarrStatus: SonarrStatus | null;
   loading: boolean;

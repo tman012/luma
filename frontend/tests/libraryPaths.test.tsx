@@ -92,7 +92,7 @@ beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal('fetch', server());
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Settings > Library paths', () => {
   it('lists paths with status, rules in order, the fallback, Copy and the path map; labels only', async () => {
@@ -445,7 +445,6 @@ describe('Settings wiring for Library paths', () => {
   beforeEach(() => { auth.user.is_admin = true; });
 
   it('minimal build, owner: after Trackers, before TV; the section loads', async () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     renderAt('/settings/library-paths');
     const nav = screen.getByTestId('settings-nav');
     await waitFor(() => expect(within(nav).getAllByRole('link').map(a => a.textContent).slice(-4)).toEqual(['Library paths', 'Movies', 'TV', 'Automation']));
@@ -455,7 +454,6 @@ describe('Settings wiring for Library paths', () => {
   });
 
   it('phone: a Library paths row pushes the section in', async () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     wide = false; stubMatchMedia();
     renderAt('/settings');
     const list = await screen.findByTestId('settings-list');
@@ -467,7 +465,6 @@ describe('Settings wiring for Library paths', () => {
 
 
   it('not the owner: hidden even on a minimal build', async () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     answer = c => (c.url.includes('/api/settings/plex') ? res({ error: 'Owner only' }, 403) : null);
     renderAt('/settings/library-paths');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
@@ -481,7 +478,6 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
     state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' },
       not_found: [{ title: 'Heat', since: 1, reason: 'not_found' }],
       failed: [{ hash: 'a'.repeat(40), title: 'Ronin', since: 2, reason: 'no_space' }] };
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     answer = c => {
       if (c.url.endsWith('/api/settings/tv/downloads')) return res({ failed: [
         { hash: '1'.repeat(40), name: 'Show', state: 'failed', error: 'insufficient space', at: 1, retry: true },
@@ -512,15 +508,12 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
     expect(within(box).getByTestId('lp-downloads-status').style.color).toBe('var(--color-danger)');
   });
 
-  it('Save PUTs media.downloads_root then reloads library-paths', async () => {
+  it('Save PUTs the folder to the library-paths downloads route and shows the saved view', async () => {
     state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
-    let saved = false;
     answer = c => {
-      if (c.url.endsWith('/api/settings') && c.method === 'PUT') {
-        expect(c.body).toEqual({ media: { downloads_root: '/mnt/qbittorrent/downloads' } });
-        saved = true;
-        state = { ...state, downloads: { path: '/mnt/qbittorrent/downloads', status: 'ok' } };
-        return res({ success: true, settings: {} });
+      if (c.url.endsWith('/api/settings/library-paths/downloads') && c.method === 'PUT') {
+        expect(c.body).toEqual({ path: '/mnt/qbittorrent/downloads' });
+        return res({ ...base(), downloads: { path: '/mnt/qbittorrent/downloads', status: 'ok' } });
       }
       return null;
     };
@@ -529,10 +522,20 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
     expect((within(box).getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/storage/downloads');
     fireEvent.change(within(box).getByTestId('lp-downloads-path'), { target: { value: '/mnt/qbittorrent/downloads' } });
     fireEvent.click(within(box).getByTestId('lp-downloads-save'));
-    await waitFor(() => expect(saved).toBe(true));
-    await waitFor(() => expect((within(box).getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/mnt/qbittorrent/downloads'));
-    expect(calls.filter(c => c.url.endsWith('/api/settings') && c.method === 'PUT')).toHaveLength(1);
     expect(await toastText()).toBe('Saved');
+    expect((within(box).getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/mnt/qbittorrent/downloads');
+    expect(calls.filter(c => c.method === 'PUT')).toHaveLength(1);
+    expect(calls.some(c => c.url.endsWith('/api/settings'))).toBe(false);       // that address is closed
+  });
+
+  it("a folder the server refuses shows the server's reason on the field", async () => {
+    state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
+    answer = c => (c.method === 'PUT' ? res({ errors: { path: 'Folder not found' }, error: 'Folder not found' }, 400) : null);
+    render(<LibraryPathsSettings wide />);
+    const box = await screen.findByTestId('lp-downloads');
+    fireEvent.change(within(box).getByTestId('lp-downloads-path'), { target: { value: '/nope' } });
+    fireEvent.click(within(box).getByTestId('lp-downloads-save'));
+    await waitFor(() => expect(within(box).getByTestId('lp-downloads-path-error').textContent).toBe('Folder not found'));
   });
 
   it('rejects a relative path without calling settings', async () => {
@@ -543,6 +546,6 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
     // Save stays disabled for relative paths; force submit via form
     fireEvent.submit(within(box).getByTestId('lp-downloads-folder'));
     await waitFor(() => expect(within(box).getByTestId('lp-downloads-path-error').textContent).toBe('Invalid path'));
-    expect(calls.some(c => c.url.endsWith('/api/settings') && c.method === 'PUT')).toBe(false);
+    expect(calls.some(c => c.method === 'PUT')).toBe(false);
   });
 });

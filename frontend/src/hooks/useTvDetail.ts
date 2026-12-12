@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocalArt, withLocalArt } from '@/services/localArt';
 import { pickBestTrailer } from '@/utils/pickBestTrailer';
 import {
@@ -29,7 +29,8 @@ interface UseTvDetailResult {
   show: TvShowDetail | null;
   seasons: TvSeason[];
   tvdbId: number | null;
-  ownership: OwnershipMap;
+  /** Null: Plex didn't answer, so what's in the library isn't known. */
+  ownership: OwnershipMap | null;
   showOwned: boolean;
   sonarrStatus: SonarrStatus | null;
   loading: boolean;
@@ -66,7 +67,8 @@ export function useTvDetail(
 
   // Ownership
   const [tvdbId, setTvdbId] = useState<number | null>(null);
-  const [ownership, setOwnership] = useState<OwnershipMap>({});
+  const [ownership, setOwnership] = useState<OwnershipMap | null>({});
+  const ownershipFor = useRef<number | null>(null);   // the show the map above answers for
   const [showOwned, setShowOwned] = useState(false);
 
   // Sonarr status
@@ -74,8 +76,6 @@ export function useTvDetail(
 
   // Trailer
   const [trailerKey, setTrailerKey] = useState<string | null | undefined>(undefined);
-
-  // UltraBlur
 
   // With a Plex key, the tmdbId prop (from search) is only a hint used to
   // start /api/tv in parallel; Plex's validated tmdb_id decides. undefined
@@ -422,10 +422,16 @@ export function useTvDetail(
 
     async function fetchOwnership() {
       const result = await fetchTvOwnership(tvdbId!, show?.title, show?.year ?? undefined, ratingKey);
-      if (!cancelled) {
-        setOwnership(result.episodes);
-        setShowOwned(result.is_owned || !!ratingKey);   // a Plex key: in the library (Plex decides)
+      if (cancelled) return;
+      if (!result.success) {
+        // Not answered: keep an earlier answer for this show, else unknown (never "none of them").
+        if (ownershipFor.current !== tvdbId) setOwnership(null);
+        if (ratingKey) setShowOwned(true);
+        return;
       }
+      ownershipFor.current = tvdbId;
+      setOwnership(result.episodes);
+      setShowOwned(result.is_owned || !!ratingKey);   // a Plex key: in the library (Plex decides)
     }
 
     fetchOwnership();

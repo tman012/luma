@@ -9,9 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { tvdbImg } from '@/utils/image';
 
-/** v5: a long path ends in an ellipsis */
-export const PATH_MAX = 260;
-/** TYPE-series (v325): the desktop path cap */
+/** TYPE-series (v325): a long path ends in an ellipsis at this width on desktop */
 export const PATH_MAX_DESK = 360;
 export const HERO_BG = '#111318';
 /** the fields stack's cap (v9) */

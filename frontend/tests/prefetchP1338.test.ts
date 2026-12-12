@@ -69,8 +69,6 @@ describe('background warm limits', () => {
 describe('details + ratings warmed together, in memory', () => {
   it('the sheet hooks read ratings through the shared in-memory detailFetch; nothing is persisted', () => {
     expect(src('hooks/useMovieDetail.ts')).toMatch(/detailFetch\(plexRatingsPath\(ratingKey\)/);
-    expect(src('hooks/useMovieDetail.ts')).toMatch(/detailFetch\(\s*titleRatingsPath\(/);
-    expect(src('hooks/useImdbRatings.ts')).toMatch(/detailFetch\(titleRatingsPath\(title, year\)/);
     const mp = src('services/modalPrefetch.ts');
     expect(mp).not.toMatch(/localStorage|indexedDB|caches\./);
   });

@@ -40,7 +40,6 @@ import { DownloadsGuardSettings } from '@/components/automation/DownloadsGuardSe
 import { TrendingTvSettings } from '@/components/automation/TrendingTvSettings';
 import { Remux4kSettings } from '@/components/automation/Remux4kSettings';
 import { RoomsSettings } from '@/components/rooms/RoomsSettings';
-import { isMinimal } from '@/minimal';
 import { HeroSettingsRows } from '@/components/home/HeroSettings';
 import { SAVE_FAILED } from '@/utils/messages';
 
@@ -101,11 +100,8 @@ export function SettingsPage() {
   const ownerOnly = (slug: string) => slug === 'connectors' || slug === 'notifications' || slug === 'library-paths' || slug === 'tv' || slug === 'movies' || slug === 'rooms' || slug === 'automation';
   if (known && ownerOnly(known.slug) && owner === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
-  // Library paths: owner only.
-  if ((known?.slug === 'library-paths' || known?.slug === 'tv' || known?.slug === 'movies' || known?.slug === 'automation') && !isMinimal()) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const admin = !!user?.is_admin;
-  const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk
-    : s.slug === 'library-paths' || s.slug === 'tv' || s.slug === 'movies' || s.slug === 'automation' ? owner && isMinimal() : !ownerOnly(s.slug) || owner));
+  const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
       ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
       : slug === 'notifications'

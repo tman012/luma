@@ -5,6 +5,8 @@ import pytest
 
 from app import file_management as fm
 from app import storage_cleanup as sc
+from tests.test_file_management import API, HDR, _add, media, minimal, store  # noqa: F401
+from tests.test_home_rails import REMOTE, _client
 
 
 @pytest.fixture
@@ -79,3 +81,76 @@ def test_remote_host_map_env_untouched(monkeypatch):
     from app import remote_mover as rm
     assert rm.ENV_DOWNLOADS == 'LUMA_REMOTE_DOWNLOADS_ROOT'
     assert rm.config()['downloads_root'] == '/scratch/elsewhere'
+
+
+# ------------------------------------------------ Settings > Library paths saves the folder
+
+ROUTE = API + '/downloads'
+
+
+class _Settings:
+    """The settings store the route writes to."""
+    def __init__(self):
+        self.saved, self.problems = [], []
+
+    def update(self, updates):
+        if self.problems:
+            return False, self.problems
+        self.saved.append(updates)
+        return True, []
+
+
+@pytest.fixture
+def settings(monkeypatch):
+    s = _Settings()
+    monkeypatch.setitem(fm._cfg, 'settings', s)
+    return s
+
+
+def _put(c, path, **headers):
+    return c.put(ROUTE, json={'path': path}, environ_base=REMOTE, headers={**HDR, **headers})
+
+
+def test_owner_saves_the_downloads_folder(minimal, media, settings):
+    c = _client(minimal)
+    folder = media / 'Full Rips'
+    r = _put(c, str(folder))
+    assert r.status_code == 200, r.get_json()
+    assert settings.saved == [{'media': {'downloads_root': str(folder)}}]
+    assert {'paths', 'rules', 'downloads'} <= set(r.get_json())
+
+
+def test_only_the_owner_can_change_it(minimal, media, settings):
+    folder = str(media / 'Full Rips')
+    _client(minimal)                                       # the owner exists
+    assert _put(_client(minimal, admin=False, name='guest'), folder).status_code == 403
+    assert _put(minimal.test_client(), folder).status_code == 401
+    assert _put(_client(minimal), folder, Origin='https://evil.example').status_code == 403
+    assert settings.saved == []
+
+
+@pytest.mark.parametrize('raw,err', [
+    ('relative/dir', None), ('', None), (None, None), (7, None),
+    ('/etc', fm.NOT_ALLOWED), ('/no/such/folder', fm.NOT_FOUND)])
+def test_bad_folders_are_refused(minimal, settings, raw, err):
+    r = _put(_client(minimal), raw)
+    assert r.status_code == 400
+    body = r.get_json()
+    assert body['error'] == body['errors']['path'] and (err is None or body['error'] == err)
+    assert settings.saved == []
+
+
+def test_a_library_path_or_its_parent_is_refused(minimal, media, settings):
+    c = _client(minimal)
+    assert _add(c, 'Movies', media / 'Movies').status_code in (200, 201)
+    (media / 'Movies' / 'sub').mkdir()
+    for p in (media / 'Movies', media / 'Movies' / 'sub', media):
+        r = _put(c, str(p))
+        assert (r.status_code, r.get_json()['error']) == (400, fm.OVERLAPS), p
+    assert settings.saved == []
+
+
+def test_a_failed_save_says_so(minimal, media, settings):
+    settings.problems = ['media.downloads_root: no']
+    r = _put(_client(minimal), str(media / 'Full Rips'))
+    assert r.status_code == 500 and r.get_json() == {'error': "Couldn't save"}

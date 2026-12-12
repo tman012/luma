@@ -9,7 +9,6 @@ const auth = { authenticated: true, loading: false, implicit: false, logout: vi.
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/components/library/TvLibrarySettings', () => ({ TvLibrarySettings: () => <div data-testid="tv-stub" /> }));
 vi.mock('@/components/settings/SectionTrackersList', () => ({ SectionTrackersList: () => <div /> }));
-vi.mock('@/minimal', async orig => ({ ...(await orig<typeof import('@/minimal')>()), isMinimal: () => true }));
 
 import { SettingsPage } from '@/pages/LibrariesPage';
 

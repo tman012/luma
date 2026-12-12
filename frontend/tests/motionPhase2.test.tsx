@@ -228,7 +228,6 @@ describe('Phase 2 reduced motion in the surfaces', () => {
     expect(reduced).toMatch(/--m-press-scale: 1/);
     expect(reduced).toMatch(/--m-hover-scale: 1/);
     expect(css).toMatch(/\[style\*="infinite"\]:not\(\[style\*="spin" i\]\)\s*\{\s*animation: none !important/);
-    expect(css).toMatch(/\.explore-tile:hover\s*\{\s*transform: scale\(var\(--m-hover-scale\)\)/);
   });
 
   it('the search palette stops its enter and exit animations, and the R3 modal goes instant', () => {

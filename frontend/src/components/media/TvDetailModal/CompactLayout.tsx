@@ -7,7 +7,6 @@ import { SheetFrame, SheetCard, SeedLayer, useSeededHero, useSheetPaletteAt, Pal
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { CastPhoto } from '@/components/media/CastPhoto';
 import { REVEALED_EVENT, tapShell } from '@/services/modalPrefetch';
-import { isMinimal } from '@/minimal';
 import { useTitleReveal, logoInput } from '@/hooks/useTitleReveal';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,6 +20,7 @@ import type {
   TvEpisode,
   OwnershipMap,
 } from '@/services/sonarrApi';
+import { computeSeasonOwnership, episodeDot, seasonDot } from './episodeOwnership';
 import { isSeasonMonitored } from './tvSourcesUtils';
 import { UltraBlurOverlay } from '../UltraBlurOverlay';
 import { useOneReveal, useEndPriorityOnError, useRevealFreeze, TV_TEXT } from '@/hooks/useOneReveal';
@@ -55,42 +55,6 @@ function resolveEpisodeThumbnail(ep: TvEpisode): string | null {
     return apiUrl(`/api/img/tmdb?path=${encodeURIComponent(ep.still_path)}&size=w500`);
   }
   return null;
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function episodeKey(season: number, episode: number): string {
-  return `s${season}e${episode}`;
-}
-
-function computeSeasonOwnership(
-  seasons: TvSeason[],
-  ownership: OwnershipMap,
-): Record<number, { owned: number; total: number }> {
-  const result: Record<number, { owned: number; total: number }> = {};
-  for (const season of seasons) {
-    let owned = 0;
-    if (season.episodes.length > 0) {
-      for (const ep of season.episodes) {
-        const key = episodeKey(season.season_number, ep.episode_number);
-        if (ownership[key]?.owned) owned++;
-      }
-      result[season.season_number] = { owned, total: season.episodes.length };
-    } else {
-      // Light seasons (no episode rows yet): count ownership keys + TMDb count
-      const prefix = `s${season.season_number}e`;
-      for (const key of Object.keys(ownership)) {
-        if (key.startsWith(prefix) && ownership[key]?.owned) owned++;
-      }
-      result[season.season_number] = {
-        owned,
-        total: season.episode_count || owned,
-      };
-    }
-  }
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +186,7 @@ export function CompactLayout(props: TvModalViewProps) {
   }, [composed]);
   // Ratings (shared with ExpandedLayout) arrive after the details: as on the movie
   // sheet, keep their row reserved once the sheet shows so nothing below moves.
-  const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.year, liveShow?.ratings);
+  const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.ratings);
   const ratingsLoading = ratingsState.loading;
   // The row settles once and fades in together (useRatingsSettle); a later answer is dropped for this open.
   const ratingsSettle = useRatingsSettle(ratingsState.ratings, !!liveShow && ratingsDone(ratingsState, liveShow?.title), props.openKey, !!liveShow);
@@ -699,9 +663,9 @@ export function CompactLayout(props: TvModalViewProps) {
 
                     {/* Primary action area */}
                     <div data-modal-actions>
-                    {/* Ownership the seed couldn't know: minimal builds show only the owned Watch pill, so its box stays
+                    {/* Ownership the seed couldn't know: only an owned title has the Watch pill, so its box stays
                         reserved (empty) for the sheet's life unless Watch lands in it; the rows below never move. */}
-                    {isMinimal() && seedOwned === null && !activeSeasonData && !showOwnedNow && (
+                    {seedOwned === null && !activeSeasonData && !showOwnedNow && (
                       <div data-box="watchlist" data-modal-keep="" aria-hidden="true" style={{ ...PILL, visibility: 'hidden' }}>
                         <svg width="16" height="16" aria-hidden="true" /><span>{'\u00a0'}</span>
                       </div>
@@ -1499,11 +1463,6 @@ function SeasonsShelf({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {seasons.map((season) => {
                 const sOwn = seasonOwnership[season.season_number];
-                const ownedCount = sOwn?.owned ?? 0;
-                const totalCount = sOwn?.total ?? season.episode_count;
-                const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
-                const hasNone = ownedCount === 0;
-                const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
 
                 const plexSeason = plexSeasons.find(ps => ps.index === season.season_number);
                 const plexThumbUrl = plexSeason?.thumbPath
@@ -1556,10 +1515,10 @@ function SeasonsShelf({
                       }}>
                         <div style={{
                           width: '12px', height: '12px', borderRadius: '50%', flexShrink: 0,
-                          background: orbColor, boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
+                          background: seasonDot(sOwn), boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
                         }} />
-                        {totalCount > 0 && (
-                          <div style={OVERLAY_PILL}>{ownedCount}/{totalCount}</div>
+                        {sOwn && sOwn.total > 0 && (
+                          <div style={OVERLAY_PILL}>{sOwn.owned}/{sOwn.total}</div>
                         )}
                       </div>
                       {/* Season number badge — same style as the episode "E1" badge */}
@@ -1628,7 +1587,7 @@ function EpisodesBrowsingSheet({
 }: {
   season: TvSeason;
   seasonNumber: number;
-  ownership: OwnershipMap;
+  ownership: OwnershipMap | null;
   onEpisodeClick: (season: number, episode: number) => void;
   onEpisodeSources?: (season: number, episode: number) => void;
   onClose: () => void;
@@ -1764,7 +1723,6 @@ function EpisodesBrowsingSheet({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {episodes.map((ep) => {
-                const epOwned = ownership[episodeKey(seasonNumber, ep.episode_number)]?.owned ?? false;
                 const thumbUrl = resolveEpisodeThumbnail(ep);
                 const airDate = ep.air_date
                   ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -1835,7 +1793,7 @@ function EpisodesBrowsingSheet({
                         width: '10px',
                         height: '10px',
                         borderRadius: '50%',
-                        background: epOwned ? '#4ade80' : '#ef4444',
+                        background: episodeDot(ownership, seasonNumber, ep.episode_number),
                         boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
                       }} />
                     </div>

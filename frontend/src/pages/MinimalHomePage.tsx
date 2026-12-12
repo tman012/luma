@@ -294,19 +294,6 @@ export function firstPosterUrls(data: HomeData | null, vw: number): string[] {
 
 export { decodeAll };
 
-/** v228 R3 rest (PM): Recently added under the band: the Plex libraries' recently-added rails (not Trakt or
- * the watchlist), interleaved one from each in turn, 12 at most. */
-export const RECENT_MAX = 12;
-export function recentAdded(data: HomeData | null): Card[] {
-  if (!data || data.plex === false) return [];
-  const rails = (Array.isArray(data.rails) ? data.rails : []).filter(r => r && Array.isArray(r.items) && r.id !== 'watchlist' && !String(r.id).startsWith('trakt_'));
-  const out: Card[] = [];
-  for (let i = 0; out.length < RECENT_MAX && rails.some(r => i < r.items.length); i++) {
-    for (const r of rails) { const c = r.items[i]; if (c && out.length < RECENT_MAX) out.push(c); }
-  }
-  return out;
-}
-
 /** Opens main's movie or TV popup; episodes and seasons open their show. */
 export function openDetail(modals: { openMovie: (o: object) => void; openTv: (o: object) => void }, c: Card) {
   if (c.tmdb_id) {

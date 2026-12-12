@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ModalHostContext, type ModalHostContextValue, type ModalOpenOptions } from './ModalHostContext';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { MOTION } from '@/theme/motion';
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
 import { TvDetailModal } from '@/components/media/TvDetailModal';
@@ -39,7 +38,6 @@ const sameTitle = (a: Layer, b: Pick<Layer, 'kind' | 'target' | 'person'>) =>
 /** Back (popstate) dismissal: the longest sheet exit (desktop 300ms owner timers, phone --m-dur-sheet-exit 260ms). */
 const DISMISS_EXIT_MS = MOTION.dur.dismissExit;
 export function AppModalHost({ children }: { children: ReactNode }) {
-  const { mode } = useLayoutMode();
   const location = useLocation();
   const navigate = useNavigate();
   const [layers, setLayersState] = useState<Layer[]>([]);
@@ -53,9 +51,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     setLayersState(next);
     return next;
   }, []);
-  // Set when the modal history entry is being disposed of by something other
-  // than a back-nav, so the effect below doesn't also compensate with back().
-  const popClosingRef = useRef(false);
   // Ignore popstate fired by our own history.back() when syncing depth after a
   // UI (X) close of a nested modal — otherwise onPop would pop the stack twice.
   const syncingHistoryRef = useRef(0);
@@ -112,14 +107,12 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   }, []);
 
   const openMovie = useCallback((opts: ModalOpenOptions) => {
-    console.log('[MODAL OPEN]', { mode, source: opts.origin ?? 'unknown', mediaType: 'movie', tmdbId: opts.tmdbId, ratingKey: opts.ratingKey });
     pushLayer({ kind: 'movie', target: { ...opts, mediaType: 'movie' } }, opts.replaceStack);
-  }, [mode, pushLayer]);
+  }, [pushLayer]);
 
   const openTv = useCallback((opts: ModalOpenOptions) => {
-    console.log('[MODAL OPEN]', { mode, source: opts.origin ?? 'unknown', mediaType: 'tv', tmdbId: opts.tmdbId, ratingKey: opts.ratingKey });
     pushLayer({ kind: 'tv', target: { ...opts, mediaType: 'tv' } }, opts.replaceStack);
-  }, [mode, pushLayer]);
+  }, [pushLayer]);
 
   const openPerson = useCallback((opts: { personId: number; personName: string }) => {
     pushLayer({ kind: 'person', person: { id: opts.personId, name: opts.personName } });
@@ -146,10 +139,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
     const was = openRef.current;
     backHandlersRef.current.clear();
     commit(() => []);
-    if (was) {
-      popClosingRef.current = true;
-      window.dispatchEvent(new Event('modal-closed'));
-    }
+    if (was) window.dispatchEvent(new Event('modal-closed'));
     return was;
   }, [commit]);
 
@@ -191,9 +181,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
       if (url.origin === window.location.origin && to !== '/' && to !== here) {
         // Anything already open has to go, or the new page arrives underneath a
         // modal from an older notification and never becomes visible. `replace`
-        // consumes the history entry the open modal pushed — pair it with the
-        // popClosing flag so the teardown below doesn't also call back() and
-        // bounce us straight off the page we just navigated to.
+        // consumes the history entry the open modal pushed.
         if (dismissAll()) {
           navigate(to, { replace: true });
         } else {
@@ -207,7 +195,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   // if there is one. Delete-on-read, so the several places that call this can
   // race freely — only the first gets the link. Resolves true when one was
   // consumed.
-  const consumePendingDeepLink = useCallback(async (_from: string): Promise<boolean> => {
+  const consumePendingDeepLink = useCallback(async (): Promise<boolean> => {
     if (!('caches' in window)) return false;
     try {
       const cache = await caches.open('notification-deeplink');
@@ -263,7 +251,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
 
     // Strategy 2: Check Cache Storage for pending deep link from SW notification click
     // (handles PWA cold start where openWindow() ignores URL params)
-    consumePendingDeepLink('mount');
+    consumePendingDeepLink();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Strategy 3: check again whenever the app comes back to the foreground.
@@ -273,8 +261,8 @@ export function AppModalHost({ children }: { children: ReactNode }) {
   // that case, which is precisely the "always lands on home" symptom. This is
   // the only hook that fires on a bare resume.
   useEffect(() => {
-    const onResume = (ev: Event) => {
-      if (document.visibilityState === 'visible') consumePendingDeepLink(ev.type);
+    const onResume = () => {
+      if (document.visibilityState === 'visible') consumePendingDeepLink();
     };
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('pageshow', onResume);
@@ -321,7 +309,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
       // Go through the cache first so this click is marked consumed; otherwise
       // the next foreground event would replay the same link. Fall back to the
       // URL on the message if the worker's cache write didn't survive.
-      consumePendingDeepLink('sw-message').then(handled => {
+      consumePendingDeepLink().then(handled => {
         if (!handled && event.data.url) handleDeepLink(event.data.url);
         // Tell the worker the link has been routed. It waits a beat for this and
         // hard-navigates the window if it never comes, so the ack has to be sent
@@ -377,7 +365,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
       }
 
       // No stacked parent: dismiss everything.
-      popClosingRef.current = true;
       const clear = () => {
         backHandlersRef.current.clear();
         commit(() => []);
@@ -407,7 +394,6 @@ export function AppModalHost({ children }: { children: ReactNode }) {
 
     return () => {
       window.removeEventListener('popstate', onPop);
-      popClosingRef.current = false;
     };
   }, [depth, commit, markLeaving, removeLayer]);
 

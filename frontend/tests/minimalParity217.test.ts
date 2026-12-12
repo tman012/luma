@@ -19,11 +19,11 @@ describe('minimal builds match prod 1b4ea74 (v217)', () => {
     expect(s).toMatch(/label="Cast"/);
     expect(s).not.toMatch(/Cast & Reviews/);
   });
-  it('the RT fill runs in minimal builds; OMDb stays off (no connector)', () => {
+  it('the RT fill runs; the movie sheet never asks OMDb itself', () => {
     const s = read('hooks/useMovieDetail.ts');
     expect(s).not.toMatch(/noRatings/);
     expect(s).toMatch(/if \(missingRtCritic \|\| missingRtAudience\) \{/);
-    expect(s).toMatch(/isMinimal\(\) \? Promise\.resolve\(null\)/);
+    expect(s).not.toMatch(/omdbPromise|\/api\/ratings\//);
   });
   it('phone TV Episodes / Seasons are kept', () => {
     expect(read('components/media/TvDetailModal/CompactLayout.tsx')).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\{activeSeasonData \? \(/);

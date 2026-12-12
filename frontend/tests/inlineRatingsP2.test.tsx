@@ -3,7 +3,6 @@ import { renderHook, cleanup } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-vi.mock('@/minimal', () => ({ isMinimal: () => true }));
 import { useImdbRatingsState } from '@/hooks/useImdbRatings';
 import { parseTmdbTvResponse, parsePlexResponse, parseTmdbResponse, type Ratings } from '@/utils/modalParsers';
 
@@ -17,13 +16,13 @@ describe('ratings inline with details', () => {
     expect(parsePlexResponse({ title: 'A', ratings: null }).ratings).toBeNull();
     expect('ratings' in parseTmdbResponse({ title: 'A' })).toBe(false);
   });
-  it('TV in the minimal build shows the inline ratings, without any ratings request', () => {
+  it('TV shows the inline ratings, without any ratings request', () => {
     const f = vi.fn(); vi.stubGlobal('fetch', f);
-    const h = renderHook(() => useImdbRatingsState('Severance', 2022, R));
+    const h = renderHook(() => useImdbRatingsState('Severance', R));
     expect(h.result.current).toEqual({ ratings: R, loading: false, doneFor: 'Severance' });
     expect(f).not.toHaveBeenCalled();
   });
-  it('the movie sheet uses inline ratings and skips the Plex, OMDb and RT requests', () => {
+  it('the movie sheet uses inline ratings and skips the Plex and RT requests', () => {
     const s = src('hooks/useMovieDetail.ts');
     expect(s).toMatch(/if \(inline !== undefined\) \{\s*setRatings\(hasAnyRating\(inline\) \? inline : null\);\s*setRatingsLoading\(false\);\s*setRatingsSettled\(true\);\s*return;/);
     expect(src('components/media/MovieDetailModal/effectiveRatings.ts')).toMatch(/const needRt = !inline &&/);

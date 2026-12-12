@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import io
 import wave
 
@@ -183,6 +184,22 @@ def test_nothing_downloading_and_unknown_phrase():
     assert say(b, "what's downloading").say == "Nothing is downloading right now."
     r = say(b, "something scary the kids can watch")
     assert r.ok is False and r.hints
+
+
+def test_watchlist_names_only_upcoming_dates_soonest_first():
+    today = dt.date.today()
+    day = lambda n: (today + dt.timedelta(days=n)).isoformat()
+    movies = [{"title": "Out Already", "digital_release_date": day(-3)},
+              {"title": "Later", "digital_release_date": day(40)},
+              {"title": "No Date", "digital_release_date": None},
+              {"title": "Today", "digital_release_date": day(0)}]
+    said = say(Brain(FakeTools(get_watchlist={"movies": movies, "tv": []})), "What's on the watchlist?").say
+    assert said.startswith("You're waiting on 4 movies.")
+    soonest = said.split("Coming soonest: ")[1]
+    assert soonest.index("Today") < soonest.index("Later")
+    assert "Out Already" not in soonest and "No Date" not in soonest
+    past = say(Brain(FakeTools(get_watchlist={"movies": movies[:1], "tv": []})), "What's on the watchlist?").say
+    assert past == "You're waiting on 1 movie."
 
 
 def test_tool_failure_is_reported_not_raised():

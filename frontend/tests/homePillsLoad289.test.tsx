@@ -21,7 +21,6 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn() }) }));
 
 import { MinimalHomePage } from '@/pages/MinimalHomePage';
-import { SkeletonRails } from '@/components/home/Rails';
 
 const HOME = {
   plex: true,
@@ -59,17 +58,6 @@ describe('v289 phone Home pills load slot (no top→under-CW jump)', () => {
     const cw = screen.getByTestId('rail-continue');
     expect(rails.contains(pills)).toBe(true);
     expect(cw.compareDocumentPosition(pills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('SkeletonRails places afterFirst after the first section only', () => {
-    render(
-      <SkeletonRails afterFirst={<div data-testid="slot" />} />,
-    );
-    const sk = screen.getByTestId('home-skeleton');
-    const kids = Array.from(sk.children);
-    expect(kids[0]!.tagName).toBe('SECTION');
-    expect(kids[1]!.getAttribute('data-testid')).toBe('slot');
-    expect(kids.filter(k => k.tagName === 'SECTION')).toHaveLength(3);
   });
 
   it('source: startup is the loading screen; loaded Home still puts pills after the first rail', () => {

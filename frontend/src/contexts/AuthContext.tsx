@@ -63,7 +63,6 @@ interface AuthContextValue extends AuthState {
   login: (identifier: string, pin: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  saveUserSettings: (updates: Partial<UserSettings>) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -181,29 +180,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ user: null, userSettings: {}, loading: false, authenticated: false, needsSetup: false, plexAccessStatus: null, ...NO_START });
   }, []);
 
-  const saveUserSettings = useCallback(async (updates: Partial<UserSettings>) => {
-    try {
-      const res = await apiFetch('/api/user/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setState(prev => ({
-          ...prev,
-          userSettings: { ...prev.userSettings, ...updates },
-        }));
-        return { success: true };
-      }
-      return { success: false, error: data.error };
-    } catch (e) {
-      return { success: false, error: 'Network error' };
-    }
-  }, []);
-
   return (
-    <AuthContext.Provider value={{ ...state, login, logout, refreshUser, saveUserSettings }}>
+    <AuthContext.Provider value={{ ...state, login, logout, refreshUser }}>
       {state.offline ? <OfflineNotice onRetry={retry} busy={retrying} /> : children}
     </AuthContext.Provider>
   );

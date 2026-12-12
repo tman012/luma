@@ -111,8 +111,6 @@ describe('v348 (Designer): local art rules', () => {
     expect(withLocalArt({ backdropUrl: '/m.jpg' }, art)!.backdropUrl).toBe(art.backdrop);   // movie: the backdrop field
   });
   it('v349 phones (minimal) get the server\'s phone copies: ?w=1280 backdrop, ?w=300 logo, in the sheet', async () => {
-    const win = window as unknown as { __LUMA_MINIMAL__?: boolean };
-    const was = win.__LUMA_MINIMAL__; win.__LUMA_MINIMAL__ = true;
     const w = window.innerWidth;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     try {
@@ -125,7 +123,6 @@ describe('v348 (Designer): local art rules', () => {
       expect(srcs().some((u) => u.includes('tmdb-bd.jpg'))).toBe(false);
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-      win.__LUMA_MINIMAL__ = was;
     }
   });
   for (const mode of ['compact', 'expanded'] as const) {
@@ -182,12 +179,9 @@ describe('v348 (Designer): local art rules', () => {
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: dpr });
   }
   it('below 1024, minimal or not, gets 1280 and 300 and never the unsized original', () => {
-    const win = window as unknown as { __LUMA_MINIMAL__?: boolean };
-    const was = win.__LUMA_MINIMAL__;
     const w = window.innerWidth;
     const dpr = window.devicePixelRatio;
     try {
-      win.__LUMA_MINIMAL__ = false;
       setWidth(390, 3);
       setLocalArt('movie', 390, LOCAL);
       expect(localArt('movie', 390)).toMatchObject({
@@ -198,22 +192,17 @@ describe('v348 (Designer): local art rules', () => {
       setLocalArt('movie', 932, LOCAL);
       expect(localArt('movie', 932)?.backdrop).toMatch(/\/backdrop\?r=2&w=1280$/);
       expect(localArt('movie', 932)?.backdrop).not.toMatch(/\/backdrop$/);
-      win.__LUMA_MINIMAL__ = true;
       setWidth(800, 2);
       setLocalArt('movie', 800, LOCAL);
       expect(localArt('movie', 800)?.backdrop).toMatch(/\/backdrop\?r=2&w=1280$/);
     } finally {
-      win.__LUMA_MINIMAL__ = was;
       setWidth(w, dpr);
     }
   });
   it('desktop, including high-DPI, requests the stored original with no width cap', () => {
-    const win = window as unknown as { __LUMA_MINIMAL__?: boolean };
-    const was = win.__LUMA_MINIMAL__;
     const w = window.innerWidth;
     const dpr = window.devicePixelRatio;
     try {
-      win.__LUMA_MINIMAL__ = true;
       setWidth(1440, 2);
       setLocalArt('movie', 1440, LOCAL);
       expect(localArt('movie', 1440)).toMatchObject({
@@ -223,7 +212,6 @@ describe('v348 (Designer): local art rules', () => {
       expect(localArt('movie', 1440)?.backdrop).not.toContain('w=1920');
       expect(localArt('movie', 1440)?.backdrop).not.toContain('w=1280');
     } finally {
-      win.__LUMA_MINIMAL__ = was;
       setWidth(w, dpr);
     }
   });

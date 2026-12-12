@@ -20,7 +20,6 @@ import {
   type SearchMovie, type SearchPerson, type SearchResults,
 } from '@/services/searchApi';
 import { sizedPlexImg } from '@/utils/image';
-import { isMinimal } from '@/minimal';
 import { fetchNativeWatchlistIdsOrNull } from '@/services/watchlistApi';
 import { PathPicker } from '@/components/library/TvSearch';
 import { loadTv, loadTvLibrary } from '@/components/library/tvLibraryApi';
@@ -71,13 +70,12 @@ export function HomeSearchR3() {
   const [wlIds, setWlIds] = useState<Set<number> | null>(null);
   const [wlAdd, setWlAdd] = useState<SearchMovie | null>(null);
   // v231 (Tester): no movie Add until the id lookup succeeds (a 404 or error leaves it hidden)
-  useEffect(() => { if (isMinimal()) void fetchNativeWatchlistIdsOrNull().then(setWlIds); }, []);
+  useEffect(() => { void fetchNativeWatchlistIdsOrNull().then(setWlIds); }, []);
   // v231 (PM): TV cards add the series as Add series does (tv.db); needs the TV paths and the library's ids
   const [tv, setTv] = useState<{ paths: LibPath[]; ids: Set<number> } | null>(null);
   const [tvAdd, setTvAdd] = useState<SearchMovie | null>(null);
   const [tvBusy, setTvBusy] = useState(false);
   useEffect(() => {
-    if (!isMinimal()) return;
     let live = true;
     void Promise.all([loadTv(), loadTvLibrary()]).then(([v, l]) => {
       if (live && v.ok && l.ok && v.data.paths.length) setTv({ paths: v.data.paths, ids: new Set(l.data.shows.map(x => x.tmdb_id)) });

@@ -242,6 +242,7 @@ LIVE = [
     ('PUT', '/api/settings/connectors/tvdb'),
     ('PUT', '/api/settings/connectors/webpush'),
     ('PUT', '/api/settings/hero'),
+    ('PUT', '/api/settings/library-paths/downloads'),
     ('PUT', '/api/settings/library-paths/mapping'),
     ('PUT', '/api/settings/library-paths/<pid>'),
     ('PUT', '/api/settings/library-rules'),

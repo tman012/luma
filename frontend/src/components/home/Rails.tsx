@@ -1,14 +1,12 @@
 import { ownedKey } from '@/services/ownership';
-import { SURFACE_DEADLINE_MS } from '@/loading/revealGate';
 /** Phone-first rails on Luma's purple-navy glass. */
 import { CARD_SIZES, cardSrcSet, img, type Card, type Rail } from './homeApi';
-import { logoImg, plexSheetArt, PLEX_ART_PATH } from '@/utils/image';
+import { plexSheetArt, PLEX_ART_PATH } from '@/utils/image';
 import type { KnownLogo } from '@/services/modalPrefetch';
 import { FONT } from '@/components/start/StartUI';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MOTION, reducedMotion } from '@/theme/motion';
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RailGate } from '@/startup/railGate';
-import { PRESS_RELEASED_EVENT, scheduleWarm, startWarmLoad, tapPending, warmDetail } from '@/services/modalPrefetch';
+import { scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
 import { OwnedOrb, plexOwned, useRailOwnership, type CardOwnership } from './railOwnership';
 import { LONG_PRESS_STYLE, useLongPress } from './useLongPress';
 
@@ -40,10 +38,6 @@ export function cardIds(c: Card): { kind: 'movie' | 'tv'; ratingKey?: number; tm
   return c.tmdb_hint ? { kind, ratingKey, tmdbId: c.tmdb_hint } : { kind, ratingKey };
 }
 
-/** cw-logo: the sheet's exact logo image URL for a card whose logo the server already resolved (none otherwise). */
-export function cardLogo(c: Card): string | null {
-  return c.clearlogo_url ? logoImg(c.clearlogo_url) : null;
-}
 /** The card's known logo answer for its TMDb id (primes the sheet's clearlogo lookup), or undefined. */
 export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): KnownLogo | undefined {
   if (!tmdbId) return undefined;
@@ -53,9 +47,9 @@ export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): Know
 }
 
 /** Warm the detail popup (metadata, backdrop, logo, color blur). */
-export function warmCard(c: Card, ratings = false): Promise<void> {
+export function warmCard(c: Card): Promise<void> {
   const { kind, ratingKey, tmdbId } = cardIds(c);
-  return warmDetail(kind, ratingKey, tmdbId, { ratings, art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId) }).catch(() => {});
+  return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId) }).catch(() => {});
 }
 
 /** The proxy's exact art pattern (app/main.py _PLEX_IMG_PATH, art only). */
@@ -65,14 +59,6 @@ const ART_PATH = PLEX_ART_PATH;
 export function cardArt(c: Card): string[] {
   const u = c.art_path && ART_PATH.test(c.art_path) ? plexSheetArt(`/api/img/plex?url=${encodeURIComponent(c.art_path)}`) : null;
   return u ? [u] : [];
-}
-
-/** Ratings are warmed only for the first rail and cards on screen (each counts against the load's cap). */
-function warmsRatings(el: HTMLElement): boolean {
-  const rails = el.closest('[data-testid="home-rails"]');
-  if (rails && el.closest('section') === rails.querySelector('section')) return true;
-  const r = el.getBoundingClientRect();
-  return r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
 }
 
 /** Home's background warm-ups share one cap where the link can't be checked (UNKNOWN_LINK_CAP). */
@@ -96,7 +82,7 @@ function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       cancel();
-      cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card, warmsRatings(el)), HOME_WARM_GROUP) : () => {};
+      cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP) : () => {};
     }, { rootMargin: '150px' });
     io.observe(el);
     return () => { io.disconnect(); cancel(); };
@@ -112,7 +98,7 @@ function CardShell({ card, onOpen, onLongPress, style, children, own }: { card: 
   useWarmWhenVisible(ref, card, !!onOpen);
   const lp = useLongPress(onLongPress ? () => onLongPress(card) : undefined);
   if (!onOpen && !lp) return <div style={style}>{children}</div>;
-  const warm = () => { void warmCard(card, true); };
+  const warm = () => { void warmCard(card); };
   return (
     <button ref={ref} type="button" aria-label={card.title}
       onClick={(e) => { if (lp?.consumeClick()) return; onOpen?.(card, e.currentTarget); }}
@@ -178,128 +164,6 @@ export function WideCard({ card, onOpen, own }: { card: Card; onOpen?: OnOpen; o
   );
 }
 
-/** Home skeleton layout (Designer 1:03 AM ET): the skeleton is drawn from the last Home that rendered, so its
- *  rails (and the pills under the first one) sit where the content will. Generic: per rendered rail only its shape
- *  (wide = Continue Watching cards, else posters), box height and top margin; no titles, ids or user data. */
-export type SkeletonRail = { wide: boolean; h: number; mt: number };
-export const HOME_LAYOUT_KEY = 'luma.homeSkeletonLayout.v1';
-/** First-ever load (no history): poster rails, the first one 265px (the common no-CW Home). */
-export const DEFAULT_SKELETON_LAYOUT: SkeletonRail[] = [{ wide: false, h: 265, mt: 28 }, { wide: false, h: 265, mt: 28 }, { wide: false, h: 265, mt: 28 }];
-export function readHomeLayout(): SkeletonRail[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(HOME_LAYOUT_KEY) || 'null');
-    if (Array.isArray(v) && v.length && v.every(r => r && typeof r.h === 'number' && r.h > 0 && r.h < 2000 && typeof r.mt === 'number'))
-      return v.slice(0, 3).map(r => ({ wide: !!r.wide, h: Math.round(r.h), mt: Math.round(r.mt) }));
-  } catch { /* private mode / bad JSON: the default */ }
-  return DEFAULT_SKELETON_LAYOUT;
-}
-function saveHomeLayout(root: HTMLElement | null) {
-  if (!root) return;
-  const rails = Array.from(root.children).filter((e): e is HTMLElement => e.tagName === 'SECTION').slice(0, 3)
-    .map(e => ({ wide: e.getAttribute('data-testid') === 'rail-continue', h: e.offsetHeight, mt: parseFloat(getComputedStyle(e).marginTop) || 0 }));
-  if (!rails.length || rails.some(r => !r.h)) return;
-  try { localStorage.setItem(HOME_LAYOUT_KEY, JSON.stringify(rails)); } catch { /* quota / private mode */ }
-}
-
-/** v289: afterFirst sits under the first skeleton rail (the same slot as loaded HomeRails: after Continue Watching,
- *  else after the first rail), so the pills don't paint at the top and then jump. Each rail's box is the last Home's. */
-export function SkeletonRails({ afterFirst, afterH, ghost, layout }: { rails?: number; afterFirst?: React.ReactNode; afterH?: number; ghost?: boolean; layout?: SkeletonRail[] }) {
-  const rails = layout ?? readHomeLayout();
-  return (
-    <div data-testid={ghost ? undefined : 'home-skeleton'} aria-busy={ghost ? undefined : 'true'}>
-      {rails.map((rl, r) => (
-        <Fragment key={r}>
-          <section style={{ marginTop: rl.mt, height: rl.h, overflow: 'hidden' }} data-skel-rail={rl.wide ? 'wide' : 'poster'}>
-            <div className={ghost ? undefined : 'luma-shimmer'} style={{ ...skel, ...(ghost ? GHOST_FILL : null), width: 140, height: 18, borderRadius: 6, marginLeft: 20 }} />
-            <div style={scroller}>
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} style={rl.wide ? wideCard : posterCard}>
-                  <div className={ghost ? undefined : 'luma-shimmer'} style={{ ...skel, ...(ghost ? GHOST_FILL : null), ...(rl.wide ? wideImg : posterImg) }} />
-                </div>
-              ))}
-            </div>
-          </section>
-          {r === 0 && (afterH != null ? <div style={{ height: afterH }} /> : afterFirst)}
-        </Fragment>
-      ))}
-    </div>
-  );
-}
-
-/** The longest the Home reveal waits for the first viewport's posters to decode: the shared surface deadline. */
-export const HOME_DECODE_CAP_MS = SURFACE_DEADLINE_MS;
-
-/** The card images inside the first viewport. They load now, at high priority; the rest stay lazy. */
-function firstViewportImages(root: HTMLElement | null): HTMLImageElement[] {
-  if (!root) return [];
-  const vw = window.innerWidth, vh = window.innerHeight;
-  return Array.from(root.querySelectorAll<HTMLImageElement>('img')).filter(i => {
-    if (i.closest('[data-testid="home-skeleton-out"]')) return false;
-    const r = i.getBoundingClientRect();
-    if (!(r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw)) return false;
-    i.loading = 'eager';
-    i.setAttribute('fetchpriority', 'high');
-    return true;
-  });
-}
-
-/** Home only (MOTION.md exception 11:32 PM ET): the skeleton crossfades to the content in the same box over
- *  MOTION.dur.crossfade. The outgoing skeleton stays on top, absolutely placed (no layout), and fades out while the
- *  content fades in under it; the pills slot keeps its measured height so the lower skeleton rails don't move. */
-export function SkeletonCrossfade({ loading, children }: { loading: boolean; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const afterH = useRef<number | undefined>(undefined);
-  const layoutRef = useRef<SkeletonRail[] | undefined>(undefined);
-  const was = useRef(loading);
-  const [ghost, setGhost] = useState(false);
-  const [hold, setHold] = useState(false);
-  useLayoutEffect(() => {
-    if (loading) {
-      layoutRef.current = readHomeLayout();
-      const a = box.current?.querySelector<HTMLElement>('[data-testid="home-skeleton"] > section + :not(section)');
-      afterH.current = a ? a.offsetHeight : 0;
-    }
-    const left = was.current && !loading;
-    was.current = loading;
-    if (!left || reducedMotion()) return;
-    setGhost(true);
-    // Both fades hold at their first frame (ghost opaque, content transparent under it) until the posters in the
-    // first viewport have decoded (at most HOME_DECODE_CAP_MS), so they appear together, and while a tap is pending
-    // (card pressed, sheet not moving yet), so the crossfade never competes with the sheet start.
-    const first = firstViewportImages(box.current);
-    let waitImgs = first.length > 0;
-    let waitTap = tapPending();
-    let live = true;
-    let t = 0;
-    let cap = 0;
-    const run = () => {
-      if (!live || waitImgs || waitTap) return;
-      setHold(false); window.clearTimeout(t); t = window.setTimeout(() => setGhost(false), MOTION.dur.crossfade);
-    };
-    const released = () => { waitTap = false; run(); };
-    const decoded = () => { waitImgs = false; window.clearTimeout(cap); run(); };
-    if (waitTap) window.addEventListener(PRESS_RELEASED_EVENT, released, { once: true });
-    if (waitImgs) {
-      cap = window.setTimeout(decoded, HOME_DECODE_CAP_MS);
-      Promise.all(first.map(i => (typeof i.decode === 'function' ? i.decode() : Promise.resolve()).catch(() => {}))).then(decoded);
-    }
-    if (waitImgs || waitTap) setHold(true);
-    else run();
-    return () => { live = false; window.clearTimeout(t); window.clearTimeout(cap); window.removeEventListener(PRESS_RELEASED_EVENT, released); };
-  }, [loading]);
-  return (
-    <div ref={box} data-xf-hold={hold ? '' : undefined} style={{ position: 'relative' }}>
-      {children}
-      {ghost && !loading && (
-        <div aria-hidden="true" data-testid="home-skeleton-out" className="luma-skel-out"
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' }}>
-          <SkeletonRails ghost afterH={afterH.current ?? 0} layout={layoutRef.current} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** v254: What you're missing (app/daily_missing), a regular Home rail; its cards long-press to dismiss. */
 export const WYM_RAIL_ID = 'what_youre_missing';
 
@@ -316,10 +180,8 @@ export function HomeRails({ cw, rails, onOpen, onDismiss, afterFirst, gate }: { 
   // the orb only on mixed rails (Trakt), resolved by prod's batch check.
   const own = useRailOwnership(rails.flatMap(r => r.items).filter(c => c.tmdb_id));
   const root = useRef<HTMLDivElement>(null);
-  // The next cold load's skeleton is drawn from this layout (after paint: never on the tap path).
-  // Each Home load starts a fresh ratings warm count (RATINGS_WARMS_PER_LOAD).
+  // Each Home load starts a fresh warm-up id.
   useEffect(() => { startWarmLoad(); }, []);
-  useEffect(() => { const t = window.setTimeout(() => saveHomeLayout(root.current), 500); return () => window.clearTimeout(t); });
   // The startup gate: every rail's art (the cards across the screen) loads and decodes before Home is shown; a rail that is not
   // ready at the handoff stays collapsed and fades in on its own (startup/railGate). Runs before the page releases the splash.
   useLayoutEffect(() => {
@@ -358,15 +220,10 @@ export function HomeRails({ cw, rails, onOpen, onDismiss, afterFirst, gate }: { 
 export const railCss = `
 .luma-rail{scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .luma-rail::-webkit-scrollbar{display:none}
-.luma-shimmer{background:linear-gradient(90deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.05) 100%);background-size:200% 100%;animation:lumaShimmer 1.4s ease-in-out infinite}
-@keyframes lumaShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
-.luma-skel-out{animation:lumaSkelOut var(--m-dur-crossfade) var(--m-ease-standard) both}
-@keyframes lumaSkelOut{from{opacity:1}to{opacity:0}}
-[data-xf-hold] .luma-skel-out{animation-play-state:paused}
 [data-rail-pending]{display:none !important}
 [data-rail-reveal]{animation:lumaRailReveal var(--m-dur-reveal) var(--m-ease-reveal) both}
 @keyframes lumaRailReveal{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){.luma-shimmer{animation:none}[data-rail-reveal]{animation:none}}
+@media (prefers-reduced-motion: reduce){[data-rail-reveal]{animation:none}}
 `;
 
 const cardButton: React.CSSProperties = {
@@ -400,9 +257,6 @@ const cardLabel: React.CSSProperties = {
 const cardSub: React.CSSProperties = { marginTop: 2, fontSize: 12, color: 'rgba(255,255,255,0.5)', fontFamily: FONT };
 const barTrack: React.CSSProperties = { position: 'absolute', left: 10, right: 10, bottom: 10, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.25)' };
 const barFill: React.CSSProperties = { height: '100%', borderRadius: 2, background: '#3b82f6' };
-const skel: React.CSSProperties = { borderRadius: 12 };
-/** The fading copy's blocks: the shimmer's mid tone, static (no infinite animation under the 200ms fade; Reviewer). */
-const GHOST_FILL: React.CSSProperties = { background: 'rgba(255,255,255,0.08)' };
 
 /** Prod 1b4ea74's font stack (Tailwind's default sans, inherited by its home page). */
 export const PROD_FONT = 'ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';

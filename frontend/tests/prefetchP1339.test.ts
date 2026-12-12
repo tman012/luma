@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { _resetModalPrefetch, detailFetch, startWarmLoad, titleRatingsPath, warmDetail, RATINGS_WARMS_PER_LOAD, WARM_HEADER } from '@/services/modalPrefetch';
+import { _resetModalPrefetch, detailFetch, startWarmLoad, warmDetail, WARM_HEADER } from '@/services/modalPrefetch';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
@@ -24,30 +24,23 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const ratingCalls = () => calls.filter((c) => c.url.includes('/api/ratings/'));
 
 describe('ratings warm-ups per Home load', () => {
-  it('without `ratings` a background warm-up fetches no ratings', async () => {
+  it('a background warm-up never asks for ratings on their own; its details carry the load\'s warm id', async () => {
+    startWarmLoad();
     await warmDetail('movie', undefined, 9, { images: false });
     await settle();
     expect(ratingCalls().length).toBe(0);
+    expect(calls.find((c) => c.url.includes('/api/movie/9'))?.warm).toBeTruthy();
   });
 });
 
 describe('where ratings warm', () => {
-  it('Home: first rail and on-screen cards only; each Home load starts a new count', () => {
+  it('each Home load starts a new warm id', () => {
     const r = src('components/home/Rails.tsx');
-    expect(r).toMatch(/warmCard\(card, warmsRatings\(el\)\)/);
     expect(r).toMatch(/useEffect\(\(\) => \{ startWarmLoad\(\); \}, \[\]\)/);
   });
   it('Kiosk results and phone credit rows pass the tapped element', () => {
     const k = src('components/search/KioskSearch.tsx');
     expect(k).not.toMatch(/handleResultClick\((item|entry\.item)\)/);
     expect((k.match(/\}, el\)/g) ?? []).length).toBe(3);
-  });
-});
-
-describe('search ratings warm-ups', () => {
-  it('the search warm-up asks for ratings only through the capped, flagged path', () => {
-    const s = src('services/searchApi.ts');
-    expect(s).toMatch(/startSearchWarms\(\);/);
-    expect(s).toMatch(/warmResult\(item, \{ images: full, ratings: full, search: true \}\)/);
   });
 });

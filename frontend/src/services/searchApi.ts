@@ -278,7 +278,7 @@ export function resultArt(item: SearchMovie): (string | null)[] {
   return plex ? [plex] : [item.backdrop_path ? finalBackdropUrl(tmdbBackdrop(item.backdrop_path)) : null];
 }
 
-function warmResult(item: SearchMovie, opts?: { images?: boolean; ratings?: boolean; search?: boolean }): Promise<void> {
+function warmResult(item: SearchMovie, opts?: { images?: boolean; search?: boolean }): Promise<void> {
   const { kind, ratingKey, tmdbId } = resultIds(item);
   return warmDetail(kind, ratingKey, tmdbId, { ...opts, art: resultArt(item) }).catch(() => {});
 }
@@ -294,7 +294,7 @@ export function openResult(item: SearchMovie, el: HTMLElement | null | undefined
 }
 
 /** Search warms what's on screen once the results settle (SEARCH_WARM_DEBOUNCE_MS without a change): the top
- *  rows in the viewport fully (details, ratings, backdrop, logo), the next ones' details only, through Home's
+ *  rows in the viewport fully (details, backdrop, logo), the next ones' details only, through Home's
  *  4-at-a-time queue. Returns a cancel: a new result set cancels the pending warm-ups. */
 export const WARM_FULL_ROWS = 4;
 export const WARM_META_ROWS = 10;
@@ -329,7 +329,7 @@ function warmResults(items: SearchMovie[]): () => void {
     cancels = onScreen(items.slice(0, WARM_META_ROWS)).map((item, i) => {
       const full = i < WARM_FULL_ROWS;
       const key = `search:${resultWarmKey(item)}:${full ? 'full' : 'meta'}`;
-      return scheduleWarm(key, () => warmResult(item, { images: full, ratings: full, search: true }), SEARCH_WARM_GROUP);
+      return scheduleWarm(key, () => warmResult(item, { images: full, search: true }), SEARCH_WARM_GROUP);
     });
   }, SEARCH_WARM_DEBOUNCE_MS);
   return () => { window.clearTimeout(t); cancels.forEach((c) => c()); };

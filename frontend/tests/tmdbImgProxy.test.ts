@@ -1,8 +1,7 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { tmdbImg, posterUrl } from '@/utils/image';
 
 describe('TMDb images in minimal mode', () => {
-  afterEach(() => { delete (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__; });
 
   it('go through /api/img/tmdb (v385: always; there is no other mode)', () => {
     expect(posterUrl('/abc.jpg', 'w342')).toBe('/api/img/tmdb?path=%2Fabc.jpg&size=w342');
@@ -10,7 +9,6 @@ describe('TMDb images in minimal mode', () => {
   });
 
   it('leave Plex proxy and other URLs alone', () => {
-    window.__LUMA_MINIMAL__ = true;
     expect(tmdbImg('/api/img/plex?url=/library/metadata/1/thumb/2')).toBe('/api/img/plex?url=/library/metadata/1/thumb/2');
     expect(tmdbImg('https://example.com/x.jpg')).toBe('https://example.com/x.jpg');
     expect(tmdbImg(null)).toBeNull();

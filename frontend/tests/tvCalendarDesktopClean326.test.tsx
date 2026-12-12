@@ -34,7 +34,7 @@ describe('v326 desktop TV Calendar clean', () => {
 
   it('week cards have no thumbnail', () => {
     const cal = src('components/library/TvCalendar.tsx');
-    const card = cal.slice(cal.indexOf('function GridCard'), cal.indexOf('export function Agenda'));
+    const card = cal.slice(cal.indexOf('function GridCard'), cal.indexOf("/** The week-grid card's bottom line"));
     expect(card).not.toMatch(/Poster|poster_path|tv-poster-initial/);
   });
 });

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-import { SeedArt, SeedLayer, SEED_HERO_FADE_OUT, SEED_FADE_OUT } from '@/components/layout/SheetFrame';
+import { SeedLayer, SEED_HERO_FADE_OUT, SEED_FADE_OUT } from '@/components/layout/SheetFrame';
 import { SHEET_MOUNT_WAIT_MS, tapShell } from '@/services/modalPrefetch';
 
 const SRC = path.resolve(__dirname, '../src');
@@ -16,19 +16,7 @@ const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(path.join(SRC, f))).digest('hex');
 const LAYOUTS = ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx'];
 
-const effects = { headerContainerMask: {}, headerImgStyle: { width: '100%', height: '100%', objectFit: 'cover' } } as never;
-
 describe('v366: the seed is the tapped poster and title, carried by the sliding card', () => {
-  it('SeedArt is the details\' hero box with the poster decoded for the first frame', () => {
-    const { container } = render(<SeedArt src="/p.jpg" effects={effects} />);
-    const art = container.querySelector<HTMLElement>('[data-seed-art]')!;
-    expect(art).not.toBeNull();
-    const img = art.querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('/p.jpg');
-    expect(img.getAttribute('decoding')).toBe('sync');
-    expect(art.outerHTML).not.toMatch(/blur\(|backdrop-filter|backdropFilter/);
-  });
-
   it('a poster seed fades out when the details are ready; an own-hero seed still leaves at once', () => {
     const hero = (fade: boolean) => ({ art: <i data-art />, wash: null, title: <b data-title />, fade });
     const ready = render(<SeedLayer show ready overlap={100} hero={hero(true)} />);

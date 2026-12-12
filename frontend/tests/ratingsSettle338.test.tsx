@@ -174,10 +174,4 @@ describe('ratings settle into one row', () => {
     const d = render(<RatingsSettle settle={{ shown: true, ratings: all }} size="lg" reserve={50} style={{ display: 'flex' }} />);
     expect((d.container.firstChild as HTMLElement).style.display).toBe('flex');
   });
-
-  it('movie: Plex ratings are in hand before a slow OMDb answers', () => {
-    const s = src('hooks/useMovieDetail.ts');
-    expect(s.indexOf('plexPromise.then((p) =>')).toBeGreaterThan(0);
-    expect(s.indexOf('plexPromise.then((p) =>')).toBeLessThan(s.indexOf('await Promise.all([plexPromise, omdbPromise])'));
-  });
 });

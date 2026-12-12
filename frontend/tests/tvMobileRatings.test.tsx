@@ -4,13 +4,13 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useImdbRatings, useImdbRatingsState } from '@/hooks/useImdbRatings';
+import { useImdbRatingsState } from '@/hooks/useImdbRatings';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 const OMDB = { imdb: { score: 8.7, votes: 1000 }, rotten_tomatoes_critic: { score: 97 }, rotten_tomatoes_audience: null, metacritic: { score: 88 } };
 
 describe('shared TV ratings hook', () => {
-  afterEach(() => { (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = undefined; vi.unstubAllGlobals(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
 
   it('no scores or an error is no ratings', async () => {
@@ -20,14 +20,6 @@ describe('shared TV ratings hook', () => {
     expect(result.current.ratings).toBeNull();
   });
 
-  it('off in the minimal build (no fetch)', () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
-    const f = vi.fn();
-    vi.stubGlobal('fetch', f);
-    const { result } = renderHook(() => useImdbRatings('Severance', 2022));
-    expect(result.current).toBeNull();
-    expect(f).not.toHaveBeenCalled();
-  });
 });
 
 describe('both TV layouts use it; the phone sheet renders the bar', () => {
@@ -38,7 +30,7 @@ describe('both TV layouts use it; the phone sheet renders the bar', () => {
   });
   it('CompactLayout: RatingsBar sm in the reserved slot, after the meta line and before the actions (as the movie sheet)', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');
-    expect(s).toContain("useImdbRatingsState(liveShow?.title, liveShow?.year, liveShow?.ratings)");
+    expect(s).toContain("useImdbRatingsState(liveShow?.title, liveShow?.ratings)");
     const slot = s.indexOf('<RatingsSettle settle={ratingsSettle} size="sm" reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />');   // v336: the settled row
     expect(slot).toBeGreaterThan(0);
     expect(s).toContain('useRatingsSettle(ratingsState.ratings');

@@ -56,19 +56,3 @@ describe('v197 phone day header A', () => {
     expect(document.querySelector('h4')).toBeNull();
   });
 });
-
-import { QualityChip } from '@/components/library/TvCalendar';
-
-describe('v197 quality chip (Q2)', () => {
-  it('a downloaded row shows its file quality in the --quality-chip color; no file, no chip', () => {
-    const { rerender } = render(<QualityChip e={{ downloaded: true, quality: '1080p WEB' }} />);
-    const chip = screen.getByTestId('tv-quality-chip');
-    expect(chip.textContent).toBe('1080p WEB');
-    expect(chip.style.color).toContain('var(--quality-chip)');
-    expect(parseInt(chip.style.fontSize, 10)).toBeGreaterThanOrEqual(12);
-    rerender(<QualityChip e={{ downloaded: false, quality: null }} />);
-    expect(screen.queryByTestId('tv-quality-chip')).toBeNull();
-    rerender(<QualityChip e={{ downloaded: true, quality: null }} />);
-    expect(screen.getByTestId('tv-quality-chip').textContent).toBe('In Library');   // v211: unknown quality
-  });
-});

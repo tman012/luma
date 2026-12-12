@@ -1,5 +1,4 @@
 import { getUrlBase, withBase } from '@/urlHelpers';
-import { isMinimal } from '@/minimal';
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 
@@ -19,8 +18,8 @@ function resolveImageUrl(
   // Already a proxy URL — keep it, under the URL base
   if (path.startsWith('/api/')) return withBase(path);
   if (path.startsWith('http')) return tmdbImg(path);
-  // TMDB path — prepend base (through our proxy in minimal mode)
-  if (isMinimal() && path.startsWith('/')) return tmdbProxy(path, size);
+  // TMDB path — through our proxy
+  if (path.startsWith('/')) return tmdbProxy(path, size);
   return `${TMDB_IMAGE_BASE}/${size}${path}`;
 }
 
@@ -31,13 +30,11 @@ function tmdbProxy(path: string, size: string): string {
 }
 
 /**
- * TMDb CDN images load through our /api/img/tmdb proxy in minimal mode, the
- * way prod's Latest and Nova sheets do, so a browser or network that can't
+ * TMDb CDN images load through our /api/img/tmdb proxy, so a browser or network that can't
  * reach image.tmdb.org still gets posters. Anything else is returned as-is.
  */
 export function tmdbImg(url: string | undefined | null): string | null {
   if (!url) return null;
-  if (!isMinimal()) return url;
   const m = TMDB_URL.exec(url);
   return m ? tmdbProxy(m[2]!, m[1]!) : url;
 }
@@ -62,9 +59,9 @@ export function backdropUrl(
   path: string | undefined | null,
   size: BackdropSize = 'original',
 ): string | null {
-  // Phones (minimal): w780 instead of the multi-MB original, so the popup's
+  // Phones: w780 instead of the multi-MB original, so the popup's
   // backdrop decodes fast enough to reveal with everything else.
-  return resolveImageUrl(path, phoneMinimal() && size === 'original' ? 'w780' : size);
+  return resolveImageUrl(path, phoneWidth() && size === 'original' ? 'w780' : size);
 }
 
 /** The sharp version of a popup backdrop that phones first load small (w780 / a 780px Plex transcode):
@@ -82,12 +79,12 @@ export function backdropHiRes(url: string | null | undefined): string | null {
 /** The one backdrop a movie/TV sheet shows: the sharp size on phones (backdropHiRes), the URL as is elsewhere. */
 export function finalBackdropUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  return phoneMinimal() ? backdropHiRes(url) ?? url : url;
+  return phoneWidth() ? backdropHiRes(url) ?? url : url;
 }
 
-/** Minimal mode on a phone-width screen (the desktop popup keeps its sizes). */
-export function phoneMinimal(): boolean {
-  return isMinimal() && viewportWidth() < 1024;
+/** A phone-width screen (the desktop popup keeps its sizes). */
+export function phoneWidth(): boolean {
+  return viewportWidth() < 1024;
 }
 
 /** innerWidth flushes pending layout; a sheet's first render asks several times while its frame is still dirty. Read
@@ -104,7 +101,7 @@ function viewportWidth(): number {
   return vw;
 }
 
-/** Plex art for the popup backdrop: a 780x439 transcode on phones (minimal); on desktop 1920x1080, or 2560x1440 at
+/** Plex art for the popup backdrop: a 780x439 transcode on phones; on desktop 1920x1080, or 2560x1440 at
  *  devicePixelRatio >= 2 (v341s, Designer D-SHARP: 1280x720 was soft on a full-width sheet). Never the unsized
  *  original (~1.1 MB for Escape from L.A., v341o). The size is decided here only, so the row prewarm, the tap
  *  preload and the hero all name this one URL. */
@@ -113,7 +110,7 @@ export const PLEX_ART_H = 1080;
 export const PLEX_ART_W_2X = 2560;
 export const PLEX_ART_H_2X = 1440;
 export function plexArtSize(): [number, number] {
-  if (phoneMinimal()) return [780, 439];
+  if (phoneWidth()) return [780, 439];
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   return dpr >= 2 ? [PLEX_ART_W_2X, PLEX_ART_H_2X] : [PLEX_ART_W, PLEX_ART_H];
 }
@@ -130,11 +127,11 @@ export function plexSheetArt(url: string | null | undefined): string | null {
   return finalBackdropUrl(plexBackdrop(url));
 }
 
-/** A clearlogo URL as the popup loads it: w300 (TMDb or Plex) on phones
- *  (minimal), through the TMDb proxy in minimal mode. */
+/** A clearlogo URL as the popup loads it: w300 (TMDb or Plex) on phones,
+ *  through the TMDb proxy. */
 export function logoImg(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (!phoneMinimal()) return tmdbImg(url);
+  if (!phoneWidth()) return tmdbImg(url);
   // Phones: TMDb w300, or a 300px-wide Plex transcode (a logo is ~240 CSS px).
   return sizedPlexImg(tmdbImg(url.replace('/t/p/original/', '/t/p/w300/')), 300);
 }

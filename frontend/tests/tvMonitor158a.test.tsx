@@ -25,7 +25,7 @@ beforeEach(() => {
     return handler(url, method, body) ?? res({ error: 'Not found' }, 404);
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const VIEW: SeriesView = {
   id: 7, title: 'The Reluctant Vampire', year: 2025, tmdb_id: 700, monitored: true, monitor: 'future', monitor_new_seasons: 'all',
@@ -241,7 +241,6 @@ function Detail({ tmdbId, adds }: { tmdbId: number; adds?: number }) {
 
 describe('detail toggles', () => {
   it('a show added from the popup gets its bookmark without reopening', async () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     let added = false;
     handler = (url) => (url === '/api/settings/tv/shows/by-tmdb/700' && added ? res(VIEW) : null);
     const { rerender } = render(<Detail tmdbId={700} adds={0} />);
@@ -253,7 +252,6 @@ describe('detail toggles', () => {
   });
 
   it('series / season / episode bookmarks reflect tv.db and PUT their own route', async () => {
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     handler = (url, method) => {
       if (url === '/api/settings/tv/shows/by-tmdb/700') return res(VIEW);
       if (method === 'PUT') return res(VIEW);

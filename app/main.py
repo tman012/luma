@@ -1381,7 +1381,6 @@ def _serve_spa():
     <meta name="url-base" content="{url_base}">
     <script>window.__LUMA_URL_BASE__ = "{url_base}";</script>
 '''
-        injection += '    <script>window.__LUMA_MINIMAL__ = true;</script>\n'
         # Insert after <head> tag
         html = html.replace('<head>', f'<head>{injection}', 1)
         
@@ -9712,6 +9711,18 @@ def tmdb_episode_detail(tmdb_show_id, season, episode):
         return jsonify({'error': _public_error(e)}), 500
 
 
+def _owned_episodes(episodes) -> Dict[str, Dict]:
+    """{'s1e2': {owned, rating_key, runtime}} for Plex's episodes of a show."""
+    return {f"s{ep['season_number']}e{ep['episode_number']}": {
+                'owned': True, 'rating_key': ep.get('rating_key'), 'runtime': ep.get('runtime')}
+            for ep in episodes if ep.get('season_number') is not None and ep.get('episode_number') is not None}
+
+
+def _ownership_unknown(tvdb_id):
+    """Plex didn't answer, so which episodes are in the library isn't known: never "none of them"."""
+    return jsonify({'success': False, 'tvdb_id': tvdb_id, 'error': "Plex isn't answering"}), 502
+
+
 @app.route('/api/tv/ownership/<int:tvdb_id>/cached')
 def get_tv_ownership_cached(tvdb_id):
     """Check which episodes are owned in Plex library (uses HTTP API + cache)."""
@@ -9749,6 +9760,7 @@ def get_tv_ownership_cached(tvdb_id):
         # authoritative tvdb_id via the ownership index (cached) BEFORE any
         # title-based lookup, so same-title shows never cross-resolve.
         show_rk = show_rating_key
+        index_failed = False
         if not show_rk:
             try:
                 index = plex_service.build_ownership_index(force=force)
@@ -9757,6 +9769,7 @@ def get_tv_ownership_cached(tvdb_id):
                     show_rk = show_entry['rating_key']
                     logger.info(f"TV ownership: tvdb_id={tvdb_id} resolved → rk={show_rk}")
             except Exception as idx_err:
+                index_failed = True
                 logger.warning(f"TV ownership: ownership index unavailable: {idx_err}")
         if not show_rk and title:
             # Title-only fallback (last resort) — used only when the tvdb_id
@@ -9768,6 +9781,8 @@ def get_tv_ownership_cached(tvdb_id):
                     logger.info(f"TV ownership: title fallback resolved '{title}' → rk={show_rk}")
                     break
 
+        if not show_rk and index_failed:
+            return _ownership_unknown(tvdb_id)
         if not show_rk:
             logger.warning(f"TV ownership: no Plex show found for tvdb={tvdb_id}, title={title}")
             return jsonify({
@@ -9777,18 +9792,10 @@ def get_tv_ownership_cached(tvdb_id):
 
         # Get all episodes via HTTP API
         logger.info(f"TV ownership: fetching episodes for show_rk={show_rk}")
-        episodes = plex_service.get_show_episodes(show_rk)
-        ownership = {}
-        for ep in episodes:
-            s = ep.get('season_number')
-            e = ep.get('episode_number')
-            if s is not None and e is not None:
-                key = f"s{s}e{e}"
-                ownership[key] = {
-                    'owned': True,
-                    'rating_key': ep.get('rating_key'),
-                    'runtime': ep.get('runtime')
-                }
+        episodes = plex_service.all_show_episodes(show_rk)
+        if episodes is None:
+            return _ownership_unknown(tvdb_id)
+        ownership = _owned_episodes(episodes)
 
         # Log season breakdown for debugging
         season_counts = {}
@@ -9836,17 +9843,10 @@ def get_tv_ownership(tvdb_id):
                 'episodes': {}, 'total_owned': 0, 'is_owned': False
             })
 
-        episodes = plex_service.get_show_episodes(show_entry['rating_key'])
-        ownership = {}
-        for ep in episodes:
-            s = ep.get('season_number')
-            e = ep.get('episode_number')
-            if s is not None and e is not None:
-                ownership[f"s{s}e{e}"] = {
-                    'owned': True,
-                    'rating_key': ep.get('rating_key'),
-                    'runtime': ep.get('runtime')
-                }
+        episodes = plex_service.all_show_episodes(show_entry['rating_key'])
+        if episodes is None:
+            return _ownership_unknown(tvdb_id)
+        ownership = _owned_episodes(episodes)
 
         return jsonify({
             'success': True, 'tvdb_id': tvdb_id,

@@ -17,7 +17,6 @@ const { useRatingsSettle } = await import('@/hooks/useRatingsSettle');
 const { SURFACE_DEADLINE_MS } = await import('@/loading/revealGate');
 const { RATINGS_ELEMENT_DECODE_MS } = await import('@/components/media/RatingsSettle');
 const { RATING_ICONS } = await import('@/utils/ratingIcons');
-const { SkeletonCrossfade, HOME_DECODE_CAP_MS } = await import('@/components/home/Rails');
 const { cardSrcSet, CARD_MAX_DENSITY } = await import('@/components/home/homeApi');
 const { RatingsSettle } = await import('@/components/media/RatingsSettle');
 
@@ -67,17 +66,10 @@ describe('ratings: the icons gate both reveal paths', () => {
   });
 });
 
-function railsWithPoster() {
-  return <div className="luma-rails-in"><img alt="" loading="lazy" src="/p.jpg" /></div>;
-}
 function stubDecode(impl: () => Promise<void>) {
   Object.defineProperty(HTMLImageElement.prototype, 'decode', { value: impl, configurable: true, writable: true });
   return { mockRestore: () => { delete (HTMLImageElement.prototype as { decode?: unknown }).decode; } };
 }
-function inViewport() {
-  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 10, left: 10, bottom: 200, right: 120, width: 110, height: 190, x: 10, y: 10, toJSON: () => ({}) } as DOMRect);
-}
-
 describe('ratings row: text and icons first paint together', () => {
   it('the fade waits for the row\'s own icon elements to decode, at most RATINGS_ELEMENT_DECODE_MS', async () => {
     let done!: () => void;
@@ -99,39 +91,7 @@ describe('ratings row: text and icons first paint together', () => {
   });
 });
 
-describe('Home: the reveal waits for the first viewport posters', () => {
-  it('holds the skeleton until the posters decode, then reveals; first viewport cards load eager, high priority', async () => {
-    const spy = inViewport();
-    let done!: () => void;
-    const dec = stubDecode(() => new Promise<void>(r => { done = r; }));
-    const { rerender, container } = render(<SkeletonCrossfade loading><span /></SkeletonCrossfade>);
-    rerender(<SkeletonCrossfade loading={false}>{railsWithPoster()}</SkeletonCrossfade>);
-    const img = container.querySelector('.luma-rails-in img') as HTMLImageElement;
-    expect(img.loading).toBe('eager');
-    expect(img.getAttribute('fetchpriority')).toBe('high');
-    expect(container.firstElementChild!.hasAttribute('data-xf-hold')).toBe(true);
-    act(() => { vi.advanceTimersByTime(HOME_DECODE_CAP_MS - 100); });
-    expect(container.firstElementChild!.hasAttribute('data-xf-hold')).toBe(true);
-    await act(async () => { done(); await Promise.resolve(); await Promise.resolve(); });
-    expect(container.firstElementChild!.hasAttribute('data-xf-hold')).toBe(false);
-    act(() => { vi.advanceTimersByTime(300); });
-    expect(container.querySelector('[data-testid="home-skeleton-out"]')).toBeNull();
-    spy.mockRestore(); dec.mockRestore();
-  });
-
-  it('a poster that never decodes: the reveal goes at HOME_DECODE_CAP_MS (the 1s shared deadline)', async () => {
-    const spy = inViewport();
-    const dec = stubDecode(() => new Promise<void>(() => {}));
-    const { rerender, container } = render(<SkeletonCrossfade loading><span /></SkeletonCrossfade>);
-    rerender(<SkeletonCrossfade loading={false}>{railsWithPoster()}</SkeletonCrossfade>);
-    expect(HOME_DECODE_CAP_MS).toBe(SURFACE_DEADLINE_MS);
-    act(() => { vi.advanceTimersByTime(HOME_DECODE_CAP_MS - 1); });
-    expect(container.firstElementChild!.hasAttribute('data-xf-hold')).toBe(true);
-    act(() => { vi.advanceTimersByTime(1); });
-    expect(container.firstElementChild!.hasAttribute('data-xf-hold')).toBe(false);
-    spy.mockRestore(); dec.mockRestore();
-  });
-
+describe('Home card images', () => {
   it('srcset stops at the candidate covering the largest card box at 2x', () => {
     expect(CARD_MAX_DENSITY).toBe(2);
     expect(cardSrcSet('/api/img/tmdb?path=%2Fp.jpg&size=w342')).toBe('/api/img/tmdb?path=%2Fp.jpg&size=w342 342w');

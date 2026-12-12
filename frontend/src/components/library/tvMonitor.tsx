@@ -2,7 +2,6 @@
  * is in a Luma TV library (owner). Off (nothing rendered) anywhere else. Bookmark = monitored;
  * no labels or helper text, aria only. */
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { isMinimal } from '@/minimal';
 import { getSeriesByTmdb, grabsAllowed, searchOutcome, searchShow, setEpisodeMonitored, setSeasonMonitored, setSeriesMonitored, type SeriesView } from './tvCalendarApi';
 
 export interface LumaMonitor {
@@ -18,7 +17,7 @@ export function useLumaSeries(tmdbId: number | null | undefined, adds = 0): Luma
   const [view, setView] = useState<SeriesView | null>(null);
   useEffect(() => { setView(null); }, [tmdbId]);
   useEffect(() => {
-    if (!tmdbId || !isMinimal()) return undefined;
+    if (!tmdbId) return undefined;
     let live = true;
     void getSeriesByTmdb(tmdbId).then(r => { if (live && r.ok) setView(r.data); });
     return () => { live = false; };

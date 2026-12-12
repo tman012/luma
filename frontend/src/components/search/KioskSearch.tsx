@@ -1,4 +1,3 @@
-import { isMinimal } from '@/minimal';
 import { fetchNativeWatchlistIds } from '@/services/watchlistApi';
 import { WatchlistAddSheet } from '@/components/movies/WatchlistAddSheet';
 /**
@@ -610,7 +609,6 @@ export const KioskSearch = forwardRef<KioskSearchHandle>(function KioskSearch(_,
   const [wlIds, setWlIds] = useState<Set<number> | null>(null);
   const [wlAdd, setWlAdd] = useState<SearchMovie | null>(null);
   useEffect(() => {
-    if (!isMinimal()) return;
     void fetchNativeWatchlistIds().then(setWlIds);
   }, []);
   const wlFor = (item: SearchMovie): { inList: boolean; onAdd: () => void } | undefined => {

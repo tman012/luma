@@ -53,7 +53,7 @@ describe('v341e: desktop reveal waits for its backdrop img element (warm opens: 
 describe('v341e: an open frees the connections and starts its Plex art early', () => {
   it('in-flight detail requests for other titles are aborted at the tap; the Plex art preloads when Plex names it', () => {
     const m = src('services/modalPrefetch.ts');
-    expect(m).toMatch(/beginSheetPriority\(\);\n  dropOtherWarms\(\[ratingKey, tmdbId\], card \? tapTitle\(card\) : undefined\);/);
+    expect(m).toMatch(/beginSheetPriority\(\);\n  dropOtherWarms\(\[ratingKey, tmdbId\]\);/);
     expect(m).toMatch(/inflight\.delete\(url\); ac\.abort\(\);/);
     expect(m).toMatch(/const earlyArt = \(u: string \| null\) => \{ if \(opts\.open && images && u\) void preloadImage\(finalBackdropUrl\(u\), 'high'\); \};/);
   });
@@ -75,11 +75,10 @@ describe('v341f: desktop content and backdrop start their fade on one trigger', 
   });
 });
 describe('v341f: Reviewer F1/F2/F4', () => {
-  it('F1: an aborted or failed request only forgets its own cache entry; F4: the opened title\'s ratings warm stays', () => {
+  it('F1: an aborted or failed request only forgets its own cache entry', () => {
     const m = src('services/modalPrefetch.ts');
     expect(m).toMatch(/const e = cache\.get\(url\); if \(e && e\.ac === ac\) cache\.delete\(url\);/);
     expect(m).toMatch(/const forget = \(\) => \{ if \(cache\.get\(url\) === entry\) cache\.delete\(url\); \};/);
-    expect(m).toMatch(/\(ratingsOfTitle && url\.startsWith\(ratingsOfTitle\)\)\) continue;/);
   });
   it('F2: the desktop wait for the backdrop element is capped at the art deadline', () => {
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {

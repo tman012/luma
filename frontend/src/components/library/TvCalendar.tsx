@@ -8,15 +8,13 @@ import { MOTION, SURFACE_FADE } from '@/theme/motion';
 import { ModalHostContext } from '@/contexts/ModalHostContext';
 import { FONT } from '@/components/start/StartUI';
 import { ChevronIcon, ChevronLeftIcon } from '@/components/nav/AppNav';
-import { Poster } from './TvImport';
 import { backdropUrl, posterUrl, tvdbImg } from '@/utils/image';
 import { getUrlBase } from '@/urlHelpers';
 import {
-  STATE_COLOR, STATE_HEX, STATE_WORD, addDays, agendaLabel, byDay, code, sortDay, episodeState, loadCalendar, setEpisodeMonitored, shortDate, timeRangeParts, weekLabel, weekStart,
+  STATE_COLOR, STATE_HEX, STATE_WORD, addDays, airTime, code, sortDay, episodeState, loadCalendar, setEpisodeMonitored, weekLabel, weekStart,
   type CalEpisode, type CalendarData, type Day, type EpisodeState,
 } from './tvCalendarApi';
 
-export const CAL_MAX_W = 720;
 /** v182: Settings > TV opens a card's show on its own series detail page (series id, episode id); without it,
  * the app's TV detail modal (ModalHostContext) as before. */
 /** v184 (PM): the week grid hides unmonitored episodes (the episode, its season or its show). A card's own
@@ -415,59 +413,10 @@ function GridCard({ e, today }: { e: CalEpisode; today: Day }) {
   );
 }
 
-/** The agenda: a day header and one glass card per day; empty days are left out. */
-export function Agenda({ eps, today, noHead = false }: { eps: CalEpisode[]; today: Day; noHead?: boolean }) {
-  return (
-    <div data-testid="tv-cal-agenda" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {byDay(eps).map(([d, list]) => (
-        <section key={d} data-testid="tv-agenda-day" data-day={d}>
-          {!noHead && <h4 style={dayHead}>{agendaLabel(d, today)}</h4>}
-          <div style={glassCard}>
-            {list.map((e, i) => <AgendaRow key={e.episode_id} e={e} today={today} first={i === 0} />)}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function AgendaRow({ e, today, first }: { e: CalEpisode; today: Day; first: boolean }) {
-  const st = episodeState(e, today);
-  const open = useOpenEpisode(e);
-  const [mon] = useMonitored(e);
-  return (
-    <div data-testid="tv-agenda-row" data-state={st} data-monitored={mon ? 'true' : 'false'} aria-label={`${STATE_WORD[st]}: ${e.show} ${code(e.season, e.episode)}`} {...open}
-      style={{ cursor: open.onClick ? 'pointer' : undefined, position: 'relative', display: 'flex', alignItems: 'center', height: 72, padding: '0 16px 0 15px', gap: 12, boxSizing: 'border-box',
-        borderTop: first ? 'none' : '1px solid rgba(255,255,255,0.06)' }}>
-      <span style={{ display: 'inline-flex', opacity: mon ? 1 : DIM }}><Poster path={e.poster_path} w={32} h={48} tmdbLogo /></span>
-      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, opacity: mon ? 1 : DIM }}>
-        <span style={{ ...one, fontSize: 14, fontWeight: 600, color: W95 }}>{e.show}</span>
-        <span style={{ ...one, fontSize: 13, color: W70 }}>{epLine(e)}</span>
-      </span>
-      <span style={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
-        <span data-testid="tv-air" style={{ fontSize: 13, color: W50 }}>{e.air_time ? `${shortDate(e.air_date)}, ${e.air_time}` : shortDate(e.air_date)}</span>
-        <QualityChip e={e} />
-      </span>
-    </div>
-  );
-}
-
 /** The week-grid card's bottom line: the start time in the viewer's zone ('9:00 PM'), or null (no line). */
-export const airLine = (e: Pick<CalEpisode, 'airstamp'>, timeZone?: string): string | null => timeRangeParts(e.airstamp, null, timeZone)?.[0] ?? null;
+export const airLine = (e: Pick<CalEpisode, 'airstamp'>, timeZone?: string): string | null => airTime(e.airstamp, timeZone);
 
 const epLine = (e: CalEpisode) => (e.title ? `${code(e.season, e.episode)} \u00b7 ${e.title}` : code(e.season, e.episode));
-
-/** v197 (Taylor, Q2): a downloaded episode's file quality as an outlined chip; nothing when there's no file.
- * One color, from the --quality-chip CSS variable (index.css). */
-export function QualityChip({ e, style }: { e: Pick<CalEpisode, 'downloaded' | 'quality'>; style?: React.CSSProperties }) {
-  if (!e.downloaded) return null;      // v211 (Taylor): a downloaded episode of unknown quality reads 'In Library' (v325)
-  return (
-    <span data-testid="tv-quality-chip" style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', height: 24, padding: '0 8px', borderRadius: 6, boxSizing: 'border-box',
-      fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', color: 'color-mix(in srgb, var(--quality-chip) 55%, #fff)', background: 'color-mix(in srgb, var(--quality-chip) 14%, transparent)', border: '1px solid color-mix(in srgb, var(--quality-chip) 45%, transparent)', ...style }}>
-      {e.quality || 'In Library'}
-    </span>
-  );
-}
 
 export const Stripe = ({ color, w = 3 }: { color: string; w?: number }) => (
   <span aria-hidden="true" data-testid="tv-stripe" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: w, background: color, zIndex: 1 }} />
@@ -526,7 +475,6 @@ const emptyCard: React.CSSProperties = {
   ...glassCard, height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center',
   fontSize: 15, fontWeight: 500, color: W70, fontFamily: FONT,
 };
-const dayHead: React.CSSProperties = { margin: '0 4px 8px', fontSize: 13, fontWeight: 600, color: W70, lineHeight: '21px' };
 const iconBtn: React.CSSProperties = {
   width: 36, height: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', padding: 0,
   borderRadius: 10, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: W95, cursor: 'pointer',

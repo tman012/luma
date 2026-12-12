@@ -24,6 +24,7 @@ import { ratingsExpectedAtTap } from '@/components/media/sheetRows';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
 import { RatingsSettle } from '@/components/media/RatingsSettle';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
+import { computeSeasonOwnership, episodeDot, episodeKey, seasonDot } from './episodeOwnership';
 import { TOKENS } from './expandedLayoutTokens';
 import { useTabletPerf } from '@/hooks/useTabletPerf';
 import { posterUrl, finalBackdropUrl } from '@/utils/image';
@@ -51,37 +52,6 @@ import { EpisodeMark, LumaMonitorContext, SearchMark, SeasonMark, SeriesMark, us
  *  re-matched to another id, is a new row). */
 function seasonRatingsKey(show: { tmdbId?: number | null; ratingKey?: number | null; title: string }, season: { season_number: number }): string {
   return `${show.tmdbId ?? show.ratingKey ?? show.title}:${season.season_number}`;
-}
-
-function episodeKey(season: number, episode: number): string {
-  return `s${season}e${episode}`;
-}
-
-function computeSeasonOwnership(
-  seasons: { season_number: number; episode_count?: number; episodes: { episode_number: number }[] }[],
-  ownership: OwnershipMap,
-): Record<number, { owned: number; total: number }> {
-  const result: Record<number, { owned: number; total: number }> = {};
-  for (const season of seasons) {
-    let owned = 0;
-    if (season.episodes.length > 0) {
-      for (const ep of season.episodes) {
-        const key = episodeKey(season.season_number, ep.episode_number);
-        if (ownership[key]?.owned) owned++;
-      }
-      result[season.season_number] = { owned, total: season.episodes.length };
-    } else {
-      const prefix = `s${season.season_number}e`;
-      for (const key of Object.keys(ownership)) {
-        if (key.startsWith(prefix) && ownership[key]?.owned) owned++;
-      }
-      result[season.season_number] = {
-        owned,
-        total: season.episode_count || owned,
-      };
-    }
-  }
-  return result;
 }
 
 function resolveEpisodeThumbnail(ep: TvEpisode): string | null {
@@ -283,7 +253,7 @@ function EpisodeGridModal({
   onEpisodeSources,
 }: {
   seasons: { season_number: number; name: string; episodes: TvEpisode[]; episode_count: number }[];
-  ownership: OwnershipMap;
+  ownership: OwnershipMap | null;
   selectedSeason: number;
   onSelectSeason: (n: number) => void;
   onEpisodeClick: (season: number, episode: number) => void;
@@ -347,12 +317,7 @@ function EpisodeGridModal({
             {seasons.map((season) => {
               const isActive = season.season_number === selectedSeason;
               const so = computeSeasonOwnership([season], ownership)[season.season_number];
-              const ownedCount = so?.owned ?? 0;
-              const totalCount = so?.total ?? season.episode_count;
-              const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
-              const isPartial = ownedCount > 0 && ownedCount < totalCount;
-              const hasNone = ownedCount === 0;
-              const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
+              const orbColor = seasonDot(so);
 
               return (
                 <button
@@ -376,9 +341,9 @@ function EpisodeGridModal({
                   {seasonEyebrow(season.name, season.season_number)
                     ? `S${season.season_number} · ${seasonTitle(season.name, season.season_number)}`
                     : seasonTitle(season.name, season.season_number)}
-                  {isPartial && (
+                  {so && so.owned > 0 && so.owned < so.total && (
                     <span style={{ fontSize: '12px', color: '#fbbf24', fontWeight: 700 }}>
-                      {ownedCount}/{totalCount}
+                      {so.owned}/{so.total}
                     </span>
                   )}
                 </button>
@@ -404,14 +369,14 @@ function EpisodeGridModal({
         }}>
           {episodes.map((ep) => {
             const key = episodeKey(activeSeason!.season_number, ep.episode_number);
-            const epOwned = ownership[key]?.owned ?? false;
-            const epRatingKey = ownership[key]?.rating_key;
+            const epOwned = ownership?.[key]?.owned ?? false;
+            const epRatingKey = ownership?.[key]?.rating_key;
             const thumbUrl = resolveEpisodeThumbnail(ep);
             const airDateDisplay = ep.air_date
               ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
               : null;
             const runtimeDisplay = ep.runtime ? `${ep.runtime}m` : null;
-            const orbColor = epOwned ? '#4ade80' : '#ef4444';
+            const orbColor = episodeDot(ownership, activeSeason!.season_number, ep.episode_number);
 
             return (
               <div
@@ -539,7 +504,7 @@ function SeasonGridModal({
   onClose,
 }: {
   seasons: { season_number: number; name: string; overview: string; poster_path: string | null; air_date?: string | null; episode_count: number; episodes: { episode_number: number }[] }[];
-  ownership: OwnershipMap;
+  ownership: OwnershipMap | null;
   showTitle: string;
   isTablet: boolean;
   onSelectSeason: (seasonNumber: number) => void;
@@ -593,11 +558,7 @@ function SeasonGridModal({
         }}>
           {seasons.map((season) => {
             const so = seasonOwnershipMap[season.season_number];
-            const ownedCount = so?.owned ?? 0;
-            const totalCount = so?.total ?? season.episode_count;
-            const isFullyOwned = ownedCount > 0 && ownedCount === totalCount;
-            const hasNone = ownedCount === 0;
-            const orbColor = isFullyOwned ? '#4ade80' : hasNone ? '#ef4444' : '#fbbf24';
+            const orbColor = seasonDot(so);
             const seasonYear = season.air_date ? season.air_date.slice(0, 4) : null;
             const seasonPosterSrc = season.poster_path
               ? (posterUrl(season.poster_path, 'w342')
@@ -646,7 +607,7 @@ function SeasonGridModal({
                       width: '10px', height: '10px', borderRadius: '50%', flexShrink: 0,
                       background: orbColor, boxShadow: `0 0 5px ${orbColor}60`,
                     }} />
-                    {totalCount > 0 && <div style={GRID_PILL}>{ownedCount}/{totalCount}</div>}
+                    {so && so.total > 0 && <div style={GRID_PILL}>{so.owned}/{so.total}</div>}
                   </div>
                   <span style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 2 }}>
                     <SearchMark season={season.season_number} />
@@ -714,7 +675,7 @@ function SeasonDetailModal({
   season: { season_number: number; name: string; overview: string; poster_path: string | null; episode_count: number; episodes: TvEpisode[] };
   showBackdropUrl: string | null;
   ultraBlurColors: import('@/utils/modalParsers').UltraBlurColors | null;
-  ownership: OwnershipMap;
+  ownership: OwnershipMap | null;
   showOwned: boolean;
   sonarrStatus: import('@/services/sonarrApi').SonarrStatus | null;
   castForDisplay: CastMember[];
@@ -776,7 +737,7 @@ function SeasonDetailModal({
   if (show.contentRating) metaItems.push(show.contentRating);
 
   // Season rating — IMDb via OMDb (never TMDb vote_average)
-  const seasonRatingsState = useImdbRatingsState(show.title, show.year, show.ratings);
+  const seasonRatingsState = useImdbRatingsState(show.title, show.ratings);
   // Keyed by the show and the season's own id: a season switch is a new row, never the previous season's.
   const seasonRatings = useRatingsSettle(seasonRatingsState.ratings, ratingsDone(seasonRatingsState, show.title),
     seasonRatingsKey(show, season));
@@ -1176,7 +1137,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const logoRef = useRef<HTMLDivElement>(null);
 
   // Effective ratings — IMDb via OMDb (never TMDb vote_average)
-  const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.year, liveShow?.ratings);
+  const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.ratings);
   // ONE settled row, faded in once (useRatingsSettle); a later answer is dropped for this open.
   const ratingsSettle = useRatingsSettle(ratingsState.ratings, !!liveShow && ratingsDone(ratingsState, liveShow?.title), props.openKey, !!liveShow);
   // ONE reveal (useOneReveal): backdrop, logo or title, meta, ratings and buttons together.

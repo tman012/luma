@@ -13,7 +13,6 @@ vi.mock('@/components/library/LibraryPathsSettings', () => ({ LibraryPathsSettin
 // v327: Settings > TV takes the shell's title (as Movies); the TV views draw their own tab row, no title.
 vi.mock('@/components/library/TvLibrarySettings', () => ({ TvLibrarySettings: () => <div data-testid="tv-stub" /> }));
 vi.mock('@/components/settings/SectionTrackersList', () => ({ SectionTrackersList: () => <div data-testid="st-stub" /> }));
-vi.mock('@/minimal', async orig => ({ ...(await orig<typeof import('@/minimal')>()), isMinimal: () => true }));
 
 import { SettingsPage } from '@/pages/LibrariesPage';
 

@@ -9,11 +9,11 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 import { SEARCH_DEBOUNCE_MS } from '@/components/library/TvSearch';
-import { CAL_MAX_W, CARD_TEXT_H, POLL_MS, WeekGrid, WeekHero, airLine, keepIfSame, _clearCalendarCache, tvCalendarCss, weekCounts } from '@/components/library/TvCalendar';
+import { CARD_TEXT_H, POLL_MS, WeekGrid, WeekHero, airLine, keepIfSame, _clearCalendarCache, tvCalendarCss, weekCounts } from '@/components/library/TvCalendar';
 import { ModalHostContext, type ModalHostContextValue } from '@/contexts/ModalHostContext';
 import {
-  addDays, agendaLabel, byDay, episodeState, isDay, localDay, seasonsText, shortDate, weekDays, weekLabel, weekStart, type CalEpisode,
-  timeRange, sortDay,
+  addDays, airTime, episodeState, isDay, localDay, seasonsText, weekLabel, weekStart, type CalEpisode,
+  sortDay,
 } from '@/components/library/tvCalendarApi';
 
 const res = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as Response;
@@ -161,14 +161,13 @@ describe('cards collapse to their text (v179)', () => {
 });
 
 describe('air times', () => {
-  it('a range in the viewer zone, across DST and the meridiem; no airstamp is no time', () => {
-    expect(timeRange('2026-10-19T01:00:00Z', 42, 'America/New_York')).toBe('9:00 \u2013 9:42 PM');      // EDT
-    expect(timeRange('2026-11-03T02:00:00Z', 42, 'America/New_York')).toBe('9:00 \u2013 9:42 PM');      // EST after Nov 1
-    expect(timeRange('2026-10-19T03:30:00Z', 40, 'America/New_York')).toBe('11:30 PM \u2013 12:10 AM');
-    expect(timeRange('2026-10-18T20:00:00Z', 60, 'Europe/London')).toBe('9:00 \u2013 10:00 PM');        // BST, a UK network
-    expect(timeRange('2026-10-19T01:00:00Z', null, 'America/New_York')).toBe('9:00 PM');
-    expect(timeRange(null, 42)).toBeNull();
-    expect(timeRange('garbage', 42)).toBeNull();
+  it('the start in the viewer zone, across DST; no airstamp is no time', () => {
+    expect(airTime('2026-10-19T01:00:00Z', 'America/New_York')).toBe('9:00 PM');      // EDT
+    expect(airTime('2026-11-03T02:00:00Z', 'America/New_York')).toBe('9:00 PM');      // EST after Nov 1
+    expect(airTime('2026-10-18T20:00:00Z', 'Europe/London')).toBe('9:00 PM');         // BST, a UK network
+    expect(airTime('2026-10-19T04:05:00Z', 'America/New_York')).toBe('12:05 AM');
+    expect(airTime(null)).toBeNull();
+    expect(airTime('garbage')).toBeNull();
   });
 });
 
@@ -179,14 +178,11 @@ describe('week math', () => {
     expect(weekLabel('2026-10-11')).toBe('Oct 11 \u2013 17');
     expect(weekLabel('2026-12-27')).toBe('Dec 27 \u2013 Jan 2');
     expect(weekLabel('2026-09-27')).toBe('Sep 27 \u2013 Oct 3');
-    expect(shortDate('2026-10-20')).toBe('Oct 20');
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
   });
 
   it('DST weeks keep 7 whole days (Mar 8 and Nov 1, 2026)', () => {
-    expect(weekDays('2026-03-08')).toEqual(['2026-03-08', '2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-13', '2026-03-14']);
-    expect(weekDays('2026-11-01')).toEqual(['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07']);
     expect(addDays('2026-03-01', 7)).toBe('2026-03-08');
     expect(addDays('2026-03-08', 7)).toBe('2026-03-15');
     expect(addDays('2026-11-01', -7)).toBe('2026-10-25');
@@ -215,12 +211,7 @@ describe('week math', () => {
     expect(episodeState({ downloaded: false, air_date: null }, t)).toBe('unaired');
   });
 
-  it('agenda labels and grouping', () => {
-    expect(agendaLabel('2026-10-17', '2026-10-17')).toBe('Today');
-    expect(agendaLabel('2026-10-18', '2026-10-17')).toBe('Tomorrow');
-    expect(agendaLabel('2026-10-20', '2026-10-17')).toBe('Tue, Oct 20');
-    expect(byDay([ep(2, '2026-10-20', false), ep(1, '2026-10-18', false), ep(3, '2026-10-20', false)]).map(([d, l]) => [d, l.length]))
-      .toEqual([['2026-10-18', 1], ['2026-10-20', 2]]);
+  it('season counts read as words', () => {
     expect(seasonsText(5)).toBe('5 seasons');
     expect(seasonsText(1)).toBe('1 season');
   });
@@ -592,7 +583,7 @@ describe('tabs', () => {
     expect(src).not.toMatch(/hint=|note=|helper=/i);
     expect(src).not.toMatch(/colour|favourite|catalogue|cancelled/i);
     for (const label of ['Search shows', 'No episodes this week', 'Unaired', 'In Library', 'Missing', 'In library', 'Add to',
-      "Couldn't add show", 'No results', 'Wrong show?', 'No TV libraries', 'Choose libraries', 'Today', 'Tomorrow'])
+      "Couldn't add show", 'No results', 'Wrong show?', 'No TV libraries', 'Choose libraries', 'Today'])
       expect(src).toContain(label);
   });
 });
@@ -625,7 +616,6 @@ describe('per-day air-time order', () => {
       at(7, 'Another Untimed', null),
     ];
     expect(sortDay(list).map(e => e.episode_id)).toEqual([5, 6, 4, 3, 1, 7, 2]);
-    expect(byDay(list)[0]![1].map(e => e.episode_id)).toEqual([5, 6, 4, 3, 1, 7, 2]);
   });
   it('the week grid renders each day in that order', () => {
     render(<WeekGrid week="2026-10-11" today="2026-10-17" eps={[at(1, 'Late', '2026-10-18T03:30:00Z'), at(2, 'Untimed', null), at(3, 'Early', '2026-10-17T22:00:00Z')]} />);
@@ -663,19 +653,16 @@ describe('v325 desktop week navigator (Taylor)', () => {
   });
 });
 
-describe('v325 MOTION.md §4: skeletons retired everywhere except Home (exception 2026-10-30 11:32 PM ET)', () => {
-  it('only the Home pages, the Home rails and the shared CSS carry skeleton or shimmer source', async () => {
+describe('v325 MOTION.md §4: skeletons retired everywhere', () => {
+  it('no source file carries a skeleton or shimmer', async () => {
     const fs = await import('node:fs');
-    const home = new Set(['index.css', 'components/home/Rails.tsx', 'pages/MinimalHomePage.tsx', 'pages/MobileHomePage.tsx', 'pages/AuthenticatedHomePage.tsx']);
     const root = resolve(__dirname, '../src');
     const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? walk(d + '/' + e.name) : /\.(tsx?|css)$/.test(e.name) ? [d + '/' + e.name] : []);
     for (const f of walk(root)) {
       const rel = f.slice(root.length + 1);
-      if (home.has(rel)) continue;
       expect(fs.readFileSync(f, 'utf8'), rel).not.toMatch(/SkeletonRails|skeleton-shimmer|luma-shimmer|@keyframes shimmer|lumaShimmer/);
     }
-    expect(fs.readFileSync(root + '/components/home/Rails.tsx', 'utf8')).toContain('export function SkeletonRails');
   });
 });
 

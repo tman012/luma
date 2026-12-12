@@ -58,8 +58,6 @@ def test_owned_watch_is_display_only(browser, width):
     try:
         pg = ctx.new_page()
         _sign_in(pg)
-        if pg.evaluate("() => window.__LUMA_MINIMAL__ !== true"):
-            pytest.skip("not a LUMA_MINIMAL build")
         if phone:
             pg.wait_for_selector("[data-testid^=rail-] button[data-testid^=card-]", timeout=15000)
             pg.wait_for_timeout(1000)

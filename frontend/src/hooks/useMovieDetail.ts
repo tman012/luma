@@ -1,4 +1,3 @@
-import { isMinimal } from '@/minimal';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useLocalArt, withLocalArt } from '@/services/localArt';
 import { pickBestTrailer } from '@/utils/pickBestTrailer';
@@ -12,7 +11,7 @@ import {
 } from '@/utils/modalParsers';
 import { apiFetch } from '../apiClient';
 import type { Ratings as InlineRatings } from '@/utils/modalParsers';
-import { detailFetch, fetchClearlogo, plexRatingsPath, preloadImage, remainingCap, titleRatingsPath } from '@/services/modalPrefetch';
+import { detailFetch, fetchClearlogo, plexRatingsPath, preloadImage, remainingCap } from '@/services/modalPrefetch';
 import { useModalColors } from './useModalColors';
 
 // ---------------------------------------------------------------------------
@@ -284,8 +283,7 @@ export function useMovieDetail(
   }, [ownershipTitle, ownershipYear, ownershipIsOwned, ratingKey, tmdbId]);
 
   // -------------------------------------------------------------------------
-  // Fetch all ratings: Plex + OMDb in parallel, merge (Plex takes priority)
-  // Waits for detail to be available (need title+year for OMDb).
+  // Fetch ratings when the detail reply carried none: Plex, then Rotten Tomatoes for what Plex lacks.
   // -------------------------------------------------------------------------
   const movieTitle = detail?.title;
   const movieYear = detail?.year;
@@ -305,52 +303,22 @@ export function useMovieDetail(
     setRatingsSettled(false);
 
     async function fetchAllRatings() {
-      // Fire Plex + OMDb in parallel
       const plexPromise: Promise<Record<string, unknown> | null> = ratingKey
         ? detailFetch(plexRatingsPath(ratingKey), { signal: controller.signal })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null)
         : Promise.resolve(null);
 
-      // Minimal builds skip OMDb (no OMDb connector); the RT fill below runs, as prod 1b4ea74.
-      const omdbPromise: Promise<Record<string, unknown> | null> = isMinimal() ? Promise.resolve(null) : detailFetch(
-        titleRatingsPath(movieTitle!, movieYear),
-        { signal: controller.signal },
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => (d?.error ? null : d))
-        .catch(() => null);
-
-      type PlexRatings = (Ratings & { tmdb?: { score: number | null } }) | null;
-      // Merge: Plex takes priority, OMDb fills gaps
-      const mergeOf = (plex: PlexRatings, omdb: Record<string, unknown> | null): Ratings => ({
-        imdb:
-          plex?.imdb?.score != null
-            ? plex.imdb
-            : (omdb?.imdb as Ratings['imdb']) ?? null,
-        rotten_tomatoes_critic:
-          plex?.rotten_tomatoes_critic?.score != null
-            ? plex.rotten_tomatoes_critic
-            : (omdb?.rotten_tomatoes_critic as Ratings['rotten_tomatoes_critic']) ?? null,
-        rotten_tomatoes_audience:
-          plex?.rotten_tomatoes_audience?.score != null
-            ? plex.rotten_tomatoes_audience
-            : (omdb?.rotten_tomatoes_audience as Ratings['rotten_tomatoes_audience']) ?? null,
-        metacritic:
-          plex?.metacritic?.score != null
-            ? plex.metacritic
-            : (omdb?.metacritic as Ratings['metacritic']) ?? null,
-        // Never surface TMDb vote_average as a rating badge.
-        tmdb: null,
-      });
-      // Plex answers first (local): put its scores in hand right away, so a slow OMDb never holds them back
-      // (the sheet's settled row decides when they show, see useRatingsSettle).
-      plexPromise.then((p) => {
-        if (!cancelled && p) setRatings(mergeOf(p as unknown as PlexRatings, null));
-      });
-      const [plexRaw, omdb] = await Promise.all([plexPromise, omdbPromise]);
+      const plex = (await plexPromise) as (Ratings & { tmdb?: { score: number | null } }) | null;
       if (cancelled) return;
-      const merged = mergeOf(plexRaw as PlexRatings, omdb);
+      // Never surface TMDb vote_average as a rating badge.
+      const merged: Ratings = {
+        imdb: plex?.imdb?.score != null ? plex.imdb : null,
+        rotten_tomatoes_critic: plex?.rotten_tomatoes_critic?.score != null ? plex.rotten_tomatoes_critic : null,
+        rotten_tomatoes_audience: plex?.rotten_tomatoes_audience?.score != null ? plex.rotten_tomatoes_audience : null,
+        metacritic: plex?.metacritic?.score != null ? plex.metacritic : null,
+        tmdb: null,
+      };
 
       setRatings(merged);
       setRatingsLoading(false);

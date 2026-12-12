@@ -130,8 +130,8 @@ describe('Series rail pin', () => {
 describe('caption fit', () => {
   it('13/17; then 12/16 on 2 lines; still over, 12/16 on every line it needs (v168: no cap, no ellipsis, never below 12px)', async () => {
     const mod = await import('@/components/library/TvSeries');
-    const { fitCaptions, CAPTION_TYPE, CAPTION_FIT, CAPTION_FLOOR } = mod;
-    expect([CAPTION_TYPE, CAPTION_FIT, CAPTION_FLOOR]).toEqual([{ size: 13, line: 17 }, { size: 12, line: 16 }, { size: 12, line: 16 }]);
+    const { fitCaptions, CAPTION_TYPE, CAPTION_FIT } = mod;
+    expect([CAPTION_TYPE, CAPTION_FIT]).toEqual([{ size: 13, line: 17 }, { size: 12, line: 16 }]);
     expect('CAPTION_MAX_LINES' in mod).toBe(false);
     const root = document.createElement('div');
     // lines[size] = lines the name needs at that size; a clamped box shows line-clamp lines, an unclamped one all of them

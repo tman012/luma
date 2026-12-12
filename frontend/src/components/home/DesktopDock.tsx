@@ -10,7 +10,6 @@ import {
 } from 'react';
 import { DOCK_SYMBOLS, SYMBOL_VIEWBOX, type DockIconId } from '@/assets/desktop-nav/symbols';
 import { FONT } from '@/components/start/StartUI';
-import { isMinimal } from '@/minimal';
 import { minimalRouteExists } from '@/minimalRoutes';
 
 /** Same event the header search button and '/' already dispatch (MinimalSearchHost.openSearch). */
@@ -69,12 +68,6 @@ export function barDensity(available: number, labelWidths: readonly number[]): D
   return 'icons';
 }
 
-/** Box of the centered bar at a viewport width. */
-export function barBox(viewportWidth: number, width: number) {
-  const left = viewportWidth / 2 - width / 2;
-  return { left, top: BAR.top, right: left + width, bottom: BAR.top + BAR.h, cx: viewportWidth / 2, cy: BAR.cy };
-}
-
 /** Logo and avatar edges: the known header layout, widened by whatever is really on screen ([data-dock-avoid]). */
 export function headerEdges(viewportWidth: number, rects: readonly { left: number; right: number; width: number }[] = []) {
   let logoRight = HEADER.padLeft + HEADER.logoW;
@@ -89,24 +82,18 @@ export function headerEdges(viewportWidth: number, rects: readonly { left: numbe
 
 export type DesktopDestination = { id: Exclude<DockIconId, 'search'>; name: string; href: string };
 
-/** href: the full app's page. minimalHref: the page a LUMA_MINIMAL build has for the same thing, when its
- * path differs. The minimal app has no /browse, /explore or /watchlist page (App.tsx MinimalApp, app/minimal.py);
- * its one library browser is the TV Series view, which is where Libraries goes there. */
-export const DESKTOP_DESTINATIONS: readonly (DesktopDestination & { minimalHref?: string })[] = [
-  { id: 'libraries', name: 'Libraries', href: '/browse', minimalHref: '/settings/tv?view=series' },
+/** Libraries goes to the TV Series view, the app's one library browser. */
+export const DESKTOP_DESTINATIONS: readonly DesktopDestination[] = [
+  { id: 'libraries', name: 'Libraries', href: '/settings/tv?view=series' },
   { id: 'explore', name: 'Explore', href: '/explore' },
   { id: 'calendar', name: 'Calendar', href: '/settings/tv' },
   { id: 'watchlist', name: 'Watchlist', href: '/watchlist' },
 ];
 
-/** The destinations this build can really open, in bar order. On a minimal build a destination is kept only
- * when its route is in the minimal route table, so a page added there shows up here with no other change. */
-export function desktopDestinations(minimal: boolean = isMinimal()): DesktopDestination[] {
-  return DESKTOP_DESTINATIONS.flatMap(({ minimalHref, ...d }) => {
-    if (!minimal) return [d];
-    const href = minimalHref ?? d.href;
-    return minimalRouteExists(href) ? [{ ...d, href }] : [];
-  });
+/** The destinations that have a page, in bar order: one is kept only when its route is in the route table, so a
+ * page added there (Explore, Watchlist) shows up here with no other change. */
+export function desktopDestinations(): DesktopDestination[] {
+  return DESKTOP_DESTINATIONS.filter((d) => minimalRouteExists(d.href));
 }
 
 export function desktopDestActive(pathname: string, href: string): boolean {

@@ -117,7 +117,6 @@ export const motionCss = (): string => `:root{--m-sheet-enter:${SHEET_MOTION.ent
   + `--m-dur-hover:${STATE_MOTION.hoverMs}ms;--m-dur-selected:${STATE_MOTION.selectedMs}ms}`
   + `@media (prefers-reduced-motion: reduce){:root{--m-sheet-enter:${MOTION.dur.fast}ms;--m-dur-sheet-enter:${MOTION.dur.fast}ms;--m-sheet-exit:${MOTION.dur.fast}ms;--m-dur-sheet-exit:${MOTION.dur.fast}ms;`
   + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
-export const sheetMotionCss = motionCss;
 if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-motion')) {
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);

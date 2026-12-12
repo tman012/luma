@@ -915,9 +915,13 @@ class PlexService:
             ratingKey, title, index (season number), thumbPath,
             leafCount, viewedLeafCount
         """
+        return self._show_children(rating_key) or []
+
+    def _show_children(self, rating_key: int) -> Optional[List[Dict[str, Any]]]:
+        """get_show_children, or None when Plex doesn't answer."""
         root = self._get(f'/library/metadata/{rating_key}/children')
         if root is None:
-            return []
+            return None
 
         seasons: List[Dict[str, Any]] = []
         for directory in root.findall('.//Directory'):
@@ -1167,7 +1171,18 @@ class PlexService:
         Returns flat list of episode dicts with:
             rating_key, title, episode_number, season_number,
             show_rating_key, duration, viewOffset
+        A season Plex doesn't answer for is missing from it (see all_show_episodes).
         """
+        return self._read_show_episodes(show_rating_key)[0]
+
+    def all_show_episodes(self, show_rating_key: int) -> Optional[List[Dict[str, Any]]]:
+        """get_show_episodes, or None when Plex didn't answer for all of it: an episode that isn't in the
+        list is then unknown, not missing."""
+        episodes, complete = self._read_show_episodes(show_rating_key)
+        return episodes if complete else None
+
+    def _read_show_episodes(self, show_rating_key: int) -> tuple:
+        """(episodes, whether Plex answered for every season). Only a complete list is kept."""
         import threading
 
         # The season grid and the ownership check both need this and fire
@@ -1176,18 +1191,24 @@ class PlexService:
         # so a freshly imported episode still surfaces just as quickly.
         cached = self._episodes_cache.get(show_rating_key)
         if cached and (time.time() - cached[0]) < self._EPISODES_TTL:
-            return cached[1]
+            return cached[1], True
 
-        seasons = self.get_show_children(show_rating_key)
+        seasons = self._show_children(show_rating_key)
+        if seasons is None:
+            return [], False
 
         # Fetch episodes for each season in parallel
         results_by_season: Dict[int, List[Dict[str, Any]]] = {}
+        answered = []
         lock = threading.Lock()
 
         def fetch_season_episodes(season_rk: int, season_num: int):
             eps = self._fetch_season_episodes(show_rating_key, season_rk, season_num)
+            if eps is None:
+                return
             with lock:
                 results_by_season[season_num] = eps
+                answered.append(season_rk)
 
         threads = []
         for season in seasons:
@@ -1203,25 +1224,29 @@ class PlexService:
 
         # Flatten results in season order
         episodes: List[Dict[str, Any]] = []
-        for season_num in sorted(results_by_season.keys()):
-            episodes.extend(results_by_season[season_num])
+        with lock:                                   # a season past its 30 s may still be answering
+            complete = len(answered) == len(seasons)
+            for season_num in sorted(results_by_season.keys()):
+                episodes.extend(results_by_season[season_num])
 
         logger.info('get_show_episodes(%d) → %d episodes across %d seasons',
                      show_rating_key, len(episodes), len(seasons))
+        if not complete:
+            return episodes, False
         self._episodes_cache[show_rating_key] = (time.time(), episodes)
         if len(self._episodes_cache) > self._EPISODES_CACHE_MAX:
             oldest = min(self._episodes_cache.items(), key=lambda kv: kv[1][0])[0]
             del self._episodes_cache[oldest]
-        return episodes
+        return episodes, True
 
     def _fetch_season_episodes(self, show_rating_key: int,
-                                season_rk: int, season_num: int) -> List[Dict[str, Any]]:
-        """Fetch episodes for a single season (used by get_show_episodes)."""
+                                season_rk: int, season_num: int) -> Optional[List[Dict[str, Any]]]:
+        """Fetch episodes for a single season; None when Plex doesn't answer."""
         episodes: List[Dict[str, Any]] = []
         root = self._get(f'/library/metadata/{season_rk}/children',
                          params={'includeGuids': 1})
         if root is None:
-            return episodes
+            return None
 
         for video in root.findall('.//Video'):
             ep_rk = int(video.get('ratingKey', 0))

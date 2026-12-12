@@ -48,7 +48,7 @@ def test_login_serves_spa_one_page_form(test_app, minimal_on):
     r = c.get('/login?next=/settings/libraries', environ_base=REMOTE)
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert 'id="root"' in html and '__LUMA_MINIMAL__' in html
+    assert 'id="root"' in html and '__LUMA_URL_BASE__' in html
     assert 'Remember me' not in html and 'csrf_token' not in html
     assert 'no-store' in r.headers['Cache-Control']
     # A stale form post (session expired) goes back to the same screen.

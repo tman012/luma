@@ -23,28 +23,14 @@ export interface CalEpisode {
   grab?: 'downloading' | 'failed' | null;
 }
 
-/** '9:00 – 9:42 PM' (or '11:30 PM – 12:10 AM') in the viewer's zone (*timeZone* for tests); null without an airstamp. */
-/** v166 (Designer): the two halves of an air-time range, each kept whole (nowrap) so a range too wide
- * for its column wraps only at the dash: ['11:00 \u2013', '11:58 PM']. A start time alone is one part.
- * The first AM/PM is dropped when both times share it. */
-export function timeRangeParts(airstamp: string | null | undefined, runtime: number | null | undefined,
-  timeZone?: string): string[] | null {
+/** '9:00 PM': the start time in the viewer's zone (*timeZone* for tests); null without an airstamp. */
+export function airTime(airstamp: string | null | undefined, timeZone?: string): string | null {
   if (!airstamp) return null;
   const start = new Date(airstamp);
   if (Number.isNaN(start.getTime())) return null;
-  const fmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone });
-  const parts = (d: Date) => {
-    const p = fmt.formatToParts(d);
-    const get = (t: string) => p.find(x => x.type === t)?.value ?? '';
-    return { hm: `${get('hour')}:${get('minute')}`, ap: get('dayPeriod').toUpperCase() };
-  };
-  const a = parts(start);
-  if (!runtime || runtime <= 0) return [`${a.hm} ${a.ap}`];
-  const b = parts(new Date(start.getTime() + runtime * 60000));
-  return [a.ap === b.ap ? `${a.hm} \u2013` : `${a.hm} ${a.ap} \u2013`, `${b.hm} ${b.ap}`];
-}
-export function timeRange(airstamp: string | null | undefined, runtime: number | null | undefined, timeZone?: string): string | null {
-  return timeRangeParts(airstamp, runtime, timeZone)?.join(' ') ?? null;
+  const p = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(start);
+  const get = (t: string) => p.find(x => x.type === t)?.value ?? '';
+  return `${get('hour')}:${get('minute')} ${get('dayPeriod').toUpperCase()}`;
 }
 export interface CalendarData { start: string; days: number; episodes: CalEpisode[]; libraries: number; refreshed_at: number | null;
   /** a background refresh (air times, stale shows) started: ask again shortly */
@@ -106,12 +92,6 @@ export const resetGrabsAllowed = () => { grabsAsk = null; };
 /** v158c: a TV download job that failed (the mover: failed/refused; a grab that never reached
  * qBittorrent: grab_failed). retry: a no-space failure, offered the Retry button. */
 export interface TvJob { hash: string; name: string | null; state: 'failed' | 'refused' | 'grab_failed'; error: string | null; at: number | null; retry: boolean }
-/** The row's status: no space reads like the Movies row; anything else is its own error, capitalised. */
-export const tvJobStatus = (j: TvJob): string => {
-  if (j.retry) return 'Not enough space';
-  const e = (j.error || '').trim();
-  return e ? e.charAt(0).toUpperCase() + e.slice(1) : 'Failed';
-};
 /** One short line for a search's outcome (status, not helper text). */
 export function searchOutcome(r: { ok: true; data: SearchResult } | { ok: false; status: number; error: string }): string {
   if (!r.ok) return r.error;
@@ -234,24 +214,13 @@ export const weekday = (d: Day) => asDate(d).getUTCDay();
 export const weekStart = (d: Day): Day => addDays(d, -weekday(d));
 export const isDay = (s: string | null | undefined): s is Day => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && fromDate(asDate(s)) === s;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const parts = (d: Day) => { const t = asDate(d); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), w: t.getUTCDay() }; };
+const parts = (d: Day) => { const t = asDate(d); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate() }; };
 
 /** "Oct 12 – 18", or "Dec 28 – Jan 3" across months. */
 export function weekLabel(start: Day): string {
   const a = parts(start); const b = parts(addDays(start, 6));
   return a.m === b.m ? `${MON[a.m]} ${a.d} \u2013 ${b.d}` : `${MON[a.m]} ${a.d} \u2013 ${MON[b.m]} ${b.d}`;
 }
-/** "Today", "Tomorrow", else "Mon, Oct 20" (agenda day headers). */
-export function agendaLabel(d: Day, today: Day): string {
-  if (d === today) return 'Today';
-  if (d === addDays(today, 1)) return 'Tomorrow';
-  const p = parts(d);
-  return `${WD[p.w]}, ${MON[p.m]} ${p.d}`;
-}
-/** "Oct 20" (a row's air date). */
-export const shortDate = (d: Day) => { const p = parts(d); return `${MON[p.m]} ${p.d}`; };
-
 /** In Library (v325; was Downloaded): a file is linked. Missing: aired before today, no file. Upcoming: today or later. */
 export function episodeState(e: { downloaded: boolean; air_date: string | null }, today: Day): EpisodeState {
   if (e.downloaded) return 'downloaded';
@@ -292,17 +261,6 @@ export function byAirTime(a: Sortable, b: Sortable): number {
 }
 /** One day's episodes in air-time order. */
 export const sortDay = <E extends Sortable>(list: E[]): E[] => [...list].sort(byAirTime);
-
-/** Episodes by day (only days that have one), in day order, each day in air-time order. */
-export function byDay<E extends Sortable>(eps: E[]): [Day, E[]][] {
-  const m = new Map<Day, E[]>();
-  for (const e of [...eps].sort((a, b) => (a.air_date < b.air_date ? -1 : a.air_date > b.air_date ? 1 : byAirTime(a, b)))) {
-    const l = m.get(e.air_date); if (l) l.push(e); else m.set(e.air_date, [e]);
-  }
-  return [...m.entries()];
-}
-/** The 7 days of the week that starts on start. */
-export const weekDays = (start: Day): Day[] => Array.from({ length: 7 }, (_, i) => addDays(start, i));
 
 /** "5 seasons", "1 season", '' when unknown. */
 export const seasonsText = (n: number | null) => (n == null ? '' : `${n} ${n === 1 ? 'season' : 'seasons'}`);

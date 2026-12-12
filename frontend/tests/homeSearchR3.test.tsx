@@ -45,8 +45,8 @@ const defaultFetch = async (u: string, init?: RequestInit) => {
   return json({});
 };
 const fetchMock = vi.fn(defaultFetch);
-beforeEach(() => { calls.length = 0; posts.length = 0; wl = []; wlStatus = 200; tm = TM; tvShows = []; tvPosts.length = 0; tvPaths = [{ id: 'p1', name: 'TV', path: '/media/tv', status: 'ok' }]; window.__LUMA_MINIMAL__ = true; vi.useFakeTimers({ shouldAdvanceTime: true }); vi.stubGlobal('fetch', fetchMock); modals.openMovie.mockReset(); modals.openTv.mockReset(); });
-afterEach(() => { delete window.__LUMA_MINIMAL__; cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+beforeEach(() => { calls.length = 0; posts.length = 0; wl = []; wlStatus = 200; tm = TM; tvShows = []; tvPosts.length = 0; tvPaths = [{ id: 'p1', name: 'TV', path: '/media/tv', status: 'ok' }]; vi.useFakeTimers({ shouldAdvanceTime: true }); vi.stubGlobal('fetch', fetchMock); modals.openMovie.mockReset(); modals.openTv.mockReset(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const type = async (q: string) => {
   fireEvent.change(screen.getByTestId('search-input'), { target: { value: q } });
@@ -265,21 +265,6 @@ describe('v231 R3 TV + adds the series as Add series does (mocked tv.db)', () =>
     await type('dune');
     await act(async () => { await Promise.resolve(); });
     expect(tvAdd()).toBeUndefined();
-  });
-});
-
-import { recentAdded } from '@/pages/MinimalHomePage';
-describe('v228 R3 rest: Recently added under the band', () => {
-  const card = (k: string) => ({ key: k, type: 'movie', title: `T${k}`, subtitle: '2021', poster: `/p/${k}` });
-  it('Plex recently-added rails only (no Trakt, no watchlist), interleaved, 12 at most', () => {
-    const data = { plex: true, continue_watching: [], rails: [
-      { id: '1', title: 'Movies', type: 'movie', items: ['a1', 'a2'].map(card) },
-      { id: 'trakt_movies', title: 'Trending', type: 'movie', items: ['t1'].map(card) },
-      { id: 'watchlist', title: 'Watchlist', type: 'movie', items: ['w1'].map(card) },
-      { id: '2', title: 'TV', type: 'show', items: ['b1', 'b2', 'b3'].map(card) }] };
-    expect(recentAdded(data).map(c => c.key)).toEqual(['a1', 'b1', 'a2', 'b2', 'b3']);
-    expect(recentAdded({ ...data, rails: [{ id: '1', title: 'M', type: 'movie', items: Array.from({ length: 30 }, (_, i) => card(String(i))) }] })).toHaveLength(12);
-    expect(recentAdded(null)).toEqual([]);
   });
 });
 

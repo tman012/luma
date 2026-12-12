@@ -26,12 +26,3 @@ describe('popupGrab', () => {
     expect(await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' })).toEqual({ ok: false, error: 'Invalid' });
   });
 });
-
-describe('tvJobStatus', () => {
-  it('no space reads Not enough space; other errors are capitalised as they are', () => {
-    const j = { hash: 'a', name: 'x', state: 'failed' as const, at: 1, error: 'insufficient space', retry: true };
-    expect(tvJobStatus(j)).toBe('Not enough space');
-    expect(tvJobStatus({ ...j, retry: false, error: 'files not found' })).toBe('Files not found');
-    expect(tvJobStatus({ ...j, retry: false, error: null })).toBe('Failed');
-  });
-});

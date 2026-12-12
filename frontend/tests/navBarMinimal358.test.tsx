@@ -9,7 +9,6 @@ class FakeAudioContext { state = 'running'; resume() { return Promise.resolve();
 
 import App from '@/App';
 import { desktopDestinations } from '@/components/home/DesktopDock';
-import { isMinimal } from '@/minimal';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const calls: string[] = [];
@@ -41,13 +40,11 @@ function stubWide(wide: boolean) {
 
 beforeEach(() => {
   calls.length = 0;
-  window.__LUMA_MINIMAL__ = true;
   window.history.replaceState({}, '', '/');
   stubNetwork();
 });
 afterEach(() => {
   cleanup();
-  delete window.__LUMA_MINIMAL__;
   vi.unstubAllGlobals();
   window.history.replaceState({}, '', '/');
   document.documentElement.classList.remove('luma-minimal');
@@ -61,14 +58,13 @@ const where = () => window.location.pathname + window.location.search;
 describe('minimal mode on: the desktop Home nav bar', () => {
   beforeEach(() => stubWide(true));
 
-  it('minimal mode is really on, and Home draws the bar with exactly the buttons that have a page', async () => {
+  it('Home draws the bar with exactly the buttons that have a page', async () => {
     render(<App />);
-    expect(isMinimal()).toBe(true);
     expect(document.documentElement.classList.contains('luma-minimal')).toBe(true);
     const dock = await bar();
     expect(screen.getByTestId('kiosk-header')).toBeTruthy();
     expect(barNames(dock)).toEqual(['Search', 'Libraries', 'Calendar']);
-    expect(barNames(dock)).toEqual(['Search', ...desktopDestinations(true).map(d => d.name)]);
+    expect(barNames(dock)).toEqual(['Search', ...desktopDestinations().map(d => d.name)]);
     expect(dock.querySelector('[disabled], [aria-disabled]')).toBeNull();
   });
 

@@ -33,11 +33,10 @@ describe('v261 phone search is prod 1b4ea74 SearchShelf', () => {
     fetchMock = vi.fn(async (u: string) => (String(u).includes('/api/library/search') ? json(LIB) : json(TMDB)));
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = true;
     Object.values(host).forEach((f) => f.mockClear());
     _resetModalPrefetch();
   });
-  afterEach(() => { document.querySelectorAll('[data-test-sheet]').forEach(n => n.remove()); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); (window as { __LUMA_MINIMAL__?: boolean }).__LUMA_MINIMAL__ = undefined; });
+  afterEach(() => { document.querySelectorAll('[data-test-sheet]').forEach(n => n.remove()); cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   const type = async (v: string) => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: v } });

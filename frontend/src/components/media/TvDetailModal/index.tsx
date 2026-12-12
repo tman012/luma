@@ -127,7 +127,7 @@ export function TvDetailModal({
   // Navigate to episode detail view from an episode row click
   const handleEpisodeClick = useCallback((seasonNumber: number, episodeNumber: number) => {
     const key = `s${seasonNumber}e${episodeNumber}`;
-    const episodeRatingKey = ownership[key]?.rating_key;
+    const episodeRatingKey = ownership?.[key]?.rating_key;
     setLocalEpisodeContext({ seasonNumber, episodeNumber, episodeRatingKey });
     setShowFullShow(false);
   }, [ownership]);

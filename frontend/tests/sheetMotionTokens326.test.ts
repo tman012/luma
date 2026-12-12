@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { MOTION, SHEET_MOTION, sheetMotionCss } from '@/theme/motion';
+import { MOTION, SHEET_MOTION, motionCss } from '@/theme/motion';
 
 describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
   it('tokens (Designer, MOTION.md amendment 11:32 PM ET) come from SHEET_MOTION only', () => {
@@ -15,9 +15,9 @@ describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
     expect(MOTION.dur.dismissExit).toBe(340);
     const css = readFileSync('src/index.css', 'utf8');
     expect(css).not.toMatch(/--m-(dur-)?sheet-(enter|exit)\s*:|--m-ease-sheet(-exit)?\s*:|--m-dur-sheet-drag-min\s*:/);
-    expect(sheetMotionCss()).toContain('--m-sheet-enter:560ms;');
-    expect(sheetMotionCss()).toContain('--m-ease-sheet-exit:cubic-bezier(0.4,0,1,1);');
-    expect(document.getElementById('luma-sheet-motion')?.textContent).toBe(sheetMotionCss());
+    expect(motionCss()).toContain('--m-sheet-enter:560ms;');
+    expect(motionCss()).toContain('--m-ease-sheet-exit:cubic-bezier(0.4,0,1,1);');
+    expect(document.getElementById('luma-sheet-motion')?.textContent).toBe(motionCss());
   });
   it('SheetFrame and the drag release read them; the scrim uses its own tokens', () => {
     const s = readFileSync('src/components/layout/SheetFrame.tsx', 'utf8');

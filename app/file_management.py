@@ -10,6 +10,7 @@ PUT    /api/settings/library-paths/<id>       rename or repoint a path
 DELETE /api/settings/library-paths/<id>       409 while a rule or the fallback uses it
 PUT    /api/settings/library-rules            {rules: [...], fallback_path_id}
 PUT    /api/settings/library-paths/mapping    {path_map: [...], transfer, transfer_address}
+PUT    /api/settings/library-paths/downloads  {path}: the downloads folder (settings.json media.downloads_root)
 GET    /api/settings/library-paths/browse?path=  folders for the picker (allowed roots only)
 
 Its own store (data dir, file_management.json, 0600), empty on a fresh
@@ -448,6 +449,24 @@ def check_library_path(raw: Any, others: List[Dict[str, Any]], probe: bool = Tru
             return None, OVERLAPS
     if write and not (writable(real) if probe else os.access(real, os.W_OK | os.X_OK)):
         return None, NOT_WRITABLE
+    return p, None
+
+
+def check_downloads_root(raw: Any, paths: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str]]:
+    """(path to store, None) or (None, error) for the downloads folder: an existing folder Luma can read, apart
+    from every library path (finished downloads are cleaned up in it)."""
+    p, err = clean_abs_path(raw)
+    if err:
+        return None, err
+    real = os.path.realpath(p)
+    if blocked(real):
+        return None, NOT_ALLOWED
+    if not os.path.isdir(real) or not os.access(real, os.R_OK | os.X_OK):
+        return None, NOT_FOUND
+    for o in paths:
+        other = os.path.realpath(o['path'])
+        if _under(real, other) or _under(other, real):
+            return None, OVERLAPS
     return p, None
 
 
@@ -1045,6 +1064,28 @@ def library_job_retry(h):
     if not re.match(r'^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$', h or '') or not library_mover.retry(h):
         return _no_store(jsonify({'error': 'Not found'})), 404
     return _no_store(jsonify(view()))
+
+
+@bp.route('/api/settings/library-paths/downloads', methods=['PUT'])
+def downloads_root_put():
+    from app.settings_manager import SettingsSaveError
+    err = _guard()
+    if err:
+        return err
+    with _lock:
+        data = load()
+        path, e = check_downloads_root(_body().get('path'), data['paths'])
+        if e:
+            return _no_store(jsonify({'errors': {'path': e}, 'error': e}), 400)
+        try:
+            ok, problems = _cfg['settings'].update({'media': {'downloads_root': path}})
+        except SettingsSaveError:
+            return _no_store(jsonify({'error': "Couldn't save"}), 500)
+        if not ok:
+            logger.warning('Downloads folder not saved: %s', '; '.join(problems))
+            return _no_store(jsonify({'error': "Couldn't save"}), 500)
+        logger.info('Downloads folder set to %s', path)
+        return _no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/library-paths/mapping', methods=['PUT'])

@@ -2,7 +2,6 @@
  *  Designer 8:53 PM: the details' boxes are reserved from frame 0). The real rows and the seed's invisible
  *  reserves are built from these same constants, so the boxes match exactly; the content fades in inside them. */
 import type { CSSProperties, ReactNode } from 'react';
-import { isMinimal } from '@/minimal';
 import { tapShell } from '@/services/modalPrefetch';
 
 export const TITLE_BLOCK_MB = 24;
@@ -17,10 +16,10 @@ export const PILL: CSSProperties = {
   fontSize: '16px', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
 };
 export const PILL_ICON = 16;
-/** Known at tap time: the ratings row has a source (OMDb/RT outside minimal builds; Plex for a title opened by its
+/** Known at tap time: the ratings row has a source (Plex, for a title opened by its
  *  rating key, `plex` true for movies only). The seed reserves that row and the sheet starts with it reserved. */
 export function ratingsExpectedAtTap(plexRatings: boolean): boolean {
-  return !isMinimal() || (plexRatings && !!tapShell()?.plex);
+  return plexRatings && !!tapShell()?.plex;
 }
 /** Action button box: the circle's slot is the largest circle (5-6 buttons only shrink the circle inside it) and
  *  the label line is the 11px label's, so the row's height never depends on how many buttons it holds. */

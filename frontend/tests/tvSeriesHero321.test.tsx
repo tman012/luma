@@ -4,7 +4,7 @@ process.env.TZ = 'America/New_York';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TvSeriesHero, BANNER_RATIO, PATH_MAX, TITLE_MAX, BOTTOM_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H, HERO_MIN_H_PHONE, EDIT_INSET, EDIT_INSET_PHONE, CONTROLS_H, TYPE_DESK, PATH_MAX_DESK, BOTTOM_MAX_DESK } from '@/components/library/TvSeriesHero';
+import { TvSeriesHero, BANNER_RATIO, TITLE_MAX, BOTTOM_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H, HERO_MIN_H_PHONE, EDIT_INSET, EDIT_INSET_PHONE, CONTROLS_H, TYPE_DESK, PATH_MAX_DESK, BOTTOM_MAX_DESK } from '@/components/library/TvSeriesHero';
 import { TvSeriesDetail } from '@/components/library/TvSeriesDetail';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 

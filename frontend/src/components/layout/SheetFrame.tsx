@@ -14,7 +14,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSP
 import { createPortal } from 'react-dom';
 import { APP_BG, MODAL_MOTION, MOTION, REVEAL_TRANSITION, SHEET_NEUTRAL, reducedMotion } from '@/theme/motion';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
-import { BACKDROP_HEIGHT, type BackdropEffects } from '@/hooks/useBackdropEffects';
+import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
@@ -285,19 +285,6 @@ export interface SeedHero { art: ReactNode; wash: ReactNode; title: ReactNode;
    *  (SEED_HERO_FADE_OUT) instead of leaving at once. */
   fade?: boolean }
 
-/** The tapped card's poster as the sliding sheet's hero from the slide's first frame (the card already decoded it, so
- *  it paints with the sheet, nothing fades in): the details' own hero box, mask and crop, so the sheet that rises
- *  already reads as the sheet it becomes. The details' backdrop fades in over it at the reveal. */
-export function SeedArt({ src, effects }: { src: string; effects: BackdropEffects }) {
-  return (
-    <div data-seed-art="" style={{ position: 'sticky', top: 0, width: '100%', height: BACKDROP_HEIGHT, overflow: 'hidden', zIndex: 0,
-      borderTopLeftRadius: '14px', borderTopRightRadius: '14px', background: APP_BG, ...effects.headerContainerMask }}>
-      <img src={src} alt="" decoding="sync" draggable={false} style={{ ...effects.headerImgStyle, objectPosition: '50% 25%' }} />
-      <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '35%', pointerEvents: 'none',
-        background: 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.25) 100%)' }} />
-    </div>
-  );
-}
 export function SeedShell({ overlap, rows, hero }: { overlap: number; rows?: ReactNode; hero?: SeedHero }) {
   const seed = tapShell();
   // Seeded hero: the layout's own BackdropHero, wash and title block with the frozen seed inputs (same pixels
