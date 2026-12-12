@@ -241,3 +241,10 @@ def test_v385_an_install_that_ran_on_the_old_default_keeps_it_on(w):
     assert ttv.settings()['enabled'] is True
     with ttv.connect() as conn:
         assert ttv._meta(conn, 'ttv_settings', None)['enabled'] is True   # saved once, so later defaults can't flip it
+
+
+@pytest.mark.parametrize('v', [float('inf'), float('nan'), 2.5, True, '2'])
+def test_a_number_that_isnt_whole_is_refused_not_a_crash(w, v):
+    with pytest.raises(ttv.Invalid) as e:
+        ttv.save({'interval_hours': v})
+    assert 'interval_hours' in e.value.errors

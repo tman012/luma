@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 from app import daily_missing as dm
+from app.automation.store import Invalid
 
 logger = logging.getLogger(__name__)
 
@@ -103,12 +104,6 @@ def _read_json(path: Path) -> Any:
 
 
 # ------------------------------------------------------------------ settings
-
-class Invalid(Exception):
-    def __init__(self, errors: Dict[str, str]):
-        super().__init__('invalid')
-        self.errors = errors
-
 
 def _check_one(k: str, v: Any) -> Any:
     """The clean value, or None when it isn't valid."""

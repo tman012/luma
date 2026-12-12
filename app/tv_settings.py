@@ -44,6 +44,7 @@ from flask import Blueprint, jsonify, request
 from app import file_management as _fm
 from app import library_selection
 from app import paths as _paths
+from app.route_helpers import no_store
 
 logger = logging.getLogger(__name__)
 
@@ -392,12 +393,6 @@ def init(*, owner_or_error: Callable, signed_in_owner: Optional[Callable] = None
         _cfg['store_path'] = store_path
 
 
-def _no_store(resp, status=200):
-    resp.status_code = status
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
-
-
 def _owner_or_service():
     """v378 (Taylor 2026-12-10): None for the signed-in owner or Luma's service key (SmartHome's Movies page: add a
     show to Luma's TV, see whether it is there, grab a season from its Sources). Everything else on Settings > TV
@@ -449,7 +444,7 @@ def tv_settings_get():
     err = _guard()
     if err:
         return err
-    return _no_store(jsonify(view()))
+    return no_store(jsonify(view()))
 
 
 def _signed_in_owner():
@@ -487,9 +482,9 @@ def tv_settings_put():
         data = load()
         errors = apply_put(data, request.get_json(silent=True))
         if errors:
-            return _no_store(jsonify({'errors': errors}), 400)
+            return no_store(jsonify({'errors': errors}), 400)
         save(data)
-    return _no_store(jsonify(view(data)))
+    return no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/tv/naming/preview', methods=['POST'])
@@ -504,7 +499,7 @@ def tv_naming_preview():
     cur = load()['naming']
     raw = body.get('naming') if isinstance(body, dict) else None
     if not isinstance(raw, dict) or set(raw) - set(n.DEFAULTS):
-        return _no_store(jsonify({'error': INVALID})), 400
+        return no_store(jsonify({'error': INVALID})), 400
     _, errors = n.apply(cur, raw)
     cfg = {**cur, **{k: v for k, v in raw.items() if f'naming.{k}' not in errors}}
     ex = n.preview(cfg)
@@ -514,4 +509,4 @@ def tv_naming_preview():
             ex[f] = ''
         if f == 'standard':
             ex['multi_episode_style'] = ''
-    return _no_store(jsonify({'examples': ex, 'errors': errors}))
+    return no_store(jsonify({'examples': ex, 'errors': errors}))

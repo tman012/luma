@@ -39,6 +39,7 @@ from typing import Any, Callable, Dict, List, Optional
 from flask import Blueprint, jsonify, request
 
 from app import paths as _paths
+from app.route_helpers import no_store
 
 logger = logging.getLogger(__name__)
 
@@ -222,12 +223,6 @@ def init(*, owner_or_error: Callable, store_path: Optional[str] = None,
         _cfg['list_trackers'] = list_trackers
 
 
-def _no_store(resp, status=200):
-    resp.status_code = status
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
-
-
 def _guard(section: str):
     if section not in SECTIONS:
         return jsonify({'error': 'Not found'}), 404
@@ -244,7 +239,7 @@ def section_trackers_get(section):
     err = _guard(section)
     if err:
         return err
-    return _no_store(jsonify(_view(section)))
+    return no_store(jsonify(_view(section)))
 
 
 @bp.route('/api/settings/sections/<section>/trackers', methods=['PUT'])
@@ -257,7 +252,7 @@ def section_trackers_put(section):
         data = load()
         new, error = check_put(section, request.get_json(silent=True), records, data['sections'][section])
         if error:
-            return _no_store(jsonify({'error': error}), 400)
+            return no_store(jsonify({'error': error}), 400)
         # Trackers the client didn't list (added meanwhile) keep their place, off.
         old = data['sections'][section]
         tail = [i for i in old['order'] if i not in new['order']]
@@ -265,4 +260,4 @@ def section_trackers_put(section):
                                      'enabled': new['enabled']}
         save(data)
     logger.info('Section %s trackers saved (%d on)', section, len(new['enabled']))
-    return _no_store(jsonify(_view(section, data, records)))
+    return no_store(jsonify(_view(section, data, records)))

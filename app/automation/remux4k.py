@@ -24,15 +24,15 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import re
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+from app.automation.store import get_meta as _meta, open_db, set_meta as _set_meta
 
 logger = logging.getLogger(__name__)
 
@@ -92,38 +92,9 @@ def db_path() -> str:
     return str(gr_store.db_path())
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    p = db_path()
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    try:
-        os.close(os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        pass
-    conn = sqlite3.connect(p, timeout=10)
-    conn.row_factory = sqlite3.Row
-    try:
-        with _lock:
-            conn.executescript(SCHEMA)
-            yield conn
-            conn.commit()
-    finally:
-        conn.close()
-
-
-def _meta(conn, key: str, default: Any) -> Any:
-    r = conn.execute('SELECT value FROM meta WHERE key = ?', (key,)).fetchone()
-    if not r:
-        return default
-    try:
-        return json.loads(r['value'])
-    except ValueError:
-        return default
-
-
-def _set_meta(conn, key: str, value: Any) -> None:
-    conn.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-                 (key, json.dumps(value)))
+def connect():
+    """One transaction on automation.db."""
+    return open_db(db_path(), SCHEMA, _lock)
 
 
 # ------------------------------------------------------------------ settings

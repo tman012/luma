@@ -17,16 +17,15 @@ IMDb votes 120,000 (:96), seeders 5 (:197), English originals (:579), years this
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, List, Optional
 
 from app import paths as _paths
+from app.automation.store import get_meta as _meta, Invalid, open_db, set_meta as _set_meta, whole as _int
 
 DB_NAME = 'automation.db'
 _lock = threading.RLock()
@@ -66,38 +65,9 @@ def db_path() -> Path:
     return Path(_cfg.get('db_path') or _paths.data_path(DB_NAME))
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    p = db_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.close(os.open(str(p), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        pass
-    conn = sqlite3.connect(str(p), timeout=10)
-    conn.row_factory = sqlite3.Row
-    try:
-        with _lock:
-            conn.executescript(SCHEMA)
-            yield conn
-            conn.commit()
-    finally:
-        conn.close()
-
-
-def _meta(conn, key: str, default: Any) -> Any:
-    r = conn.execute('SELECT value FROM meta WHERE key = ?', (key,)).fetchone()
-    if not r:
-        return default
-    try:
-        return json.loads(r['value'])
-    except ValueError:
-        return default
-
-
-def _set_meta(conn, key: str, value: Any) -> None:
-    conn.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-                 (key, json.dumps(value)))
+def connect():
+    """One transaction on automation.db."""
+    return open_db(db_path(), SCHEMA, _lock)
 
 
 # ------------------------------------------------------------------ settings
@@ -115,19 +85,6 @@ def defaults(today: Optional[date] = None) -> Dict[str, Any]:
         'attempt_budget': 60, 'time_budget_min': 45, 'retries': 3, 'retry_gap_min': 20,
         'owned_sections': [], 'notify': 'failure', 'history_days': 90,
     }
-
-
-class Invalid(Exception):
-    def __init__(self, errors: Dict[str, str]):
-        super().__init__('invalid')
-        self.errors = errors
-
-
-def _int(v: Any, lo: int, hi: int) -> Optional[int]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
-        return None
-    v = int(v)
-    return v if lo <= v <= hi else None
 
 
 def _genres(v: Any) -> Optional[List[str]]:

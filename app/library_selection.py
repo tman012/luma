@@ -29,6 +29,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from flask import Blueprint, jsonify, request
 
+from app.route_helpers import no_store
+
 logger = logging.getLogger(__name__)
 
 MAX_SELECTED = 20
@@ -103,22 +105,17 @@ def register(bp: Blueprint, url: str, *, endpoint: str,
     the selection."""
     from app import file_management as fm
 
-    def _no_store(resp, status=200):
-        resp.status_code = status
-        resp.headers['Cache-Control'] = 'no-store'
-        return resp
-
     def _err(err):
         if isinstance(err, tuple):
             resp, status = err
-            return _no_store(resp, status)
+            return no_store(resp, status)
         return err
 
     def get_view():
         err = read_guard()
         if err:
             return err
-        return _no_store(jsonify(view(get_ids(), fm.load()['paths'], status_of)))
+        return no_store(jsonify(view(get_ids(), fm.load()['paths'], status_of)))
 
     def put_view():
         err = write_guard()
@@ -130,14 +127,14 @@ def register(bp: Blueprint, url: str, *, endpoint: str,
             paths = fm.load()['paths']
             ids, e = check_selection(raw, paths)
             if e:
-                return _no_store(jsonify({'errors': {'selected': e}}), 400)
+                return no_store(jsonify({'errors': {'selected': e}}), 400)
             before = get_ids()
             # A path is Movies or TV, never both (PM, M22): a newly selected
             # path can't be a Movies rule destination or the chosen fallback.
             # That includes the implicit fallback, the single path Movies see (F2).
             lib = fm.load()
             if set(ids) - set(before) & fm.movies_uses(lib):
-                return _no_store(jsonify({'errors': {'selected': USED_BY_MOVIES}}), 409)
+                return no_store(jsonify({'errors': {'selected': USED_BY_MOVIES}}), 409)
             # Selecting or releasing a path changes which paths Movies see; pin
             # the fallback they file into now so it doesn't move or vanish (F1).
             if before != ids and fm.pin_fallback(lib):
@@ -145,7 +142,7 @@ def register(bp: Blueprint, url: str, *, endpoint: str,
             set_ids(ids)
         if on_change and before != ids:
             on_change(before, ids)
-        return _no_store(jsonify(view(ids, paths, status_of)))
+        return no_store(jsonify(view(ids, paths, status_of)))
 
     bp.add_url_rule(url, endpoint=f'{endpoint}_get', view_func=get_view, methods=['GET'])
     bp.add_url_rule(url, endpoint=f'{endpoint}_put', view_func=put_view, methods=['PUT'])

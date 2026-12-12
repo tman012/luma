@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.paths import atomic_write_json, read_store
+from app.automation.store import Invalid, whole as _int
 
 _cfg: Dict[str, Any] = {}
 logger = logging.getLogger(__name__)
@@ -59,19 +60,6 @@ def data_dir() -> Path:
 
 def path() -> Path:
     return data_dir() / SETTINGS_FILE
-
-
-class Invalid(Exception):
-    def __init__(self, errors: Dict[str, str]):
-        super().__init__('invalid')
-        self.errors = errors
-
-
-def _int(v: Any, lo: int, hi: int) -> Optional[int]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
-        return None
-    v = int(v)
-    return v if lo <= v <= hi else None
 
 
 def _subset(v: Any, allowed) -> Optional[List[str]]:

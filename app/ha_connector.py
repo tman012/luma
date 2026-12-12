@@ -14,11 +14,11 @@ a Test or Save for another URL needs the token typed again.
 from __future__ import annotations
 
 import logging
-import time
 from typing import Any, Callable, Dict, Optional, Tuple
-from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, request
+
+from app.route_helpers import no_store, normalize_url, same_url, throttled
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,7 @@ bp = Blueprint('ha_connector', __name__)
 _cfg: Dict[str, Any] = {}
 
 MASK = '********'
-URL_MAX = 512
 TOKEN_MAX = 2048
-THROTTLE_MAX, THROTTLE_WINDOW_S = 10, 60
 
 CONNECTED = 'Connected'
 REQUIRED = 'Required'
@@ -43,45 +41,9 @@ def init(*, settings, owner_or_error: Callable) -> None:
     _cfg.update(settings=settings, owner_or_error=owner_or_error)
 
 
-def _no_store(resp, status=200):
-    resp.status_code = status
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
-
-
 def _s(key: str) -> str:
     v = _cfg['settings'].get(f'homeassistant.{key}')
     return v.strip() if isinstance(v, str) else ''
-
-
-def normalize_url(raw: Any) -> Optional[str]:
-    """An http(s) HA base without a trailing slash, query, fragment or
-    userinfo; None when it isn't one."""
-    if not isinstance(raw, str):
-        return None
-    url = raw.strip()
-    if not url or len(url) > URL_MAX or any(ord(c) < 33 or ord(c) == 127 for c in url):
-        return None
-    try:
-        parts = urlsplit(url)
-        port = parts.port
-    except ValueError:
-        return None
-    if parts.scheme.lower() not in ('http', 'https') or not parts.hostname:
-        return None
-    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
-        return None
-    host = parts.hostname
-    if ':' in host:
-        host = f'[{host}]'
-    netloc = f'{host}:{port}' if port is not None else host
-    path = parts.path.rstrip('/')
-    return f'{parts.scheme.lower()}://{netloc}{path}'
-
-
-def _same_url(a: str, b: str) -> bool:
-    na, nb = normalize_url(a), normalize_url(b)
-    return bool(na) and na == nb
 
 
 def view() -> Dict[str, Any]:
@@ -130,27 +92,15 @@ def _resolve(body: Dict[str, Any]) -> Tuple[Optional[Dict[str, str]], Dict[str, 
         pass
     elif not given:
         stored = _s('access_token')
-        if stored and url and not _same_url(url, _s('url')):
+        if stored and url and not same_url(url, _s('url')):
             errors['access_token'] = REQUIRED
-        token = stored if url and _same_url(url, _s('url')) else (token or '')
+        token = stored if url and same_url(url, _s('url')) else (token or '')
         if not token and not errors.get('access_token'):
             errors['access_token'] = REQUIRED
 
     if errors:
         return None, errors
     return {'url': url or '', 'access_token': token or ''}, {}
-
-
-def _throttled(uid: Any, bucket: str) -> bool:
-    now = time.time()
-    k = (uid, bucket)
-    log = [t for t in _tests.get(k, []) if t > now - THROTTLE_WINDOW_S]
-    if len(log) >= THROTTLE_MAX:
-        _tests[k] = log
-        return True
-    log.append(now)
-    _tests[k] = log
-    return False
 
 
 def _short_detail(detail: str) -> str:
@@ -182,7 +132,7 @@ def ha_get():
     user, err = _cfg['owner_or_error']()
     if err:
         return err
-    return _no_store(jsonify(view()))
+    return no_store(jsonify(view()))
 
 
 @bp.route('/api/settings/connectors/homeassistant', methods=['PUT'])
@@ -192,28 +142,28 @@ def ha_save():
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
-        return _no_store(jsonify({'error': INVALID}), 400)
+        return no_store(jsonify({'error': INVALID}), 400)
 
     # Remove: empty URL clears the section.
     if body.get('url') in ('', None) and body.get('access_token') in ('', None):
         ok, problems = _cfg['settings'].update({'homeassistant': {'url': '', 'access_token': ''}})
         if not ok:
             logger.warning('Home Assistant clear rejected (%d problems)', len(problems))
-            return _no_store(jsonify({'error': "Couldn't save"}), 400)
+            return no_store(jsonify({'error': "Couldn't save"}), 400)
         logger.info('Home Assistant connector removed')
-        return _no_store(jsonify(view()))
+        return no_store(jsonify(view()))
 
     cfg, errors = _resolve(body)
     if errors:
-        return _no_store(jsonify({'error': INVALID, 'fields': errors}), 400)
+        return no_store(jsonify({'error': INVALID, 'fields': errors}), 400)
 
-    if _throttled(user.get('id'), 'ha-save'):
-        return _no_store(jsonify({'error': RATE_LIMITED}), 429)
+    if throttled(_tests, user.get('id'), 'ha-save'):
+        return no_store(jsonify({'error': RATE_LIMITED}), 429)
 
     from app.ha_service import test_connection
     result = test_connection(cfg['url'], cfg['access_token'])
     if not result.get('ok'):
-        return _no_store(jsonify({
+        return no_store(jsonify({
             'error': _short_detail(result.get('detail') or ''),
             'fields': {},
         }), 400)
@@ -223,9 +173,9 @@ def ha_save():
     })
     if not ok:
         logger.warning('Home Assistant settings rejected (%d problems)', len(problems))
-        return _no_store(jsonify({'error': "Couldn't save"}), 400)
+        return no_store(jsonify({'error': "Couldn't save"}), 400)
     logger.info('Home Assistant connector saved')
-    return _no_store(jsonify(view()))
+    return no_store(jsonify(view()))
 
 
 @bp.route('/api/settings/connectors/homeassistant/test', methods=['POST'])
@@ -242,14 +192,14 @@ def ha_test():
     cfg, errors = _resolve(body)
     if errors:
         first = next(iter(errors.values()))
-        return _no_store(jsonify({'ok': False, 'error': first, 'fields': errors}), 400)
+        return no_store(jsonify({'ok': False, 'error': first, 'fields': errors}), 400)
 
-    if _throttled(user.get('id'), 'ha-test'):
-        return _no_store(jsonify({'ok': False, 'error': RATE_LIMITED}))
+    if throttled(_tests, user.get('id'), 'ha-test'):
+        return no_store(jsonify({'ok': False, 'error': RATE_LIMITED}))
 
     from app.ha_service import test_connection
     result = test_connection(cfg['url'], cfg['access_token'])
     if not result.get('ok'):
         logger.info('Home Assistant test failed: %s', _short_detail(result.get('detail') or ''))
-        return _no_store(jsonify({'ok': False, 'error': _short_detail(result.get('detail') or '')}))
-    return _no_store(jsonify({'ok': True, 'message': CONNECTED}))
+        return no_store(jsonify({'ok': False, 'error': _short_detail(result.get('detail') or '')}))
+    return no_store(jsonify({'ok': True, 'message': CONNECTED}))

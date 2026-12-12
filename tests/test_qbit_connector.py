@@ -5,7 +5,7 @@ pre-filled from (and saved to) the settings qbittorrent section that
 import pytest
 
 import app.main
-from app import qbit_connector
+from app import qbit_connector, route_helpers
 from tests.test_home_rails import REMOTE, _client
 
 HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
@@ -238,7 +238,7 @@ def test_test_uses_saved_config_and_password_only_for_saved_url(minimal, qbit):
 def test_test_is_rate_limited(minimal, qbit):
     c = _client(minimal)
     body = {'url': 'http://qbit.local:8080', 'username': 'admin', 'password': PW}
-    answers = [_test(c, body).get_json() for _ in range(qbit_connector.THROTTLE_MAX + 1)]
+    answers = [_test(c, body).get_json() for _ in range(route_helpers.THROTTLE_MAX + 1)]
     assert answers[-1] == {'ok': False, 'error': 'Rate limited'}
 
 

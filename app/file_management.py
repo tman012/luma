@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from flask import Blueprint, jsonify, request
 
 from app import paths as _paths
+from app.route_helpers import no_store
 
 logger = logging.getLogger(__name__)
 
@@ -862,16 +863,9 @@ def init(*, settings, owner_or_error: Callable, store_path: Optional[str] = None
         _cfg['store_path'] = store_path
 
 
-def _no_store(resp, status=200):
-    resp.status_code = status
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
-
-
 def _guard():
     """None when the caller may use these routes; else an error response.
     Minimal builds only (prod keeps its own Media Paths), owner only."""
-    from app import minimal
     _user, err = _cfg['owner_or_error']()
     return err
 
@@ -938,7 +932,7 @@ def library_paths_get():
     err = _guard()
     if err:
         return err
-    return _no_store(jsonify(view()))
+    return no_store(jsonify(view()))
 
 
 @bp.route('/api/settings/library-paths', methods=['POST'])
@@ -965,10 +959,10 @@ def library_paths_add():
         data = load()
         rec, errors = apply(data)
         if errors:
-            return _no_store(jsonify({'errors': errors}), 400)
+            return no_store(jsonify({'errors': errors}), 400)
         save(data)
         logger.info('Library path added: %s', rec['name'])
-        return _no_store(jsonify(view(data)), 201)
+        return no_store(jsonify(view(data)), 201)
 
 
 @bp.route('/api/settings/library-paths/browse', methods=['GET'])
@@ -978,8 +972,8 @@ def library_paths_browse():
         return err
     out, e = browse(request.args.get('path'))
     if e:
-        return _no_store(jsonify({'error': e}), 400)
-    return _no_store(jsonify(out))
+        return no_store(jsonify({'error': e}), 400)
+    return no_store(jsonify(out))
 
 
 @bp.route('/api/settings/library-paths/<pid>', methods=['PUT'])
@@ -992,7 +986,7 @@ def library_paths_edit(pid):
         data = load()
         rec = next((p for p in data['paths'] if p['id'] == pid), None)
         if not rec:
-            return _no_store(jsonify({'error': 'Not found'}), 404)
+            return no_store(jsonify({'error': 'Not found'}), 404)
         others = [p for p in data['paths'] if p['id'] != pid]
         errors = {}
         name, path = rec['name'], rec['path']
@@ -1007,7 +1001,7 @@ def library_paths_edit(pid):
             if e:
                 errors['path'] = e
         if errors:
-            return _no_store(jsonify({'errors': errors}), 400)
+            return no_store(jsonify({'errors': errors}), 400)
         moved = os.path.realpath(path) != os.path.realpath(rec['path'])
         # v175 (PM): saved again with the same folder AND the same name clears the mount record (a
         # rebaseline); a rename (name changed, same path) is only a rename and never clears it.
@@ -1018,7 +1012,7 @@ def library_paths_edit(pid):
         _path_repointed(pid)
     elif resaved:
         _path_resaved(pid)
-    return _no_store(jsonify(view(data)))
+    return no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/library-paths/<pid>', methods=['DELETE'])
@@ -1029,13 +1023,13 @@ def library_paths_delete(pid):
     with _lock:
         data = load()
         if not any(p['id'] == pid for p in data['paths']):
-            return _no_store(jsonify({'error': 'Not found'}), 404)
+            return no_store(jsonify({'error': 'Not found'}), 404)
         if data['fallback_path_id'] == pid or any(r['path_id'] == pid for r in data['rules']):
-            return _no_store(jsonify({'error': IN_USE}), 409)
+            return no_store(jsonify({'error': IN_USE}), 409)
         data['paths'] = [p for p in data['paths'] if p['id'] != pid]
         save(data)
     _path_removed(pid)
-    return _no_store(jsonify(view(data)))
+    return no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/library-rules', methods=['PUT'])
@@ -1048,10 +1042,10 @@ def library_rules_put():
         data = load()
         out, errors = check_rules(body, data)
         if errors:
-            return _no_store(jsonify({'errors': errors}), 400)
+            return no_store(jsonify({'errors': errors}), 400)
         data.update(out)
         save(data)
-        return _no_store(jsonify(view(data)))
+        return no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/library-paths/jobs/<h>/retry', methods=['POST'])
@@ -1062,8 +1056,8 @@ def library_job_retry(h):
         return err
     from app import library_mover
     if not re.match(r'^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$', h or '') or not library_mover.retry(h):
-        return _no_store(jsonify({'error': 'Not found'})), 404
-    return _no_store(jsonify(view()))
+        return no_store(jsonify({'error': 'Not found'})), 404
+    return no_store(jsonify(view()))
 
 
 @bp.route('/api/settings/library-paths/downloads', methods=['PUT'])
@@ -1076,16 +1070,16 @@ def downloads_root_put():
         data = load()
         path, e = check_downloads_root(_body().get('path'), data['paths'])
         if e:
-            return _no_store(jsonify({'errors': {'path': e}, 'error': e}), 400)
+            return no_store(jsonify({'errors': {'path': e}, 'error': e}), 400)
         try:
             ok, problems = _cfg['settings'].update({'media': {'downloads_root': path}})
         except SettingsSaveError:
-            return _no_store(jsonify({'error': "Couldn't save"}), 500)
+            return no_store(jsonify({'error': "Couldn't save"}), 500)
         if not ok:
             logger.warning('Downloads folder not saved: %s', '; '.join(problems))
-            return _no_store(jsonify({'error': "Couldn't save"}), 500)
+            return no_store(jsonify({'error': "Couldn't save"}), 500)
         logger.info('Downloads folder set to %s', path)
-        return _no_store(jsonify(view(data)))
+        return no_store(jsonify(view(data)))
 
 
 @bp.route('/api/settings/library-paths/mapping', methods=['PUT'])
@@ -1109,7 +1103,7 @@ def library_mapping_put():
             if aerr:
                 errors['transfer_address'] = aerr
         if errors:
-            return _no_store(jsonify({'errors': errors}), 400)
+            return no_store(jsonify({'errors': errors}), 400)
         changed = path_map != data['path_map']
         data['path_map'], data['transfer'] = path_map, transfer
         if address != (data.get('transfer_address') or ''):
@@ -1120,4 +1114,4 @@ def library_mapping_put():
             if n:
                 logger.info('Library mover: %d skipped grab(s) back to waiting after a path map change', n)
         save(data)
-        return _no_store(jsonify(view(data)))
+        return no_store(jsonify(view(data)))

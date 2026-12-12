@@ -21,6 +21,7 @@ import threading
 from typing import Any, Dict, List, Optional
 
 from app import paths as _paths
+from app.automation.store import Invalid, whole as _int
 
 logger = logging.getLogger(__name__)
 
@@ -66,12 +67,6 @@ INT_RANGES: Dict[str, tuple] = {
     'min_seed_hours': (0, 87_600),
 }
 RATIO_MAX = 100.0
-
-
-class Invalid(Exception):
-    def __init__(self, errors: Dict[str, str]):
-        super().__init__('invalid')
-        self.errors = errors
 
 
 def _hashes(v: Any) -> Optional[List[str]]:
@@ -160,13 +155,6 @@ def remember_names(found: Dict[str, Any]) -> Dict[str, str]:
 
 def defaults() -> Dict[str, Any]:
     return json.loads(json.dumps(DEFAULTS))
-
-
-def _int(v: Any, lo: int, hi: int):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(v, float) and not v.is_integer():
-        return None
-    v = int(v)
-    return v if lo <= v <= hi else None
 
 
 def _trackers(v: Any):

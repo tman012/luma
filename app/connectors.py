@@ -15,13 +15,14 @@ a bootstrapped settings.json counts until the owner saves one here.
 from __future__ import annotations
 
 import logging
-import time
 from typing import Callable, Dict, Optional
 
 import os
 
 import requests
 from flask import Blueprint, jsonify, request
+
+from app.route_helpers import no_store, throttled
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +51,6 @@ def init(*, settings, owner_or_error: Callable, on_tmdb_key: Callable[[str], Non
          on_trakt_change: Callable[[], None] = lambda: None) -> None:
     _cfg.update(settings=settings, owner_or_error=owner_or_error, on_tmdb_key=on_tmdb_key,
                 on_trakt_change=on_trakt_change)
-
-
-def _no_store(resp, status=200):
-    resp.status_code = status
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
 
 
 def _stored_key() -> str:
@@ -150,25 +145,12 @@ def test_trakt_client_id(client_id: str) -> Optional[str]:
     return None
 
 
-def _throttled(uid: int, bucket: str = 'test') -> bool:
-    """10 upstream checks a minute per user and bucket (Test and Save apart)."""
-    now = time.time()
-    k = (uid, bucket)
-    log = [t for t in _tests.get(k, []) if t > now - 60]
-    if len(log) >= 10:
-        _tests[k] = log
-        return True
-    log.append(now)
-    _tests[k] = log
-    return False
-
-
 @bp.route('/api/settings/connectors', methods=['GET'])
 def connectors_get():
     user, err = _cfg['owner_or_error']()
     if err:
         return err
-    return _no_store(jsonify(_view()))
+    return no_store(jsonify(_view()))
 
 
 @bp.route('/api/settings/connectors/tmdb/test', methods=['POST'])
@@ -180,13 +162,13 @@ def connectors_tmdb_test():
     raw = body.get('api_key', MASK) if isinstance(body, dict) else MASK
     key = _stored_key() if raw in (MASK, None) else _clean(raw)
     if not key:
-        return _no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
-    if _throttled(user['id'], 'tmdb-test'):
-        return _no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
+        return no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
+    if throttled(_tests, user['id'], 'tmdb-test'):
+        return no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
     problem = test_tmdb_key(key)
     if problem:
-        return _no_store(jsonify({'ok': False, 'error': problem}))
-    return _no_store(jsonify({'ok': True, 'message': 'Connected'}))
+        return no_store(jsonify({'ok': False, 'error': problem}))
+    return no_store(jsonify({'ok': True, 'message': 'Connected'}))
 
 
 @bp.route('/api/settings/connectors/tmdb', methods=['PUT'])
@@ -196,27 +178,27 @@ def connectors_tmdb_save():
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or 'api_key' not in body:
-        return _no_store(jsonify({'error': 'Required'}), 400)
+        return no_store(jsonify({'error': 'Required'}), 400)
     raw = body.get('api_key')
     if raw == MASK:
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     if raw in ('', None):
         _cfg['settings'].update({'apis': {'tmdb': {'api_key': '', 'connector_saved': True}}})
         _cfg['on_tmdb_key']('')
         logger.info('TMDB key removed')
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     key = _clean(raw)
     if not key:
-        return _no_store(jsonify({'error': 'Invalid key'}), 400)
-    if _throttled(user['id'], 'tmdb-save'):
-        return _no_store(jsonify({'error': 'Rate limited'}), 429)
+        return no_store(jsonify({'error': 'Invalid key'}), 400)
+    if throttled(_tests, user['id'], 'tmdb-save'):
+        return no_store(jsonify({'error': 'Rate limited'}), 429)
     problem = test_tmdb_key(key)
     if problem:
-        return _no_store(jsonify({'error': problem}), 400)
+        return no_store(jsonify({'error': problem}), 400)
     _cfg['settings'].update({'apis': {'tmdb': {'api_key': key, 'connector_saved': True}}})
     _cfg['on_tmdb_key'](key)
     logger.info('TMDB key saved')
-    return _no_store(jsonify(_view()))
+    return no_store(jsonify(_view()))
 
 
 @bp.route('/api/settings/connectors/trakt/test', methods=['POST'])
@@ -228,13 +210,13 @@ def connectors_trakt_test():
     raw = body.get('client_id', MASK) if isinstance(body, dict) else MASK
     cid = _stored_trakt() if raw in (MASK, None) else _clean(raw)
     if not cid:
-        return _no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
-    if _throttled(user['id'], 'trakt-test'):
-        return _no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
+        return no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
+    if throttled(_tests, user['id'], 'trakt-test'):
+        return no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
     problem = test_trakt_client_id(cid)
     if problem:
-        return _no_store(jsonify({'ok': False, 'error': problem}))
-    return _no_store(jsonify({'ok': True, 'message': 'Connected'}))
+        return no_store(jsonify({'ok': False, 'error': problem}))
+    return no_store(jsonify({'ok': True, 'message': 'Connected'}))
 
 
 @bp.route('/api/settings/connectors/trakt', methods=['PUT'])
@@ -244,28 +226,28 @@ def connectors_trakt_save():
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or 'client_id' not in body:
-        return _no_store(jsonify({'error': 'Required'}), 400)
+        return no_store(jsonify({'error': 'Required'}), 400)
     raw = body.get('client_id')
     if raw == MASK:
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     if raw in ('', None):
         _cfg['settings'].update({'apis': {'trakt': {'client_id': '', 'client_secret': '', 'enabled': False,
                                                     'connector_saved': True}}})
         _cfg['on_trakt_change']()
         logger.info('Trakt client ID removed')
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     cid = _clean(raw)
     if not cid:
-        return _no_store(jsonify({'error': 'Invalid client ID'}), 400)
-    if _throttled(user['id'], 'trakt-save'):
-        return _no_store(jsonify({'error': 'Rate limited'}), 429)
+        return no_store(jsonify({'error': 'Invalid client ID'}), 400)
+    if throttled(_tests, user['id'], 'trakt-save'):
+        return no_store(jsonify({'error': 'Rate limited'}), 429)
     problem = test_trakt_client_id(cid)
     if problem:
-        return _no_store(jsonify({'error': problem}), 400)
+        return no_store(jsonify({'error': problem}), 400)
     _cfg['settings'].update({'apis': {'trakt': {'client_id': cid, 'enabled': True, 'connector_saved': True}}})
     _cfg['on_trakt_change']()
     logger.info('Trakt client ID saved')
-    return _no_store(jsonify(_view()))
+    return no_store(jsonify(_view()))
 
 
 @bp.route('/api/settings/connectors/omdb/test', methods=['POST'])
@@ -278,13 +260,13 @@ def connectors_omdb_test():
     raw = body.get('api_key', MASK) if isinstance(body, dict) else MASK
     key = _stored_omdb() if raw in (MASK, None) else _clean(raw)
     if not key:
-        return _no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
-    if _throttled(user['id'], 'omdb-test'):
-        return _no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
+        return no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
+    if throttled(_tests, user['id'], 'omdb-test'):
+        return no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
     problem = omdb.test_key(key)
     if problem:
-        return _no_store(jsonify({'ok': False, 'error': problem}))
-    return _no_store(jsonify({'ok': True, 'message': 'Connected'}))
+        return no_store(jsonify({'ok': False, 'error': problem}))
+    return no_store(jsonify({'ok': True, 'message': 'Connected'}))
 
 
 @bp.route('/api/settings/connectors/omdb', methods=['PUT'])
@@ -295,27 +277,27 @@ def connectors_omdb_save():
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or 'api_key' not in body:
-        return _no_store(jsonify({'error': 'Required'}), 400)
+        return no_store(jsonify({'error': 'Required'}), 400)
     raw = body.get('api_key')
     if raw == MASK:
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     if raw in ('', None):
         _cfg['settings'].update({'apis': {'omdb': {'api_key': '', 'connector_saved': True}}})
         omdb.forget()
         logger.info('OMDb key removed')
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     key = _clean(raw)
     if not key:
-        return _no_store(jsonify({'error': 'Invalid key'}), 400)
-    if _throttled(user['id'], 'omdb-save'):
-        return _no_store(jsonify({'error': 'Rate limited'}), 429)
+        return no_store(jsonify({'error': 'Invalid key'}), 400)
+    if throttled(_tests, user['id'], 'omdb-save'):
+        return no_store(jsonify({'error': 'Rate limited'}), 429)
     problem = omdb.test_key(key)
     if problem:
-        return _no_store(jsonify({'error': problem}), 400)
+        return no_store(jsonify({'error': problem}), 400)
     _cfg['settings'].update({'apis': {'omdb': {'api_key': key, 'connector_saved': True}}})
     omdb.forget()
     logger.info('OMDb key saved')
-    return _no_store(jsonify(_view()))
+    return no_store(jsonify(_view()))
 
 
 def test_tvdb_key(key: str, pin: str = '') -> Optional[str]:
@@ -341,13 +323,13 @@ def connectors_tvdb_test():
         return err
     key, pin = _tvdb_body(request.get_json(silent=True) or {})
     if not key:
-        return _no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
-    if _throttled(user['id'], 'tvdb-test'):
-        return _no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
+        return no_store(jsonify({'ok': False, 'error': 'Required'}), 400)
+    if throttled(_tests, user['id'], 'tvdb-test'):
+        return no_store(jsonify({'ok': False, 'error': 'Rate limited'}))
     problem = test_tvdb_key(key, pin)
     if problem:
-        return _no_store(jsonify({'ok': False, 'error': problem}))
-    return _no_store(jsonify({'ok': True, 'message': 'Connected'}))
+        return no_store(jsonify({'ok': False, 'error': problem}))
+    return no_store(jsonify({'ok': True, 'message': 'Connected'}))
 
 
 @bp.route('/api/settings/connectors/tvdb', methods=['PUT'])
@@ -357,30 +339,30 @@ def connectors_tvdb_save():
         return err
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or 'api_key' not in body:
-        return _no_store(jsonify({'error': 'Required'}), 400)
+        return no_store(jsonify({'error': 'Required'}), 400)
     if body.get('api_key') in ('', None):
         _cfg['settings'].update({'apis': {'tvdb': {'api_key': '', 'pin': ''}}})
         from app import tv_tvdb
         tv_tvdb.forget_token()
         _forget_air_times()
         logger.info('TVDB key removed')
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     if body.get('api_key') == MASK and body.get('pin', MASK) == MASK:
-        return _no_store(jsonify(_view()))
+        return no_store(jsonify(_view()))
     key, pin = _tvdb_body(body)
     if not key:
-        return _no_store(jsonify({'error': 'Invalid key'}), 400)
-    if _throttled(user['id'], 'tvdb-save'):
-        return _no_store(jsonify({'error': 'Rate limited'}), 429)
+        return no_store(jsonify({'error': 'Invalid key'}), 400)
+    if throttled(_tests, user['id'], 'tvdb-save'):
+        return no_store(jsonify({'error': 'Rate limited'}), 429)
     problem = test_tvdb_key(key, pin)
     if problem:
-        return _no_store(jsonify({'error': problem}), 400)
+        return no_store(jsonify({'error': problem}), 400)
     _cfg['settings'].update({'apis': {'tvdb': {'api_key': key, 'pin': pin}}})
     from app import tv_tvdb
     tv_tvdb.forget_token()
     _forget_air_times()
     logger.info('TVDB key saved')
-    return _no_store(jsonify(_view()))
+    return no_store(jsonify(_view()))
 
 
 def _forget_air_times() -> None:

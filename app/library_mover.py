@@ -280,7 +280,8 @@ def _creds_key(url: str, user: str, password: str) -> str:
 
 
 def _qbit_session(session_factory, now: Optional[float] = None) -> Tuple[Optional[Any], str]:
-    from app.qbit_connector import new_session, normalize_url, text_of, login_ok
+    from app.qbit_connector import new_session, text_of, login_ok
+    from app.route_helpers import normalize_url
     now = time.time() if now is None else now
     s = _cfg['settings']
     url = normalize_url(s.get('qbittorrent.url') or '')

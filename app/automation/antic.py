@@ -21,26 +21,24 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from app.automation import trakt_list
+from app.automation.store import get_meta as _meta, Invalid, open_db, set_meta as _set_meta, whole as _int
+# LANGUAGES and tv_profiles are for antic_routes
+from app.automation.trakt_list import (BUSY, HISTORY_KEPT, LANGUAGES, MONITOR, Busy, in_tv_db, langs as _langs, libraries,
+                                       on_off as _bool, plex_index, rule as _rule, trakt_client_id, tv_profiles)
 
 logger = logging.getLogger(__name__)
 
 TRAKT_URL = 'https://api.trakt.tv/{media}/anticipated'
-TRAKT_TIMEOUT_S = 15
 LANG_WORKERS = 8
 FIRST_RUN_S = 75
 CHECK_S = 30
 BUSY_RETRY_S = 15 * 60
-LANGUAGES = ('en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh', 'hi', 'sv', 'da', 'no', 'pt', 'ru')
-BUSY = ('skip', 'retry')
-HISTORY_KEPT = (50, 200, 500)
-MONITOR = ('all', 'future', 'missing', 'first_season', 'last_season', 'none')     # the TV Add's options
 SKIPS = ('existing', 'plex', 'language', 'no_tvdb', 'no_tmdb', 'removed', 'grabbed')
 KINDS = ('shows', 'movies')
 
@@ -68,38 +66,9 @@ def db_path() -> str:
     return str(gr_store.db_path())
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    p = db_path()
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    try:
-        os.close(os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    except FileExistsError:
-        pass
-    conn = sqlite3.connect(p, timeout=10)
-    conn.row_factory = sqlite3.Row
-    try:
-        with _lock:
-            conn.executescript(SCHEMA)
-            yield conn
-            conn.commit()
-    finally:
-        conn.close()
-
-
-def _meta(conn, key: str, default: Any) -> Any:
-    r = conn.execute('SELECT value FROM meta WHERE key = ?', (key,)).fetchone()
-    if not r:
-        return default
-    try:
-        return json.loads(r['value'])
-    except ValueError:
-        return default
-
-
-def _set_meta(conn, key: str, value: Any) -> None:
-    conn.execute('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-                 (key, json.dumps(value)))
+def connect():
+    """One transaction on automation.db."""
+    return open_db(db_path(), SCHEMA, _lock)
 
 
 def _group(kind: str) -> Dict[str, Any]:
@@ -116,42 +85,12 @@ def defaults() -> Dict[str, Any]:
             'history_kept': 200}
 
 
-class Invalid(Exception):
-    def __init__(self, errors: Dict[str, str]):
-        super().__init__('invalid')
-        self.errors = errors
-
-
-def _int(v: Any, lo: int, hi: int) -> Optional[int]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
-        return None
-    v = int(v)
-    return v if lo <= v <= hi else None
-
-
-def _bool(v: Any) -> Optional[bool]:
-    return v if isinstance(v, bool) else None
-
-
-def _langs(v: Any) -> Optional[List[str]]:
-    if not isinstance(v, list) or not all(isinstance(x, str) and x in LANGUAGES for x in v):
-        return None
-    return [x for x in LANGUAGES if x in v]
-
-
 def _opt_id(v: Any) -> Tuple[bool, Any]:
     return (v is None or _int(v, 1, 10 ** 9) is not None), v
 
 
 def _opt_path(v: Any) -> Tuple[bool, Any]:
     return (v is None or (isinstance(v, str) and 0 < len(v) <= 64)), v
-
-
-def _rule(fn):
-    def wrap(v: Any) -> Tuple[bool, Any]:
-        got = fn(v)
-        return got is not None, got
-    return wrap
 
 
 GROUP_RULES = {
@@ -347,33 +286,9 @@ def seen(kind: str, tmdb: Optional[int], tvdb: Optional[int]) -> bool:
 
 # ------------------------------------------------------------------ outside world (tests replace these)
 
-class Busy(Exception):
-    pass
-
-
-def trakt_client_id() -> str:
-    from app import connectors
-    try:
-        return connectors._stored_trakt()
-    except Exception:                               # noqa: BLE001
-        return ''
-
-
 def fetch_trakt(media: str, client_id: str, page: int, limit: int) -> List[Dict[str, Any]]:
-    """Trakt's anticipated shows or movies (extended=full). Raises Busy on 429, RuntimeError on any other failure."""
-    import requests
-    from app import trakt_http                      # v255: Trakt's headers + User-Agent, a WARNING on any failure
-    try:
-        r = trakt_http.get(TRAKT_URL.format(media=media), client_id,
-                           params={'page': str(page), 'limit': str(limit), 'extended': 'full'}, timeout=TRAKT_TIMEOUT_S)
-    except requests.RequestException as e:
-        raise RuntimeError(type(e).__name__) from None
-    if r.status_code == 429:
-        raise Busy()
-    if r.status_code != 200:
-        raise RuntimeError(f'HTTP {r.status_code}')
-    data = r.json()
-    return data if isinstance(data, list) else []
+    """Trakt's anticipated shows or movies."""
+    return trakt_list.fetch(TRAKT_URL.format(media=media), client_id, page, limit)
 
 
 def show_details(tmdb_id: int) -> Dict[str, Any]:
@@ -402,18 +317,6 @@ def movie_details(tmdb_id: int) -> Dict[str, Any]:
     return {'language': str((d or {}).get('original_language') or '').lower(), 'available_at': at}
 
 
-def plex_index() -> Dict[str, Any]:
-    from app.plex_service import plex_service
-    return plex_service.ownership_for_grabs()
-
-
-def in_tv_db(tmdb: Optional[int], tvdb: Optional[int]) -> bool:
-    from app import tv_store
-    with tv_store.connect() as conn:
-        return conn.execute('SELECT 1 FROM series WHERE tmdb_id = ? OR (tvdb_id IS NOT NULL AND tvdb_id = ?)',
-                            (tmdb, tvdb)).fetchone() is not None
-
-
 def on_watchlist(tmdb: int) -> bool:
     from app import movie_watchlist
     return tmdb in set(movie_watchlist.tmdb_ids())
@@ -430,16 +333,6 @@ def movie_grabbed(tmdb: int) -> bool:
     from app.automation import gr_store
     with gr_store.connect() as conn:
         return conn.execute('SELECT 1 FROM gr_grabs WHERE tmdb_id = ?', (tmdb,)).fetchone() is not None
-
-
-def libraries() -> List[Dict[str, Any]]:
-    from app import tv_settings
-    return [{'id': p['id'], 'name': p['name']} for p in tv_settings.libraries()]
-
-
-def tv_profiles() -> List[Dict[str, Any]]:
-    from app import tv_monitor
-    return [{'id': p['id'], 'name': p['name'], 'default': p['default']} for p in tv_monitor.profiles()]
 
 
 def movie_profiles() -> List[Dict[str, Any]]:
