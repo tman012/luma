@@ -21,16 +21,16 @@ from mcp_types import ToolAnnotations
 from .client import LumaClient, LumaError
 
 INSTRUCTIONS = """\
-Luma is a self-hosted home for a Plex library, with Radarr (movies), Sonarr (TV),
-qBittorrent (downloads) and TMDb (metadata) behind it.
+Luma is a self-hosted home for a Plex library. It finds releases on its own trackers
+and downloads them with qBittorrent; titles and dates come from TMDb.
 
 - "Do I have X?" -> search_library (instant, owned items only).
 - Anything not owned, or to get a tmdb_id -> find_title, then get_title_details.
-- request_download needs media_type and, ideally, a tmdb_id from find_title.
+- request_download needs media_type and the tmdb_id from find_title.
   Check search_library and get_watchlist first so you don't re-request
   something already owned or already wanted.
-- Movie watchlist = monitored in Radarr but not yet downloaded. TV watchlist =
-  monitored shows that haven't premiered yet.
+- Movie watchlist = movies Luma is looking for. TV watchlist = monitored shows
+  that haven't premiered yet.
 - Confirm with the user before request_download, remove_from_watchlist or play
   unless they asked for exactly that action.
 - Many movies are kept in several versions (4K remux, 1080p remux, encode),
@@ -217,21 +217,9 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
     @mcp.tool(annotations=READ)
     async def get_recently_added(media_type: Optional[MediaType] = None, limit: int = 20) -> dict[str, Any]:
         """Titles most recently added to the Plex library, newest first."""
-        limit = _clamp(limit, 1, 100)
-        data = await call(
-            client.get("/api/library/recent/cached", {"limit": limit, "type": media_type or ""})
-        )
-        keys = ("rating_key", "title", "year", "added_at", "library_name", "tmdb_id")
-        if media_type:
-            items = data.get("movies" if media_type == "movie" else "tv_shows") or data.get("items") or []
-            return {"results": [clean_library_item(i, keys) for i in items[:limit]]}
-        items = data.get("items") or []
-        results = []
-        for i in items[:limit]:
-            row = clean_library_item(i, keys)
-            row["media_type"] = {1: "movie", 2: "tv"}.get(i.get("metadata_type"), "other")
-            results.append(row)
-        return {"results": results}
+        data = await call(client.get("/api/bot/recent", {"limit": _clamp(limit, 1, 50), "media_type": media_type}))
+        keys = ("rating_key", "title", "year", "media_type", "added_at", "library_name")
+        return {"results": [clean_library_item(i, keys) for i in data.get("items") or []]}
 
     titles_cache: dict[str, tuple[float, list[dict]]] = {}
 
@@ -357,9 +345,14 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
 
     @mcp.tool(annotations=READ)
     async def get_library_stats() -> dict[str, Any]:
-        """Counts of movies, shows and episodes in the library."""
-        data = await call(client.get("/api/library/stats/cached"))
-        return _pick(data, ("total_movies", "total_shows", "total_episodes", "movies", "tv_shows", "cache_info"))
+        """How many movies and shows are in the library. A movie kept in several
+        versions counts once; movie_files counts every copy."""
+        movies, shows = await all_titles("movie"), await all_titles("tv")
+
+        def titles(rows: list[dict]) -> int:
+            return len({r.get("tmdb_id") or (norm_title(r.get("title") or ""), r.get("year")) for r in rows})
+
+        return {"total_movies": titles(movies), "movie_files": len(movies), "total_shows": titles(shows)}
 
     # ---------------------------------------------------------------- lookups
 
@@ -456,45 +449,20 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
                 pass
         return out
 
-    @mcp.tool(annotations=READ_EXTERNAL)
-    async def get_trending(media_type: MediaType, limit: int = 20) -> dict[str, Any]:
-        """What's trending right now on Trakt, with tmdb_ids (needs Trakt in Luma)."""
-        limit = _clamp(limit, 1, 50)
-        path = "/api/trakt/movies/trending" if media_type == "movie" else "/api/trakt/shows/trending"
-        data = await call(client.get(path, {"limit": limit}))
-        if data.get("enabled") is False:
-            raise ToolError("Trakt is not connected in Luma Settings.")
-        items = data.get("movies" if media_type == "movie" else "shows") or []
-        keys = ("title", "year", "tmdb_id", "imdb_id", "tvdb_id", "rating", "watchers", "overview")
-        out: dict[str, Any] = {"results": [_pick(i, keys) for i in items[:limit]]}
-        if data.get("error"):
-            out["error"] = data["error"]
-        return out
-
     # ---------------------------------------------------------------- watchlist / downloads
 
     @mcp.tool(annotations=READ)
     async def get_watchlist(media_type: Optional[MediaType] = None) -> dict[str, Any]:
-        """What Luma is waiting on. Movies: monitored in Radarr, not yet
-        downloaded (soonest digital release first). TV: monitored shows that
-        haven't premiered. Omit media_type for both."""
+        """What Luma is waiting on. Movies: on the watchlist (soonest digital
+        release first). TV: monitored shows that haven't premiered. Omit
+        media_type for both."""
+        data = await call(client.get("/api/bot/watchlist"))
         out: dict[str, Any] = {}
         if media_type in (None, "movie"):
-            movies = await call(client.get("/api/watchlist"))
-            out["movies"] = [
-                _pick(m, ("tmdb_id", "title", "year", "quality_profile_name",
-                          "digital_release_date", "digital_release_label", "added_date"))
-                for m in (movies if isinstance(movies, list) else [])
-            ]
+            out["movies"] = [_pick(m, ("tmdb_id", "title", "year", "digital_release_date", "digital_release_label"))
+                             for m in data.get("movies") or []]
         if media_type in (None, "tv"):
-            tv = await call(client.get("/api/watchlist/tv"))
-            if tv.get("enabled") is False:
-                out["tv_note"] = "Sonarr is not connected."
-            out["tv"] = [
-                _pick(s, ("tmdb_id", "tvdb_id", "title", "year", "premiere_date",
-                          "quality_profile_name", "added_date"))
-                for s in tv.get("series") or []
-            ]
+            out["tv"] = [_pick(s, ("tmdb_id", "title", "year", "premiere_date")) for s in data.get("shows") or []]
         return out
 
     @mcp.tool(annotations=READ)
@@ -513,33 +481,16 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
 
     @mcp.tool(annotations=READ)
     async def get_tv_calendar(days: int = 7, limit: int = 50) -> dict[str, Any]:
-        """Upcoming TV episodes for the next `days` days: Luma's own TV
-        calendar, else Sonarr's."""
-        days, limit = _clamp(days, 1, 60), _clamp(limit, 1, 200)
-        try:
-            native = await client.get("/api/settings/tv/calendar",
-                                      {"start": datetime.date.today().isoformat(), "days": min(days, 31)})
-        except LumaError:
-            native = None
-        if isinstance(native, dict) and isinstance(native.get("episodes"), list):
-            eps = sorted(native["episodes"], key=lambda e: (e.get("air_date") or "", e.get("airstamp") or ""))
-            return {"episodes": [{
-                "series_title": e.get("show"), "season": e.get("season"), "episode": e.get("episode"),
-                "episode_title": e.get("title"), "air_date_local": e.get("air_date"),
-                "air_date_utc": e.get("airstamp"), "has_file": bool(e.get("downloaded")),
-                "monitored": e.get("monitored"), "tmdb_id": e.get("tmdb_id"),
-            } for e in eps[:limit]]}
-        data = await call(
-            client.get("/api/sonarr/calendar", {"days": days, "limit": limit})
-        )
-        if data.get("enabled") is False:
-            raise ToolError("Sonarr is not connected in Luma Settings.")
-        keys = ("series_title", "season", "episode", "episode_title", "air_date_local",
-                "air_date_utc", "network", "has_file", "monitored", "tmdb_id")
-        out: dict[str, Any] = {"episodes": [_pick(e, keys) for e in data.get("episodes") or []]}
-        if data.get("error"):
-            out["error"] = data["error"]
-        return out
+        """Episodes of the library's shows airing in the next `days` days (31 at most)."""
+        data = await call(client.get("/api/settings/tv/calendar", {
+            "start": datetime.date.today().isoformat(), "days": _clamp(days, 1, 31)}))
+        eps = sorted(data.get("episodes") or [], key=lambda e: (e.get("air_date") or "", e.get("airstamp") or ""))
+        return {"episodes": [{
+            "series_title": e.get("show"), "season": e.get("season"), "episode": e.get("episode"),
+            "episode_title": e.get("title"), "air_date_local": e.get("air_date"),
+            "air_date_utc": e.get("airstamp"), "has_file": bool(e.get("downloaded")),
+            "monitored": e.get("monitored"), "tmdb_id": e.get("tmdb_id"),
+        } for e in eps[:_clamp(limit, 1, 200)]]}
 
     @mcp.tool(annotations=READ)
     async def list_rooms() -> dict[str, Any]:
@@ -570,49 +521,40 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
     async def request_download(
         media_type: MediaType,
         title: str,
-        tmdb_id: Optional[int] = None,
+        tmdb_id: int,
         year: Optional[int] = None,
         season: Optional[int] = None,
         episode: Optional[int] = None,
-        tvdb_id: Optional[int] = None,
         quality_profile: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Add a movie or show to Radarr/Sonarr, monitor it and start a search,
-        exactly like the Download button in Luma. Safe to repeat: an existing
-        entry is re-monitored and searched again.
+        """Ask Luma to download a movie or show. A movie joins the watchlist and
+        Luma searches its trackers until it finds a good copy; a show joins Luma's
+        TV and its missing episodes are searched. Safe to repeat.
 
-        Pass tmdb_id from find_title whenever possible; without it the title
-        is resolved by Radarr/Sonarr's own lookup and may pick the wrong one.
-        For TV, season (and episode) narrow the grab. quality_profile is a
-        Radarr/Sonarr profile name; omit it to use Luma's default.
+        Needs the tmdb_id from find_title. For TV, season (and episode) narrow the
+        request. quality_profile is the name of a Luma profile; omit it to use the
+        default.
         """
-        body: dict[str, Any] = {"media_type": media_type, "title": title.strip()}
-        for key, val in (("tmdb_id", tmdb_id), ("year", year), ("quality_profile", quality_profile)):
+        if media_type == "movie" and (season is not None or episode is not None):
+            raise ToolError("season/episode only apply to media_type='tv'.")
+        if episode is not None and season is None:
+            raise ToolError("An episode needs its season.")
+        body: dict[str, Any] = {"media_type": media_type, "title": title.strip(), "tmdb_id": tmdb_id}
+        for key, val in (("year", year), ("season", season), ("episode", episode),
+                         ("quality_profile", quality_profile)):
             if val is not None:
                 body[key] = val
-        if media_type == "tv":
-            if tmdb_id is None:
-                raise ToolError("TV requests need a tmdb_id: look the show up with find_title first.")
-            for key, val in (("season", season), ("episode", episode), ("tvdb_id", tvdb_id)):
-                if val is not None:
-                    body[key] = val
-        elif season is not None or episode is not None:
-            raise ToolError("season/episode only apply to media_type='tv'.")
         data = await call(client.post("/api/bot/download", body))
-        result = data.get("result") if isinstance(data.get("result"), dict) else {}
-        out = {"success": bool(data.get("success")), "message": data.get("message")}
-        out.update(_pick(result, ("action", "already_exists", "profile_name", "search_issued",
-                                  "digital_release_date")))
-        return {k: v for k, v in out.items() if v is not None}
+        return _pick(data, ("success", "message", "already_exists"))
 
     @mcp.tool(annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False,
     ))
     async def remove_from_watchlist(tmdb_id: int) -> dict[str, Any]:
-        """Take a movie off the watchlist by unmonitoring it in Radarr. Keeps the
-        Radarr entry and never deletes files. Movies only."""
-        data = await call(client.delete(f"/api/watchlist/{int(tmdb_id)}"))
-        return _pick(data, ("success", "message", "action", "already_unmonitored"))
+        """Take a movie off the watchlist, so Luma stops looking for it. Never
+        deletes files. Movies only."""
+        data = await call(client.delete(f"/api/movies/watchlist/{int(tmdb_id)}"))
+        return _pick(data, ("success",))
 
     @mcp.tool(annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False,

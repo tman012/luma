@@ -57,12 +57,12 @@ class FakeTools:
         return [a for n, a in self.calls if n == name]
 
 
-def say(brain, text):
-    return asyncio.run(brain.handle_text(text))
+def say(brain, text, owner=True):
+    return asyncio.run(brain.handle_text(text, owner))
 
 
-def choose(brain, req):
-    return asyncio.run(brain.handle_choice(req))
+def choose(brain, req, owner=True):
+    return asyncio.run(brain.handle_choice(req, owner))
 
 
 def test_have_title_with_year_in_plex_title():
@@ -144,6 +144,32 @@ def test_download_ambiguous_asks_which():
     assert tools.called("request_download")[0]["tmdb_id"] == 841
 
 
+def test_download_says_what_luma_did():
+    tools = FakeTools(find_title={"results": [{"tmdb_id": 348, "media_type": "movie", "title": "Alien", "year": "1979"}]},
+                      request_download={"success": True, "message": "Added Alien to the watchlist."})
+    assert say(Brain(tools), "Download Alien").say == "Added Alien to the watchlist."
+    tools.responses["request_download"] = {"success": False, "message": "No TV libraries"}
+    r = say(Brain(tools), "Download Alien")
+    assert r.ok is False and r.say == "I couldn't download Alien: No TV libraries."
+
+
+def test_only_the_owner_can_download_or_is_offered_it():
+    tools = FakeTools(find_title={"results": [
+        {"tmdb_id": 126308, "media_type": "tv", "title": "Shōgun", "year": "2024"}]},
+        get_title_details={"title": "Shōgun", "first_air_date": "2024-02-27", "overview": "A ship."})
+    b = Brain(tools)
+    r = say(b, "Download Shogun", owner=False)
+    assert r.ok is False and "owner" in r.say and not tools.called("find_title")
+    r = choose(b, {"intent": "download", "tmdb_id": 126308, "media_type": "tv", "title": "Shōgun"}, owner=False)
+    assert r.ok is False and "owner" in r.say
+    r = say(b, "Do we have Shogun?", owner=False)
+    assert r.say == "No, Shōgun isn't in the library." and not r.choices
+    r = say(b, "Tell me about Shogun", owner=False)
+    assert r.say.startswith("Shōgun (2024)") and not r.choices
+    assert say(b, "Tell me about Shogun").choices[0]["request"]["intent"] == "download"
+    assert not tools.called("request_download")
+
+
 def test_downloads_summary():
     tools = FakeTools(get_downloads={"downloads": [
         {"title": "Alien", "progress_pct": 45.7, "eta": "20m", "status": "downloading"},
@@ -160,15 +186,15 @@ def test_nothing_downloading_and_unknown_phrase():
 
 
 def test_tool_failure_is_reported_not_raised():
-    tools = FakeTools(get_watchlist=ToolFailed("Connect radarr in Luma Settings first."))
+    tools = FakeTools(get_watchlist=ToolFailed("Connect tmdb in Luma Settings first."))
     r = say(Brain(tools), "What's on the watchlist?")
     assert r.ok is False and r.say == "The watchlist needs a service connected in Luma's settings first."
-    assert "Connect radarr" in r.detail
+    assert "Connect tmdb" in r.detail
 
 
 def test_feature_turned_off_and_action_not_allowed_are_spoken_plainly():
     tools = FakeTools(get_tv_calendar=ToolFailed(
-        "Luma GET /api/sonarr/calendar failed (404): this route is not available on this Luma (is it ...)"),
+        "Luma GET /api/settings/tv/calendar failed (404): this route is not available on this Luma (is it ...)"),
         play=ToolFailed("Unknown tool: play"))
     b = Brain(tools, default_room="Basement")
     assert say(b, "What's on TV this week?").say == "The TV calendar isn't turned on in this Luma."
@@ -219,6 +245,14 @@ def test_service_requires_key():
         assert c.post("/voice/text", json={"text": "do we have bluey"}).status_code == 403
         r = c.post("/voice/text", json={"text": "do we have bluey"}, headers={"X-Voice-Key": "k"})
         assert r.status_code == 200 and r.json()["say"] == "Yes, we have Bluey."
+
+
+def test_service_lets_only_a_marked_owner_download():
+    req = {"request": {"intent": "download", "tmdb_id": 1, "media_type": "movie", "title": "Alien"}}
+    for headers, ok in (({}, False), ({"X-Voice-Owner": "0"}, False), ({"X-Voice-Owner": "1"}, True)):
+        with client() as c:
+            r = c.post("/voice/choice", json=req, headers={"X-Voice-Key": "k", **headers})
+        assert r.json()["ok"] is ok
 
 
 def test_service_audio_is_decoded_to_16k_mono_and_transcribed():

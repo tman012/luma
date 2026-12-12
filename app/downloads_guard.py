@@ -49,7 +49,7 @@ import threading
 import time
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -155,32 +155,45 @@ def _log_path() -> Path:
     return _data_dir() / 'downloads_guard_log.json'
 
 
+TALLY_UNKNOWN = "can't tell how much was already deleted today, so nothing more is deleted until tomorrow"
+# This process's own view of today's tally, for when the file can't say: {'date', 'bytes', 'unknown'}.
+_today: Dict[str, Any] = {'date': None, 'bytes': 0, 'unknown': False}
+
+
 def _read_state() -> Dict[str, Any]:
-    try:
-        p = _state_path()
-        if p.exists():
-            data = json.loads(p.read_text())
-            if isinstance(data, dict):
-                data.setdefault('last_run', None)
-                data.setdefault('last_result', None)
-                # Deleted-bytes tally for one calendar day, behind the daily cap.
-                # Dated so a stale tally from days ago can't hold today's run.
-                data.setdefault('freed_date', None)
-                data.setdefault('freed_bytes_today', 0)
-                return data
-    except Exception as e:
-        logger.warning('Downloads Guard: failed to read state: %s', e)
-    return {'last_run': None, 'last_result': None,
-            'freed_date': None, 'freed_bytes_today': 0}
+    """The saved state; a file that can't be read right now raises OSError (and stays as it is). A damaged one is
+    kept aside and today's tally counts as unknown: the daily ceiling must not start again from zero."""
+    from app import paths as _paths
+    p = _state_path()
+    there = p.exists()
+    data = _paths.read_store(p, logger, lambda raw: isinstance(raw, dict))
+    if data is None:
+        data = {}
+        if there:
+            data['tally_unknown_on'] = date.today().isoformat()
+            _write_state(data)
+    # freed_bytes_today: deleted bytes for one calendar day, behind the daily cap. Dated (freed_date) so a stale
+    # tally from days ago can't hold today's run.
+    return {'last_run': None, 'last_result': None, 'freed_date': None, 'freed_bytes_today': 0, **data}
 
 
 def _write_state(state: Dict[str, Any]) -> None:
+    from app import paths as _paths
     try:
-        p = _state_path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(state))
+        _paths.atomic_write_json(_state_path(), state)
     except Exception as e:
         logger.warning('Downloads Guard: failed to write state: %s', e)
+
+
+def _update_state(change: Callable[[Dict[str, Any]], None]) -> None:
+    """Read, change and save the state; a file that can't be read is left alone."""
+    try:
+        state = _read_state()
+    except OSError as e:
+        logger.warning('Downloads Guard: state not saved (the file can\'t be read: %s)', type(e).__name__)
+        return
+    change(state)
+    _write_state(state)
 
 
 def _freed_today(state: Dict[str, Any]) -> int:
@@ -191,6 +204,29 @@ def _freed_today(state: Dict[str, Any]) -> int:
         return max(0, int(state.get('freed_bytes_today') or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _spent_today() -> Tuple[int, bool]:
+    """(bytes deleted today, whether that can be relied on)."""
+    today = date.today().isoformat()
+    mine = _today['bytes'] if _today['date'] == today else 0
+    try:
+        state = _read_state()
+    except OSError as e:
+        logger.warning('Downloads Guard: failed to read state: %s', type(e).__name__)
+        return mine, False
+    known = state.get('tally_unknown_on') != today and not (_today['date'] == today and _today['unknown'])
+    spent = max(mine, _freed_today(state))
+    _today.update(date=today, bytes=spent, unknown=not known)     # holds even if the file can't be read or saved later
+    return spent, known
+
+
+def _count_freed(freed: int) -> None:
+    """Add a run's deletes to today's tally: here first, so a failed save can't lose them."""
+    today = date.today().isoformat()
+    spent, known = _spent_today()
+    _today.update(date=today, bytes=spent + freed, unknown=not known)
+    _update_state(lambda state: state.update(freed_date=today, freed_bytes_today=spent + freed))
 
 
 def _append_log(entry: Optional[Dict[str, Any]]) -> None:
@@ -214,8 +250,12 @@ def _hydrate_status() -> None:
     with _lock:
         if _hydrated:
             return
+        try:
+            state = _read_state()
+        except OSError as e:
+            logger.warning('Downloads Guard: failed to read state: %s', type(e).__name__)
+            return                                       # asked again next time
         _hydrated = True
-        state = _read_state()
         if state.get('last_run'):
             _last_status['last_run'] = state['last_run']
             _last_status['last_result'] = state.get('last_result')
@@ -306,7 +346,7 @@ def evaluate(settings=None, allow_fetch: bool = True) -> Dict[str, Any]:
     floor = min_free_bytes(settings)
     want = reclaim_bytes(settings)
     cap = daily_cap_bytes(settings)
-    spent = _freed_today(_read_state())
+    spent, tally_known = _spent_today()
 
     free = use.get('free_bytes', 0)
     pending = pending_bytes(allow_fetch=allow_fetch)
@@ -328,6 +368,7 @@ def evaluate(settings=None, allow_fetch: bool = True) -> Dict[str, Any]:
         'reclaim_bytes': want,
         'daily_cap_bytes': cap,
         'freed_today_bytes': spent,
+        'tally_known': tally_known,
         'trackers': preferred_trackers(settings),
         'triggered': False,
         'reason': '',
@@ -351,6 +392,9 @@ def evaluate(settings=None, allow_fetch: bool = True) -> Dict[str, Any]:
         return out
     if projected >= floor:
         out['reason'] = f"{_where()} is at or above the {_size(floor)} floor"
+        return out
+    if cap and not tally_known:
+        out['reason'] = TALLY_UNKNOWN
         return out
     if cap and spent >= cap:
         out['reason'] = (f"daily ceiling reached — {_size(spent)} already "
@@ -477,6 +521,9 @@ def run_cycle(dry_run: bool = False, force: bool = False) -> Dict[str, Any]:
     if force and not verdict['triggered']:
         cap = verdict['daily_cap_bytes']
         spent = verdict['freed_today_bytes']
+        if cap and not verdict['tally_known']:
+            result['error'] = TALLY_UNKNOWN
+            return result
         if cap and spent >= cap:
             result['error'] = verdict['reason'] if 'ceiling' in verdict['reason'] else (
                 f"daily ceiling reached — {_size(spent)} already deleted today")
@@ -524,11 +571,7 @@ def run_cycle(dry_run: bool = False, force: bool = False) -> Dict[str, Any]:
 
     # Tally against the daily ceiling on the way out, keyed to today's date so
     # it resets on its own rather than needing anything to clear it.
-    state = _read_state()
-    today = date.today().isoformat()
-    state['freed_bytes_today'] = _freed_today(state) + result['freed_bytes']
-    state['freed_date'] = today
-    _write_state(state)
+    _count_freed(result['freed_bytes'])
 
     return result
 
@@ -627,14 +670,15 @@ def _guarded(dry_run: bool = False, force: bool = False,
 
         # Always persist last_check so "Last checked" survives restarts even when
         # the guard found nothing to delete.
-        state = _read_state()
-        state['last_check'] = result['at']
-        state['last_check_free_bytes'] = result['free_before_bytes']
-        if result['triggered'] or result.get('error') or log_quiet:
-            state['last_run'] = result['at']
-            state['last_result'] = result
+        ran = result['triggered'] or result.get('error') or log_quiet
+        if ran:
             _append_log(_log_entry(result))
-        _write_state(state)
+
+        def change(state):
+            state.update(last_check=result['at'], last_check_free_bytes=result['free_before_bytes'])
+            if ran:
+                state.update(last_run=result['at'], last_result=result)
+        _update_state(change)
 
         if result.get('error'):
             logger.error('Downloads Guard: %s', result['error'])

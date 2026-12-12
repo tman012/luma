@@ -206,9 +206,7 @@ def test_no_settings_json_is_created_by_a_read(tmp_path, monkeypatch):
 
 def test_the_minimal_gate_still_applies(sparse, monkeypatch):
     import json
-    from app import minimal
     from app.settings_manager import SettingsFile
-    monkeypatch.setattr(minimal, 'enabled', lambda: True)
     raw = json.loads(sparse.read_text())
     raw['apis']['trakt']['connector_saved'] = False
     sparse.write_text(json.dumps(raw))

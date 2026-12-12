@@ -37,7 +37,7 @@ import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from app import tv_downloads, tv_grab, tv_match, tv_monitor, tv_release, tv_safety, tv_settings, tv_store
+from app import tv_downloads, tv_grab, tv_match, tv_monitor, tv_release, tv_settings, tv_store
 
 logger = logging.getLogger(__name__)
 

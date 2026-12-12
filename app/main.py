@@ -342,7 +342,7 @@ def _json_object_body():
 
 # Local voice (luma_voice service, MCP-only): proxied for signed-in users.
 from app import local_voice as _local_voice  # noqa: E402
-_local_voice.register_local_voice_routes(app, _require_auth)
+_local_voice.register_local_voice_routes(app, _require_auth, lambda: _start_flow.require_signed_in_owner()[1] is None)
 
 
 def get_plex_for_request():
@@ -10793,6 +10793,8 @@ from app import rooms_options as _rooms_options  # noqa: E402  premium pass: Roo
 app.register_blueprint(_rooms_options.bp)
 from app import movie_watchlist as _movie_watchlist  # noqa: E402  v202: the native movie watchlist
 app.register_blueprint(_movie_watchlist.bp)
+from app import bot_requests as _bot_requests  # noqa: E402  the MCP server's download, watchlist and recent tools
+app.register_blueprint(_bot_requests.bp)
 from app.automation import gr_routes as _gr_routes  # noqa: E402  v252: Settings > Automation > Genre Roulette
 app.register_blueprint(_gr_routes.bp)
 from app.automation import antic_routes as _antic_routes  # noqa: E402  v253: Settings > Automation > Anticipated

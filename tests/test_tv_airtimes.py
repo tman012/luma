@@ -141,3 +141,21 @@ def test_failure_keeps_saved_air_times_and_backs_off(scanned):  # noqa: F811
     m = len(calls)
     assert tv_airtimes.refresh(now=200121.0) == 0 and len(calls) == m               # now 2 min
     tv_airtimes.configure(get=Maze({1: SEV}), sleep=lambda s: None)
+
+
+def test_an_answer_without_a_picture_or_time_keeps_the_saved_ones(scanned):  # noqa: F811
+    r = rows('SELECT e.id, e.series_id, s.tmdb_id FROM episodes e JOIN series s ON s.id = e.series_id'
+             ' WHERE s.tmdb_id = 95396 AND e.season_number = 2 AND e.episode_number = 1')[0]
+    img, stamp = 'https://artworks.thetvdb.com/a.jpg', '2026-10-13T01:00:00+00:00'
+
+    def saved():
+        return tuple(rows('SELECT airstamp, air_runtime, tvdb_image FROM episodes WHERE id = ?', r['id'])[0].values())
+
+    def store(**v):
+        assert tv_airtimes.store(r['series_id'], r['tmdb_id'], None, {(2, 1): v}, 1.0)
+        return saved()
+    assert store(airstamp=stamp, runtime=42, image=img) == (stamp, 42, img)
+    assert store(airstamp=stamp, runtime=None) == (stamp, 42, img)                       # TVmaze: no pictures
+    assert store(airstamp=None, runtime=None, image=img) == (stamp, 42, img)             # TheTVDB without a time
+    write('UPDATE episodes SET air_date = ? WHERE id = ?', '2026-11-20', r['id'])
+    assert store(airstamp=None, runtime=None, image=img) == (None, 42, img)              # the date moved: an old time is wrong

@@ -18,11 +18,11 @@ reply text ◄── spoken by the device's built-in voice
 | --- | --- |
 | "Do we have Bluey?" · "Is Dune in the library?" | Checks the library and offers Play, or Download if you don't have it |
 | "Play / Shuffle / Resume Bluey (in the family room)" | Plays on that room's TV (asks which room if you didn't say) |
-| "Download Severance (season 2)" | Not yet: it says so (the MCP download tool uses the bot download route, which Luma closes) |
+| "Download Severance (season 2)" | Puts a movie on the watchlist, or searches for the show or season. Only Luma's owner can; nobody else is offered it |
 | "Tell me about Gattaca" | Plot, director, whether you own it |
 | "What's downloading?" | Progress and time left |
-| "What's on the watchlist?" | Not yet: the watchlist needs a signed-in user, not the service key |
-| "What's on TV this week?" · "What's new?" | Luma's own TV calendar (Sonarr's on other builds) · recently added |
+| "What's on the watchlist?" | Movies Luma is looking for, and shows that haven't premiered |
+| "What's on TV this week?" · "What's new?" | Luma's TV calendar · recently added to Plex |
 
 Titles are matched against your library by spelling **and** sound ("Kataka"
 finds *Gattaca*), spoken numbers ("Paddington to" finds *Paddington 2*) and
@@ -58,7 +58,7 @@ LUMA_LOCAL_VOICE_KEY=<the same LUMA_VOICE_KEY>
 ```
 
 Then `GET /api/voice/local/status` reports `enabled: true`, and expanded mode
-(768 px and wider, signed in) shows the orb. Minimal mode allows exactly these
+(768 px and wider, signed in) shows the orb. It uses exactly these
 routes: `GET /api/voice/local/status`, and `POST /api/voice/local`, `/text`
 and `/choice`. The orb needs the MCP server (`luma_mcp/docker-compose.yml`),
 and the browser needs HTTPS (or localhost, or the kiosk app) for the microphone.

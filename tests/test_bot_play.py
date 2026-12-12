@@ -37,6 +37,9 @@ ROOMS = [
     ("POST", "/api/bot/resolve"),
     ("GET", "/api/bot/search"),
     ("GET", "/api/bot/rooms"),
+    ("POST", "/api/bot/download"),
+    ("GET", "/api/bot/watchlist"),
+    ("GET", "/api/bot/recent"),
     ("GET", "/api/library/search/fast"),
 ])
 def test_bot_and_fast_search_allowlisted(method, path):
@@ -45,7 +48,6 @@ def test_bot_and_fast_search_allowlisted(method, path):
 
 
 @pytest.mark.parametrize("method,path", [
-    ("POST", "/api/bot/download"),
     ("GET", "/api/bot/library"),
     ("POST", "/api/bot/library"),
     ("GET", "/api/alfred/health"),

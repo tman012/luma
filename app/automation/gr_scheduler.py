@@ -86,11 +86,15 @@ def tick(now: Optional[datetime] = None, run=None) -> Optional[Dict[str, Any]]:
         return None
     retry = spent(cfg, st, now)
     logger.info('Genre Roulette: %s (scheduled %s ET)', 'retrying tonight' if retry else 'starting', cfg['time'])
+    before = {k: st.get(k) for k in ('last_scheduled_date', 'last_scheduled_time', 'last_scheduled_at')}
     st.update(last_scheduled_date=now.date().isoformat(), last_scheduled_time=cfg['time'],
               last_scheduled_at=now.timestamp())
     gr_store.save_state(st)
     result = (run or gr_engine.run)('scheduled', now=now.timestamp())
-    if result.get('status') == 'busy':
+    if result.get('status') == 'busy':                   # a run started by hand: tonight's still has its turn
+        st = gr_store.state()
+        st.update(before)
+        gr_store.save_state(st)
         return result
     st = gr_store.state()
     prev = st.get('short_night') or {}

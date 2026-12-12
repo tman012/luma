@@ -7,6 +7,7 @@
 
 Only Luma's backend calls this (it proxies signed-in users' requests), so it
 listens on the Docker network and requires LUMA_VOICE_KEY in X-Voice-Key.
+X-Voice-Owner: 1 says the person speaking is Luma's owner; only they may download.
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import os
 import secrets
 import time
 from typing import Any, Optional
@@ -116,6 +116,9 @@ def create_app(*, brain: Brain, transcriber=None, link: Optional[McpLink] = None
             return True
         return secrets.compare_digest(request.headers.get("X-Voice-Key", ""), voice_key)
 
+    def from_owner(request: Request) -> bool:
+        return request.headers.get("X-Voice-Owner") == "1"
+
     def deny() -> JSONResponse:
         return JSONResponse({"ok": False, "say": "Not allowed."}, status_code=403)
 
@@ -142,7 +145,7 @@ def create_app(*, brain: Brain, transcriber=None, link: Optional[McpLink] = None
             return JSONResponse({"ok": False, "say": "I couldn't read that recording."}, status_code=400)
         text = await run_in_threadpool(transcriber.transcribe, audio)
         t1 = time.perf_counter()
-        reply = (await brain.handle_text(text)).to_dict()
+        reply = (await brain.handle_text(text, from_owner(request))).to_dict()
         reply["timing_ms"] = {"speech": round((t1 - t0) * 1000), "total": round((time.perf_counter() - t0) * 1000),
                               "audio_seconds": round(audio.size / 16000, 2)}
         return JSONResponse(reply)
@@ -152,7 +155,7 @@ def create_app(*, brain: Brain, transcriber=None, link: Optional[McpLink] = None
             return deny()
         body = await _json(request)
         t0 = time.perf_counter()
-        reply = (await brain.handle_text(str(body.get("text") or "")[:500])).to_dict()
+        reply = (await brain.handle_text(str(body.get("text") or "")[:500], from_owner(request))).to_dict()
         reply["timing_ms"] = {"total": round((time.perf_counter() - t0) * 1000)}
         return JSONResponse(reply)
 
@@ -161,7 +164,7 @@ def create_app(*, brain: Brain, transcriber=None, link: Optional[McpLink] = None
             return deny()
         body = await _json(request)
         req = body.get("request") if isinstance(body.get("request"), dict) else {}
-        return JSONResponse((await brain.handle_choice(req)).to_dict())
+        return JSONResponse((await brain.handle_choice(req, from_owner(request))).to_dict())
 
     async def health(request: Request) -> JSONResponse:
         return JSONResponse({

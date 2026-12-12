@@ -2,7 +2,7 @@
 
 The MCP server never imports the Flask app: it calls the same /api routes the
 web UI uses, so every tool goes through Luma's own auth, settings and service
-wiring (Radarr, Sonarr, qBittorrent, Plex, TMDb).
+wiring (trackers, qBittorrent, Plex, TMDb).
 """
 
 from __future__ import annotations
@@ -79,10 +79,7 @@ class LumaClient:
                 isinstance(data, dict) and data.get("error") == "Not found" and "path" in data
             )
             if resp.status_code == 404 and route_missing:
-                detail = (
-                    "this route is not available on this Luma (is it running with "
-                    "LUMA_MINIMAL=1, or is the feature turned off?)"
-                )
+                detail = "this route is not available on this Luma (is it older than this server?)"
             hint = ""
             if isinstance(data, dict) and data.get("needs_setup"):
                 hint = f" Connect {data['needs_setup']} in Luma Settings first."

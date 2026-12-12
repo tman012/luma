@@ -15,16 +15,15 @@ none of the app's dependencies.
 | `search_library` | Owned titles: fuzzy title match plus genre, year and rating filters | `GET /api/library/search/fast` |
 | `find_title` | TMDb lookup by name, with `in_library` on the top hits | `GET /api/tmdb/match-search` |
 | `get_title_details` | Plot, cast, directors, runtime, genres, `in_library` | `GET /api/movie/<id>`, `/api/tv/<id>` |
-| `get_recently_added` | Newest additions to Plex | `GET /api/library/recent/cached` |
+| `get_recently_added` | Newest additions to Plex | `GET /api/bot/recent` |
 | `get_library_titles` | Every title (title, year, type, rating_key), paged. Used by local voice for matching | `GET /api/library/search/fast` |
-| `get_library_stats` | Movie, show and episode counts | `GET /api/library/stats/cached` |
-| `get_trending` | Trakt trending movies or shows | `GET /api/trakt/{movies,shows}/trending` |
-| `get_watchlist` | Radarr-wanted movies and unpremiered Sonarr shows | `GET /api/watchlist`, `/api/watchlist/tv` |
+| `get_library_stats` | Movie and show counts | `GET /api/library/search/fast` |
+| `get_watchlist` | Movies Luma is looking for, and monitored shows that haven't premiered | `GET /api/bot/watchlist` |
 | `get_downloads` | Active qBittorrent torrents: progress, speed, ETA | `GET /api/downloads/queue` |
-| `get_tv_calendar` | Upcoming episodes | `GET /api/sonarr/calendar` |
+| `get_tv_calendar` | Upcoming episodes | `GET /api/settings/tv/calendar` |
 | `list_rooms` | Rooms and their playback devices | `GET /api/bot/rooms` |
-| `request_download` ✎ | Add, monitor and search in Radarr/Sonarr (the Download button) | `POST /api/bot/download` |
-| `remove_from_watchlist` ✎ | Unmonitor a movie in Radarr (never deletes files) | `DELETE /api/watchlist/<id>` |
+| `request_download` ✎ | Put a movie on the watchlist, or a show, season or episode in Luma's TV, and search for it | `POST /api/bot/download` |
+| `remove_from_watchlist` ✎ | Take a movie off the watchlist (never deletes files) | `DELETE /api/movies/watchlist/<id>` |
 | `play` ✎ | Play a library title on a room's TV | `POST /api/bot/play` |
 
 ✎ = changes something. Set `LUMA_MCP_READ_ONLY=1` to leave these out. Nothing
@@ -129,5 +128,4 @@ How the endpoint is protected (HA can only connect without auth or with OAuth):
   Treat the MCP config as holding a password.
 - HTTP mode has no auth of its own, so it is LAN-only by design. Using it from
   claude.ai or outside the house would need OAuth in front of it.
-- On a `LUMA_MINIMAL=1` build most routes are off; tools say so instead of
-  failing quietly.
+- A route this Luma doesn't have is reported as such instead of failing quietly.

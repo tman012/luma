@@ -74,7 +74,7 @@ def test_disabled_routes_404_in_minimal_mode(test_app, minimal):
         if path.startswith('/api/'):
             assert r.is_json, path
     assert c.post('/api/alfred/command', json={}).status_code == 404
-    assert c.post('/api/bot/download', json={}).status_code == 404
+    assert c.post('/api/bot/download', json={}).status_code == 401   # on, for the owner and the service key
     assert c.post('/api/automation/latest-auto-grab/run', headers=ORIGIN).status_code == 404
 
 

@@ -83,6 +83,7 @@ ALLOWED_PATHS = frozenset({
     '/api/downloads/queue', '/api/downloads/history',
     # Voice / Home Assistant bot wrappers (auth required; the routes check).
     '/api/bot/play', '/api/bot/watch-game', '/api/bot/watch-channel', '/api/bot/resolve', '/api/bot/search', '/api/bot/rooms',
+    '/api/bot/download', '/api/bot/watchlist', '/api/bot/recent',
     # Fast in-memory library search used by /api/bot/search and /api/bot/play.
     '/api/library/search/fast',
     # v385: Home's Finish setting up card (owner only; the route checks).
@@ -179,11 +180,6 @@ BLOCKED_PATHS = frozenset({'/api/auth/register'})
 # Reachable signed out (minimal mode signs in every address, LAN included).
 SIGNED_OUT_PATHS = frozenset({'/', '/start', '/unlock'})
 SIGNED_OUT_PREFIXES = ('/api/start/', '/assets/', '/fonts/')
-
-
-def enabled() -> bool:
-    """v385: Luma has one mode (this allowlist always applies); LUMA_MINIMAL is no longer read."""
-    return True
 
 
 # v265: prod's legacy room/device test and pair routes (main.py) have no owner check; Luma's Pair is

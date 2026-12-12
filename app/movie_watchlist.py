@@ -24,20 +24,9 @@ logger = logging.getLogger(__name__)
 MAX_ID = 10 ** 9
 
 
-def _off():
-    return None
-
-
-def _guard(write: bool = False):
-    return _off() or ms._guard(write)
-
-
 def _guard_or_service(write: bool = False):
-    """v300: as _guard, but the service key (a trusted companion) is accepted too."""
-    from app import minimal, start_flow
-    off = _off()
-    if off:
-        return off
+    """v300: as the owner's guard, but the service key (a trusted companion) is accepted too."""
+    from app import start_flow
     if start_flow.service_key_request():
         return None
     return ms._guard(write)
@@ -117,12 +106,12 @@ def ids_get():
 @bp.route('/api/movies/watchlist/profiles', methods=['GET'])
 def profiles_get():
     """v204: the Add to watchlist picker (prod's MobileUpgradeSheet) lists these instead of Radarr's."""
-    return _guard() or ms._out([{'id': p['id'], 'name': p['name']} for p in ms.picker_profiles()])
+    return ms._guard() or ms._out([{'id': p['id'], 'name': p['name']} for p in ms.picker_profiles()])
 
 
 @bp.route('/api/movies/watchlist', methods=['GET'])
 def list_get():
-    err = _guard()
+    err = ms._guard()
     if err:
         return err
     rows = movies()
@@ -165,19 +154,19 @@ def _search_out(r):
 @bp.route('/api/movies/watchlist/<int:tid>/search', methods=['POST'])
 def search_post(tid: int):
     from app import movie_scanner
-    return _guard(write=True) or _search_out(movie_scanner.manual(tid))
+    return ms._guard(write=True) or _search_out(movie_scanner.manual(tid))
 
 
 @bp.route('/api/movies/watchlist/<int:tid>/interactive', methods=['POST'])
 def interactive_post(tid: int):
     from app import movie_scanner
-    return _guard(write=True) or _search_out(movie_scanner.interactive(tid))
+    return ms._guard(write=True) or _search_out(movie_scanner.interactive(tid))
 
 
 @bp.route('/api/movies/watchlist/<int:tid>/interactive/grab', methods=['POST'])
 def interactive_grab_post(tid: int):
     from app import movie_scanner
-    err = _guard(write=True)
+    err = ms._guard(write=True)
     if err:
         return err
     r = movie_scanner.grab_release(tid, request.get_json(silent=True))

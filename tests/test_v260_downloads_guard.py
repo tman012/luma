@@ -59,6 +59,7 @@ def env(tmp_path, monkeypatch, store, tv_env):  # noqa: F811
     monkeypatch.setattr(sc.time, 'time', lambda: NOW)
     monkeypatch.setattr(dg, '_names_cache', {})                       # v261: Never delete names, per test
     monkeypatch.setattr(dg, '_names_state', {'running': False, 'at': 0.0})
+    monkeypatch.setattr(dg, '_today', {'date': None, 'bytes': 0, 'unknown': False})
     return e
 
 
@@ -306,6 +307,63 @@ def test_guard_trigger_daily_limit_and_force(env):
     assert v['triggered'] is False and v['freed_today_bytes'] == 120 * GIB   # the daily limit is spent
     assert dg.run_cycle()['freed_bytes'] == 0 and len(env.deleted) == 4
     assert dg.run_cycle(force=True)['freed_bytes'] == 0 and len(env.deleted) == 4  # Clean up now obeys it too (prod)
+
+
+def _restart(monkeypatch):
+    monkeypatch.setattr(dg, '_today', {'date': None, 'bytes': 0, 'unknown': False})
+
+
+@pytest.mark.parametrize('text', ['{"freed_date": "20', '[]', ''])
+def test_a_damaged_tally_stops_deletes_for_the_day(env, tmp_path, monkeypatch, text):
+    dg_store.save({'enabled': True, 'min_free_gb': 150, 'reclaim_gb': 50, 'daily_cap_gb': 120})
+    env.torrents = [tor(f'h{i}', f'N{i}', size=30, done=NOW - (30 - i) * DAY) for i in range(10)]
+    env.deleted = []
+    (tmp_path / 'downloads_guard_state.json').write_text(text)
+    for _ in range(2):                                                 # also after a restart
+        _restart(monkeypatch)
+        assert dg.evaluate()['triggered'] is False and dg.evaluate()['reason'] == dg.TALLY_UNKNOWN
+        assert dg.run_cycle()['freed_bytes'] == 0
+        assert dg.run_cycle(force=True)['error'] == dg.TALLY_UNKNOWN and env.deleted == []
+    assert next(tmp_path.glob('downloads_guard_state.json.bad-*')).read_text() == text
+    dg._update_state(lambda s: s.update(tally_unknown_on='2020-01-01'))             # the next day
+    _restart(monkeypatch)
+    assert dg.run_cycle()['freed_bytes'] == 60 * GIB
+    dg_store.save({'daily_cap_gb': 0})                                              # no ceiling: nothing to hold it to
+    (tmp_path / 'downloads_guard_state.json').write_text(text)
+    assert dg.evaluate()['triggered'] is True
+
+
+def test_a_tally_that_cannot_be_read_or_saved_is_not_lost(env, tmp_path, monkeypatch):
+    import errno
+    from app import paths
+    dg_store.save({'enabled': True, 'min_free_gb': 150, 'reclaim_gb': 50, 'daily_cap_gb': 100})
+    env.torrents = [tor(f'h{i}', f'N{i}', size=30, done=NOW - (30 - i) * DAY) for i in range(10)]
+    env.deleted = []
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    real = paths.atomic_write_json
+
+    def full(path, *a, **k):
+        if str(path).endswith('downloads_guard_state.json'):
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        return real(path, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(paths, 'atomic_write_json', full)                    # the disk is full: the guard's own moment
+        assert dg.run_cycle()['freed_bytes'] == 60 * GIB
+        assert dg.evaluate()['freed_today_bytes'] == 60 * GIB
+    dg.run_cycle()
+    assert dg.evaluate()['triggered'] is False                         # 100 GB allowed, spent
+    (tmp_path / 'downloads_guard_state.json').unlink()                 # this process still knows
+    assert dg.evaluate()['freed_today_bytes'] >= 100 * GIB
+    dg._update_state(lambda s: None)
+    saved = (tmp_path / 'downloads_guard_state.json').read_text()
+    _restart(monkeypatch)
+    with monkeypatch.context() as m:
+        m.setattr(paths, 'read_text', lambda p: (_ for _ in ()).throw(OSError(errno.EMFILE, 'Too many open files')))
+        with pytest.raises(OSError):
+            dg._read_state()
+        assert dg._spent_today() == (0, False)
+        dg._update_state(lambda s: s.clear())
+    assert (tmp_path / 'downloads_guard_state.json').read_text() == saved
 
 
 def test_disabled_guard_never_triggers(env):

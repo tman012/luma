@@ -146,7 +146,7 @@ BAD_DATE = 'Pick a date'
 
 @bp.route('/api/settings/tv/calendar', methods=['GET'])
 def tv_calendar_get():
-    from app import minimal, start_flow
+    from app import start_flow
     # a read: the service key (SmartHome's Coming Soon rail) is accepted too, as on the watchlist reads
     err = None if start_flow.service_key_request() else tv_settings._guard()
     if err:

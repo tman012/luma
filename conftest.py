@@ -286,7 +286,7 @@ def tv_plex_clean():
             tv_plex._have.clear()
             tv_plex._shows.clear()
             tv_plex._new.clear()
-            tv_plex._state.update(built_at=0.0, down=False, server=None)
+            tv_plex._state.update(built_at=0.0, down=False, server=None, retry_at=0.0)
     cfg = dict(tv_plex._cfg)              # v173 (Tester FF-5): a test's FakePlex is unregistered after it
     clear()
     yield

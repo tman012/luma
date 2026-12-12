@@ -1,13 +1,13 @@
 """v254 What you're missing routes: the Home rail's own endpoints and Settings > Automation.
 
 Rail (prod 1b4ea74 main.py:6974-7042, moved here):
-GET  /api/rails/what-youre-missing                       today's slate (signed-in user on minimal builds)
+GET  /api/rails/what-youre-missing                       today's slate (signed in)
 POST /api/rails/what-youre-missing/dismiss   {tmdb_id}   hide a film for good -> {ok, ..., rail}
 POST /api/rails/what-youre-missing/restore   {tmdb_id}   undo a dismissal -> {ok, ..., dismissed}
 POST /api/rails/what-youre-missing/refresh               v384: rebuild the Missing movies list (background, 202)
 GET  /api/rails/what-youre-missing/all                   v379: the full list (automation/wym_full.py), read-only
 
-Settings (minimal builds only, like Genre roulette):
+Settings:
 GET  /api/settings/automation/what-youre-missing         {settings, genres, limits, status, dismissed, ...}
 PUT  /api/settings/automation/what-youre-missing         partial settings -> the same view (400 {errors})
 GET  /api/settings/automation/what-youre-missing/status  {status} (the page polls it)
@@ -15,8 +15,8 @@ GET  /api/settings/automation/what-youre-missing/list    v382 the full list's ru
 PUT  /api/settings/automation/what-youre-missing/list      limits, status}; PUT takes partial settings (400 {errors})
 POST /api/settings/automation/what-youre-missing/list/refresh   rebuild the full list now (202; 409 when running)
 
-On minimal builds, dismiss, restore, refresh and settings changes need the owner signed in with a real session
-(start_flow.require_signed_in_owner): the implicit LAN owner gets 401. Full builds keep prod's behavior.
+Dismiss, restore, refresh and settings changes need the owner signed in with a real session
+(start_flow.require_signed_in_owner): the implicit LAN owner gets 401.
 """
 from __future__ import annotations
 
@@ -34,21 +34,13 @@ RAIL = '/api/rails/what-youre-missing'
 URL = '/api/settings/automation/what-youre-missing'
 
 
-def _minimal() -> bool:
-    return True                                          # v385: Luma has one mode
-
-
 def _signed_in_owner():
-    """None, or the 401/403 for a minimal build (full builds keep prod's open routes)."""
-    if not _minimal():
-        return None
+    """None, or the 401/403."""
     from app import tv_settings
     return tv_settings._signed_in_owner()          # start_flow.require_signed_in_owner (implicit LAN: 401)
 
 
 def _signed_in():
-    if not _minimal():
-        return None
     from app import home_rails
     _user, err = home_rails._need_user()
     return err

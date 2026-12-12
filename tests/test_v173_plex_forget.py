@@ -102,3 +102,56 @@ def test_hygiene_1_a_test_registers_a_fake_plex():
 def test_hygiene_2_the_next_test_does_not_see_it():
     assert tv_plex._cfg.get('get_plex') is not _LEAK.get('fn')
     assert not tv_plex._have and tv_plex._state['built_at'] == 0.0
+
+
+@pytest.mark.parametrize('quiet', ['/library/sections', '/library/sections/{}/all shows', '/library/sections/{}/all episodes'])
+def test_a_rebuild_plex_does_not_finish_answering_keeps_the_last_set(plex, monkeypatch, quiet):
+    """Live, Dec 8 2026: one timeout left 6 of 705 shows for half an hour."""
+    real = plex._get
+
+    def partly(path, params=None, timeout=15):
+        kind = {2: ' shows', 4: ' episodes'}.get((params or {}).get('type'), '') if path.endswith('/all') else ''
+        shape = path if path == '/library/sections' else '/library/sections/{}/all'
+        return None if shape + kind == quiet else real(path, params=params, timeout=timeout)
+    before = set(tv_plex._have)
+    monkeypatch.setattr(plex, '_get', partly)
+    assert tv_plex.rebuild(force=True) == -1
+    assert tv_plex._have == before and tv_plex.has(95396, None, 2, 3)
+    tv_plex._state['built_at'] = 1.0                       # due again, but not on every tick
+    monkeypatch.setattr(plex, '_get', real)
+    assert tv_plex.rebuild() == -1
+    tv_plex._state['retry_at'] = 0.0
+    assert tv_plex.rebuild() > 0
+
+
+def test_a_first_build_without_an_answer_is_tried_again_at_once(monkeypatch):
+    p = Switch(SHOWS, [_ep(10, 2, 3)])
+    real = p._get
+    tv_plex.init(get_plex=lambda: p)
+    monkeypatch.setattr(p, '_get', lambda *a, **k: None)
+    assert tv_plex.rebuild() == -1 and not tv_plex._state['built_at']
+    monkeypatch.setattr(p, '_get', real)
+    assert tv_plex.rebuild() > 0
+
+
+def test_a_show_lookup_without_an_answer_is_asked_again(plex, monkeypatch):
+    real = plex._get
+    known = next(k for k, v in tv_plex._shows.items() if v != (None, None))
+    ids = tv_plex._shows.pop(known)
+    monkeypatch.setattr(plex, '_get', lambda *a, **k: None)
+    tv_plex._learn(plex, known)
+    assert known not in tv_plex._shows
+    monkeypatch.setattr(plex, '_get', real)
+    tv_plex._learn(plex, known)
+    assert tv_plex._shows[known] == ids
+
+
+def test_a_personal_plex_with_a_new_token_is_used_at_once():
+    from app import plex_service_registry as reg
+    try:
+        a = reg.get_user_plex(-3, 'http://plex-a.fake:32400/', 'old')
+        assert reg.get_user_plex(-3, 'http://plex-a.fake:32400', 'old') is a
+        b = reg.get_user_plex(-3, 'http://plex-a.fake:32400', 'new')
+        assert b is not a and b.plex_token == 'new'
+    finally:
+        reg._instances.pop(-3, None)

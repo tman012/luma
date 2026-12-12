@@ -345,7 +345,7 @@ def test_minimal_mode_allows_the_endpoint_and_the_kill_switch_turns_it_off(test_
     s.sync('movie', [578]); s.drain()
     c = test_app.test_client()
     monkeypatch.setenv('LUMA_MINIMAL', '1')
-    assert minimal.enabled() and minimal.path_allowed('/api/wl-image/movie/578/backdrop?w=1280'.split('?')[0])
+    assert minimal.path_allowed('/api/wl-image/movie/578/backdrop?w=1280'.split('?')[0])
     assert c.get('/api/wl-image/movie/578/backdrop').status_code != 404, 'past the minimal gate (sign-in applies)'
     monkeypatch.delenv('LUMA_MINIMAL')
     assert c.get('/api/wl-image/movie/578/backdrop').status_code == 200

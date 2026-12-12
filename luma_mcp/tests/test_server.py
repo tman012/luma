@@ -139,15 +139,36 @@ def test_get_title_details_trims_tmdb_payload():
 
 
 def test_get_watchlist_both_kinds():
-    server, _ = make({
-        ("GET", "/api/watchlist"): (200, [{"tmdb_id": 1, "title": "M", "year": 2026, "radarr_id": 5,
-                                            "path": "/movies/M", "digital_release_date": "2026-12-20"}]),
-        ("GET", "/api/watchlist/tv"): (200, {"enabled": True, "series": [
-            {"tmdb_id": 2, "title": "S", "premiere_date": "2027-01-01", "sonarr_id": 3}]}),
-    })
+    server, _ = make({("GET", "/api/bot/watchlist"): (200, {
+        "movies": [{"tmdb_id": 1, "title": "M", "year": 2026, "digital_release_date": "2026-12-20",
+                    "digital_release_label": None}],
+        "shows": [{"tmdb_id": 2, "title": "S", "year": 2027, "premiere_date": "2027-01-01"}]})})
     out = run(server, "get_watchlist")
     assert out["movies"] == [{"tmdb_id": 1, "title": "M", "year": 2026, "digital_release_date": "2026-12-20"}]
-    assert out["tv"] == [{"tmdb_id": 2, "title": "S", "premiere_date": "2027-01-01"}]
+    assert out["tv"] == [{"tmdb_id": 2, "title": "S", "year": 2027, "premiere_date": "2027-01-01"}]
+    assert set(run(server, "get_watchlist", media_type="tv")) == {"tv"}
+
+
+def test_get_recently_added():
+    server, fake = make({("GET", "/api/bot/recent"): (200, {"items": [
+        {"title": "Bluey (2018)", "media_type": "tv", "year": None, "rating_key": "9", "library_name": "TV",
+         "added_at": "2026-12-12"}]})})
+    assert run(server, "get_recently_added", limit=500)["results"] == [
+        {"rating_key": "9", "title": "Bluey", "year": 2018, "media_type": "tv", "added_at": "2026-12-12",
+         "library_name": "TV"}]
+    params = fake.last("/api/bot/recent").url.params
+    assert params["limit"] == "50" and "media_type" not in params
+
+
+def test_library_stats_count_titles_and_copies():
+    def fast(req):
+        if req.url.params["media_type"] == "show":
+            return 200, {"results": [{"rating_key": "5", "title": "Bluey", "year": 2018, "media_type": "show"}]}
+        return 200, {"results": [{"rating_key": "1", "title": "Dune", "year": 2021, "tmdb_id": 438631},
+                                 {"rating_key": "2", "title": "Dune", "year": 2021, "tmdb_id": 438631},
+                                 {"rating_key": "3", "title": "Heat", "year": 1995}]}
+    server, _ = make({FAST: fast})
+    assert run(server, "get_library_stats") == {"total_movies": 2, "movie_files": 3, "total_shows": 1}
 
 
 def test_get_downloads_units():
@@ -161,29 +182,34 @@ def test_get_downloads_units():
 
 
 def test_request_download_movie_forwards_to_bot_api():
-    def dl(req):
-        return 200, {"success": True, "message": "Added Alien", "result": {
-            "success": True, "action": "added", "already_exists": False, "search_issued": True,
-            "profile_name": "HD", "radarr_id": 9}}
-
-    server, fake = make({("POST", "/api/bot/download"): dl})
+    server, fake = make({("POST", "/api/bot/download"): (200, {
+        "success": True, "message": "Added Alien to the watchlist.", "already_exists": False})})
     out = run(server, "request_download", media_type="movie", title=" Alien ", tmdb_id=348, year=1979)
     assert json.loads(fake.last("/api/bot/download").content) == {
         "media_type": "movie", "title": "Alien", "tmdb_id": 348, "year": 1979}
-    assert out == {"success": True, "message": "Added Alien", "action": "added",
-                   "already_exists": False, "profile_name": "HD", "search_issued": True}
+    assert out == {"success": True, "message": "Added Alien to the watchlist.", "already_exists": False}
 
 
-def test_request_download_tv_requires_tmdb_id_and_forwards_season():
-    server, fake = make({("POST", "/api/bot/download"): (200, {"success": True, "result": {}})})
-    with pytest.raises(ToolError, match="tmdb_id"):
-        asyncio.run(server.call_tool("request_download", {"media_type": "tv", "title": "Severance"}))
+def test_request_download_requires_tmdb_id_and_forwards_season():
+    server, fake = make({("POST", "/api/bot/download"): (200, {"success": True})})
+    for kind in ("tv", "movie"):
+        with pytest.raises(ToolError, match="tmdb_id"):
+            asyncio.run(server.call_tool("request_download", {"media_type": kind, "title": "Severance"}))
     run(server, "request_download", media_type="tv", title="Severance", tmdb_id=95396, season=2)
     assert json.loads(fake.last("/api/bot/download").content) == {
         "media_type": "tv", "title": "Severance", "tmdb_id": 95396, "season": 2}
     with pytest.raises(ToolError, match="only apply"):
         asyncio.run(server.call_tool("request_download",
-                                     {"media_type": "movie", "title": "Alien", "season": 1}))
+                                     {"media_type": "movie", "title": "Alien", "tmdb_id": 348, "season": 1}))
+    with pytest.raises(ToolError, match="needs its season"):
+        asyncio.run(server.call_tool("request_download",
+                                     {"media_type": "tv", "title": "Severance", "tmdb_id": 95396, "episode": 1}))
+
+
+def test_remove_from_watchlist_uses_lumas_watchlist():
+    server, fake = make({("DELETE", "/api/movies/watchlist/348"): (200, {"success": True})})
+    assert run(server, "remove_from_watchlist", tmdb_id=348) == {"success": True}
+    assert fake.calls[-1].method == "DELETE"
 
 
 def test_play_maps_tv_to_show():
@@ -202,27 +228,27 @@ def test_bad_key_message():
         asyncio.run(server.call_tool("search_library", {"query": "x"}))
 
 
-def test_minimal_mode_404_message():
+def test_missing_route_message():
     server, _ = make({})
-    with pytest.raises(ToolError, match="LUMA_MINIMAL"):
+    with pytest.raises(ToolError, match="not available on this Luma"):
         asyncio.run(server.call_tool("get_downloads", {}))
 
 
 def test_json_route_404_is_reported_as_unavailable_but_item_404_is_not():
     server, _ = make({
-        ("GET", "/api/watchlist"): (404, {"error": "Not found", "path": "/api/watchlist"}),
+        ("GET", "/api/bot/watchlist"): (404, {"error": "Not found", "path": "/api/bot/watchlist"}),
         ("GET", "/api/movie/1"): (404, {"error": "Movie not found"}),
     })
-    with pytest.raises(ToolError, match="LUMA_MINIMAL"):
+    with pytest.raises(ToolError, match="not available on this Luma"):
         asyncio.run(server.call_tool("get_watchlist", {"media_type": "movie"}))
     with pytest.raises(ToolError, match="Movie not found"):
         asyncio.run(server.call_tool("get_title_details", {"tmdb_id": 1, "media_type": "movie"}))
 
 
 def test_needs_setup_hint():
-    server, _ = make({("GET", "/api/watchlist"): (400, {"error": "Radarr not configured",
-                                                      "needs_setup": "radarr", "watchlist": []})})
-    with pytest.raises(ToolError, match="Connect radarr in Luma Settings"):
+    server, _ = make({("GET", "/api/bot/watchlist"): (400, {"error": "TMDb not configured",
+                                                      "needs_setup": "tmdb"})})
+    with pytest.raises(ToolError, match="Connect tmdb in Luma Settings"):
         asyncio.run(server.call_tool("get_watchlist", {"media_type": "movie"}))
 
 
@@ -363,7 +389,7 @@ def test_get_library_titles_pages_both_kinds_sorted():
     assert [t["title"] for t in p2["titles"]] == ["Zodiac"] and "next_offset" not in p2
 
 
-def test_tv_calendar_prefers_lumas_own_calendar():
+def test_tv_calendar():
     server, fake = make({("GET", "/api/settings/tv/calendar"): (200, {"episodes": [
         {"show": "B", "season": 1, "episode": 2, "title": "Two", "air_date": "2026-12-10",
          "airstamp": "2026-12-11T01:00:00+00:00", "downloaded": False, "monitored": True, "tmdb_id": 2},
@@ -376,12 +402,6 @@ def test_tv_calendar_prefers_lumas_own_calendar():
                       "air_date_local": "2026-12-09", "air_date_utc": "2026-12-10T01:00:00+00:00",
                       "has_file": True, "monitored": True, "tmdb_id": 1}
     assert fake.last("/api/settings/tv/calendar").url.params["days"] == "7"
-
-
-def test_tv_calendar_falls_back_to_sonarr():
-    server, _ = make({("GET", "/api/sonarr/calendar"): (200, {"episodes": [
-        {"series_title": "S", "season": 1, "episode": 1, "air_date_local": "2026-12-09"}]})})
-    assert run(server, "get_tv_calendar")["episodes"][0]["series_title"] == "S"
 
 
 def _versions_luma():

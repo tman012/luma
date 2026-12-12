@@ -16,14 +16,14 @@ def voice_env(monkeypatch):
     monkeypatch.setenv("LUMA_LOCAL_VOICE_KEY", "shared-key")
 
 
-def make_client(signed_in=True):
+def make_client(signed_in=True, owner=True):
     app = Flask(__name__)
     app.config["TESTING"] = True
 
     def require_auth():
         return None if signed_in else (jsonify({"error": "Authentication required"}), 401)
 
-    local_voice.register_local_voice_routes(app, require_auth)
+    local_voice.register_local_voice_routes(app, require_auth, lambda: owner)
     return app.test_client()
 
 
@@ -62,8 +62,18 @@ def test_text_is_forwarded_with_shared_key(voice_env):
     assert r.status_code == 200 and r.get_json()["say"] == "Yes, we have Bluey."
     url = post.call_args.args[0]
     assert url == "http://luma-voice:8766/voice/text"
-    assert post.call_args.kwargs["headers"] == {"X-Voice-Key": "shared-key"}
+    assert post.call_args.kwargs["headers"] == {"X-Voice-Key": "shared-key", "X-Voice-Owner": "1"}
     assert post.call_args.kwargs["json"] == {"text": "x" * 500}
+
+
+def test_voice_service_is_told_who_is_not_the_owner(voice_env):
+    with patch("app.local_voice.requests.post", return_value=upstream()) as post:
+        c = make_client(owner=False)
+        c.post("/api/voice/local/text", json={"text": "hi", "owner": True}, headers={"X-Voice-Owner": "1"})
+        c.post("/api/voice/local/choice", json={"request": {"intent": "download"}})
+        c.post("/api/voice/local", data={"audio": (io.BytesIO(b"x"), "a.webm", "audio/webm")},
+               content_type="multipart/form-data")
+    assert [k.kwargs["headers"]["X-Voice-Owner"] for k in post.call_args_list] == ["0", "0", "0"]
 
 
 def test_audio_is_forwarded_as_multipart(voice_env):

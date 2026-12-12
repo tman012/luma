@@ -20,8 +20,8 @@ def get_user_plex(user_id: int, plex_url: str, plex_token: str) -> PlexService:
         # Check cache
         if user_id in _instances:
             svc, _ = _instances[user_id]
-            # Verify URL hasn't changed
-            if svc.plex_url.rstrip('/') == plex_url.rstrip('/'):
+            # Same server and token as saved now
+            if svc.plex_url == plex_url.rstrip('/') and svc.plex_token == plex_token:
                 _instances[user_id] = (svc, now)
                 return svc
 

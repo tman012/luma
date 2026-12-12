@@ -3,7 +3,9 @@
 The voice service (luma_voice/) runs speech recognition on this machine and
 acts only through the Luma MCP server; no cloud speech or AI APIs. The
 browser never talks to it directly: these routes require a Luma sign-in, then
-forward to LUMA_LOCAL_VOICE_URL with the shared LUMA_LOCAL_VOICE_KEY.
+forward to LUMA_LOCAL_VOICE_URL with the shared LUMA_LOCAL_VOICE_KEY. The voice
+service acts with Luma's service key, so X-Voice-Owner tells it whether the
+person speaking is the signed-in owner: only they may download.
 
   POST /api/voice/local          multipart 'audio' -> reply
   POST /api/voice/local/text     {"text": ...}     -> reply
@@ -37,8 +39,9 @@ def _unavailable(say: str, status: int = 503) -> tuple[Response, int]:
     return jsonify({"ok": False, "say": say}), status
 
 
-def _forward(path: str, **kwargs) -> tuple[Response, int]:
-    headers = {"X-Voice-Key": os.environ.get("LUMA_LOCAL_VOICE_KEY", "").strip()}
+def _forward(path: str, owner: bool, **kwargs) -> tuple[Response, int]:
+    headers = {"X-Voice-Key": os.environ.get("LUMA_LOCAL_VOICE_KEY", "").strip(),
+               "X-Voice-Owner": "1" if owner else "0"}
     try:
         resp = requests.post(f"{voice_url()}{path}", headers=headers, timeout=TIMEOUT, **kwargs)
     except requests.Timeout:
@@ -57,7 +60,8 @@ def _forward(path: str, **kwargs) -> tuple[Response, int]:
     return jsonify(body), resp.status_code
 
 
-def register_local_voice_routes(app: Flask, require_auth: Callable[[], Optional[tuple]]) -> None:
+def register_local_voice_routes(app: Flask, require_auth: Callable[[], Optional[tuple]],
+                                is_owner: Callable[[], bool]) -> None:
 
     def gate():
         err = require_auth()
@@ -90,7 +94,7 @@ def register_local_voice_routes(app: Flask, require_auth: Callable[[], Optional[
         if not data or len(data) > MAX_AUDIO_BYTES:
             return _unavailable("That recording is empty or too long.", 400)
         mimetype = upload.mimetype or "application/octet-stream"
-        return _forward("/voice", files={"audio": (upload.filename or "speech", data, mimetype)})
+        return _forward("/voice", is_owner(), files={"audio": (upload.filename or "speech", data, mimetype)})
 
     @app.route("/api/voice/local/text", methods=["POST"])
     def local_voice_text():
@@ -98,7 +102,7 @@ def register_local_voice_routes(app: Flask, require_auth: Callable[[], Optional[
         if err:
             return err
         body = request.get_json(silent=True) or {}
-        return _forward("/voice/text", json={"text": str(body.get("text") or "")[:500]})
+        return _forward("/voice/text", is_owner(), json={"text": str(body.get("text") or "")[:500]})
 
     @app.route("/api/voice/local/choice", methods=["POST"])
     def local_voice_choice():
@@ -107,4 +111,4 @@ def register_local_voice_routes(app: Flask, require_auth: Callable[[], Optional[
             return err
         body = request.get_json(silent=True) or {}
         choice = body.get("request") if isinstance(body.get("request"), dict) else {}
-        return _forward("/voice/choice", json={"request": choice})
+        return _forward("/voice/choice", is_owner(), json={"request": choice})

@@ -109,3 +109,13 @@ def test_main_starts_it_next_to_the_movie_scanner():
     from pathlib import Path
     src = (Path(__file__).resolve().parent.parent / 'app' / 'main.py').read_text()
     assert 'gr_scheduler.start()' in src
+
+
+def test_a_run_started_by_hand_does_not_use_up_the_night(env):
+    calls, _, run = env
+    busy = lambda kind, now=None: {'error': 'Already running', 'status': 'busy'}  # noqa: E731
+    gs.save({'time': '22:50'})
+    sch.tick(at(22, 50, 22), run)
+    assert sch.tick(at(22, 50), busy)['status'] == 'busy' and sch.tick(at(22, 55), busy)['status'] == 'busy'
+    assert sch.tick(at(23, 0), run)['grabbed'] == 3 and len(calls) == 2
+    assert sch.tick(at(23, 5), run) is None

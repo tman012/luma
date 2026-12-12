@@ -1,7 +1,7 @@
 """Turn a transcript into MCP tool calls and a spoken reply.
 
 Everything Luma-side goes through the Luma MCP server's tools; this module
-never talks to Luma, Plex, Radarr or TMDb directly. No AI: fixed phrases
+never talks to Luma, Plex or TMDb directly. No AI: fixed phrases
 (match.parse) plus library-aware title matching (match.TitleIndex).
 
 A reply says something, may show items and may offer choices. A choice
@@ -21,6 +21,8 @@ from typing import Any, Awaitable, Callable, Optional
 from . import match
 
 log = logging.getLogger("luma_voice")
+
+OWNER_ONLY = "Only Luma's owner can download."
 
 ToolCall = Callable[[str, dict], Awaitable[dict]]
 
@@ -230,7 +232,10 @@ class Brain:
 
     # ------------------------------------------------------------ entry points
 
-    async def handle_text(self, text: str) -> Reply:
+    # *owner*: the person speaking is Luma's owner (the proxy says so). The tools
+    # run with Luma's service key, so downloading is refused here for anyone else.
+
+    async def handle_text(self, text: str, owner: bool = False) -> Reply:
         text = (text or "").strip()
         if not text:
             return Reply("I didn't hear anything. Tap the orb and try again.", ok=False, hints=EXAMPLES)
@@ -241,13 +246,13 @@ class Brain:
                 return Reply(f"I can't reach your library right now ({exc}).", ok=False, transcript=text)
         p = match.parse(text, self.rooms)
         try:
-            reply = await self._dispatch(p, text)
+            reply = await self._dispatch(p, owner)
         except ToolFailed as exc:
             reply = failure_reply(exc, p.intent)
         reply.transcript = text
         return reply
 
-    async def handle_choice(self, req: dict) -> Reply:
+    async def handle_choice(self, req: dict, owner: bool = False) -> Reply:
         try:
             await self.refresh()
         except ToolFailed as exc:
@@ -266,7 +271,7 @@ class Brain:
                 if intent == "have":
                     return await self._have_reply(req["title"], row)
                 if intent == "details":
-                    return await self._details(req["title"], row.get("year"), row.get("media_type"))
+                    return await self._details(req["title"], row.get("year"), row.get("media_type"), owner)
                 return await self._play(req["title"], row, req.get("room"), intent,
                                         quality=req.get("quality"), versioned=bool(req.get("versioned")))
             if intent == "play_room" and req.get("title") and req.get("room"):
@@ -275,6 +280,8 @@ class Brain:
                     return await self._play(req["title"], row, req["room"], req.get("mode") or "play",
                                             versioned=bool(req.get("versioned")))
             if intent == "download" and req.get("tmdb_id"):
+                if not owner:
+                    return Reply(OWNER_ONLY, intent=intent, ok=False)
                 return await self._download(req)
         except ToolFailed as exc:
             return failure_reply(exc, intent)
@@ -282,7 +289,7 @@ class Brain:
 
     # ------------------------------------------------------------ dispatch
 
-    async def _dispatch(self, p: match.Parsed, text: str) -> Reply:
+    async def _dispatch(self, p: match.Parsed, owner: bool) -> Reply:
         if p.intent == "downloads":
             return await self._downloads()
         if p.intent == "watchlist":
@@ -294,15 +301,17 @@ class Brain:
         if not p.title_text or p.intent is None:
             return Reply("Sorry, I didn't catch that. You can say things like:", ok=False, hints=EXAMPLES)
         if p.intent == "download":
+            if not owner:
+                return Reply(OWNER_ONLY, intent=p.intent, ok=False)
             return await self._download_search(p.title_text, p.season)
         if p.intent == "details":
             kind, picks = match.decide(self.index.candidates(p.title_text))
             if kind == "act":
                 row = self._row(picks[0])
-                return await self._details(picks[0], row.get("year"), row.get("media_type"))
+                return await self._details(picks[0], row.get("year"), row.get("media_type"), owner)
             if kind == "ask":
                 return self._ask(p, picks)
-            return await self._details(p.title_text, None, None)
+            return await self._details(p.title_text, None, None, owner)
 
         # have / play / shuffle / resume: library titles
         cands = self.index.candidates(p.title_text)
@@ -322,7 +331,7 @@ class Brain:
             return await self._play(picks[0], row, p.room, p.intent, quality=p.quality)
         if kind == "ask":
             return self._ask(p, picks)
-        return await self._not_in_library(p.title_text, p.intent)
+        return await self._not_in_library(p.title_text, p.intent, owner)
 
     def _same_movie(self, picks: list[str]) -> list[str]:
         """Drop picks that are another copy of an earlier pick (same tmdb id):
@@ -372,22 +381,21 @@ class Brain:
             choices=[{"label": f"Play {shown}", "request": {"intent": "play", "title": title}}],
         )
 
-    async def _not_in_library(self, spoken: str, intent: str) -> Reply:
+    async def _not_in_library(self, spoken: str, intent: str, owner: bool) -> Reply:
         found = await self.tool("find_title", {"query": spoken, "check_library": False})
         results = found.get("results") or []
         if not results:
             return Reply(f"I couldn't find {spoken} in the library or on TMDb.", intent=intent, ok=False)
         top = results[0]
-        word = "No" if intent == "have" else "I couldn't find that in the library"
+        word = "No," if intent == "have" else "I couldn't find that in the library."
         return Reply(
-            f"{word}, {top['title']} isn't in the library. Want me to download it?" if intent == "have"
-            else f"{word}. {top['title']} isn't in the library. Want me to download it?",
+            f"{word} {top['title']} isn't in the library.{' Want me to download it?' if owner else ''}",
             intent=intent, heading="Not in your library",
             items=[{"title": top["title"], "year": top.get("year"), "media_type": top.get("media_type")}],
             choices=[{"label": f"Download {_label(r['title'], r.get('year'), r.get('media_type'))}",
                       "request": {"intent": "download", "tmdb_id": r["tmdb_id"], "media_type": r["media_type"],
                                   "title": r["title"], "year": r.get("year")}}
-                     for r in results[:3] if r.get("tmdb_id")],
+                     for r in results[:3] if owner and r.get("tmdb_id")],
         )
 
     async def _play(self, title: str, row: dict, room: Optional[str], mode: str,
@@ -433,7 +441,7 @@ class Brain:
         # done: the action happened, so the orb says so and closes.
         return Reply(f"{verb} {shown}{' in the ' + where if where else ''}.", intent=mode, done=True)
 
-    async def _details(self, title: str, year: Any, media_type: Optional[str]) -> Reply:
+    async def _details(self, title: str, year: Any, media_type: Optional[str], owner: bool) -> Reply:
         found = await self.tool("find_title", {"query": match.split_title(title), "check_library": True,
                                                **({"media_type": "tv" if media_type == "show" else "movie"}
                                                   if media_type else {})})
@@ -457,7 +465,7 @@ class Brain:
                 "overview": d.get("overview"), "genres": d.get("genres"),
                 "cast": [c.get("name") for c in d.get("cast") or []][:5], "rating": d.get("vote_average")}
         choices = []
-        if not d.get("in_library"):
+        if owner and not d.get("in_library"):
             choices.append({"label": f"Download {item['title']}",
                             "request": {"intent": "download", "tmdb_id": pick["tmdb_id"],
                                         "media_type": pick["media_type"], "title": item["title"], "year": yr}})
@@ -508,9 +516,8 @@ class Brain:
         if not res.get("success"):
             return Reply(f"I couldn't download {what}: {res.get('message') or 'the request failed'}.",
                          intent="download", ok=False)
-        already = res.get("already_exists") or res.get("action") in ("updated", "already_exists")
         return Reply(
-            f"{'It was already on the list, so I searched again for' if already else 'Downloading'} {what}.",
+            res.get("message") or f"Downloading {what}.",
             intent="download", items=[{"title": req["title"], "year": year or None, "media_type": req["media_type"]}],
         )
 

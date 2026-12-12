@@ -11,6 +11,7 @@ that; the server says only whether a file is linked ("downloaded").
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import time
 from typing import Any, Dict, List, Optional
@@ -242,7 +243,6 @@ def find(q: str) -> Dict[str, Any]:
 
 
 def _aliases(raw) -> List[str]:
-    import json
     try:
         v = json.loads(raw or '[]')
     except ValueError:
@@ -287,7 +287,7 @@ def add(tmdb_id: int, path_id: Optional[str], now: Optional[float] = None, monit
                                           **({'profile_id': profile_id} if profile_id is not None else {})})
         with tv_store.write() as conn:
             conn.execute('INSERT INTO history (ts, series_id, episode_ids, event, detail) VALUES (?, ?, ?, ?, ?)',
-                         (now, known['id'], '[]', 'added', __import__('json').dumps(
+                         (now, known['id'], '[]', 'added', json.dumps(
                              {'via': 'search', 'path_id': path_id, 'tmdb_id': tmdb_id})))
         if search:
             _search_on_add(known['id'], now)

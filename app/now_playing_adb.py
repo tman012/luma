@@ -162,25 +162,8 @@ def parse_media_session(media_session: str, current_package: str) -> Optional[di
             continue
         if session_pkg != current_package:
             continue
-        # Bound this session: next package= header or Audio playback section
+        # This session ends at the next "    Name package/..." session or "Audio playback"
         end = len(lines)
-        for j in range(i + 1, len(lines)):
-            if lines[j].startswith('Audio playback'):
-                end = j
-                break
-            if j > i and re.search(r'^\s*(?:\S.+\s+)?package=', lines[j]) or (
-                'package=' in lines[j] and j > i and re.search(r'package=([a-zA-Z0-9._]+)', lines[j])
-                and 'Audio playback' not in lines[j]
-            ):
-                # new session header typically includes package= and ownerPid or userId nearby
-                if 'ownerPid=' in lines[j] or (j > 0 and 'userId=' in lines[j]):
-                    end = j
-                    break
-                # "package=foo" on a session header line
-                if re.search(r'^\s+package=', lines[j]):
-                    # could be the same session's package= line; only split on a new session tag
-                    pass
-        # Find a clearer end: the next "    Name package/..." session or "Audio playback"
         for j in range(i + 1, len(lines)):
             if lines[j].startswith('Audio playback'):
                 end = j
@@ -194,7 +177,7 @@ def parse_media_session(media_session: str, current_package: str) -> Optional[di
         position = 0
         duration = 0
         for k in range(i, end):
-            if 'state=PlaybackState' in lines[k] or 'state=PlaybackState {' in lines[k]:
+            if 'state=PlaybackState' in lines[k]:
                 sm = re.search(r'state=(\d+)', lines[k])
                 if sm:
                     sc = int(sm.group(1))
