@@ -7,6 +7,7 @@ import { FONT } from '@/components/start/StartUI';
 import type { Room } from './roomsApi';
 import { badge, loadRooms, roomOnline } from './roomsApi';
 import { PLAYBACK_STARTED, stopRoom } from '@/services/playbackApi';
+import { W50 } from '@/theme/tokens';
 
 export type PlayChoice = { mode: 'none' } | { mode: 'auto'; room: Room } | { mode: 'pick'; rooms: Room[]; preselect: string };
 
@@ -19,7 +20,6 @@ export function choosePlayRoom(rooms: Room[] | null | undefined, defaultId?: str
   return { mode: 'pick', rooms: usable, preselect: def.id };
 }
 
-const W50 = 'rgba(255,255,255,0.5)';
 const W95 = 'rgba(255,255,255,0.95)';
 const ACCENT = '#3b82f6';
 const GREEN = '#22c55e';

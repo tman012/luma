@@ -9,6 +9,7 @@ import type { LibPath } from './libraryPathsApi';
 import { showLabel, type Show } from './tvLibraryApi';
 import { ADD_MONITOR, addShow, findShows, loadProfiles, seasonsText, type FindResult, type MonitorOption, type Profile } from './tvCalendarApi';
 import { Select } from './TvEdit';
+import { W50, W70 } from '@/theme/tokens';
 
 /** Designer: the search dropdown and the Add path picker share one surface. */
 export const TV_POPOVER_SURFACE: React.CSSProperties = {
@@ -19,8 +20,6 @@ export const TV_POPOVER_SURFACE: React.CSSProperties = {
 export const SEARCH_DEBOUNCE_MS = 250;
 export const SEARCH_MIN = 2;
 export const ADD_FAILED = "Couldn't add show";
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 
 type AddState = { busy?: boolean; error?: boolean; series_id?: number };

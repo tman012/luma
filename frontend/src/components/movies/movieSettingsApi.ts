@@ -1,5 +1,6 @@
 /** v200 Settings > Movies: /api/settings/movies (movies.db; owner only). */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
+import { SAVE_FAILED } from '@/utils/messages';
 
 export interface MovieQuality { id: string; name: string }
 export interface MovieProfile {
@@ -16,22 +17,15 @@ export interface MovieSettings {
 export type R<T> = { ok: true; data: T } | { ok: false; error: string };
 
 export const URL = '/api/settings/movies';
-const FAILED = "Couldn't save";
 
 async function call<T>(url: string, init?: RequestInit): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data: data as T } : { ok: false, error: FAILED };
-  } catch {
-    return { ok: false, error: FAILED };
-  }
+  const { ok, data } = await requestJson<T>(url, init);
+  return ok ? { ok: true, data } : { ok: false, error: SAVE_FAILED };
 }
-const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const loadMovieSettings = () => call<MovieSettings>(URL);
 export const saveMovieSettings = (body: Partial<Pick<MovieSettings, 'monitoring' | 'preferred_groups' | 'picker_profiles' | 'availability'>> & { trackers?: { id: number; enabled: boolean }[] }) =>
-  call<MovieSettings>(URL, json('PUT', body));
+  call<MovieSettings>(URL, jsonInit('PUT', body));
 export const saveMovieProfile = (p: Omit<MovieProfile, 'id'>, id?: number) =>
-  call<MovieProfile>(id == null ? `${URL}/profiles` : `${URL}/profiles/${id}`, json(id == null ? 'POST' : 'PUT', p));
+  call<MovieProfile>(id == null ? `${URL}/profiles` : `${URL}/profiles/${id}`, jsonInit(id == null ? 'POST' : 'PUT', p));
 export const deleteMovieProfile = (id: number) => call<{ ok: boolean }>(`${URL}/profiles/${id}`, { method: 'DELETE' });

@@ -8,23 +8,20 @@ import { FONT } from '@/components/start/StartUI';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import {
   openResult, resultIds, warmResult, warmResults, resultWarmKey,
-  performSearch, SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
+  SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
   type SearchMovie, type SearchPerson, type SearchResults,
 } from '@/services/searchApi';
 import { sizedPlexImg } from '@/utils/image';
 import { SearchIcon } from './MinimalSearchHost';
 import { wordMatchRatio, MIN_MATCH_RATIO } from './KioskSearch';
-import { MOTION } from '@/theme/motion';
+import { MOTION, reducedMotion } from '@/theme/motion';
+import { MIN_QUERY, useTitleSearch } from './useTitleSearch';
 
 export type Chip = 'all' | 'movies' | 'tv' | 'people';
 const CHIPS: { id: Chip; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'movies', label: 'Movies' }, { id: 'tv', label: 'TV' }, { id: 'people', label: 'People' },
 ];
-export const MIN_QUERY = 2;
-export const DEBOUNCE_MS = 300;
-export const SKELETON_DELAY_MS = 150;
 export const CLOSE_MS = MOTION.dur.fast;
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export type Row =
   | { kind: 'media'; item: SearchMovie; owned: boolean }
@@ -91,8 +88,6 @@ export function isControl(t: EventTarget | null): boolean {
   return !!el?.closest?.('button, a[href], select, textarea, [role="button"], [role="tab"], [role="checkbox"]');
 }
 
-type Phase = 'idle' | 'loading' | 'done' | 'error';
-
 export function HomeSearchPalette() {
   const { openMovie, openTv } = useModalHost();
   const [open, setOpen] = useState(false);
@@ -100,11 +95,7 @@ export function HomeSearchPalette() {
   // A result's popup is open over the palette: the palette drops under it (z 90 < the desktop popup's 100) and stays;
   // closing the popup brings it back with the same results, focus on the chosen row (MOTION.md §3).
   const [handoff, setHandoff] = useState(false);
-  const [query, setQuery] = useState('');
   const [chip, setChip] = useState<Chip>('all');
-  const [res, setRes] = useState<SearchResults | null>(null);
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [skeleton, setSkeleton] = useState(false);
   const [hi, setHi] = useState(0);
   const [expanded, setExpanded] = useState(false);
   // Tester: toggling Find More unmounts the pressed button; focus moves to the button that replaces it.
@@ -120,39 +111,11 @@ export function HomeSearchPalette() {
   const returnTo = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const debRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const skelRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastQ = useRef('');
-  const chipRef = useRef<Chip>('all');
-  chipRef.current = chip;
-
-  const run = useCallback(async (q: string) => {
-    abortRef.current?.abort();
-    if (skelRef.current) clearTimeout(skelRef.current);
-    lastQ.current = q;
-    if (q.length < MIN_QUERY) { setPhase('idle'); setRes(null); setSkeleton(false); return; }
-    const ctl = new AbortController();
-    abortRef.current = ctl;
-    setPhase('loading');
-    setSkeleton(false);
-    skelRef.current = setTimeout(() => setSkeleton(true), SKELETON_DELAY_MS);
-    try {
-      const r = await performSearch(q, ctl.signal);
-      if (ctl.signal.aborted) return;
-      setRes(r); setHi(0); setExpanded(autoExpand(r, chipRef.current)); setPhase(r.failed ? 'error' : 'done');
-    } catch (e) {
-      if ((e as { name?: string })?.name === 'AbortError' || ctl.signal.aborted) return;
-      setPhase('error');
-    } finally {
-      if (skelRef.current) clearTimeout(skelRef.current);
-      if (!ctl.signal.aborted) setSkeleton(false);
-    }
-  }, []);
+  const { query, res, phase, skeleton, lastQ, type, retry, stop, reset } =
+    useTitleSearch(r => { setHi(0); setExpanded(autoExpand(r, chip)); });
 
   const close = useCallback(() => {
-    abortRef.current?.abort();
-    if (debRef.current) clearTimeout(debRef.current);
+    stop();
     const finish = () => {
       setOpen(false); setClosing(false); setHandoff(false);
       window.dispatchEvent(new CustomEvent('search-palette', { detail: { open: false } }));
@@ -163,20 +126,20 @@ export function HomeSearchPalette() {
     if (reducedMotion()) { finish(); return; }
     setClosing(true);
     window.setTimeout(finish, CLOSE_MS);
-  }, []);
+  }, [stop]);
 
   useEffect(() => {
     const onOpen = () => {
       // v227: on the kiosk Home, R3's own field takes '/' and open-search
       if (document.querySelector('[data-r3-search]')) return;
       returnTo.current = document.activeElement as HTMLElement | null;
-      setClosing(false); setOpen(true); setQuery(''); setRes(null); setPhase('idle'); setChip('all'); setHi(0);
+      setClosing(false); setOpen(true); reset(); setChip('all'); setHi(0);
       window.dispatchEvent(new CustomEvent('search-palette', { detail: { open: true } }));
       setTimeout(() => inputRef.current?.focus(), 0);
     };
     window.addEventListener('open-search', onOpen);
     return () => window.removeEventListener('open-search', onOpen);
-  }, []);
+  }, [reset]);
 
   const groups = useMemo(() => buildGroups(res, chip, lastQ.current, expanded), [res, chip, expanded]);
   const moreCount = useMemo(() => unownedRows(res, chip, lastQ.current).length, [res, chip]);
@@ -242,11 +205,7 @@ export function HomeSearchPalette() {
             aria-expanded={rows.length > 0} aria-controls="lsp-list" aria-autocomplete="list"
             aria-activedescendant={rows.length && phase === 'done' ? `lsp-row-${hi}` : undefined}
             autoComplete="off" spellCheck={false} data-testid="search-input"
-            onChange={e => {
-              const v = e.target.value; setQuery(v);
-              if (debRef.current) clearTimeout(debRef.current);
-              debRef.current = setTimeout(() => void run(v.trim()), DEBOUNCE_MS);
-            }} />
+            onChange={e => type(e.target.value)} />
         </div>
         {showChips && (
           <div className="lsp-chips" role="tablist">
@@ -272,7 +231,7 @@ export function HomeSearchPalette() {
         {phase === 'error' && (
           <div className="lsp-error" data-testid="search-error">
             <div className="lsp-error-t">{SEARCH_FAILED_TEXT}</div>
-            <button type="button" className="lsp-retry" onClick={() => void run(lastQ.current)}>Try again</button>
+            <button type="button" className="lsp-retry" onClick={retry}>Try again</button>
           </div>
         )}
         {phase === 'done' && (rows.length > 0 || moreCount > 0) && (

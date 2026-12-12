@@ -16,7 +16,7 @@ import { CLOSE_SYMBOL, SYMBOL_VIEWBOX } from '@/assets/desktop-nav/symbols';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import {
   openResult, resultIds, warmResult, warmResults, resultWarmKey,
-  performSearch, SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
+  SEARCH_FAILED_TEXT, getPosterUrl, getProfileUrl, getTitle, getYear, emptySearchText,
   type SearchMovie, type SearchPerson, type SearchResults,
 } from '@/services/searchApi';
 import { sizedPlexImg } from '@/utils/image';
@@ -27,10 +27,9 @@ import { addShow, loadProfiles, type MonitorOption } from '@/components/library/
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { WatchlistAddSheet } from '@/components/movies/WatchlistAddSheet';
 import { NoticeToast } from '@/components/start/SetupToast';
-import { DEBOUNCE_MS, MIN_QUERY, SKELETON_DELAY_MS } from './HomeSearchPalette';
+import { MIN_QUERY, useTitleSearch } from './useTitleSearch';
 import { rankTitles } from '@/services/searchRank';
 
-type Phase = 'idle' | 'loading' | 'done' | 'error';
 
 export type R3View = {
   top: SearchMovie | null;
@@ -105,44 +104,9 @@ export function HomeSearchR3() {
     if (out.ok) { setTv(p => p && { ...p, ids: new Set([...p.ids, id]) }); setTvAdd(null); } else setNotice(n => n + 1);
   };
   const [notice, setNotice] = useState(0);
-  const [query, setQuery] = useState('');
-  const [res, setRes] = useState<SearchResults | null>(null);
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [skeleton, setSkeleton] = useState(false);
+  const { query, res, phase, skeleton, lastQ, type, retry, stop, reset } = useTitleSearch();
   const inputRef = useRef<HTMLInputElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const debRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const skelRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastQ = useRef('');
-
-  const run = useCallback(async (q: string) => {
-    abortRef.current?.abort();
-    if (skelRef.current) clearTimeout(skelRef.current);
-    lastQ.current = q;
-    if (q.length < MIN_QUERY) { setPhase('idle'); setRes(null); setSkeleton(false); return; }
-    const ctl = new AbortController();
-    abortRef.current = ctl;
-    setPhase('loading');
-    setSkeleton(false);
-    skelRef.current = setTimeout(() => setSkeleton(true), SKELETON_DELAY_MS);
-    try {
-      const r = await performSearch(q, ctl.signal);
-      if (ctl.signal.aborted) return;
-      setRes(r); setPhase(r.failed ? 'error' : 'done');
-    } catch (e) {
-      if ((e as { name?: string })?.name === 'AbortError' || ctl.signal.aborted) return;
-      setPhase('error');
-    } finally {
-      if (skelRef.current) clearTimeout(skelRef.current);
-      if (!ctl.signal.aborted) setSkeleton(false);
-    }
-  }, []);
-
-  const clear = useCallback(() => {
-    abortRef.current?.abort();
-    if (debRef.current) clearTimeout(debRef.current);
-    setQuery(''); setRes(null); setPhase('idle'); lastQ.current = '';
-  }, []);
+  const clear = useCallback(() => { stop(); reset(); }, [stop, reset]);
 
   const searching = query.trim().length >= MIN_QUERY;
   // The modal is closed until Search opens it (or while a query is typed).
@@ -162,7 +126,7 @@ export function HomeSearchR3() {
     window.addEventListener('open-search', openModal);
     return () => window.removeEventListener('open-search', openModal);
   }, [openModal]);
-  useEffect(() => () => { abortRef.current?.abort(); if (debRef.current) clearTimeout(debRef.current); }, []);
+  useEffect(() => stop, [stop]);
 
   // The add sheets (watchlist profile, TV path) sit over the modal and take Escape first.
   const overSheet = useRef(false);
@@ -267,11 +231,7 @@ export function HomeSearchR3() {
               <span className="r3-icon"><H2SearchIcon /></span>
               <input ref={inputRef} className="r3-input" data-testid="search-input" type="search" placeholder="Search movies and shows" aria-label="Search"
                 value={query} autoComplete="off" spellCheck={false} onKeyDown={onKey}
-                onChange={e => {
-                  const v = e.target.value; setQuery(v);
-                  if (debRef.current) clearTimeout(debRef.current);
-                  debRef.current = setTimeout(() => void run(v.trim()), DEBOUNCE_MS);
-                }} />
+                onChange={e => type(e.target.value)} />
             </label>
             <button type="button" className="r3-close" data-testid="search-close" aria-label="Close" onClick={() => closeModal()}>
               <svg width={22} height={22} viewBox={SYMBOL_VIEWBOX} fill="currentColor" aria-hidden="true" focusable="false"><path d={CLOSE_SYMBOL} /></svg>
@@ -289,7 +249,7 @@ export function HomeSearchR3() {
               {phase === 'error' && (
                 <div className="r3-empty" data-testid="search-error">
                   <div>{SEARCH_FAILED_TEXT}</div>
-                  <button type="button" className="r3-btn r3-primary" style={{ marginTop: 16 }} onClick={() => void run(lastQ.current)}>Try again</button>
+                  <button type="button" className="r3-btn r3-primary" style={{ marginTop: 16 }} onClick={retry}>Try again</button>
                 </div>
               )}
               {phase === 'done' && !nothing && (

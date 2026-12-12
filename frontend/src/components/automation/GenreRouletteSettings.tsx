@@ -10,9 +10,8 @@ import {
   type GrRun, type GrSettings, type GrStatus, type GrView,
 } from './genreRouletteApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
+import { W50, W70 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 const RED = '#fca5a5';
 const ET = 'America/New_York';

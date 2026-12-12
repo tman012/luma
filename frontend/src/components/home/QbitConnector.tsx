@@ -5,28 +5,18 @@
 import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { apiFetch } from '@/apiClient';
+import { requestJson, sendJson } from '@/services/requestJson';
+import { UNREACHABLE } from '@/utils/messages';
 import { FONT } from '@/components/start/StartUI';
 import { T } from '@/theme/tokens';
 import { Switch } from '@/components/trackers/trackersUi';
 
 export const QBIT_API = '/api/settings/connectors/qbittorrent';
-export const QBIT_UNREACHABLE = "Couldn't reach Luma";
 
 export interface QbitView { url: string; username: string; category: string; password: { set: boolean }; add_paused?: boolean }
 type Fields = Partial<Record<'url' | 'username' | 'password' | 'category', string>>;
 interface Answer { ok?: boolean; message?: string; version?: string; error?: string; fields?: Fields }
 
-async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  try {
-    const res = await apiFetch(url, init);
-    return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
-  } catch {
-    return { ok: false, status: 0, data: { error: QBIT_UNREACHABLE } as T };
-  }
-}
-const send = <T,>(url: string, method: string, body: unknown) =>
-  call<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** Normalized for the "changed" check: trimmed, no trailing slash. */
 const normUrl = (u: string) => u.trim().replace(/\/+$/, '');
@@ -45,7 +35,7 @@ export function QbitConnector({ onSaved, bare = false }: { onSaved: (text: strin
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    call<QbitView>(QBIT_API).then(r => {
+    requestJson<QbitView>(QBIT_API).then(r => {
       if (!alive) return;
       if (r.ok && r.data && typeof r.data.url === 'string') setView(withDefaults(r.data)); else setFailed(true);
     });
@@ -101,26 +91,26 @@ function QbitForm({ view, onSaved, bare = false }: {
     if (!url.trim()) { setErrors(e => ({ ...e, url: 'Required' })); return; }
     setTesting(true);
     setResult(null);
-    const r = await send<Answer>(`${QBIT_API}/test`, 'POST', body());
+    const r = await sendJson<Answer>(`${QBIT_API}/test`, 'POST', body());
     if (!alive.current) return;
     setTesting(false);
     if (r.data.fields) setErrors(r.data.fields);
     if (r.ok && r.data.ok) {
       setResult({ ok: true, text: r.data.version ? `Connected (${r.data.version})` : 'Connected' });
     } else {
-      setResult({ ok: false, text: r.data.error || (r.status === 0 ? QBIT_UNREACHABLE : 'Unexpected response') });
+      setResult({ ok: false, text: r.data.error || (r.status === 0 ? UNREACHABLE : 'Unexpected response') });
     }
   };
 
   const save = async () => {
     if (!canSave) { if (!url.trim()) setErrors(e => ({ ...e, url: 'Required' })); return; }
     setSaving(true);
-    const r = await send<QbitView & Answer>(QBIT_API, 'PUT', saveBody());
+    const r = await sendJson<QbitView & Answer>(QBIT_API, 'PUT', saveBody());
     if (!alive.current) return;
     setSaving(false);
     if (r.ok && typeof r.data.url === 'string') { onSaved(r.data); return; }
     if (r.data.fields) setErrors(r.data.fields);
-    else setResult({ ok: false, text: r.data.error || (r.status === 0 ? QBIT_UNREACHABLE : "Couldn't save") });
+    else setResult({ ok: false, text: r.data.error || (r.status === 0 ? UNREACHABLE : "Couldn't save") });
   };
 
   const input = (id: keyof Fields, label: string, value: string, onChange: (e: React.ChangeEvent<HTMLInputElement>) => void,

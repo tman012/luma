@@ -14,6 +14,7 @@ import {
   STATE_COLOR, STATE_HEX, STATE_WORD, addDays, airTime, code, sortDay, episodeState, loadCalendar, setEpisodeMonitored, weekLabel, weekStart,
   type CalEpisode, type CalendarData, type Day, type EpisodeState,
 } from './tvCalendarApi';
+import { W50, W70 } from '@/theme/tokens';
 
 /** v182: Settings > TV opens a card's show on its own series detail page (series id, episode id); without it,
  * the app's TV detail modal (ModalHostContext) as before. */
@@ -52,8 +53,6 @@ export function plainClick(e: { button: number; metaKey: boolean; ctrlKey: boole
 }
 export const REFRESH_RELOAD_MS = 6000;
 export const POLL_MS = 60_000;
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 
 /** The last answer per week (this session): a sheet reopened on a week it has seen renders it on frame 0. */

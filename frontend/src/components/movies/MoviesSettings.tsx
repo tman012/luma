@@ -4,7 +4,6 @@ import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { apiFetch } from '@/apiClient';
-const W70 = 'rgba(255,255,255,0.7)';
 import { Modal, Row, Select, Toggle, SAVE_ERROR, field, glassBtn, primaryBtn, tvEditCss } from '@/components/library/TvEdit';
 import { PreferredGroups } from '@/components/library/TvLibrarySettings';
 import { sectionLabel } from '@/components/library/LibraryPathsSettings';
@@ -13,8 +12,8 @@ import {
   deleteMovieProfile, loadMovieSettings, saveMovieProfile, saveMovieSettings,
   type MovieProfile, type MovieQuality, type MovieSettings,
 } from './movieSettingsApi';
+import { W50, W70 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
 const W95 = 'rgba(255,255,255,0.95)';
 const ACCENT = '#3b82f6';
 const card: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden' };

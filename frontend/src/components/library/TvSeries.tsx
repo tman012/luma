@@ -12,8 +12,8 @@ import { usePhone } from './TvCalendar';
 import { posterUrl } from '@/utils/image';
 import { RATING_ICONS } from '@/utils/ratingIcons';
 import type { Show } from './tvLibraryApi';
+import { W50 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
 const W95 = 'rgba(255,255,255,0.95)';
 const ACCENT = '#3b82f6';
 const RAIL_TOP = 24;

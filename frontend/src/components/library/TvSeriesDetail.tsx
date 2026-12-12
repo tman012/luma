@@ -24,9 +24,8 @@ import {
   setSeasonMonitored, setSeriesMonitored,
   type DetailEpisode, type DetailState, type DetailView, type InteractiveResult, type Release, type SearchTarget,
 } from './tvCalendarApi';
+import { W50, W70 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 const RED = '#ef4444';
 const LINE = '1px solid rgba(255,255,255,0.06)';

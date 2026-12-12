@@ -1,6 +1,6 @@
 /** v260 Settings > Automation > Downloads guard: /api/settings/automation/downloads-guard (owner only; enabling or
  * widening needs the signed-in owner) and prod's /api/downloads-guard/* status, trackers, preview and run. */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 
 export type Scope = 'all' | 'luma_only';
 export interface DgSettings {
@@ -43,17 +43,10 @@ export const URL = '/api/settings/automation/downloads-guard';
 export const GUARD = '/api/downloads-guard';
 
 async function call<T>(url: string, init?: RequestInit): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) return { ok: true, data: data as T };
-    const d = data as { errors?: Record<string, string>; error?: string; sign_in?: boolean };
-    return { ok: false, status: res.status, signIn: res.status === 401, error: d.error, errors: d.errors };
-  } catch {
-    return { ok: false, status: 0 };
-  }
+  const { ok, status, data } = await requestJson<{ errors?: Record<string, string>; error?: string }>(url, init);
+  if (ok) return { ok: true, data: data as T };
+  return status === 0 ? { ok: false, status } : { ok: false, status, signIn: status === 401, error: data.error, errors: data.errors };
 }
-const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Raw : null);
@@ -120,7 +113,7 @@ export function normalizeDgStatus(raw: unknown): { status: DgStatus | null; log:
 }
 
 export const loadDg = () => call<unknown>(URL);
-export const saveDg = (patch: Partial<DgSettings>) => call<unknown>(URL, json('PUT', patch));
+export const saveDg = (patch: Partial<DgSettings>) => call<unknown>(URL, jsonInit('PUT', patch));
 export const loadDgStatus = () => call<unknown>(`${GUARD}/status`);
 /** v264: the tracker summary null-safe (an answer of {} reads as unavailable with no trackers). */
 export const loadDgTrackers = async (): Promise<R<DgTrackerSummary>> => {
@@ -130,6 +123,6 @@ export const loadDgTrackers = async (): Promise<R<DgTrackerSummary>> => {
   return { ok: true, data: { available: d.available === true, trackers: arr<DgTrackerSummary['trackers'][number]>(d.trackers) } };
 };
 export const previewDg = () => call<DgPreview>(`${GUARD}/preview`);
-export const runDg = () => call<{ started: boolean }>(`${GUARD}/run`, json('POST', { dry_run: false }));
-export const keepDg = (hashes: string[]) => call<{ protected_hashes: string[] }>(`${GUARD}/keep`, json('POST', { hashes }));
-export const unkeepDg = (hashes: string[]) => call<{ protected_hashes: string[] }>(`${GUARD}/unkeep`, json('POST', { hashes }));
+export const runDg = () => call<{ started: boolean }>(`${GUARD}/run`, jsonInit('POST', { dry_run: false }));
+export const keepDg = (hashes: string[]) => call<{ protected_hashes: string[] }>(`${GUARD}/keep`, jsonInit('POST', { hashes }));
+export const unkeepDg = (hashes: string[]) => call<{ protected_hashes: string[] }>(`${GUARD}/unkeep`, jsonInit('POST', { hashes }));

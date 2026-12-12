@@ -1,4 +1,4 @@
-import { apiFetch } from '../apiClient';
+import { jsonInit, requestJson } from '@/services/requestJson';
 /**
  * StartPage — first-run setup for a fresh install.
  *
@@ -23,20 +23,11 @@ import {
 type Step = 'loading' | 'welcome' | 'servers' | 'connecting' | 'password' | 'skip' | 'ready';
 interface Server { machine_id: string; name: string }
 
-async function api<T = Record<string, unknown>>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  try {
-    const res = await apiFetch(url, { credentials: 'same-origin', ...init });
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data: data as T };
-  } catch {
-    return { ok: false, status: 0, data: { error: "Couldn't reach Luma" } as T };
-  }
-}
+const api = <T = Record<string, unknown>>(url: string, init?: RequestInit) =>
+  requestJson<T>(url, { credentials: 'same-origin', ...init });
 
-const sendJson = (url: string, body?: unknown, method = 'POST') =>
-  api<{ error?: string; restart?: boolean; restarting?: boolean; auth_url?: string; server?: string }>(url, {
-    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
-  });
+const sendJson = (url: string, body?: unknown) =>
+  api<{ error?: string; restart?: boolean; restarting?: boolean; auth_url?: string; server?: string }>(url, jsonInit('POST', body ?? {}));
 
 export function StartPage() {
   const { refreshUser, authenticated, startInProgress, loading } = useAuth();

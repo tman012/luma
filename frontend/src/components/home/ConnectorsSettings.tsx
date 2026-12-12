@@ -7,7 +7,7 @@
 import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiFetch } from '@/apiClient';
+import { requestJson, sendJson } from '@/services/requestJson';
 import { FONT } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { NoticeToast } from '@/components/start/SetupToast';
@@ -22,16 +22,6 @@ interface View { tmdb: Masked; omdb?: Masked; trakt?: Masked; tvdb?: Masked }
 type Id = 'tmdb' | 'omdb' | 'trakt' | 'tvdb';
 const MASK = '********';
 
-async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; data: T }> {
-  try {
-    const res = await apiFetch(url, init);
-    return { ok: res.ok, data: (await res.json().catch(() => ({}))) as T };
-  } catch {
-    return { ok: false, data: { error: "Couldn't reach Luma" } as T };
-  }
-}
-const send = <T,>(url: string, method: string, body: unknown) =>
-  call<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 const GROUPS: { id: Id; title: string; field: string; body: string; removeTitle: string; pin?: boolean }[] = [
   { id: 'tmdb', title: 'TMDB', field: 'API key', body: 'api_key', removeTitle: 'Remove TMDB API key?' },
@@ -85,10 +75,10 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     const [k, p, q, h] = await Promise.all([
-      call<View>('/api/settings/connectors'),
-      call<{ connected?: boolean; server?: string }>('/api/settings/plex'),
-      call<{ url?: string; password?: { set: boolean } }>('/api/settings/connectors/qbittorrent'),
-      call<{ url?: string; access_token?: { set: boolean } }>('/api/settings/connectors/homeassistant'),
+      requestJson<View>('/api/settings/connectors'),
+      requestJson<{ connected?: boolean; server?: string }>('/api/settings/plex'),
+      requestJson<{ url?: string; password?: { set: boolean } }>('/api/settings/connectors/qbittorrent'),
+      requestJson<{ url?: string; access_token?: { set: boolean } }>('/api/settings/connectors/homeassistant'),
     ]);
     if (k.ok) setView(k.data); else setFailed(true);
     if (p.ok) setPlex({ on: !!p.data.connected, sub: p.data.connected ? (p.data.server || '') : '' });
@@ -223,7 +213,7 @@ function ConnectorGroup({ group, masked, onSaved, bare = false }: {
 
   const test = async () => {
     setTesting(true);
-    const r = await send<{ ok?: boolean; message?: string; error?: string }>(
+    const r = await sendJson<{ ok?: boolean; message?: string; error?: string }>(
       `/api/settings/connectors/${id}/test`, 'POST', { ...(trimmed ? { [group.body]: trimmed } : {}), ...pinBody });
     setTesting(false);
     setResult(r.data.ok ? { ok: true, text: 'Connected' } : { ok: false, text: r.data.error || 'Not connected' });
@@ -233,7 +223,7 @@ function ConnectorGroup({ group, masked, onSaved, bare = false }: {
     setSaving(true);
     if (!value) setResult(null);       // Remove: drop an earlier Connected at once
     const body = value ? { [group.body]: value, ...pinBody } : { [group.body]: '' };
-    const r = await send<View & { error?: string }>(`/api/settings/connectors/${id}`, 'PUT', body);
+    const r = await sendJson<View & { error?: string }>(`/api/settings/connectors/${id}`, 'PUT', body);
     setSaving(false);
     setConfirmRemove(false);
     if (!r.ok) { setResult({ ok: false, text: r.data.error || "Couldn't save" }); return; }

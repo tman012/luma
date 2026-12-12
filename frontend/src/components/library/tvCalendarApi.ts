@@ -2,8 +2,8 @@
  * and the local-date math the Calendar runs on. TMDB gives air dates, not air
  * times, so dates are calendar days ("YYYY-MM-DD") and never shift by zone;
  * "today" is the viewer's local day. Weeks start on Sunday. */
-import { apiFetch } from '@/apiClient';
-import { SAVE_FAILED, UNREACHABLE } from './libraryPathsApi';
+import { requestJson, jsonInit } from '@/services/requestJson';
+import { SAVE_FAILED } from './libraryPathsApi';
 import { TV_URL } from './tvLibraryApi';
 
 export interface CalEpisode {
@@ -44,14 +44,9 @@ export type EpisodeState = 'downloaded' | 'missing' | 'unaired';
 
 type R<T> = { ok: true; data: T } | { ok: false; status: number; error: string };
 async function call<T>(url: string, init: RequestInit | undefined, valid: (d: Record<string, unknown>) => boolean): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({})) as Record<string, unknown> & { error?: string };
-    if (res.ok && valid(data)) return { ok: true, data: data as unknown as T };
-    return { ok: false, status: res.status, error: data.error || SAVE_FAILED };
-  } catch {
-    return { ok: false, status: 0, error: UNREACHABLE };
-  }
+  const { ok, status, data } = await requestJson<Record<string, unknown> & { error?: string }>(url, init);
+  if (ok && valid(data)) return { ok: true, data: data as unknown as T };
+  return { ok: false, status, error: data.error || SAVE_FAILED };
 }
 
 export const loadCalendar = (start: string, days: number) =>
@@ -65,19 +60,16 @@ export const ADD_MONITOR: { id: MonitorOption; label: string }[] = [
   { id: 'first_season', label: 'First season' }, { id: 'last_season', label: 'Last season' }, { id: 'none', label: 'None' },
 ];
 export const addShow = (tmdb_id: number, path_id?: string, opts: { monitor?: MonitorOption; profile_id?: number | null } = {}) =>
-  call<{ ok: true; series_id: number }>(`${TV_URL}/shows`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tmdb_id, ...(path_id ? { path_id } : {}), ...(opts.monitor ? { monitor: opts.monitor } : {}),
-      ...(opts.profile_id != null ? { profile_id: opts.profile_id } : {}) }),
-  }, d => typeof d.series_id === 'number');
+  call<{ ok: true; series_id: number }>(`${TV_URL}/shows`, jsonInit('POST', {
+    tmdb_id, ...(path_id ? { path_id } : {}), ...(opts.monitor ? { monitor: opts.monitor } : {}),
+    ...(opts.profile_id != null ? { profile_id: opts.profile_id } : {}),
+  }), d => typeof d.series_id === 'number');
 /** v158b: Search for an episode or a season (grabs what it picks when grabs are allowed). */
 export interface SearchPick { title: string; quality: string | null; episodes: number[]; grabbed: boolean; error: string | null; reason?: string }
 export interface SearchResult { ok: boolean; wanted: number; searched: number; results: number; picks: SearchPick[];
   grabs_allowed: boolean; error: string | null }
 export const searchShow = (seriesId: number, target: { season: number } | { episode_id: number }) =>
-  call<SearchResult>(`${TV_URL}/shows/${seriesId}/search`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target),
-  }, d => Array.isArray(d.picks));
+  call<SearchResult>(`${TV_URL}/shows/${seriesId}/search`, jsonInit('POST', target), d => Array.isArray(d.picks));
 /** v158c: whether grabs can go out on this instance (the search chips show only then). One ask per page load. */
 let grabsAsk: Promise<boolean> | null = null;
 export const grabsAllowed = (): Promise<boolean> => {
@@ -103,19 +95,18 @@ export function searchOutcome(r: { ok: true; data: SearchResult } | { ok: false;
   if (d.picks.length) return d.picks[0]?.error || 'Not grabbed';
   return 'No releases found';
 }
-const put = (body: unknown): RequestInit => ({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 /** The calendar bookmark: that episode only. */
 export const setEpisodeMonitored = (episodeId: number, monitored: boolean) =>
-  call<SeriesView>(`${TV_URL}/episodes/${episodeId}/monitored`, put({ monitored }), d => typeof d.id === 'number');
+  call<SeriesView>(`${TV_URL}/episodes/${episodeId}/monitored`, jsonInit('PUT', { monitored }), d => typeof d.id === 'number');
 export const setSeasonMonitored = (seriesId: number, season: number, monitored: boolean) =>
-  call<SeriesView>(`${TV_URL}/shows/${seriesId}/seasons/${season}/monitored`, put({ monitored }), d => typeof d.id === 'number');
+  call<SeriesView>(`${TV_URL}/shows/${seriesId}/seasons/${season}/monitored`, jsonInit('PUT', { monitored }), d => typeof d.id === 'number');
 export const setSeriesMonitored = (seriesId: number, monitored: boolean) =>
-  call<SeriesView>(`${TV_URL}/shows/${seriesId}/monitored`, put({ monitored }), d => typeof d.id === 'number');
+  call<SeriesView>(`${TV_URL}/shows/${seriesId}/monitored`, jsonInit('PUT', { monitored }), d => typeof d.id === 'number');
 /** v184: a bookmark turned ON searches what it monitors (aired, no file): started, or more than 25 asks first */
 export type MonitorSearch = { started?: number; confirm?: number };
 export const confirmMonitorSearch = (seriesId: number, season?: number | null) =>
   call<MonitorSearch>(`${TV_URL}/shows/${seriesId}/monitor-search`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(season == null ? { confirm: true } : { season, confirm: true }) },
+    jsonInit('POST', season == null ? { confirm: true } : { season, confirm: true }),
     d => typeof d.started === 'number');
 
 export type AddToTv = { ok: true } | { ok: false; error: string; chooseLibrary: boolean };
@@ -153,13 +144,11 @@ export type SeriesEdit = Partial<Pick<SeriesView, 'monitored' | 'monitor_new_sea
 export const getSeries = (id: number) => call<SeriesView>(`${TV_URL}/shows/${id}`, undefined, d => typeof d.id === 'number');
 export const getSeriesByTmdb = (tmdbId: number) =>
   call<SeriesView>(`${TV_URL}/shows/by-tmdb/${tmdbId}`, undefined, d => typeof d.id === 'number');
-export const saveSeries = (id: number, body: SeriesEdit) => call<SeriesView>(`${TV_URL}/shows/${id}`, put(body), d => typeof d.id === 'number');
+export const saveSeries = (id: number, body: SeriesEdit) => call<SeriesView>(`${TV_URL}/shows/${id}`, jsonInit('PUT', body), d => typeof d.id === 'number');
 export const deleteSeries = (id: number, deleteFiles: boolean) =>
   call<{ ok: true }>(`${TV_URL}/shows/${id}${deleteFiles ? '?delete_files=1' : ''}`, { method: 'DELETE' }, d => d.ok === true);
 export const monitorMissing = (ids: number[]) =>
-  call<{ ok: true; updated: number }>(`${TV_URL}/shows/monitor-missing`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
-  }, d => d.ok === true);
+  call<{ ok: true; updated: number }>(`${TV_URL}/shows/monitor-missing`, jsonInit('POST', { ids }), d => d.ok === true);
 
 /** v181: every Monitor option, in Sonarr's order (the bulk editor). */
 export const MONITOR_OPTIONS: { id: MonitorOption; label: string }[] = [
@@ -173,10 +162,10 @@ export interface BulkChanges {
   profile_id?: number; series_type?: SeriesType; season_folder?: boolean;
 }
 export const bulkEditShows = (ids: number[], changes: BulkChanges) =>
-  call<{ ok: true; updated: number; not_found: number[] }>(`${TV_URL}/shows/bulk`, put({ ids, changes }), d => d.ok === true);
+  call<{ ok: true; updated: number; not_found: number[] }>(`${TV_URL}/shows/bulk`, jsonInit('PUT', { ids, changes }), d => d.ok === true);
 /** v181: monitor or unmonitor the selected episodes of one show (never a search). */
 export const setEpisodesMonitored = (seriesId: number, episodeIds: number[], monitored: boolean) =>
-  call<SeriesView & { updated: number }>(`${TV_URL}/shows/${seriesId}/episodes/monitored`, put({ episode_ids: episodeIds, monitored }),
+  call<SeriesView & { updated: number }>(`${TV_URL}/shows/${seriesId}/episodes/monitored`, jsonInit('PUT', { episode_ids: episodeIds, monitored }),
     d => typeof d.id === 'number');
 
 export interface Quality { id: string; name: string; resolution: string; source: string }
@@ -187,7 +176,7 @@ export const loadProfiles = () =>
   call<{ profiles: Profile[]; qualities: Quality[] }>(`${TV_URL}/profiles`, undefined, d => Array.isArray(d.profiles) && Array.isArray(d.qualities));
 export const saveProfile = (draft: ProfileDraft, id?: number) =>
   call<Profile>(id == null ? `${TV_URL}/profiles` : `${TV_URL}/profiles/${id}`,
-    { method: id == null ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) },
+    jsonInit(id == null ? 'POST' : 'PUT', draft),
     d => typeof d.id === 'number');
 export const deleteProfile = (id: number) =>
   call<{ ok: true }>(`${TV_URL}/profiles/${id}`, { method: 'DELETE' }, d => d.ok === true);
@@ -271,7 +260,7 @@ export interface PopupGrab { tmdb_id: number; season: number; episode?: number |
 export type PopupGrabResult = { ok: true } | { ok: false; error: string };
 export async function popupGrab(body: PopupGrab): Promise<PopupGrabResult> {
   const r = await call<{ ok: boolean; error?: string }>(`${TV_URL}/grab`,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, d => typeof d.ok === 'boolean');
+    jsonInit('POST', body), d => typeof d.ok === 'boolean');
   if (!r.ok) return { ok: false, error: r.error };
   if (r.data.ok) return { ok: true };
   return { ok: false, error: r.data.error || 'Failed to grab release' };
@@ -304,13 +293,10 @@ export interface InteractiveResult { ok: boolean; searched: number; releases: Re
 export type SearchTarget = { season: number } | { episode_id: number };
 /** v182: Interactive search (lists releases with their rejections; grabs nothing). */
 export const interactiveSearch = (seriesId: number, target: SearchTarget) =>
-  call<InteractiveResult>(`${TV_URL}/shows/${seriesId}/interactive`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target),
-  }, d => Array.isArray(d.releases) || typeof d.error === 'string');
+  call<InteractiveResult>(`${TV_URL}/shows/${seriesId}/interactive`, jsonInit('POST', target), d => Array.isArray(d.releases) || typeof d.error === 'string');
 /** v182: grab the release the owner picked (what it covers is worked out on the server). */
 export const grabRelease = (seriesId: number, r: Release) =>
   call<{ ok: boolean; error?: string | null; existing?: boolean; blocked?: boolean; refused?: string | null; grabbed?: boolean; reason?: string }>(
-    `${TV_URL}/shows/${seriesId}/interactive/grab`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ download_url: r.download_url, title: r.title, size: r.size, quality: r.quality ?? undefined, indexer: r.tracker ?? undefined }),
-    }, d => typeof d.ok === 'boolean');
+    `${TV_URL}/shows/${seriesId}/interactive/grab`, jsonInit('POST', {
+      download_url: r.download_url, title: r.title, size: r.size, quality: r.quality ?? undefined, indexer: r.tracker ?? undefined,
+    }), d => typeof d.ok === 'boolean');

@@ -1,7 +1,7 @@
 /** Client for the owner-only tracker API (app/tracker_routes.py).
  * Secrets never come back from the server: a stored one reads as SECRET_MASK,
  * and sending SECRET_MASK (or leaving the key out) keeps it. */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 
 export const SECRET_MASK = '********';
 export const BASE_API = '/api/trackers';
@@ -34,25 +34,16 @@ export interface Result<T> { ok: boolean; status: number; data: T }
 export interface ErrorBody { error?: string; fields?: Record<string, string>; sign_in?: boolean }
 export interface TestBody { ok?: boolean; message?: string; error?: string; fields?: Record<string, string> }
 
-export const UNREACHABLE = "Couldn't reach Luma";
+export { UNREACHABLE } from '@/utils/messages';
 export const SIGN_IN_TO_EDIT = 'Sign in to edit trackers';
 
 /** A 401 that asks for sign-in (expired cookie, no session). Other 401s and
  * 403s mean this user can't use trackers at all. */
 export const needsSignIn = (r: Result<ErrorBody>) => r.status === 401 && !!r.data.sign_in;
 
-async function call<T>(url: string, init?: RequestInit): Promise<Result<T & ErrorBody>> {
-  try {
-    const res = await apiFetch(url, { cache: 'no-store', credentials: 'same-origin', ...init });
-    const data = (await res.json().catch(() => ({}))) as T & ErrorBody;
-    return { ok: res.ok, status: res.status, data: data && typeof data === 'object' ? data : ({} as T & ErrorBody) };
-  } catch {
-    return { ok: false, status: 0, data: { error: UNREACHABLE } as T & ErrorBody };
-  }
-}
-const send = <T,>(url: string, method: string, body?: unknown) => call<T>(url, {
-  method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
-});
+const call = <T,>(url: string, init?: RequestInit): Promise<Result<T & ErrorBody>> =>
+  requestJson<T & ErrorBody>(url, { cache: 'no-store', credentials: 'same-origin', ...init });
+const send = <T,>(url: string, method: string, body?: unknown) => call<T>(url, jsonInit(method, body));
 
 export const fetchTypes = () => call<{ types: TrackerType[] }>(`${BASE_API}/types`);
 export const fetchTrackers = () => call<{ trackers: Tracker[] }>(BASE_API);

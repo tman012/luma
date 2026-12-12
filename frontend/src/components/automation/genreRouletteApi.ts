@@ -1,5 +1,5 @@
 /** v252 Settings > Automation > Genre Roulette: /api/settings/automation/genre-roulette (automation.db; owner only). */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 
 export interface GrSettings {
   enabled: boolean; dry_run: boolean; time: string; days: 'daily' | 'weekdays' | 'weekends'; movies_per_night: number;
@@ -34,18 +34,13 @@ export interface GrLive { status: GrStatus; history: GrRun[]; preview: GrPreview
 export type R<T> = { ok: true; data: T } | { ok: false; status: number; errors?: Record<string, string> };
 export const URL = '/api/settings/automation/genre-roulette';
 
+/** The automation settings' requests: the body, or the HTTP status and the fields the server refused. */
 export async function call<T>(url: string, init?: RequestInit): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data: data as T } : { ok: false, status: res.status, errors: (data as { errors?: Record<string, string> }).errors };
-  } catch {
-    return { ok: false, status: 0 };
-  }
+  const { ok, status, data } = await requestJson<{ errors?: Record<string, string> }>(url, init);
+  return ok ? { ok: true, data: data as T } : { ok: false, status, errors: data.errors };
 }
-export const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const loadGr = () => call<GrView>(URL);
-export const saveGr = (patch: Partial<GrSettings>) => call<GrView>(URL, json('PUT', patch));
+export const saveGr = (patch: Partial<GrSettings>) => call<GrView>(URL, jsonInit('PUT', patch));
 export const loadGrLive = () => call<GrLive>(`${URL}/status`);
 export const runGr = () => call<{ ok: boolean }>(`${URL}/run`, { method: 'POST' });

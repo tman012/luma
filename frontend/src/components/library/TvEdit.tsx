@@ -9,10 +9,9 @@ import {
   cutoffLabel, deleteProfile, deleteSeries, getSeries, loadProfiles, saveProfile, saveSeries,
   type Profile, type ProfileDraft, type Quality, type QualityItem, type SeriesEdit, type SeriesType, type SeriesView,
 } from './tvCalendarApi';
+import { W50, W70 } from '@/theme/tokens';
 
 const W30 = 'rgba(255,255,255,0.3)';
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 const ACCENT = '#3b82f6';
 const RED = '#ef4444';

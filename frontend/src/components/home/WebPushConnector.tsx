@@ -5,7 +5,7 @@
 import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { apiFetch } from '@/apiClient';
+import { requestJson, sendJson } from '@/services/requestJson';
 import { FONT } from '@/components/start/StartUI';
 import { T } from '@/theme/tokens';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
@@ -14,16 +14,6 @@ const API = '/api/settings/connectors/webpush';
 
 type View = { enabled: boolean };
 
-async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  try {
-    const res = await apiFetch(url, init);
-    return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
-  } catch {
-    return { ok: false, status: 0, data: { error: "Couldn't reach Luma" } as T };
-  }
-}
-const send = <T,>(url: string, method: string, body: unknown) =>
-  call<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export function WebPushConnector({ onSaved }: { onSaved: (text: string) => void }) {
   const [view, setView] = useState<View | null>(null);
@@ -31,7 +21,7 @@ export function WebPushConnector({ onSaved }: { onSaved: (text: string) => void 
   useEffect(() => {
     let alive = true;
     (async () => {
-      const r = await call<View>(API);
+      const r = await requestJson<View>(API);
       if (!alive) return;
       if (r.ok) setView({ enabled: !!r.data.enabled }); else setFailed(true);
     })();
@@ -66,7 +56,7 @@ function WebPushForm({ view, onSaved }: { view: View; onSaved: (v: View) => void
     setEnabled(on);
     setSaving(true);
     setResult(null);
-    const r = await send<View & { error?: string }>(API, 'PUT', { enabled: on });
+    const r = await sendJson<View & { error?: string }>(API, 'PUT', { enabled: on });
     if (!alive.current) return;
     setSaving(false);
     if (r.ok && typeof r.data.enabled === 'boolean') { setEnabled(r.data.enabled); onSaved({ enabled: r.data.enabled }); return; }
@@ -77,7 +67,7 @@ function WebPushForm({ view, onSaved }: { view: View; onSaved: (v: View) => void
   const test = async () => {
     setTesting(true);
     setResult(null);
-    const r = await send<{ ok?: boolean; message?: string; error?: string }>(`${API}/test`, 'POST', {});
+    const r = await sendJson<{ ok?: boolean; message?: string; error?: string }>(`${API}/test`, 'POST', {});
     if (!alive.current) return;
     setTesting(false);
     setResult(r.data.ok

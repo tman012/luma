@@ -1,6 +1,6 @@
 /** Settings > Library paths API (owner only). */
-import { apiFetch } from '@/apiClient';
-import { SAVE_FAILED } from '@/utils/messages';
+import { requestJson, jsonInit } from '@/services/requestJson';
+import { SAVE_FAILED, UNREACHABLE } from '@/utils/messages';
 
 export const LP_URL = '/api/settings/library-paths';
 export const RULES_URL = '/api/settings/library-rules';
@@ -38,8 +38,7 @@ export interface LibraryView {
 export type Errors = Record<string, string>;
 export type Result = { ok: true; view: LibraryView } | { ok: false; errors: Errors; error: string };
 
-export const UNREACHABLE = "Couldn't reach Luma";
-export { SAVE_FAILED };
+export { SAVE_FAILED, UNREACHABLE };
 
 export const RESOLUTIONS: { id: string; label: string }[] = [
   { id: '2160p', label: '2160p' }, { id: '1080p', label: '1080p' }, { id: '720p', label: '720p' }, { id: 'sd', label: 'SD' },
@@ -49,17 +48,11 @@ export const SOURCES: { id: string; label: string }[] = [
 ];
 
 async function call(url: string, init?: RequestInit): Promise<Result> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({})) as Partial<LibraryView> & { errors?: Errors; error?: string };
-    if (res.ok && Array.isArray(data.paths)) return { ok: true, view: data as LibraryView };
-    return { ok: false, errors: data.errors || {}, error: data.error || SAVE_FAILED };
-  } catch {
-    return { ok: false, errors: {}, error: UNREACHABLE };
-  }
+  const { ok, data } = await requestJson<Partial<LibraryView> & { errors?: Errors; error?: string }>(url, init);
+  if (ok && Array.isArray(data.paths)) return { ok: true, view: data as LibraryView };
+  return { ok: false, errors: data.errors || {}, error: data.error || SAVE_FAILED };
 }
-const send = (url: string, method: string, body?: unknown) =>
-  call(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+const send = (url: string, method: string, body?: unknown) => call(url, jsonInit(method, body));
 
 export const loadLibrary = () => call(LP_URL);
 export const addPath = (name: string, path: string) => send(LP_URL, 'POST', { name, path });
@@ -90,12 +83,8 @@ export type Browse = { ok: true; path: string | null; parent: string | null; dir
 
 /** Folders for the picker: no path lists the allowed roots. */
 export async function browseFolders(path: string | null): Promise<Browse> {
-  try {
-    const res = await apiFetch(path ? `${BROWSE_URL}?path=${encodeURIComponent(path)}` : BROWSE_URL);
-    const data = await res.json().catch(() => ({})) as { path?: string | null; parent?: string | null; dirs?: Folder[]; error?: string };
-    if (res.ok && Array.isArray(data.dirs)) return { ok: true, path: data.path ?? null, parent: data.parent ?? null, dirs: data.dirs };
-    return { ok: false, error: data.error || SAVE_FAILED };
-  } catch {
-    return { ok: false, error: UNREACHABLE };
-  }
+  const { ok, data } = await requestJson<{ path?: string | null; parent?: string | null; dirs?: Folder[]; error?: string }>(
+    path ? `${BROWSE_URL}?path=${encodeURIComponent(path)}` : BROWSE_URL);
+  if (ok && Array.isArray(data.dirs)) return { ok: true, path: data.path ?? null, parent: data.parent ?? null, dirs: data.dirs };
+  return { ok: false, error: data.error || SAVE_FAILED };
 }

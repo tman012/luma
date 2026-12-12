@@ -1,5 +1,5 @@
 /** Per-section tracker lists (owner only). */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 import { SAVE_FAILED } from '@/utils/messages';
 
 export type Section = 'tv' | 'movies';
@@ -14,23 +14,15 @@ export type TrackersResult = { ok: true; trackers: SectionTracker[] } | { ok: fa
 export const sectionTrackersUrl = (section: Section) => `/api/settings/sections/${section}/trackers`;
 
 async function call(url: string, init?: RequestInit): Promise<TrackersResult> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({})) as { trackers?: SectionTracker[]; error?: string };
-    if (res.ok && Array.isArray(data.trackers)) return { ok: true, trackers: data.trackers };
-    return { ok: false, error: data.error || SAVE_FAILED };
-  } catch {
-    return { ok: false, error: SAVE_FAILED };
-  }
+  const { ok, status, data } = await requestJson<{ trackers?: SectionTracker[]; error?: string }>(url, init);
+  if (ok && Array.isArray(data.trackers)) return { ok: true, trackers: data.trackers };
+  return { ok: false, error: (status !== 0 && data.error) || SAVE_FAILED };
 }
 
 export const loadSectionTrackers = (section: Section) => call(sectionTrackersUrl(section));
 
 export const saveSectionTrackers = (section: Section, trackers: SectionTracker[]) =>
-  call(sectionTrackersUrl(section), {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ trackers: trackers.map(t => ({ id: t.id, enabled: t.enabled })) }),
-  });
+  call(sectionTrackersUrl(section), jsonInit('PUT', { trackers: trackers.map(t => ({ id: t.id, enabled: t.enabled })) }));
 
 /** Why a tracker switched on here still isn't searched, if it isn't. */
 export function blockedReason(t: SectionTracker, section: Section): string {

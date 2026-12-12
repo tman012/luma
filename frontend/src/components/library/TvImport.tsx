@@ -5,7 +5,7 @@
  * re-renders while an import runs. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { T, NAVY_GLASS_POPOVER, NAVY_GLASS_BORDER } from '@/theme/tokens';
+import { T, NAVY_GLASS_POPOVER, NAVY_GLASS_BORDER, W50, W70 } from '@/theme/tokens';
 import { FONT } from '@/components/start/StartUI';
 import { ChevronIcon } from '@/components/nav/AppNav';
 import { posterUrl } from '@/utils/image';
@@ -23,8 +23,6 @@ export const GREEN = '#22c55e';
 export const AMBER = '#f59e0b';
 export const RED = '#ef4444';
 const GLASS_10 = 'rgba(255,255,255,0.10)';
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 
 export const importCss = `

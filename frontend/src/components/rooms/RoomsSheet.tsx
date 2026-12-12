@@ -3,7 +3,7 @@ import { SimpleSheet } from '@/components/layout/SimpleSheet';
 import { MOTION, SURFACE_FADE } from '@/theme/motion';
 import { useRoomsSessions, type Room, type SessionData } from '@/contexts/RoomsSessionsContext';
 import { useInterpolatedProgress } from '@/hooks/useInterpolatedProgress';
-import { FullScreenRemote } from '@/components/rooms/FullScreenRemote';
+import { FullScreenRemote, formatDuration } from '@/components/rooms/FullScreenRemote';
 import { isLiveTvNoArt, liveTvDisplayTitle, LiveTvGlyph } from '@/components/rooms/liveTvArt';
 import { fetchRooms, type DeviceData } from '@/services/settingsApi';
 import { cn } from '@/utils/cn';
@@ -18,15 +18,6 @@ import { ContentReveal, FadeImg } from '@/components/motion/ContentReveal';
 // ---------------------------------------------------------------------------
 // Helpers (moved from RoomsPage)
 // ---------------------------------------------------------------------------
-
-function formatDuration(ms: number): string {
-  const totalSec = Math.floor(ms / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
 
 function PosterPlaceholder() {
   return (

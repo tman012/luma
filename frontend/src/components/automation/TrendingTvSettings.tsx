@@ -8,9 +8,8 @@ import { ADD_MONITOR, type MonitorOption } from '@/components/library/tvCalendar
 import { Field, LANGUAGES, NumField, Stepper, grCss, stamp, when } from './GenreRouletteSettings';
 import { loadTtv, loadTtvLive, runTtv, saveTtv, type TtvCounts, type TtvEntry, type TtvPatch, type TtvStatus, type TtvView } from './trendingTvApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
+import { W50, W70 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 const RED = '#fca5a5';
 const panel: CSSProperties = { borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box' };

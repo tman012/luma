@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Row, Select, Toggle, field } from './TvEdit';
 import { card, sectionLabel } from './LibraryPathsSettings';
-import { apiFetch } from '@/apiClient';
+import { sendJson } from '@/services/requestJson';
 import { TV_URL } from './tvLibraryApi';
+import { W50 } from '@/theme/tokens';
 
 export type Naming = {
   rename_episodes: boolean; standard: string; daily: string; anime: string; series_folder: string; season_folder: string;
@@ -28,18 +29,8 @@ export const COLONS = [
   { id: 'space_dash_space', label: 'Replace with space dash space' }, { id: 'smart', label: 'Smart replace' },
 ];
 
-const W50 = 'rgba(255,255,255,0.5)';
 const RED = '#f87171';
 const example: React.CSSProperties = { marginTop: 6, fontSize: 13, lineHeight: '18px', color: W50, overflowWrap: 'anywhere' };
-
-async function post(path: string, method: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
-  try {
-    const r = await apiFetch(`${TV_URL}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return { ok: r.ok, data: await r.json().catch(() => ({})) as Record<string, unknown> };
-  } catch {
-    return { ok: false, data: {} };
-  }
-}
 
 export function NamingSettings({ value, onSaved, say }: { value: Naming; onSaved: (n: Naming) => void; say: (m: string) => void }) {
   const [draft, setDraft] = useState<Naming>(value);
@@ -50,7 +41,7 @@ export function NamingSettings({ value, onSaved, say }: { value: Naming; onSaved
   useEffect(() => {
     const n = ++seq.current;
     const t = setTimeout(() => {
-      void post('/naming/preview', 'POST', { naming: draft }).then(r => {
+      void sendJson<Record<string, unknown>>(`${TV_URL}/naming/preview`, 'POST', { naming: draft }).then(r => {
         if (n !== seq.current || !r.ok) return;
         setExamples((r.data.examples || {}) as Examples);
         setErrors((r.data.errors || {}) as Errors);
@@ -60,7 +51,7 @@ export function NamingSettings({ value, onSaved, say }: { value: Naming; onSaved
   }, [draft]);
 
   const save = (part: Partial<Naming>) => {
-    void post('', 'PUT', { naming: part }).then(r => {
+    void sendJson<Record<string, unknown>>(TV_URL, 'PUT', { naming: part }).then(r => {
       const n = (r.data as { naming?: Naming }).naming;
       if (r.ok && n) onSaved(n);
       else if (!r.ok) {

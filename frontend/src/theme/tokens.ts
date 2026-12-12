@@ -22,3 +22,7 @@ export const T = {
 
 export const NAVY_GLASS_POPOVER = 'linear-gradient(var(--color-glass-6), var(--color-glass-6)), rgb(21 16 42 / 0.94)';
 export const NAVY_GLASS_BORDER = '1px solid var(--color-glass-12)';
+
+/** White at 50% and 70%: the settings screens' quieter text. */
+export const W50 = 'rgba(255,255,255,0.5)';
+export const W70 = 'rgba(255,255,255,0.7)';

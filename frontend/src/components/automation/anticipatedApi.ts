@@ -1,5 +1,6 @@
 /** v253 Settings > Automation > Anticipated: /api/settings/automation/anticipated (automation.db; owner only). */
-import { call, json } from './genreRouletteApi';
+import { jsonInit } from '@/services/requestJson';
+import { call } from './genreRouletteApi';
 import type { MonitorOption } from '@/components/library/tvCalendarApi';
 
 export type Kind = 'shows' | 'movies';
@@ -22,6 +23,6 @@ export type AnPatch = Partial<Omit<AnSettings, Kind>> & { shows?: Partial<AnGrou
 
 export const AN_URL = '/api/settings/automation/anticipated';
 export const loadAn = () => call<AnView>(AN_URL);
-export const saveAn = (patch: AnPatch) => call<AnView>(AN_URL, json('PUT', patch));
+export const saveAn = (patch: AnPatch) => call<AnView>(AN_URL, jsonInit('PUT', patch));
 export const loadAnLive = () => call<{ status: AnStatus; history: AnEntry[] }>(`${AN_URL}/status`);
 export const runAn = () => call<{ ok: boolean }>(`${AN_URL}/run`, { method: 'POST' });

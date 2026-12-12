@@ -7,9 +7,8 @@ import { Modal, Select, Toggle, SAVE_ERROR, glassBtn, primaryBtn, tvEditCss } fr
 import { Field, NumField, grCss, stamp, when } from './GenreRouletteSettings';
 import { loadFk, loadFkLive, previewFk, runFk, saveFk, type FkGrab, type FkPreview, type FkResult, type FkSettings, type FkStatus, type FkView } from './remux4kApi';
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
+import { W50, W70 } from '@/theme/tokens';
 
-const W50 = 'rgba(255,255,255,0.5)';
-const W70 = 'rgba(255,255,255,0.7)';
 const W95 = 'rgba(255,255,255,0.95)';
 const RED = '#fca5a5';
 const GREEN = '#4ade80';

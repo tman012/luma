@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { FONT } from '@/components/start/StartUI';
+import { reducedMotion } from '@/theme/motion';
 
 export const SETUP_TOAST_KEY = 'luma-setup-finished';
 export const FADE_IN_MS = 200;
@@ -26,14 +27,6 @@ export function takeSetupJustFinished(): boolean {
   }
 }
 
-export function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  } catch {
-    return false;
-  }
-}
-
 const css = `
 @keyframes lumaToast{
   0%{opacity:0;transform:translate(-50%,-8px)}
@@ -47,7 +40,7 @@ const css = `
 
 export function SetupToast() {
   const [show, setShow] = useState(() => takeSetupJustFinished());
-  const [reduced] = useState(() => prefersReducedMotion());
+  const [reduced] = useState(() => reducedMotion());
 
   useEffect(() => {
     if (!show) return;
@@ -78,7 +71,7 @@ export const SIGNIN_EXPIRED = 'Sign-in expired. Try again.';
 
 /** The same brief top-center glass toast with a line of text; calls onDone when it has faded. */
 export function NoticeToast({ text, onDone }: { text: string; onDone: () => void }) {
-  const [reduced] = useState(() => prefersReducedMotion());
+  const [reduced] = useState(() => reducedMotion());
   useEffect(() => {
     const t = window.setTimeout(onDone, reduced ? FADE_IN_MS + HOLD_MS : TOTAL_MS);
     return () => window.clearTimeout(t);

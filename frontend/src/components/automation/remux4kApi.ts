@@ -1,5 +1,6 @@
 /** v359 Settings > Automation > 4K Remux auto-grab: /api/settings/automation/4k-remux (automation.db; owner only). */
-import { call, json } from './genreRouletteApi';
+import { jsonInit } from '@/services/requestJson';
+import { call } from './genreRouletteApi';
 
 export interface FkSettings { enabled: boolean; min_seeders: number; max_age_hours: number; scan_interval_minutes: number; plex_4k_section_id: number }
 export interface FkRelease {
@@ -23,7 +24,7 @@ export interface FkLive { status: FkStatus; history: FkRun[]; preview: FkPreview
 
 export const FK_URL = '/api/settings/automation/4k-remux';
 export const loadFk = () => call<FkView>(FK_URL);
-export const saveFk = (patch: Partial<FkSettings>) => call<FkView>(FK_URL, json('PUT', patch));
+export const saveFk = (patch: Partial<FkSettings>) => call<FkView>(FK_URL, jsonInit('PUT', patch));
 export const loadFkLive = () => call<FkLive>(`${FK_URL}/status`);
 export const runFk = () => call<{ ok: boolean }>(`${FK_URL}/run`, { method: 'POST' });
 export const previewFk = () => call<{ ok: boolean }>(`${FK_URL}/preview`, { method: 'POST' });

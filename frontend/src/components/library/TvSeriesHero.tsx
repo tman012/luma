@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { tvdbImg } from '@/utils/image';
+import { reducedMotion } from '@/theme/motion';
 
 /** TYPE-series (v325): a long path ends in an ellipsis at this width on desktop */
 export const PATH_MAX_DESK = 360;
@@ -54,10 +55,6 @@ export const SR_ONLY = {
 /** TheTVDB's banner size (v9), the box until the image tells its own ratio */
 export const BANNER_RATIO = 758 / 140;
 export const HERO_FONT = "'Google Sans Flex', " + FONT;
-
-export function reducedMotion(): boolean {
-  try { return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
-}
 
 /** r2 (Designer NO on e799265e): Edit's inset on the banner at phone width (Designer: 9px phone inset) */
 export const EDIT_INSET = 20;

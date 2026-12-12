@@ -1,7 +1,7 @@
 /** v224 Settings > Rooms (Option A): /api/rooms (reads signed in; writes the signed-in owner).
  * v272: create is empty-room only; Pair (POST .../connect) persists the player on success.
  * v299: wake homeassistant + ha_power_entity; wizard uses Connectors HA API when needed. */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 
 export type Wake = 'adb' | 'wol' | 'harmony' | 'homeassistant' | 'none';
 export type RoomPlayer = {
@@ -22,26 +22,19 @@ export const SAVE_FAILED = "Couldn't save";
 const okView = (d: unknown): d is RoomsView => !!d && Array.isArray((d as RoomsView).rooms);
 
 async function call<T>(url: string, init: RequestInit | undefined, valid: (d: unknown) => boolean): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const d = await res.json().catch(() => ({}));
-    if (res.ok && valid(d)) return { ok: true, data: d as T };
-    return { ok: false, status: res.status, errors: (d && d.errors) || { _: SAVE_FAILED } };
-  } catch {
-    return { ok: false, status: 0, errors: { _: SAVE_FAILED } };
-  }
+  const { ok, status, data } = await requestJson<{ errors?: Record<string, string> }>(url, init);
+  if (ok && valid(data)) return { ok: true, data: data as T };
+  return { ok: false, status, errors: data.errors || { _: SAVE_FAILED } };
 }
-const json = (method: string, body?: unknown): RequestInit =>
-  ({ method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
 export const loadRooms = () => call<RoomsView>(ROOMS_URL, undefined, okView);
 export const loadPlayers = () => call<{ players: FoundPlayer[] }>(`${ROOMS_URL}/players`, undefined, d => !!d && Array.isArray((d as { players: unknown }).players));
 /** v272: empty room — name only. */
-export const createRoom = (name: string) => call<RoomsView>(ROOMS_URL, json('POST', { name }), okView);
+export const createRoom = (name: string) => call<RoomsView>(ROOMS_URL, jsonInit('POST', { name }), okView);
 export type RoomPatch = Partial<{ name: string; wake: Wake; host: string; port: number | string; mac: string;
   harmony_hub: string; harmony_activity: string; harmony_volume_device: string; harmony_nav_device: string;
   ha_power_entity: string; default: boolean; icon: string }>;
-export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, json('PUT', patch), okView);
+export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, jsonInit('PUT', patch), okView);
 
 /** v265/v272 Pair: prod's ADB flow. Optional player = Add device (persists only on success). */
 export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect';
@@ -81,26 +74,22 @@ export function pairFailLabel(hint?: string): string {
 
 export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?: number | string,
   pairing?: { pair_port: number; pair_code: string }): Promise<PairResult> {
-  try {
-    const body: Record<string, unknown> = {};
-    if (player) body.player = player;
-    if (port != null && port !== '') body.port = port;
-    if (pairing) { body.pair_port = pairing.pair_port; body.pair_code = pairing.pair_code; }
-    const res = await apiFetch(`${ROOMS_URL}/${encodeURIComponent(id)}/connect`, json('POST', body));
-    const d = await res.json().catch(() => ({}));
-    const state = d.state === 'connected' || d.state === 'unauthorized' ? d.state : 'failed';
-    const stage = d.stage === 'pair' || d.stage === 'connect' ? d.stage : undefined;
-    const out: PairResult = { ok: res.ok && !!d.ok, state, hint: d.hint, detail: d.detail, stage };
-    if (typeof d.switchedTo5555 === 'boolean') out.switchedTo5555 = d.switchedTo5555;
-    if (typeof d.connectPort === 'number') out.connectPort = d.connectPort;
-    if (typeof d.switchReason === 'string') out.switchReason = d.switchReason;
-    if (typeof d.portLost === 'boolean') out.portLost = d.portLost;
-    return out;
-  } catch {
-    return { ok: false, state: 'failed', hint: 'unknown' };
-  }
+  const body: Record<string, unknown> = {};
+  if (player) body.player = player;
+  if (port != null && port !== '') body.port = port;
+  if (pairing) { body.pair_port = pairing.pair_port; body.pair_code = pairing.pair_code; }
+  const { ok, status, data: d } = await requestJson<Partial<PairResult>>(`${ROOMS_URL}/${encodeURIComponent(id)}/connect`, jsonInit('POST', body));
+  if (status === 0) return { ok: false, state: 'failed', hint: 'unknown' };
+  const state = d.state === 'connected' || d.state === 'unauthorized' ? d.state : 'failed';
+  const stage = d.stage === 'pair' || d.stage === 'connect' ? d.stage : undefined;
+  const out: PairResult = { ok: ok && !!d.ok, state, hint: d.hint, detail: d.detail, stage };
+  if (typeof d.switchedTo5555 === 'boolean') out.switchedTo5555 = d.switchedTo5555;
+  if (typeof d.connectPort === 'number') out.connectPort = d.connectPort;
+  if (typeof d.switchReason === 'string') out.switchReason = d.switchReason;
+  if (typeof d.portLost === 'boolean') out.portLost = d.portLost;
+  return out;
 }
-export const removeRoom = (id: string) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, json('DELETE'), okView);
+export const removeRoom = (id: string) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, jsonInit('DELETE'), okView);
 
 export type HaConnectorView = { url: string; access_token: { set: boolean; last4: string } };
 export async function loadHaConnector(): Promise<R<HaConnectorView>> {
@@ -109,7 +98,7 @@ export async function loadHaConnector(): Promise<R<HaConnectorView>> {
 export async function saveHaConnector(url: string, accessToken?: string): Promise<R<HaConnectorView>> {
   const body: Record<string, string> = { url };
   if (accessToken != null && accessToken !== '') body.access_token = accessToken;
-  return call<HaConnectorView>(HA_CONNECTOR_URL, json('PUT', body), d => !!d && typeof (d as HaConnectorView).url === 'string');
+  return call<HaConnectorView>(HA_CONNECTOR_URL, jsonInit('PUT', body), d => !!d && typeof (d as HaConnectorView).url === 'string');
 }
 
 /** A player's two- or three-letter badge, as the A mocks: ATV for Android TV, tv for Apple TV, else the initial. */

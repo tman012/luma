@@ -11,9 +11,9 @@ import {
   getDetail, grabRelease, interactiveSearch, searchOutcome, searchShow, setEpisodeMonitored,
   type DetailView, type InteractiveResult, type Release,
 } from './tvCalendarApi';
+import { W70 } from '@/theme/tokens';
 
 const W95 = 'rgba(255,255,255,0.95)';
-const W70 = 'rgba(255,255,255,0.7)';
 const GLASS = 'rgba(255,255,255,0.06)';
 const LINE = '1px solid rgba(255,255,255,0.08)';
 const GREEN_BG = 'rgba(34,197,94,0.14)', GREEN_B = 'rgba(34,197,94,0.5)', GREEN_T = '#86efac';

@@ -1,6 +1,7 @@
 /** v254 Settings > Automation > What you're missing: /api/settings/automation/what-youre-missing (owner only;
  * changes need the signed-in owner) and the rail's restore and refresh routes. */
-import { apiFetch } from '@/apiClient';
+import { jsonInit } from '@/services/requestJson';
+import { call, type R } from './genreRouletteApi';
 
 /** v384: the rail's own settings. Which films it can show is Missing movies list's (WymListSettings). */
 export interface WymSettings {
@@ -17,20 +18,9 @@ export interface WymView {
   status: WymStatus; dismissed: WymDismissed[];
 }
 
-export type R<T> = { ok: true; data: T } | { ok: false; status: number; errors?: Record<string, string> };
 export const URL = '/api/settings/automation/what-youre-missing';
 export const RAIL = '/api/rails/what-youre-missing';
 
-async function call<T>(url: string, init?: RequestInit): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({}));
-    return res.ok ? { ok: true, data: data as T } : { ok: false, status: res.status, errors: (data as { errors?: Record<string, string> }).errors };
-  } catch {
-    return { ok: false, status: 0 };
-  }
-}
-const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Raw : null);
@@ -75,10 +65,10 @@ async function view(url: string, init?: RequestInit): Promise<R<WymView>> {
 }
 
 export const loadWym = () => view(URL);
-export const saveWym = (patch: Partial<WymSettings>) => view(URL, json('PUT', patch));
+export const saveWym = (patch: Partial<WymSettings>) => view(URL, jsonInit('PUT', patch));
 /** status is undefined when the answer has none (keep the last known). */
 export const loadWymStatus = () => call<{ status?: unknown }>(`${URL}/status`);
-export const restoreWym = (tmdbId: number) => call<{ ok: boolean; dismissed: WymDismissed[] }>(`${RAIL}/restore`, json('POST', { tmdb_id: tmdbId }));
+export const restoreWym = (tmdbId: number) => call<{ ok: boolean; dismissed: WymDismissed[] }>(`${RAIL}/restore`, jsonInit('POST', { tmdb_id: tmdbId }));
 
 /** v382 Missing movies list: the full list's rules (app/automation/wym_full; Genre Roulette and SmartHome use it). */
 export interface WymListSettings { min_rating: number; min_votes: number; year_from: number; documentaries: boolean; anime: boolean; languages: string[] }
@@ -113,5 +103,5 @@ async function listView(url: string, init?: RequestInit): Promise<R<WymListView>
 }
 export const LIST_URL = `${URL}/list`;
 export const loadWymList = () => listView(LIST_URL);
-export const saveWymList = (patch: Partial<WymListSettings>) => listView(LIST_URL, json('PUT', patch));
+export const saveWymList = (patch: Partial<WymListSettings>) => listView(LIST_URL, jsonInit('PUT', patch));
 export const refreshWymList = () => call<{ ok?: boolean }>(`${LIST_URL}/refresh`, { method: 'POST' });

@@ -1,8 +1,8 @@
 /** Settings > TV API (owner only): the selected TV libraries, Import
  * and its progress, the review rows and Import all, the shows, fix-match and Upgrades. */
-import { apiFetch } from '@/apiClient';
+import { requestJson, jsonInit } from '@/services/requestJson';
 import type { Naming } from './TvNaming';
-import { SAVE_FAILED, UNREACHABLE, type Errors, type LibPath } from './libraryPathsApi';
+import { SAVE_FAILED, type Errors, type LibPath } from './libraryPathsApi';
 
 export const TV_URL = '/api/settings/tv';
 export type UpgradeMode = 'keep_both' | 'replace_verified';
@@ -43,17 +43,10 @@ export interface TvLibrary { shows: Show[]; unmatched: Unmatched[]; scan: ScanSt
 type R<T> = { ok: true; data: T } | { ok: false; errors: Errors; error: string };
 
 async function call<T>(url: string, init: RequestInit | undefined, valid: (d: Record<string, unknown>) => boolean): Promise<R<T>> {
-  try {
-    const res = await apiFetch(url, init);
-    const data = await res.json().catch(() => ({})) as Record<string, unknown> & { errors?: Errors; error?: string };
-    if (res.ok && valid(data)) return { ok: true, data: data as unknown as T };
-    return { ok: false, errors: data.errors || {}, error: data.error || SAVE_FAILED };
-  } catch {
-    return { ok: false, errors: {}, error: UNREACHABLE };
-  }
+  const { ok, data } = await requestJson<Record<string, unknown> & { errors?: Errors; error?: string }>(url, init);
+  if (ok && valid(data)) return { ok: true, data: data as unknown as T };
+  return { ok: false, errors: data.errors || {}, error: data.error || SAVE_FAILED };
 }
-const json = (method: string, body?: unknown): RequestInit =>
-  ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 const isView = (d: Record<string, unknown>) => Array.isArray(d.paths);
 const isLib = (d: Record<string, unknown>) => Array.isArray(d.shows) && Array.isArray(d.unmatched);
 
@@ -61,21 +54,21 @@ export const loadTv = () => call<TvSettingsView>(TV_URL, undefined, isView);
 /** The TV libraries selector (LibrarySelector / librarySelectionApi). */
 export const TV_LIBRARIES_URL = `${TV_URL}/libraries`;
 /** v185.2a: the owner's preferred release groups, in order (empty: no preference). */
-export const savePreferredGroups = (groups: string[]) => call<TvSettingsView>(TV_URL, json('PUT', { preferred_groups: groups }), isView);
-export const saveUpgrades = (mode: UpgradeMode) => call<TvSettingsView>(TV_URL, json('PUT', { upgrades: { mode } }), isView);
-export const saveAutomation = (patch: Partial<TvAutomation>) => call<TvSettingsView>(TV_URL, json('PUT', { automation: patch }), isView);
+export const savePreferredGroups = (groups: string[]) => call<TvSettingsView>(TV_URL, jsonInit('PUT', { preferred_groups: groups }), isView);
+export const saveUpgrades = (mode: UpgradeMode) => call<TvSettingsView>(TV_URL, jsonInit('PUT', { upgrades: { mode } }), isView);
+export const saveAutomation = (patch: Partial<TvAutomation>) => call<TvSettingsView>(TV_URL, jsonInit('PUT', { automation: patch }), isView);
 
 export const loadTvLibrary = () => call<TvLibrary>(`${TV_URL}/library`, undefined, isLib);
-export const startImport = () => call<{ scan: ScanStatus }>(`${TV_URL}/import`, json('POST'), d => !!d.scan);
+export const startImport = () => call<{ scan: ScanStatus }>(`${TV_URL}/import`, jsonInit('POST'), d => !!d.scan);
 export const loadProgress = () => call<ImportProgress>(`${TV_URL}/import`, undefined, d => typeof d.done === 'number');
 export interface ImportAllResult extends TvLibrary { imported: number[]; failed: { id: number; error: string }[] }
 export const importAll = (items: { id: number; tmdb_id: number }[]) =>
-  call<ImportAllResult>(`${TV_URL}/import-all`, json('POST', { items }), d => Array.isArray(d.imported) && isLib(d));
+  call<ImportAllResult>(`${TV_URL}/import-all`, jsonInit('POST', { items }), d => Array.isArray(d.imported) && isLib(d));
 export const searchShows = (q: string, year?: number | null) =>
   call<{ results: Candidate[] }>(`${TV_URL}/search?q=${encodeURIComponent(q)}${year ? `&year=${year}` : ''}`, undefined,
     d => Array.isArray(d.results));
 export const rematchShow = (id: number, tmdb_id: number) =>
-  call<TvLibrary>(`${TV_URL}/shows/${id}/match`, json('PUT', { tmdb_id }), isLib);
+  call<TvLibrary>(`${TV_URL}/shows/${id}/match`, jsonInit('PUT', { tmdb_id }), isLib);
 /** "Severance (2022)" or "Severance". */
 export const showLabel = (c: { title: string; year: number | null }) => (c.year ? `${c.title} (${c.year})` : c.title);
 

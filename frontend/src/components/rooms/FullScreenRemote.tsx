@@ -48,7 +48,8 @@ function sendCommand(roomId: string, command: Command, deviceId?: string) {
 // Format duration
 // ---------------------------------------------------------------------------
 
-function formatDuration(ms: number): string {
+/** 1:02:03 or 2:03 */
+export function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);

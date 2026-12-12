@@ -1,5 +1,6 @@
 /** v279 Settings > Automation > Trending TV: /api/settings/automation/trending-tv (automation.db; owner only). */
-import { call, json } from './genreRouletteApi';
+import { jsonInit } from '@/services/requestJson';
+import { call } from './genreRouletteApi';
 import type { MonitorOption } from '@/components/library/tvCalendarApi';
 
 export interface TtvSettings {
@@ -20,6 +21,6 @@ export type TtvPatch = Partial<TtvSettings>;
 
 export const TTV_URL = '/api/settings/automation/trending-tv';
 export const loadTtv = () => call<TtvView>(TTV_URL);
-export const saveTtv = (patch: TtvPatch) => call<TtvView>(TTV_URL, json('PUT', patch));
+export const saveTtv = (patch: TtvPatch) => call<TtvView>(TTV_URL, jsonInit('PUT', patch));
 export const loadTtvLive = () => call<{ status: TtvStatus; history: TtvEntry[] }>(`${TTV_URL}/status`);
 export const runTtv = () => call<{ ok: boolean }>(`${TTV_URL}/run`, { method: 'POST' });

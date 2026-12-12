@@ -6,13 +6,13 @@
 import { LoadFailed } from '@/components/settings/LoadFailed';
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { apiFetch } from '@/apiClient';
+import { requestJson, sendJson } from '@/services/requestJson';
+import { UNREACHABLE } from '@/utils/messages';
 import { FONT } from '@/components/start/StartUI';
 import { T } from '@/theme/tokens';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 
 export const HA_API = '/api/settings/connectors/homeassistant';
-export const HA_UNREACHABLE = "Couldn't reach Luma";
 
 export interface HaView {
   url: string;
@@ -21,16 +21,6 @@ export interface HaView {
 type Fields = Partial<Record<'url' | 'access_token', string>>;
 interface Answer { ok?: boolean; message?: string; error?: string; fields?: Fields }
 
-async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  try {
-    const res = await apiFetch(url, init);
-    return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
-  } catch {
-    return { ok: false, status: 0, data: { error: HA_UNREACHABLE } as T };
-  }
-}
-const send = <T,>(url: string, method: string, body: unknown) =>
-  call<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 const normUrl = (u: string) => u.trim().replace(/\/+$/, '');
 
@@ -40,7 +30,7 @@ export function HaConnector({ onSaved, bare = false }: { onSaved: (text: string)
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    call<HaView>(HA_API).then(r => {
+    requestJson<HaView>(HA_API).then(r => {
       if (!alive) return;
       if (r.ok && r.data && typeof r.data.url === 'string') setView(r.data); else setFailed(true);
     });
@@ -104,31 +94,31 @@ function HaForm({ view, onSaved, bare = false }: {
     if (!url.trim()) { setErrors(e => ({ ...e, url: 'Required' })); return; }
     setTesting(true);
     setResult(null);
-    const r = await send<Answer>(`${HA_API}/test`, 'POST', body());
+    const r = await sendJson<Answer>(`${HA_API}/test`, 'POST', body());
     if (!alive.current) return;
     setTesting(false);
     if (r.data.fields) setErrors(r.data.fields);
     if (r.ok && r.data.ok) {
       setResult({ ok: true, text: 'Connected' });
     } else {
-      setResult({ ok: false, text: r.data.error || (r.status === 0 ? HA_UNREACHABLE : 'Unexpected response') });
+      setResult({ ok: false, text: r.data.error || (r.status === 0 ? UNREACHABLE : 'Unexpected response') });
     }
   };
 
   const save = async (clear = false) => {
     if (clear) {
       setSaving(true);
-      const r = await send<HaView & Answer>(HA_API, 'PUT', { url: '', access_token: '' });
+      const r = await sendJson<HaView & Answer>(HA_API, 'PUT', { url: '', access_token: '' });
       if (!alive.current) return;
       setSaving(false);
       setConfirmRemove(false);
       if (r.ok && typeof r.data.url === 'string') { onSaved(r.data, true); return; }
-      setResult({ ok: false, text: r.data.error || (r.status === 0 ? HA_UNREACHABLE : "Couldn't save") });
+      setResult({ ok: false, text: r.data.error || (r.status === 0 ? UNREACHABLE : "Couldn't save") });
       return;
     }
     if (!canSave) { if (!url.trim()) setErrors(e => ({ ...e, url: 'Required' })); return; }
     setSaving(true);
-    const r = await send<HaView & Answer>(HA_API, 'PUT', body());
+    const r = await sendJson<HaView & Answer>(HA_API, 'PUT', body());
     if (!alive.current) return;
     setSaving(false);
     if (r.ok && typeof r.data.url === 'string') {
@@ -138,7 +128,7 @@ function HaForm({ view, onSaved, bare = false }: {
       return;
     }
     if (r.data.fields) setErrors(r.data.fields);
-    else setResult({ ok: false, text: r.data.error || (r.status === 0 ? HA_UNREACHABLE : "Couldn't save") });
+    else setResult({ ok: false, text: r.data.error || (r.status === 0 ? UNREACHABLE : "Couldn't save") });
   };
 
   const tokenPlaceholder = keepsToken

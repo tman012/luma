@@ -4,7 +4,7 @@ import { useKioskWidth } from '@/components/home/KioskHome';
  * possible, else this tab, which Plex returns to /settings/plex (now redirected to
  * /settings/connectors#plex, which reopens this in the Plex modal). */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '@/apiClient';
+import { requestJson, sendJson } from '@/services/requestJson';
 import { openPlexPopup, plexAuthMode } from '@/utils/plexAuth';
 import { FONT } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
@@ -12,16 +12,6 @@ import { LUMA_BLUE } from '@/ui/lumaButton';
 interface Server { machine_id: string; name: string }
 interface Status { connected: boolean; server: string }
 
-async function call<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: T }> {
-  try {
-    const res = await apiFetch(url, init);
-    return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as T };
-  } catch {
-    return { ok: false, status: 0, data: { error: "Couldn't reach Luma" } as T };
-  }
-}
-const post = <T,>(url: string, body: unknown) =>
-  call<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** True for the owner (the Plex settings answer only them); null while checking. */
 export function usePlexOwner(admin: boolean): boolean | null {
@@ -32,7 +22,7 @@ export function usePlexOwner(admin: boolean): boolean | null {
     if (!admin) return;
     let alive = true;
     setOwner(null);
-    call('/api/settings/plex').then(r => { if (alive) setOwner(r.ok); });
+    requestJson('/api/settings/plex').then(r => { if (alive) setOwner(r.ok); });
     return () => { alive = false; };
   }, [admin]);
   return admin ? owner : false;
@@ -55,7 +45,7 @@ export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
   const closePopup = () => { try { popup.current?.close(); } catch { /* gone */ } popup.current = null; };
 
   const load = useCallback(() => {
-    call<Status & { error?: string }>('/api/settings/plex').then(r => {
+    requestJson<Status & { error?: string }>('/api/settings/plex').then(r => {
       if (r.ok) setStatus({ connected: !!r.data.connected, server: r.data.server || '' });
       else setError("Couldn't load Plex");
     });
@@ -64,7 +54,7 @@ export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
   const choose = useCallback(async (s: Server) => {
     setError('');
     setPhase('connecting');
-    const r = await post<{ error?: string }>('/api/settings/plex/server', { machine_id: s.machine_id });
+    const r = await sendJson<{ error?: string }>('/api/settings/plex/server', 'POST', { machine_id: s.machine_id });
     if (r.ok) { setPhase('idle'); setServers([]); load(); return; }
     setPhase(servers.length > 1 ? 'servers' : 'idle');
     setError(r.data.error || `Couldn't connect to ${s.name}`);
@@ -73,7 +63,7 @@ export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
   const poll = useCallback((first = false) => {
     stop();
     const tick = async () => {
-      const r = await call<{ status?: string; servers?: Server[]; error?: string }>('/api/settings/plex/pin');
+      const r = await requestJson<{ status?: string; servers?: Server[]; error?: string }>('/api/settings/plex/pin');
       if (!r.ok) {
         if (r.status === 0 || r.status >= 500) { timer.current = window.setTimeout(tick, 3000); return; }
         closePopup(); setPhase('idle'); setError(r.data.error || 'Something went wrong'); return;
@@ -102,7 +92,7 @@ export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
     setError('');
     stop();
     const win = openPlexPopup();
-    const r = await post<{ auth_url?: string; error?: string }>('/api/settings/plex/pin', { mode: plexAuthMode(win) });
+    const r = await sendJson<{ auth_url?: string; error?: string }>('/api/settings/plex/pin', 'POST', { mode: plexAuthMode(win) });
     if (!r.ok || !r.data.auth_url) {
       win?.close();
       setError(r.data.error || "Couldn't reach Plex. Try again.");
