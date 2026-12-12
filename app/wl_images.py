@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 import queue
 import threading
 import time
@@ -534,9 +535,16 @@ class WlImageStore:
             for d in base.iterdir():
                 if not (d.is_dir() and d.name.isascii() and d.name.isdigit()):
                     continue
-                for p in d.iterdir():
-                    if p.name in names and p.is_file():
+                try:
+                    found = [p for p in d.iterdir() if p.name in names]
+                except OSError:                          # the title was removed meanwhile
+                    continue
+                for p in found:
+                    try:
                         st = p.stat()
+                    except OSError:                      # so was this file
+                        continue
+                    if stat.S_ISREG(st.st_mode):
                         out.append((st.st_mtime, st.st_size, p))
         return out
 
@@ -565,7 +573,7 @@ class WlImageStore:
             if total <= self.cap:
                 break
             try:
-                p.unlink()
+                p.unlink(missing_ok=True)                # already gone counts as freed
                 total -= s
             except OSError:
                 pass

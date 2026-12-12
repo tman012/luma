@@ -787,6 +787,30 @@ def test_remove_during_resize_is_a_miss_and_leaves_no_temp(tmp_path, monkeypatch
     assert not (s.root / 'movie' / '41').exists()
 
 
+def test_a_file_deleted_while_the_store_is_measured_is_skipped_and_counts_as_freed(tmp_path, monkeypatch):
+    s, _ = make(tmp_path, cap=10**12, download=lambda u: _jpeg_rgb(1600, 900, (10, 20, 30)) if u.endswith('.jpg') else _png(600, 200))
+    s.sync('movie', [1, 2]); s.drain()
+    listed = s.files()
+    gone = s.path(('movie', 1), 'backdrop')
+    real = type(gone).stat
+
+    def vanishing(self, **kw):
+        if self == gone:
+            raise FileNotFoundError(str(self))
+        return real(self, **kw)
+
+    with monkeypatch.context() as m:
+        m.setattr(type(gone), 'stat', vanishing)
+        assert gone not in [p for *_, p in s.files()]
+    # another pass already deleted the oldest file: this one stops there instead of deleting the next one too
+    first = min(listed, key=lambda x: x[0])
+    first[2].unlink()
+    monkeypatch.setattr(s, 'files', lambda: listed)
+    s.cap = sum(size for _, size, _ in listed) - first[1]
+    s.enforce_cap()
+    assert all(p.is_file() for _, _, p in listed if p != first[2])
+
+
 def test_cap_still_bounds_a_store_published_under_overlap(tmp_path):
     from PIL import Image
     backdrop = _jpeg_rgb(1600, 900, (10, 20, 30))
