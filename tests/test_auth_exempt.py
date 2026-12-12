@@ -3,24 +3,13 @@
 import pytest
 
 import app.main
-import app.user_auth as user_auth
 
-WAN = {'REMOTE_ADDR': '203.0.113.9'}
-LAN = {'REMOTE_ADDR': '192.168.1.20'}
-NEW = {'name': 'guest', 'email': 'guest@example.com', 'pin': 'abcd1234'}
-
-
-@pytest.fixture
-def client(test_app, monkeypatch):
-    user_auth.create_user('owner', '1234', is_admin=True)
-    monkeypatch.setattr(app.main, '_send_account_request_notification', lambda *a, **k: None)
-    return test_app.test_client()
 
 
 @pytest.mark.parametrize('path,method,exempt', [
     ('/static/request/request.js', 'GET', True),
-    ('/static/images/luma_text.png', 'GET', True),
-    ('/static/js/movie-orb-screensaver.js', 'GET', False),
+    ('/static/images/luma_text.webp', 'GET', True),
+    ('/static/js/any.js', 'GET', False),
     ('/static/hero_cache/x.jpg', 'GET', False),
     ('/static/spa/index.html', 'GET', True),
     ('/api/auth/check-user', 'POST', False),

@@ -181,6 +181,12 @@ def test_get_downloads_units():
                  "progress_pct": 45.7, "size_gb": 25.0, "speed_mbps": 100.0}
 
 
+def test_get_downloads_says_when_qbittorrent_did_not_answer():
+    server, _ = make({("GET", "/api/downloads/queue"): (200, {"downloads": [], "unavailable": True})})
+    with pytest.raises(ToolError, match="isn't answering"):
+        asyncio.run(server.call_tool("get_downloads", {}))
+
+
 def test_request_download_movie_forwards_to_bot_api():
     server, fake = make({("POST", "/api/bot/download"): (200, {
         "success": True, "message": "Added Alien to the watchlist.", "already_exists": False})})

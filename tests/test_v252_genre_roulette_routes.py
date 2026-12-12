@@ -16,6 +16,8 @@ API = '/api/settings/automation/genre-roulette'
 @pytest.fixture
 def gr(tmp_path, monkeypatch, owner):  # noqa: F811
     monkeypatch.setitem(gs._cfg, 'db_path', str(tmp_path / 'automation.db'))
+    monkeypatch.setattr(gs, '_legacy', dict)                                       # nothing from (or to) settings.json,
+    monkeypatch.setattr(gs, '_mirror_legacy_settings', lambda cfg: None)            # which the whole run shares
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(tmp_path / 'no-seed.json'))
     monkeypatch.setattr(gr_select, 'omdb_key_set', lambda: False)

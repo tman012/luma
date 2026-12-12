@@ -311,7 +311,7 @@ export function CompactLayout(props: TvModalViewProps) {
 
 
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
-  const backdropEffects = useBackdropEffects(show?.backdropUrl, ultraBlurColors);
+  const backdropEffects = useBackdropEffects();
 
 
 

@@ -177,7 +177,12 @@ export function usePushSubscription(opts?: { anyLayout?: boolean }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(sub.toJSON()),
       });
-      if (!saved.ok) throw new Error(`Luma didn't save the subscription (${saved.status})`);
+      if (!saved.ok) {
+        // Not kept in the browser either, or the next visit would read it as on.
+        localStorage.removeItem(SUBSCRIBED_KEY);
+        await sub.unsubscribe();
+        throw new Error(`Luma didn't save the subscription (${saved.status})`);
+      }
 
       localStorage.setItem(SUBSCRIBED_KEY, '1');
       setState('subscribed');

@@ -50,7 +50,7 @@ Budgets and backoffs live in `tracker_guard.json` (mode 0600) and are keyed by s
 
 ## Search
 
-As soon as at least one tracker is enabled, every search (Sources, Explore, Latest, Movie Night, Genre Roulette) goes to the enabled trackers directly and the old indexer settings are not used. With zero trackers and no indexer, `GET /api/sources/all-results` answers `{"success": true, "total": 0, "releases": []}`.
+Every search (Sources, TV and movie automation, Genre Roulette) goes to the enabled trackers directly. With no tracker enabled, `GET /api/sources/all-results` answers `{"success": true, "total": 0, "releases": []}`.
 
 Searches go through the same guard as Test (budgets, backoffs, bans; keyed by site). A tracker is searched only for the categories it is set up for. Answers are cached 15 min for user searches and 3 h for background ones; empty answers are never cached. One failing tracker never hides the others' results. Each release carries `tracker_type` next to `indexer` (the tracker's name).
 

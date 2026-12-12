@@ -3,7 +3,6 @@ HOME_DEADLINE_S budget is dropped (never held for, never a skeleton)."""
 
 import threading
 import time
-import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -21,9 +20,9 @@ def _library_rails_only(monkeypatch):
 def test_deadline_is_under_the_phone_timeout():
     from app import home_rails
     assert home_rails.HOME_DEADLINE_S == 6.0
-    # frontend MinimalHomePage SKELETON_TIMEOUT_MS = 7000: server budget + 1 s to reach the phone
+    # frontend MinimalHomePage SKELETON_TIMEOUT_MS = 8000: server budget + 2 s to reach the phone
     src = open('frontend/src/pages/MinimalHomePage.tsx').read()
-    assert 'export const SKELETON_TIMEOUT_MS = 7000;' in src
+    assert 'export const SKELETON_TIMEOUT_MS = 8000;' in src
 
 
 def test_all_ready_one_response(test_app, plex):  # noqa: F811

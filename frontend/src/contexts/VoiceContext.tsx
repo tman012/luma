@@ -13,8 +13,6 @@ interface VoiceContextValue {
   closeVoice: () => void;
   /** Increments each time the wake word fires — sheet uses this to start listening */
   wakeSignal: number;
-  /** Called by the sheet to report its current phase so wake word knows when to listen */
-  setVoicePhase: (phase: 'idle' | 'listening' | 'processing' | 'speaking') => void;
 }
 
 const VoiceCtx = createContext<VoiceContextValue>({
@@ -23,7 +21,6 @@ const VoiceCtx = createContext<VoiceContextValue>({
   openVoice: () => {},
   closeVoice: () => {},
   wakeSignal: 0,
-  setVoicePhase: () => {},
 });
 
 export function useVoice() {
@@ -37,7 +34,6 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [wakeSignal, setWakeSignal] = useState(0);
-  const [, setVoicePhase] = useState<'idle' | 'listening' | 'processing' | 'speaking'>('idle');
 
   // Voice is on when the on-server speech service is.
   useEffect(() => {
@@ -59,19 +55,14 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     try { primeVoiceAudio(); } catch { /* */ }
     setVoiceOpen(true);
   }, []);
-  const closeVoice = useCallback(() => { setVoiceOpen(false); setVoicePhase('idle'); }, []);
+  const closeVoice = useCallback(() => setVoiceOpen(false), []);
 
   // Wake word is active ONLY when the sheet is closed.
-  // When the sheet is open, SpeechRecognition must be fully stopped so
-  // getUserMedia can acquire the mic exclusively (mobile browsers only
-  // allow one mic consumer at a time).
+  // An open sheet needs the mic to itself.
   const wakeWordEnabled = voiceEnabled && !voiceOpen && !isCompact;
 
   useWakeWord({
     enabled: wakeWordEnabled,
-    // Local voice keeps all audio in the house: only the kiosk app's
-    // on-device recognizer may listen for the wake word.
-    nativeOnly: true,
     onWake: useCallback(() => {
       setVoiceOpen(true);
       setWakeSignal((c) => c + 1);
@@ -79,7 +70,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   });
 
   return (
-    <VoiceCtx.Provider value={{ voiceEnabled, voiceOpen, openVoice, closeVoice, wakeSignal, setVoicePhase }}>
+    <VoiceCtx.Provider value={{ voiceEnabled, voiceOpen, openVoice, closeVoice, wakeSignal }}>
       {children}
       {voiceEnabled && !isCompact && (
         <LocalVoiceSheet open={voiceOpen} onClose={closeVoice} />

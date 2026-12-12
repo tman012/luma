@@ -1,4 +1,4 @@
-# Settings page + user menu (supersedes sidebar-nav-spec.md: no hamburger, no app sidebar)
+# Settings page + user menu (no hamburger, no app sidebar)
 
 ## User menu (avatar, top-right, all sizes)
 - Dropdown 8px below avatar, right-aligned, min-width 200px, padding 6px.

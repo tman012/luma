@@ -83,13 +83,6 @@ export function LocalVoiceSheet({ open, onClose }: { open: boolean; onClose: () 
     lastWake.current = voice.wakeSignal;
   }, [voice.wakeSignal, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    const map: Record<string, 'idle' | 'listening' | 'processing' | 'speaking'> = {
-      idle: 'idle', listening: 'listening', thinking: 'processing', speaking: 'speaking',
-    };
-    voice.setVoicePhase(map[v.phase] ?? 'idle');
-  }, [v.phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Fit the 520 px orb on smaller screens.
   useEffect(() => {
     const fit = () => setScale(Math.min(1, (window.innerHeight * 0.42) / 520, (window.innerWidth * 0.8) / 520));

@@ -26,7 +26,7 @@ Tokens: navy #15102a. Glass .06 with a 1px white 8% border and 24px blur. Primar
 - Delete: a glass button with #ef4444 text and a red 30% border. Clicking it swaps the footer to "Delete The Reluctant Vampire?" (14/500) on the left, a "Delete files too" toggle, and Cancel plus a solid #ef4444 "Delete" on the right. There's no second modal.
 
 ## 2. Monitor options on Add (search results, path picker popover)
-- The popover grows to 360px. Above the path radios, add a "Monitor" label (12/600, white 50%) and a full-width 40px select: All episodes (default), Future episodes, Missing episodes, First season, Latest season, None.
+- The popover grows to 360px. Above the path radios, add a "Monitor" label (12/600, white 50%) and a full-width 40px select: All episodes, Future episodes (default), Missing episodes, First season, Latest season, None.
 - With a single path there's normally no popover. Once Monitor exists, Add opens the popover even with one path, showing Monitor plus the path line (no radio) and Cancel/Add. That keeps one flow.
 - The quality profile select sits under Monitor too, defaulting to the default profile.
 

@@ -12,7 +12,7 @@ def test_kiosk_header_is_logo_and_avatar_only():
     # v259: the phone branch (prod 1b4ea74's TopBar) starts at its comment
     kiosk = HOME.split('if (kiosk) {', 1)[1].split('// v259 (Taylor): the phone header', 1)[0]
     header = kiosk.split('<header', 1)[1].split('</header>', 1)[0]
-    assert 'kiosk-logo' in header and 'menu(48)' in header
+    assert '<HomeLogo />' in header and 'menu(48)' in header
     assert 'button' not in header and 'kioskSearchBtn' not in HOME and 'headLeft' not in HOME
     # v227 R3: the kiosk Home's search is the Search title and field at the top (the pill left Home)
     assert '<HomeSearchR3 ' in kiosk and 'HomeSearchPill' not in HOME
@@ -32,7 +32,7 @@ def test_pill_is_gone():
 
 def test_palette_geometry_and_copy():
     assert 'calc(100vh - 24px - 420px)' in PAL and 'min(720px, calc(100vw - 96px))' in PAL
-    for s in ("'In your library'", "'People'", "'No results'", "Couldn't search", 'Try again', 'placeholder="Search"'):
+    for s in ("'In your library'", "'People'", 'emptySearchText(', 'Try again', 'placeholder="Search"'):
         assert s in PAL
     assert 'In Your Library' not in PAL and "'Find more'" not in PAL
     # PM ruling: prod 1b4ea74's collapsed "Find More" button, label as is.

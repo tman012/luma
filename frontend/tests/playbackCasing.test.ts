@@ -9,7 +9,6 @@ describe('prod casing', () => {
     expect(s).toContain("'Not Configured'");
     expect(s).not.toContain("'Not configured'");
     expect(s).toContain("background: '#2a2a2a'");
-    expect(s).toContain('rgba(42,42,42,0.5), rgba(42,42,42,0.92)');
   });
   it('phone TV popup uses prod Season/Seasons string', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');

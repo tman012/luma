@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_settings_sheet_full_bleed():
     t = (ROOT / 'frontend/src/pages/LibrariesPage.tsx').read_text()
-    # v266: height via .luma-fullscreen / --luma-screen-h (Home match); no negative-bottom stretch
-    assert 'className="luma-fullscreen"' in t
+    # v276: the sheet is in flow and the document scrolls, as Home does; no negative-bottom stretch
+    assert 'data-testid="settings-sheet" className="luma-sheet"' in t
     assert "bottom: 'calc(-1 * var(--luma-bleed))'" not in t
     assert 'data-scroll-content style={{ paddingBottom: SHEET_SCROLL_PAD }}>{content(known.slug)}' in t
     assert "'calc(env(safe-area-inset-bottom) + 24px)'" not in t

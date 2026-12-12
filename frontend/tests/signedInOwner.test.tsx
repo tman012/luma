@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const auth = { implicit: false, authenticated: true, loading: false, login: vi.fn(), needsStart: false, pinUnlock: false, signupOpen: false };
+const auth = { implicit: false, authenticated: true, loading: false, login: vi.fn(), needsStart: false, pinUnlock: false };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 
 import { SIGN_IN_TO_FREE, StoragePill } from '@/components/storage/StoragePill';

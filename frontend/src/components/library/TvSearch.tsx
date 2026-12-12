@@ -208,7 +208,7 @@ export const InLibrary = () => (
 
 type AddOpts = { monitor?: MonitorOption; profile_id?: number | null };
 
-/** "Add to" (v158a: 360px): Monitor (All episodes by default) and Quality profile (the default one), then the
+/** "Add to" (v158a: 360px): Monitor (Future episodes by default) and Quality profile (the default one), then the
  * selected TV libraries (radios with 2+, nothing preselected; the path line alone with one). */
 export function PathPicker({ paths, onCancel, onAdd, inline = false }: {
   paths: LibPath[]; onCancel: () => void; onAdd: (pathId: string, opts: AddOpts) => void;

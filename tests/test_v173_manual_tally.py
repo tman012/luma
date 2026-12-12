@@ -29,43 +29,6 @@ def _setup(signed_in, env):  # noqa: F811
     return tok, cfg
 
 
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_five_manual_grabs_leave_automation_three(signed_in, env, clock):  # noqa: F811
-    tok, cfg = _setup(signed_in, env)
-    assert tv_budget.capped(cfg) and tv_budget.AUTO_PER_TRACKER_DAILY == 8
-    for _ in range(5):
-        kind, _ = tracker_sources.fetch_release(tok)          # manual
-        assert kind == 'torrent'
-        clock['t'] += 60
-    assert tv_budget.usage(cfg, now=clock['t'])['used'] == 5
-    allowed = 0
-    for _ in range(20):                                       # automation through the rest of the day
-        clock['t'] += 3600
-        if tv_budget.take(cfg, now=clock['t']) is None:
-            allowed += 1
-    assert allowed == 3                                       # 8 - 5
-    assert tv_budget.usage(cfg, now=clock['t'])['used'] == 8
-    assert not tv_budget.slot_free(cfg, now=clock['t'])
-
-    for _ in range(2):                                        # manual grabs past the cap still go
-        clock['t'] += 60
-        kind, _ = tracker_sources.fetch_release(tok)
-        assert kind == 'torrent'
-    assert tv_budget.usage(cfg, now=clock['t'])['used'] == 10
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_a_new_day_resets_the_tally(signed_in, env, clock):  # noqa: F811
-    tok, cfg = _setup(signed_in, env)
-    for _ in range(8):
-        tracker_sources.fetch_release(tok)
-        clock['t'] += 60
-    clock['t'] += 3600
-    assert tv_budget.take(cfg, now=clock['t']) is not None            # automation: none left today
-    clock['t'] += 86400
-    assert tv_budget.take(cfg, now=clock['t']) is None
-
-
 def test_manual_grabs_still_obey_backoff_and_rate_limits(signed_in, env, clock):  # noqa: F811
     tok, cfg = _setup(signed_in, env)
     gk = guard_key(cfg)

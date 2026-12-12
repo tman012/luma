@@ -1536,7 +1536,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
             ratingKey={detail.ratingKey}
             title={detail.title}
             clearLogoUrl={detail.clearLogoUrl}
-            mediaType="movie"
             libraries={detail.libraries}
             libraryKeys={detail.libraryKeys}
             onClose={() => props.setShowPlayback(false)}

@@ -3,13 +3,11 @@
 skip logged once), the best release by profile/size/tracker priority/preferred groups/blocklist, grabs through
 TV's client path with the movie category, recorded in movies.db movie_grabs (never twice); never on prod."""
 from datetime import datetime
-import sqlite3
 
 import pytest
 
 from app import qbit_owner
-from app import instance, library_mover as lm, movie_scanner as sc, movie_settings, movie_watchlist, tv_budget, tv_grab
-from app import tv_search
+from app import library_mover as lm, movie_scanner as sc, movie_settings, movie_watchlist, tv_budget, tv_grab
 from tests.test_library_mover import Settings
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
@@ -82,12 +80,6 @@ def _torrent(name: str) -> bytes:
     return b'd4:infod4:name' + str(len(n)).encode() + b':' + n + b'6:lengthi1eee'
 
 
-def _fill():                                                       # IPT's daily cap used up
-    start = NOW - tv_budget.AUTO_PER_TRACKER_DAILY * tv_budget.SLOT_S + 3600
-    for i in range(tv_budget.AUTO_PER_TRACKER_DAILY):
-        assert tv_budget.take(SITE, start + i * tv_budget.SLOT_S) is None
-
-
 def _released(tid=693134, at=NOW - 60):
     with movie_settings.connect() as conn:
         sc.ensure(conn)
@@ -119,19 +111,21 @@ def test_dates_from_tmdb_release_dates_mark_it_released():
     assert sc.released_at(d) == sc._day_start('2024-04-16')
 
 
-def test_not_released_is_not_searched_released_is_searched_then_15_min_then_hourly(mv):
+def test_not_released_is_not_searched_released_is_searched_again_after_15_30_then_60_min(mv):
     assert sc.schedule(NOW) == 0                                   # no date yet
     _released(at=NOW - 60)
     assert sc.schedule(NOW) == 1
     out = sc.run_due(NOW)
     assert out['movies'] == 1 and _grabs() == []                 # nothing matched
-    assert [c[:4] for c in mv.calls] == [(1, 'Dune: Part Two 2024', False, 'tv'), (2, 'Dune: Part Two 2024', False, None)]
+    assert [c[:4] for c in mv.calls] == [(1, 'Dune: Part Two 2024', False, 'movie'), (2, 'Dune: Part Two 2024', False, None)]
     assert mv.calls[0][4][0] == 2000                              # movie categories
     assert _scan()['next_search_at'] == NOW + sc.FAST_S
-    _released(at=NOW - 7 * 3600)
-    mv.now = NOW + sc.FAST_S
-    sc.run_due(NOW + sc.FAST_S)
-    assert _scan()['next_search_at'] == NOW + sc.FAST_S + sc.SLOW_S
+    at = NOW
+    for wait, after in zip(sc.RETRY_STEPS_S, sc.RETRY_STEPS_S[1:] + sc.RETRY_STEPS_S[-1:]):
+        at += wait
+        mv.now = at
+        sc.run_due(at)
+        assert _scan()['next_search_at'] == at + after
 
 
 def test_picks_by_profile_size_priority_and_groups_and_grabs_once(mv):
@@ -170,42 +164,6 @@ def test_preferred_groups_empty_leaves_ranking_unchanged(mv):
     assert [x['item']['title'][-3:] for x in sc.candidates([{**i, 'indexerId': 1} for i in c], m, prof, set(), [1])] == ['BBB', 'AAA']
     movie_settings.apply_put({'preferred_groups': ['AAA']})
     assert [x['item']['title'][-3:] for x in sc.candidates([{**i, 'indexerId': 1} for i in c], m, prof, set(), [1])] == ['AAA', 'BBB']
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_feed_every_15_min_exempt_from_caps_and_a_match_releases_and_grabs(mv):
-    _fill()
-    mv.results = {1: [rel('Dune.Part.Two.2024.1080p.WEB-DL-NTb', 10)]}
-    out = sc.feed(NOW)
-    assert out == {'trackers': 2, 'grabbed': 1}
-    assert [c[3] for c in mv.calls] == ['feed', 'feed']
-    assert _scan()['released_at'] == NOW
-    mv.calls.clear()
-    assert sc.feed(NOW + 600)['trackers'] == 0
-    mv.now = NOW + sc.FEED_S
-    assert sc.feed(NOW + sc.FEED_S)['trackers'] == 2
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_capped_tracker_skipped_until_reset_logged_once_and_waits_for_the_reset(mv, monkeypatch):
-    monkeypatch.setattr(movie_settings, '_tracker_records', lambda: [{'id': 1, 'name': 'IPT', 'type': 'iptorrents'}])
-    movie_settings.apply_put({'trackers': [{'id': 1, 'enabled': True}]})
-    type(mv).store.enabled_configs = staticmethod(lambda: [SITE])
-    _fill()
-    _released()
-    sc.schedule(NOW)
-    sc.run_due(NOW)
-    assert mv.calls == []                                          # IPT not asked
-    reset = tv_budget.daily_reset(SITE, NOW)
-    s = _scan()
-    assert s['next_search_at'] == reset and s['last_search_at'] == NOW
-    sc.schedule(NOW + 60)                                          # not pulled back
-    assert _scan()['next_search_at'] == reset
-    from app import tv_store
-    with tv_store.connect() as conn:
-        n = conn.execute("SELECT COUNT(*) FROM search_log WHERE outcome = 'skipped' AND section = 'movies'").fetchone()[0]
-    assert n == 1
-    type(mv).store.enabled_configs = staticmethod(lambda: [SITE, GEN])
 
 
 def test_manual_search_and_interactive_routes(mv, owner):  # noqa: F811

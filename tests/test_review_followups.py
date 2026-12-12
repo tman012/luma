@@ -17,12 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 IP = '203.0.113.31'
 
 
-def _signup_on(monkeypatch):
-    import app.main
-    monkeypatch.setattr(app.main, '_signup_open', lambda: True)
-    monkeypatch.setattr(app.main, '_send_account_request_notification', lambda *a, **k: None)
-
-
 # --- MEDIUM 1: names and emails share one namespace ---
 
 def test_name_with_at_sign_rejected():
@@ -64,7 +58,6 @@ def test_admin_email_not_duplicated_onto_admin(monkeypatch):
 
 
 def test_admin_email_env_is_lowercased():
-    import importlib
     old = os.environ.get('LUMA_ADMIN_EMAIL')
     os.environ['LUMA_ADMIN_EMAIL'] = '  Owner@Example.COM '
     try:

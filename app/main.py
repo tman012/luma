@@ -137,7 +137,7 @@ _instance.init_app(app)
 
 
 def _resolve_spa_dir(static_dir: str, image_spa_dir: str = '/app/spa') -> str:
-    """Directory holding the built React SPA (index.html, assets/, fonts/, weather/).
+    """Directory holding the built React SPA (index.html, assets/, fonts/).
 
     LUMA_SPA_DIR wins; else the image path /app/spa (outside ./static, so a
     bind-mounted ./static cannot hide it); else <static>/spa for dev builds.
@@ -3928,11 +3928,6 @@ def auth_login():
         return jsonify({'success': False, 'error': _public_error(e)}), 500
 
 
-def _signup_open() -> bool:
-    """Account requests are off: Luma is an owner-only install."""
-    return False
-
-
 MOVIE_GRAB_JOB = 'movie_grab'          # v171+: the job a movie add runs as
 MOVIE_GRAB_OFF = 'Grabs are off'
 
@@ -4010,7 +4005,6 @@ def auth_me():
             'authenticated': False,
             'needs_start': _start_flow.needs_start(),
             'pin_unlock': _start_flow.created_by_start() and not _start_flow.password_set(),
-            'signup': _signup_open(),
         # Minimal builds: being signed out is an expected state, not an error
         # (no red 401 in the browser console on every signed-out load).
         }), 200
@@ -5127,7 +5121,7 @@ def get_clearlogo(tmdb_id):
 
 
 # ---------------------------------------------------------------------------
-# Batch clearlogo endpoint — for Explore tiles
+# Batch clearlogo endpoint
 # ---------------------------------------------------------------------------
 
 _logo_cache: Dict[str, Optional[str]] = {}

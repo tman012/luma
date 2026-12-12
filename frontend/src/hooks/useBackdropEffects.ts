@@ -5,11 +5,9 @@
 // Returns:
 //   headerImgStyle      — CSS for the backdrop <img> (cover + zoom + position)
 //   headerContainerMask — mask gradient for the backdrop header when UB active
-//   hasUltraBlur        — whether palette data is available
 // ---------------------------------------------------------------------------
 
 import { useMemo } from 'react';
-import type { UltraBlurColors } from '@/utils/modalParsers';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -34,18 +32,13 @@ export interface BackdropEffects {
   headerImgStyle: React.CSSProperties;
   /** CSS properties for the backdrop header container. */
   headerContainerMask: React.CSSProperties;
-  /** Whether UltraBlur palette data is available. */
-  hasUltraBlur: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
 
-export function useBackdropEffects(
-  _backdropUrl: string | null | undefined,
-  ultraBlurColors: UltraBlurColors | null,
-): BackdropEffects {
+export function useBackdropEffects(): BackdropEffects {
   const headerImgStyle: React.CSSProperties = useMemo(
     () => ({
       width: '100%',
@@ -68,6 +61,5 @@ export function useBackdropEffects(
   return {
     headerImgStyle,
     headerContainerMask,
-    hasUltraBlur: !!ultraBlurColors,
   };
 }

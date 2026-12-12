@@ -1,16 +1,13 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
-import { srcAbove, srcCancelBtn, srcPrimaryBtn, SRC_BLUE, SRC_HEADING_COLOR, NO_SOURCES, sourcesCount } from '../sourcesTheme';
+import { SRC_BLUE, NO_SOURCES, sourcesCount } from '../sourcesTheme';
 import { TrackerStatusNotice } from '../sourcesTrackerStatus';
 import type { TrackerStatus } from '@/services/allSourcesApi';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { useMovieSourcesData } from './useMovieSourcesData';
 import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
 import { grabToLibrary } from '@/services/allSourcesApi';
 import { useIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
-import { START_GLOW } from '@/components/start/StartUI';
 import {
-  TrackerSeedPills,
   SegmentRow,
   orderSourceTypes,
   orderResolutions,
@@ -21,7 +18,6 @@ import {
   scrollChildIntoContainer,
   type MovieGrabContext,
   IndexerQueryOverride,
-  sourceTypeLabel,
 } from '@/components/media/sourcesShared';
 import {
   displayResolution,
@@ -31,10 +27,7 @@ import {
 } from '@/components/media/releaseRecommend';
 import {
   getBadgeColor,
-  buildQualityGroups,
   type ProcessedRelease,
-  type SourceTypeGroup,
-  type QualitySegment,
 } from './sourcesUtils';
 
 /** Stable per-release identity for grab/expand UI state. Indexer rows can have
@@ -45,38 +38,11 @@ function releaseKey(r: ProcessedRelease): string {
 }
 
 // ---------------------------------------------------------------------------
-// Expanded-mode sub-components
+// Pieces of the phone sheet
 // ---------------------------------------------------------------------------
 
-function SourcesBackButton({ onClick, large }: {
-  onClick: () => void;
-  large?: boolean;
-}) {
-  const iconSz = large ? 36 : 30;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        position: 'absolute', top: '16px', left: '12px', zIndex: 10,
-        background: 'transparent', border: 'none', padding: '8px',
-        color: 'white', cursor: 'pointer',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        transition: 'opacity var(--m-dur-hover) var(--m-ease-standard)',
-      }}
-      onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.7'; }}
-      onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
-      aria-label="Back"
-    >
-      <svg width={iconSz} height={iconSz} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="15 18 9 12 15 6" />
-      </svg>
-    </button>
-  );
-}
-
-/** Compact sheet back control — large chevron, no box/border chrome. */
-function CompactSourcesBack({ onClick }: { onClick: () => void }) {
+/** Back — large chevron, no box/border chrome. */
+function SourcesBack({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
@@ -100,573 +66,6 @@ function CompactSourcesBack({ onClick }: { onClick: () => void }) {
     </button>
   );
 }
-
-function SourcesScreen({ children, zIndex, onBack, backdropUrl, clearLogoUrl, movieTitle, large, isWeb }: {
-  children: React.ReactNode;
-  zIndex: number;
-  onBack: () => void;
-  backdropUrl?: string | null;
-  clearLogoUrl?: string | null;
-  movieTitle?: string;
-  large?: boolean;
-  isWeb?: boolean;
-}) {
-  return (
-    <div className="luma-fullscreen luma-bleed luma-bleed-flat"
-      style={{
-        position: 'fixed', inset: 0, backgroundColor: 'var(--color-kiosk-black)', backgroundImage: START_GLOW, zIndex,
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        padding: '40px clamp(20px, 5vw, 60px)',
-      }}
-    >
-      {backdropUrl && (
-        <img
-          src={backdropUrl} alt=""
-          style={{
-            position: 'absolute', inset: 0, width: '100%', height: '100%',
-            objectFit: 'cover', objectPosition: 'center 20%', opacity: isWeb ? 0.18 : 0.35, pointerEvents: 'none',
-            zIndex: 0,
-          }}
-        />
-      )}
-      {isWeb && (
-        <div
-          style={{
-            position: 'absolute', inset: 0,
-            background: 'linear-gradient(rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.6) 100%)',
-            pointerEvents: 'none', zIndex: 0,
-          }}
-        />
-      )}
-      <SourcesBackButton onClick={onBack} large={large} />
-      <div
-        style={{
-          position: 'absolute', top: large ? '86px' : '74px', left: '20px', right: '20px',
-          display: 'flex', justifyContent: 'center', pointerEvents: 'none',
-          zIndex: 2,
-        }}
-      >
-        {clearLogoUrl ? (
-          <img
-            src={clearLogoUrl} alt={movieTitle ?? ''}
-            style={{
-              maxHeight: '80px', maxWidth: '400px', width: 'auto', height: 'auto',
-              objectFit: 'contain', filter: 'drop-shadow(0 2px 12px rgba(0,0,0,0.6))',
-            }}
-          />
-        ) : movieTitle ? (
-          <h3
-            style={{
-              margin: 0, textAlign: 'center', fontSize: '36px', fontWeight: 700,
-              color: 'rgba(255,255,255,0.9)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-            }}
-          >
-            {movieTitle}
-          </h3>
-        ) : null}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function QualityTile({ group, onClick, tileStyle, isTablet, isWeb }: {
-  group: QualitySegment;
-  onClick: () => void;
-  tileStyle: React.CSSProperties;
-  isTablet: boolean;
-  isWeb?: boolean;
-}) {
-  return (
-    <button type="button" onClick={onClick} style={tileStyle} data-source-tile>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-        <span style={{ fontSize: (isTablet || isWeb) ? '24px' : '20px', fontWeight: 700, whiteSpace: 'nowrap' }}>{displayResolution(group.quality)}</span>
-        <span style={{ fontSize: (isTablet || isWeb) ? '16px' : '14px', color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap' }}>{sourcesCount(group.totalCount)}</span>
-      </div>
-    </button>
-  );
-}
-
-
-function SourceTile({ st, onClick, tileStyle, isTablet, isWeb }: {
-  st: SourceTypeGroup;
-  onClick: () => void;
-  tileStyle: React.CSSProperties;
-  isTablet: boolean;
-  isWeb?: boolean;
-}) {
-  return (
-    <button type="button" onClick={onClick} style={tileStyle} data-source-tile>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-        <span style={{ fontSize: (isTablet || isWeb) ? '24px' : '20px', fontWeight: 700, whiteSpace: 'nowrap' }}>{sourceTypeLabel(st.type)}</span>
-        <span style={{ fontSize: (isTablet || isWeb) ? '16px' : '14px', color: 'rgba(255,255,255,0.5)', whiteSpace: 'nowrap' }}>{sourcesCount(st.items.length)}</span>
-      </div>
-      <TrackerSeedPills releases={st.items} colorFor={getBadgeColor} max={6} />
-    </button>
-  );
-}
-
-function ReleaseRow({ release, onClick, isWeb, recommended }: {
-  release: ProcessedRelease;
-  onClick: () => void;
-  isWeb?: boolean;
-  recommended?: boolean;
-}) {
-  const displayName = release.title;
-  const ageDays = release.age != null ? Math.round(release.age) : null;
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onClick}
-      style={{
-        display: 'flex', flexDirection: 'column', gap: '10px',
-        padding: isWeb ? '22px 28px' : '18px 22px',
-        background: release.rejected ? '#2a2520' : 'rgba(255,255,255,0.04)',
-        border: `2px solid ${recommended ? 'rgba(74, 222, 128, 0.45)' : (release.rejected ? 'rgba(245, 158, 11, 0.25)' : 'rgba(255, 255, 255, 0.15)')}`,
-        borderLeft: `3px solid ${recommended ? '#4ade80' : (release.rejected ? 'rgba(245, 158, 11, 0.5)' : 'rgba(255,255,255,0.15)')}`,
-        borderRadius: '16px',
-        cursor: 'pointer', minHeight: '72px', transition: 'background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
-        position: 'relative', zIndex: 1, outline: 'none',
-        WebkitTapHighlightColor: 'transparent',
-      }}
-      data-source-row
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-          <span style={{
-            display: 'inline-block', padding: isWeb ? '5px 14px' : '4px 12px', borderRadius: '10px', fontSize: isWeb ? '15px' : '13px', fontWeight: 700,
-            background: getBadgeColor(release.indexer).bg, color: getBadgeColor(release.indexer).fg,
-            border: `1px solid ${getBadgeColor(release.indexer).border}`,
-          }}>
-            {release.indexer}
-          </span>
-        </div>
-        <span style={{ fontSize: isWeb ? '17px' : '14px', fontWeight: 500, color: '#fff', wordBreak: 'break-word', lineHeight: 1.4 }}>
-          {displayName}
-        </span>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', fontSize: isWeb ? '17px' : '15px', paddingLeft: '2px' }}>
-        <span style={{ color: '#fff', fontWeight: 600, textAlign: 'left' }}>
-          {release.sizeGb ? `${release.sizeGb} GB` : '\u2014'}
-        </span>
-        <span style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
-          {ageDays != null ? `${ageDays}d ago` : '\u2014'}
-        </span>
-        <span style={{ color: '#4ade80', textAlign: 'right', fontWeight: 600 }}>
-          {release.seeders} seeders
-        </span>
-      </div>
-      {release.rejected && release.rejectionReasons && release.rejectionReasons.length > 0 && (
-        <div style={{ fontSize: isWeb ? '13px' : '11px', color: '#f59e0b', opacity: 0.85, lineHeight: 1.4 }}>
-          {release.rejectionReasons.join(' \u2022 ')}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ConfirmPanel({ target, confirmLoading, onCancel, onDownload, error }: {
-  target: ProcessedRelease;
-  confirmLoading: boolean;
-  onCancel: () => void;
-  onDownload: () => void;
-  error?: string | null;
-}) {
-  const disabledReason = grabDisabledReason(target);
-  return (
-    <>
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '16px', position: 'relative', zIndex: 1 }}>
-        <span style={{
-          display: 'inline-block', padding: '6px 18px', borderRadius: '12px', fontSize: '15px', fontWeight: 700,
-          background: getBadgeColor(target.indexer).bg, color: getBadgeColor(target.indexer).fg,
-          border: `1px solid ${getBadgeColor(target.indexer).border}`,
-        }}>
-          {target.indexer}
-        </span>
-      </div>
-      <div
-        style={{
-          background: 'linear-gradient(rgba(255,255,255,0.06), rgba(255,255,255,0.06)), #111318', borderRadius: '20px', padding: '36px',
-          width: '520px', maxWidth: '90%', border: '1px solid rgba(255,255,255,0.08)',
-          position: 'relative', zIndex: 1,
-        }}
-      >
-        <p style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: 500, color: '#fff', lineHeight: 1.5, wordBreak: 'break-word', textAlign: 'center' }}>
-          {target.title}
-        </p>
-        {disabledReason && (
-          <div style={{
-            background: 'rgba(148,163,184,0.12)', border: '1px solid rgba(148,163,184,0.3)',
-            borderRadius: '12px', padding: '12px 16px', marginBottom: '16px',
-            fontSize: '13px', color: '#cbd5e1', lineHeight: 1.5, textAlign: 'center',
-          }}>
-            {disabledReason}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: '20px', fontSize: '15px', justifyContent: 'center', flexWrap: 'wrap', marginBottom: error ? '16px' : '28px' }}>
-          <span style={{ color: 'rgba(255,255,255,0.7)', fontWeight: 600 }}>
-            {target.sizeGb ? `${target.sizeGb} GB` : '\u2014'}
-          </span>
-          <span style={{ color: 'rgba(255,255,255,0.55)' }}>
-            {target.seeders} seeders
-          </span>
-        </div>
-        {error && (
-          <div style={{
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: '12px',
-            padding: '12px 16px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            color: '#fca5a5',
-            lineHeight: 1.5,
-            textAlign: 'center',
-          }}>
-            {error}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>
-          <button
-            type="button" onClick={onCancel} disabled={confirmLoading}
-            style={{
-              padding: '16px 36px', borderRadius: '50px',
-              ...srcCancelBtn,
-              color: '#fff', fontSize: '18px', fontWeight: 600, minHeight: '56px',
-              cursor: confirmLoading ? 'default' : 'pointer', transition: 'background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button" onClick={onDownload} disabled={confirmLoading || !!disabledReason}
-            style={{
-              padding: '16px 40px', borderRadius: '50px',
-              ...srcPrimaryBtn,
-              color: '#fff', fontSize: '18px', fontWeight: 600, minHeight: '56px',
-              cursor: (confirmLoading || disabledReason) ? 'default' : 'pointer', transition: 'background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
-              opacity: (confirmLoading || disabledReason) ? 0.5 : 1,
-            }}
-          >
-            {confirmLoading ? 'Sending…' : 'Download'}
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// ExpandedSourcesView — full-screen overlay
-// ---------------------------------------------------------------------------
-
-function ExpandedSourcesView({
-  releases,
-  loading,
-  error,
-  timedOut,
-  slow: _slow,
-  grabContext,
-  title,
-  indexerQuery,
-  seedQuery = null,
-  onIndexerQueryApply,
-  onIndexerQueryClear,
-  backdropUrl,
-  clearLogoUrl,
-  onClose,
-  onGrabbed,
-  isTablet,
-  isWeb,
-  trackers = [],
-  onRetry,
-}: {
-  trackers?: TrackerStatus[];
-  onRetry?: () => void;
-  releases: ProcessedRelease[];
-  loading: boolean;
-  error: boolean;
-  timedOut: boolean;
-  slow: boolean;
-  grabContext: MovieGrabContext;
-  title: string;
-  indexerQuery: string | null;
-  seedQuery?: string | null;
-  onIndexerQueryApply: (query: string) => void;
-  onIndexerQueryClear: () => void;
-  backdropUrl?: string | null;
-  clearLogoUrl?: string | null;
-  onClose: () => void;
-  onGrabbed?: () => void;
-  isTablet: boolean;
-  isWeb: boolean;
-}) {
-  const [selectedQuality, setSelectedQuality] = useState<string | null>(null);
-  const [selectedSourceType, setSelectedSourceType] = useState<string | null>(null);
-  const [seeingAll, setSeeingAll] = useState(false);
-  const [confirmTarget, setConfirmTarget] = useState<ProcessedRelease | null>(null);
-  const [confirmLoading, setConfirmLoading] = useState(false);
-  const [grabError, setGrabError] = useState<string | null>(null);
-  const [matchPickerFor, setMatchPickerFor] = useState<ProcessedRelease | null>(null);
-
-  const clearQuality = useCallback(() => {
-    setSelectedQuality(null);
-    setSelectedSourceType(null);
-    setSeeingAll(false);
-  }, []);
-  const clearConfirm = useCallback(() => setConfirmTarget(null), []);
-
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (confirmTarget) setConfirmTarget(null);
-        else if (seeingAll) setSeeingAll(false);
-        else if (selectedSourceType) { setSelectedSourceType(null); setSeeingAll(false); }
-        else if (selectedQuality) { setSelectedQuality(null); setSeeingAll(false); }
-        else onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, confirmTarget, seeingAll, selectedSourceType, selectedQuality]);
-
-  // Grab-to-library with an explicit tmdbId (used directly, or after the picker).
-  const runLibraryGrab = useCallback(async (
-    release: ProcessedRelease,
-    identity: { tmdbId?: number; title: string; year: number | null },
-  ) => {
-    setConfirmLoading(true);
-    setGrabError(null);
-    const result = await grabToLibrary({
-      downloadUrl: release.downloadUrl ?? '',
-      torrentName: release.title,
-      tmdbId: identity.tmdbId,
-      mediaType: 'movie',
-      title: identity.title,
-      year: identity.year,
-    });
-    setConfirmLoading(false);
-    if (result.success) {
-      setConfirmTarget(null);
-      setMatchPickerFor(null);
-      if (onGrabbed) onGrabbed();
-      return;
-    }
-    setGrabError(result.error || 'Failed to add download');
-  }, [onGrabbed]);
-
-  const handleConfirmDownload = useCallback(async () => {
-    if (!confirmTarget) return;
-    const disabled = grabDisabledReason(confirmTarget);
-    if (disabled) { setGrabError(disabled); return; }
-
-    // No confident identity → confirm the match first.
-    // Keep modal media identity for rename — only open picker when missing.
-    if (!grabContext.tmdbId) {
-      setMatchPickerFor(confirmTarget);
-      return;
-    }
-    await runLibraryGrab(confirmTarget, grabContext);
-  }, [confirmTarget, grabContext, runLibraryGrab]);
-
-  const qualityGroups = buildQualityGroups(releases);
-  const selectedGroup = selectedQuality ? qualityGroups.find((g) => g.quality === selectedQuality) : null;
-  const selectedReleases = selectedGroup && selectedSourceType
-    ? selectedGroup.sourceTypes.find((st) => st.type === selectedSourceType)?.items ?? []
-    : [];
-
-  // Normalized wide rows (identical size) for the quality/type segment
-  // selection — label + count on top, tracker top-seeder pills below (type
-  // level). Mirrors the compact SegmentRow so labels like "WEB-DL" never wrap.
-  const tileStyle: React.CSSProperties = {
-    width: '100%',
-    minHeight: '68px',
-    padding: '16px 22px',
-    borderRadius: '16px',
-    border: '2px solid rgba(255, 255, 255, 0.15)',
-    background: 'rgba(255,255,255,0.04)',
-    color: '#fff', cursor: 'pointer',
-    display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center',
-    gap: '12px', transition: 'background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
-    position: 'relative', zIndex: 1, outline: 'none',
-    WebkitTapHighlightColor: 'transparent',
-  };
-
-  return (
-    <>
-      {/* Level 1: Quality selection */}
-      <SourcesScreen zIndex={99} onBack={onClose} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} isWeb={isWeb}>
-        <div style={{ position: 'absolute', top: isTablet ? '88px' : '72px', left: 0, right: 0, zIndex: 2 }}>
-          <IndexerQueryOverride
-            mediaTitle={title}
-            defaultQuery={seedQuery}
-            appliedQuery={indexerQuery}
-            onApply={onIndexerQueryApply}
-            onClear={onIndexerQueryClear}
-            disabled={loading}
-          />
-        </div>
-        {loading && (
-          <div data-sources-state="loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px', color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>
-            <div style={{ width: '40px', height: '40px', border: '3px solid rgba(255,255,255,0.15)', borderTopColor: 'rgba(255,255,255,0.7)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-            Searching for sources…
-          </div>
-        )}
-        {!loading && error && (
-          <div data-sources-state="error" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', ...srcAbove }}>
-            <span style={{ color: SRC_HEADING_COLOR, fontSize: '22px' }}>
-              {timedOut ? 'Search timed out' : 'Failed to load sources'}
-            </span>
-          </div>
-        )}
-        {!loading && !error && releases.length === 0 && (trackers.length > 0
-          ? <TrackerStatusNotice trackers={trackers} onRetry={onRetry} fontSize={22} />
-          : <div data-sources-state="empty" style={{ color: SRC_HEADING_COLOR, fontSize: '22px', ...srcAbove }}>{NO_SOURCES}</div>
-        )}
-        {!loading && !error && qualityGroups.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
-            {qualityGroups.map((group) => (
-              <QualityTile
-                key={group.quality}
-                group={group}
-                onClick={() => { setSelectedQuality(group.quality); setSelectedSourceType(null); setSeeingAll(false); }}
-                tileStyle={tileStyle}
-                isTablet={isTablet}
-                isWeb={isWeb}
-              />
-            ))}
-          </div>
-        )}
-        <style>{`
-          @keyframes spin { to { transform: rotate(360deg); } }
-          @media (hover: hover) {
-            [data-source-tile]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
-            [data-source-row]:hover { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; }
-          }
-        `}</style>
-      </SourcesScreen>
-
-      {/* Level 2: Source type pills with inline recommended expand */}
-      {selectedQuality && selectedGroup && !seeingAll && (
-        <SourcesScreen zIndex={110} onBack={clearQuality} backdropUrl={backdropUrl} clearLogoUrl={clearLogoUrl} movieTitle={title} large={isTablet} isWeb={isWeb}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '560px', position: 'relative', zIndex: 1 }}>
-            {selectedGroup.sourceTypes.map((st) => {
-              const open = selectedSourceType === st.type;
-              const recommended = open ? pickBestInGroup(st.items) : null;
-              return (
-                <div key={st.type}>
-                  <SourceTile
-                    st={st}
-                    onClick={() => {
-                      setSelectedSourceType((prev) => prev === st.type ? null : st.type);
-                      setSeeingAll(false);
-                    }}
-                    tileStyle={tileStyle}
-                    isTablet={isTablet}
-                    isWeb={isWeb}
-                  />
-                  {open && recommended && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
-                      <p style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(255,255,255,0.4)', textAlign: 'center', margin: 0 }}>
-                        Recommended
-                      </p>
-                      <ReleaseRow
-                        release={recommended}
-                        onClick={() => { setConfirmTarget(recommended); setGrabError(null); }}
-                        isWeb={isWeb}
-                        recommended
-                      />
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 4px' }}>
-                        {st.items.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => setSeeingAll(true)}
-                            style={{
-                              display: 'inline-flex', alignItems: 'center', gap: '4px',
-                              padding: 0, border: 'none', background: 'transparent',
-                              color: 'rgba(255,255,255,0.4)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
-                            }}
-                          >
-                            See all {st.items.length}
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="9 18 15 12 9 6" />
-                            </svg>
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)' }}>{sourcesCount(st.items.length)}</span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </SourcesScreen>
-      )}
-
-      {/* Level 4: See-all list for one source type */}
-      {selectedQuality && selectedSourceType && seeingAll && (() => {
-        const bucket = selectedReleases;
-        const recommended = pickBestInGroup(bucket);
-        const rows = pinRecommendedFirst(
-          [...bucket].sort((a, b) => b.seeders - a.seeders),
-          recommended,
-        );
-        return (
-          <SourcesScreen zIndex={125} onBack={() => setSeeingAll(false)} isWeb={isWeb}>
-            <div data-scroll-container className="luma-scroll-y" style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y', width: '100%', maxWidth: '900px', paddingTop: '40px', position: 'relative', zIndex: 1 }}>
-              <h2 style={{ fontSize: '22px', fontWeight: 600, color: 'rgba(255,255,255,0.85)', textAlign: 'center', margin: '0 0 16px' }}>
-                {displayResolution(selectedQuality)} · {sourceTypeLabel(selectedSourceType)}
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {rows.map((release) => (
-                  <ReleaseRow
-                    key={release.guid || releaseKey(release)}
-                    release={release}
-                    onClick={() => { setConfirmTarget(release); setGrabError(null); }}
-                    isWeb={isWeb}
-                    recommended={!!recommended && isSameRelease(release, recommended)}
-                  />
-                ))}
-              </div>
-            </div>
-          </SourcesScreen>
-        );
-      })()}
-
-      {/* Level 5: Confirm download */}
-      {confirmTarget && (
-        <SourcesScreen zIndex={130} onBack={clearConfirm} isWeb={isWeb}>
-          <ConfirmPanel
-            target={confirmTarget}
-            confirmLoading={confirmLoading}
-            onCancel={clearConfirm}
-            onDownload={handleConfirmDownload}
-            error={grabError}
-          />
-        </SourcesScreen>
-      )}
-
-      {/* Manual match picker — blocks grab until an identity is confirmed */}
-      {matchPickerFor && (
-        <ManualMatchPicker
-          initialQuery={grabContext.title || matchPickerFor.title}
-          mediaType="movie"
-          onCancel={() => setMatchPickerFor(null)}
-          onSelect={(m) => runLibraryGrab(matchPickerFor, { tmdbId: m.tmdb_id, title: m.title, year: m.year })}
-        />
-      )}
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Compact-mode sub-components (bottom sheet / wizard)
-// ---------------------------------------------------------------------------
-
 
 type CompactStep = 'resolution' | 'type' | 'results';
 
@@ -864,7 +263,6 @@ function CompactSourcesView({
   loading,
   error,
   timedOut,
-  slow: _slow,
   grabContext,
   indexerQuery,
   seedQuery = null,
@@ -882,7 +280,6 @@ function CompactSourcesView({
   loading: boolean;
   error: boolean;
   timedOut: boolean;
-  slow: boolean;
   grabContext: MovieGrabContext;
   indexerQuery: string | null;
   seedQuery?: string | null;
@@ -1199,7 +596,7 @@ function CompactSourcesView({
                 style={{ position: 'absolute', left: 4, top: '50%', transform: 'translateY(-50%)', zIndex: 1 }}
                 onTouchStart={(e) => e.stopPropagation()}
               >
-                <CompactSourcesBack onClick={() => { setSelectedResolution(null); setSelectedType(null); setStep('resolution'); }} />
+                <SourcesBack onClick={() => { setSelectedResolution(null); setSelectedType(null); setStep('resolution'); }} />
               </div>
             )}
             <div style={{
@@ -1447,7 +844,7 @@ function CompactSourcesView({
           <>
             <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-kiosk-black)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '8px' }}>
-                <CompactSourcesBack onClick={() => setStep('type')} />
+                <SourcesBack onClick={() => setStep('type')} />
                 <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
                   {displayResolution(selectedResolution || '')} · {selectedType}
                 </span>
@@ -1582,8 +979,6 @@ interface SourcesPanelProps {
   tmdbId?: number;
   title: string;
   year: number | null;
-  backdropUrl?: string | null;
-  clearLogoUrl?: string | null;
   onClose: () => void;
   onGrabbed?: () => void;
   onAddToWatchlist?: () => void;
@@ -1595,14 +990,11 @@ export function SourcesPanel({
   tmdbId,
   title,
   year,
-  backdropUrl,
-  clearLogoUrl,
   onClose,
   onGrabbed,
   onAddToWatchlist,
   seedQuery = null,
 }: SourcesPanelProps) {
-  const { mode, isTablet } = useLayoutMode();
   // Plain-text override for indexer/Prowlarr only — never replaces modal identity.
   // seedQuery only prefills the Override draft (defaultQuery); do NOT auto-apply
   // it as indexerQuery. Auto-apply forced flatOverride (no resolution→type
@@ -1612,7 +1004,7 @@ export function SourcesPanel({
   // All results are fetched up front (rejected + indexer rows included). We show
   // everything, segmented by resolution → type and sorted by seeders within each
   // segment — no filtering, no toggle.
-  const { loading, error, timedOut, slow, releases, trackers, retry } = useMovieSourcesData({
+  const { loading, error, timedOut, releases, trackers, retry } = useMovieSourcesData({
     tmdbId,
     title,
     year,
@@ -1620,49 +1012,20 @@ export function SourcesPanel({
   });
   const grabContext: MovieGrabContext = { tmdbId, title, year };
 
-  if (mode === 'compact') {
-    return (
-      <CompactSourcesView
-        releases={releases}
-        loading={loading}
-        error={error}
-        timedOut={timedOut}
-        slow={slow}
-        grabContext={grabContext}
-        indexerQuery={indexerQuery}
-        seedQuery={seedQuery}
-        onIndexerQueryApply={setIndexerQuery}
-        onIndexerQueryClear={() => setIndexerQuery(null)}
-        onClose={onClose}
-        onGrabbed={onGrabbed}
-        onAddToWatchlist={onAddToWatchlist}
-        trackers={trackers}
-        onRetry={retry}
-      />
-    );
-  }
-
-  const isWeb = !isTablet;
-
   return (
-    <ExpandedSourcesView
+    <CompactSourcesView
       releases={releases}
       loading={loading}
       error={error}
       timedOut={timedOut}
-      slow={slow}
       grabContext={grabContext}
-      title={title}
       indexerQuery={indexerQuery}
       seedQuery={seedQuery}
       onIndexerQueryApply={setIndexerQuery}
       onIndexerQueryClear={() => setIndexerQuery(null)}
-      backdropUrl={backdropUrl}
-      clearLogoUrl={clearLogoUrl}
       onClose={onClose}
       onGrabbed={onGrabbed}
-      isTablet={isTablet}
-      isWeb={isWeb}
+      onAddToWatchlist={onAddToWatchlist}
       trackers={trackers}
       onRetry={retry}
     />

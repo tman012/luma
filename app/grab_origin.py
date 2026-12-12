@@ -6,12 +6,10 @@ Origin is decided server-side, per completed torrent, from real evidence:
    Luma itself and keyed by info-hash / release guid / download URL:
    Sources grabs ("manual"), Genre Roulette, request adds, and backfills.
 2. Luma's own grab records (tv.db and movies.db).
-3. Luma automation logs (Genre Roulette, Movie Night, Latest Feed, 4K Remux,
-   Franchise Completer, Trending, Trending TV, Now Available, Anticipated),
-   matched by tmdb id (or title + year) and time relative to the grab.
+3. Luma automation logs (Genre Roulette, 4K Remux, Trending TV, Anticipated,
+   and the files older automations such as Movie night left behind), matched by tmdb id (or title + year) and time relative to the grab.
 
-"Manual" is ONLY a release the user picked in Luma's Sources / Latest sheet /
-All Sources. Anything that can't be attributed gets the neutral "Other".
+"Manual" is ONLY a release the user picked in Luma's Sources. Anything that can't be attributed gets the neutral "Other".
 """
 from __future__ import annotations
 

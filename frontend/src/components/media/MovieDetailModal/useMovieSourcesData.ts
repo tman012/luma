@@ -14,8 +14,6 @@ import { fetchAllResults, type AllResultsRelease, type TrackerStatus } from '@/s
 
 /** The all-results indexer sweep gets 60s server-side. */
 const INDEXER_TIMEOUT_MS = 75_000;
-/** How long a search may run before we tell the user it is unusually slow. */
-const SLOW_AFTER_MS = 10_000;
 
 interface UseMovieSourcesDataOptions {
   tmdbId?: number;
@@ -39,8 +37,6 @@ interface UseMovieSourcesDataResult {
   error: boolean;
   /** The search was cut off by its client-side timeout rather than refused. */
   timedOut: boolean;
-  /** Still loading, and past SLOW_AFTER_MS — the UI should say so. */
-  slow: boolean;
   releases: ProcessedRelease[];
   /** Trackers that were not searched or failed (sign-in, limits). */
   trackers: TrackerStatus[];
@@ -174,7 +170,6 @@ export function useMovieSourcesData({
 }: UseMovieSourcesDataOptions): UseMovieSourcesDataResult {
   const [error, setError] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
-  const [slow, setSlow] = useState(false);
   const [releases, setReleases] = useState<ProcessedRelease[]>([]);
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const [trackers, setTrackers] = useState<TrackerStatus[]>([]);
@@ -200,17 +195,12 @@ export function useMovieSourcesData({
     let cancelled = false;
     setError(false);
     setTimedOut(false);
-    setSlow(false);
     // Clear rows and the settled marker from any previous search, so a
     // re-search can never leave the panel showing results that no longer
     // belong to it (and so reopening the shelf reads as loading again).
     setReleases([]);
     setTrackers([]);
     setSettledKey(null);
-
-    const slowTimer = setTimeout(() => {
-      if (!cancelled) setSlow(true);
-    }, SLOW_AFTER_MS);
 
     const refresh = (lastQuery.current !== undefined && lastQuery.current !== (indexerQuery ?? null))
       || attempt !== lastAttempt.current;
@@ -229,14 +219,10 @@ export function useMovieSourcesData({
         if (cancelled) return;
         setError(true);
         setSettledKey(key);
-      })
-      .finally(() => clearTimeout(slowTimer));
+      });
 
-    return () => {
-      cancelled = true;
-      clearTimeout(slowTimer);
-    };
+    return () => { cancelled = true; };
   }, [key, tmdbId, title, year, indexerQuery, attempt]);
 
-  return { loading, error, timedOut, slow: loading && slow, releases, trackers, retry };
+  return { loading, error, timedOut, releases, trackers, retry };
 }

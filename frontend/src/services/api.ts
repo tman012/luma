@@ -46,7 +46,6 @@ export function mapHeroMovie(raw: RawHeroMovie): HeroMovie {
     genres: raw.genres ?? [],
     posterUrl: raw.poster_url ?? null,
     backdropUrl: raw.backdrop_url ?? null,
-    tmdbBackdropUrl: raw.tmdb_backdrop_url ?? null,
     clearlogoUrl: raw.clearlogo_url ?? null,
     addedAt: raw.added_at ?? 0,
     addedDate: raw.added_date ?? null,

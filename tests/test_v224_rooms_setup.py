@@ -8,7 +8,6 @@ import pytest
 
 from app import minimal, rooms_setup
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
-from tests.test_home_rails import _client
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_v182_series_detail import _req
 from app.settings_manager import SettingsManager
@@ -95,8 +94,9 @@ def test_routes_allowlisted_in_minimal():
         assert minimal.path_allowed(p, m), p
 
 
-def test_empty_then_create_first_room_is_default_with_plex_service(rs):
+def test_empty_then_create_first_room_is_default_with_plex_service(rs, monkeypatch):
     c, fake, _ = rs
+    monkeypatch.setitem(rooms_setup._cfg, 'adb_online_fn', lambda dev: True)      # reachable and authorized
     assert _req(c, 'get', API).get_json() == {'rooms': [], 'default_room_id': ''}
     r = _create_empty(c, 'Living Room')
     assert r.status_code == 201, r.get_json()
@@ -202,8 +202,9 @@ def test_plex_unreachable_reads_offline(rs, monkeypatch):
     assert _req(c, 'get', API + '/players').get_json()['players'] == []
 
 
-def test_legacy_flat_room_reads_and_writes_back_nested(rs):
+def test_legacy_flat_room_reads_and_writes_back_nested(rs, monkeypatch):
     c, fake, _ = rs
+    monkeypatch.setitem(rooms_setup._cfg, 'adb_online_fn', lambda dev: True)
     fake._settings['devices'] = {'rooms': [{'id': 'r1', 'name': 'Family Room', 'ip': '192.168.1.40', 'adb_port': 5555,
                                             'type': 'android_tv', 'plex_machine_id': 'mid-shield'}]}
     d = _req(c, 'get', API).get_json()

@@ -87,8 +87,6 @@ export interface TvModalViewProps {
   playbackTitle?: string;
   onPlayEpisode?: (ratingKey: number, title: string) => void;
   // Season grid + shuffle (mobile only)
-  seasonViewMode?: 'pills' | 'grid';
-  setSeasonViewMode?: (mode: 'pills' | 'grid') => void;
   plexSeasons?: PlexSeason[];
   shuffleTarget?: { ratingKey: number; label: string } | null;
   setShuffleTarget?: (target: { ratingKey: number; label: string } | null) => void;

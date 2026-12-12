@@ -100,8 +100,6 @@ export function TvDetailModal({
   const [playbackTitle, setPlaybackTitle] = useState<string>('');
   const [grabToast, setGrabToast] = useState(false);
   const [watchlistToast, setWatchlistToast] = useState(false);
-  // Season grid + shuffle state (mobile only)
-  const [seasonViewMode, setSeasonViewMode] = useState<'pills' | 'grid'>('pills');
   const [plexSeasons, setPlexSeasons] = useState<PlexSeason[]>([]);
   const [shuffleTarget, setShuffleTarget] = useState<{ ratingKey: number; label: string } | null>(null);
 
@@ -192,9 +190,6 @@ export function TvDetailModal({
       setPlaybackTitle(t);
       setShowPlayback(true);
     },
-    // Season grid + shuffle
-    seasonViewMode,
-    setSeasonViewMode,
     plexSeasons,
     shuffleTarget,
     setShuffleTarget,

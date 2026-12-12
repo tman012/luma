@@ -210,6 +210,19 @@ describe('v228 R3 watchlist + on TMDb cards (mocked native watchlist)', () => {
 
 describe('v231 R3 TV + adds the series as Add series does (mocked tv.db)', () => {
   const tvAdd = () => screen.getAllByTestId('r3-wl-add').find(b => b.getAttribute('aria-label')!.includes('TV library'));
+  it('an add that fails says so, and the + stays', async () => {
+    fetchMock.mockImplementation(async (u, init) => (String(u).endsWith('/api/settings/tv/shows') && init?.method === 'POST'
+      ? new Response('{}', { status: 500 }) : defaultFetch(u, init)));
+    try {
+      render(<HomeSearchR3 />);
+      await type('dune');
+      await act(async () => { await Promise.resolve(); });
+      fireEvent.click(tvAdd()!);
+      await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      expect((await screen.findByTestId('notice-toast')).textContent).toContain("Couldn't add the show");
+      expect(tvAdd()).toBeTruthy();
+    } finally { fetchMock.mockImplementation(defaultFetch); }
+  });
   it('one TV path: + adds at once with Add series defaults (Future episodes, default profile), no picker; then a check', async () => {
     render(<HomeSearchR3 />);
     await type('dune');

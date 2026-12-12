@@ -1,7 +1,7 @@
 """Single source of truth for Luma's on-disk locations.
 
 LUMA_DATA_DIR   persistent data (settings, databases, JSON state); default /app/data
-LUMA_CACHE_DIR  rebuildable caches (explore, library, hero); default /app/cache
+LUMA_CACHE_DIR  rebuildable caches (library, hero); default /app/cache
 DATABASE_PATH   application SQLite database; see database_path()
 """
 

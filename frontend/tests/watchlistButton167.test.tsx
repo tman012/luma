@@ -22,15 +22,6 @@ const BLUE = (block: string) => /#3b82f6/i.test(block) || /tone=\{?[^}\n]*'blue'
 const WHITE = (block: string) => /#3b82f6/i.test(block) ? /color: [^,\n]*'#fff(fff)?'/i.test(block) : true;  // PillButton blue tone is white
 
 describe('Add to watchlist buttons (v167)', () => {
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip('no Title Case "Add to Watchlist" and no bare "Watchlist" add label anywhere in movie or TV detail', () => {
-    for (const f of walk(MEDIA)) {
-      const code = readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*(\/\/|\/?\*)/.test(l)).join('\n');
-      expect(code, f).not.toMatch(/>\s*Add to Watchlist\s*</);
-      expect(code, f).not.toMatch(/'Add to Watchlist'/);
-      expect(code, f).not.toMatch(/: 'Watchlist'\}/);
-    }
-  });
 
   it('every button labelled "Add to watchlist" is the #3b82f6 primary with white text', () => {
     let buttons = 0;
@@ -52,23 +43,6 @@ describe('Add to watchlist buttons (v167)', () => {
     expect(buttons).toBeGreaterThanOrEqual(5);   // movie phone + desktop + Sources, TV phone + desktop (+ the monitoring sheet)
   });
 
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip('movie detail on phone: data-testid movie-add-watchlist, #3b82f6, white text, not the 50px pill', () => {
-    const src = read('MovieDetailModal/CompactLayout.tsx');
-    const btn = src.slice(src.indexOf('data-testid="movie-add-watchlist"'), src.indexOf('Add to watchlist', src.indexOf('data-testid="movie-add-watchlist"')));
-    expect(btn).toContain("background: '#3b82f6'");
-    expect(btn).toContain("color: '#ffffff'");
-    expect(btn).not.toContain("borderRadius: '50px'");
-  });
-
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip('movie detail on desktop: the watchlist pill is the blue tone (as TV), white text', () => {
-    const src = read('MovieDetailModal/ExpandedLayout.tsx');
-    expect(src).toContain("tone={inWatchlist ? undefined : 'blue'}");
-    expect(src).toContain("label={inWatchlist ? 'In watchlist' : 'Add to watchlist'}");
-    expect(src).toMatch(/tone === 'blue'\s*\? \(hovered \? '#60a5fa' : '#3b82f6'\)/);
-    expect(src).toContain("color: tone === 'blue' ? '#fff'");
-  });
 
   it('TV detail on desktop and phone keep it', () => {
     const exp = read('TvDetailModal/ExpandedLayout.tsx');

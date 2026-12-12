@@ -1,11 +1,7 @@
 """v204 (Taylor's phone picks on the home 'TV calendar' sheet): Luma's own TV calendar data (not Sonarr),
-day-nav A, the Q2a quality chip, T2 air-time headers in ET, a tap opens the series page; and the movie
-modal's Add to watchlist is prod 1b4ea74's white pill."""
+day-nav A, air times in ET, a tap opens the series page; and the movie modal's watchlist button and picker."""
 import pathlib
-import shutil
-import subprocess
 
-import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SHEET = (ROOT / 'frontend/src/components/calendar/TvCalendarSheet.tsx').read_text()
@@ -41,41 +37,6 @@ def test_u3_replaces_t2_headers():
     assert 'data-testid="tv-glass-time"' in CAL
 
 
-def _prod(path):
-    return subprocess.run(['git', 'show', f'1b4ea74:{path}'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-
-
-def _norm(s):   # v205 (PM): prod's capitalization exactly, except the confirm sheet (not part of the ask)
-    return s   # v206: prod exactly, confirm sheet included
-
-
-def test_compact_watchlist_buttons_and_confirm_are_prods():
-    f = 'frontend/src/components/media/MovieDetailModal/CompactLayout.tsx'
-    prod, test = _prod(f), (ROOT / f).read_text()
-    def block(s, a, b):
-        i = s.index(a)
-        return s[i:s.index(b, i)]
-    import re
-    # v266: confirm dialog may carry className="luma-fullscreen luma-bleed" (or luma-bleed alone)
-    strip = lambda s: re.sub(r'\s+data-(testid|modal-keep)="[^"]*"|\s+className="(?:luma-fullscreen(?: luma-bleed)?|luma-bleed)"|\s*/\*.*?\*/|\s+onClick=\{[^\n]*\n', '', s, flags=re.S)
-    p_in = block(prod, "borderRadius: '50px',\n                          background: 'rgba(74,222,128,0.12)'", 'In Watchlist')
-    assert _norm(p_in) in test
-    p_add = block(prod, "width: 'calc(100% - 32px)',\n                        margin: '20px 16px 0',\n                        padding: '14px 20px',\n                        background: '#ffffff',\n                        color: '#000000',", '}}')
-    # Watch and Add to watchlist are prod's same white pill. Since the motion tip the pill's layout lives in
-    # sheetRows.PILL (shared with the seed's reserved rows): resolve `...PILL` + overrides and compare the styles.
-    kv = lambda t: dict(re.findall(r"(\w+): ('[^']*'|\d+)", t))
-    want = kv(p_add + '}}')
-    rows = (ROOT / 'frontend/src/components/media/sheetRows.tsx').read_text()
-    pill = kv(block(rows, 'export const PILL: CSSProperties = {', '};'))
-    styles = [kv(m) for m in re.findall(r'style=\{\{\s*\.\.\.PILL,(.*?)\}\}', test, flags=re.S)]
-    resolved = [{**pill, **o} for o in styles]
-    assert sum(1 for r in resolved if r == want) + test.count(p_add) >= 2, (want, resolved)
-    p_conf = block(prod, '{showRemoveConfirm && (', "'Remove from Watchlist'}")
-    # v264: the confirm dialog carries luma-bleed (full-bleed on phone); strip it for the prod match
-    assert strip(_norm(p_conf)) in strip(test)
-    assert "removeFromWatchlist(id)" in test and 'onClick={handleUpgradeToggle}' in test   # prod's picker step
-
-
 def test_native_watchlist_remove_api():
     s = (ROOT / 'frontend/src/services/watchlistApi.ts').read_text()
     i = s.index('export async function removeFromWatchlist')
@@ -90,15 +51,11 @@ def test_expanded_watchlist_pill_is_prods():
     assert 'primary\n' in test[i - 1500:i] and "tone={inWatchlist ? undefined : 'blue'}" not in test
 
 
-def test_picker_sheet_is_prods_and_native_on_test():
+def test_picker_sheet_is_native():
     f = 'frontend/src/components/media/MovieDetailModal/MobileUpgradeSheet.tsx'
     s = (ROOT / f).read_text()
-    assert "apiFetch(isMinimal() ? '/api/movies/watchlist/profiles' : '/api/radarr/upgrade-profiles')" in s
+    assert "apiFetch('/api/movies/watchlist/profiles')" in s
     assert 'addToNativeWatchlist({ tmdbId, title, year, profileId: opt?.id ?? null })' in s
-    prod = _prod(f)
-    ui = prod[prod.index('{/* Title */}'):]   # v205: prod's 'Select Quality' exactly
-    # v359 (motion tokens): the picker's hover timing reads the shared token; undone here, the UI is prod's exactly.
-    assert ui in s.replace("transition: 'all var(--m-dur-hover) var(--m-ease-standard)'", "transition: 'all 0.15s'")   # prod's picker UI, unchanged
 
 
 def test_settings_movies_picker_option():

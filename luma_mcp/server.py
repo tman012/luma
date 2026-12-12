@@ -470,6 +470,8 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
         """Torrents downloading right now in qBittorrent: title, progress,
         speed, ETA and state, most complete first."""
         data = await call(client.get("/api/downloads/queue"))
+        if data.get("unavailable"):
+            raise ToolError("qBittorrent isn't answering, so what is downloading is unknown.")
         rows = []
         for t in data.get("downloads") or []:
             row = _pick(t, ("title", "year", "tmdb_id", "media_type", "eta", "status", "state", "tracker"))

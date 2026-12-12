@@ -5,7 +5,7 @@
 | Container path | Host side (compose variable, default) | Contents |
 |---|---|---|
 | `/app/data` (`LUMA_DATA_DIR`) | `LUMA_DATA_HOST_DIR`, `./data` | `media.db`, `settings.json`, other state. Back this up. |
-| `/app/cache` (`LUMA_CACHE_DIR`) | `LUMA_CACHE_HOST_DIR`, `./cache` | Rebuildable caches: `explore/`, `library/`, `hero/` (the Home banner's popular-movies list). |
+| `/app/cache` (`LUMA_CACHE_DIR`) | `LUMA_CACHE_HOST_DIR`, `./cache` | Rebuildable caches: `library/`, `hero/` (the Home banner's popular-movies list). |
 | `/app/spa` | none (built into the image) | The React SPA. Kept outside `/app/static` so a bind-mounted `./static` cannot hide it. Override with `LUMA_SPA_DIR`. |
 
 `LUMA_DATA_DIR` and `LUMA_CACHE_DIR` are container paths and are set in

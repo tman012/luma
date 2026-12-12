@@ -2,9 +2,8 @@
 every redirect hop is charged; (2) the scoped qBittorrent add refuses duplicated keys and a query
 string; (3) detach_path's deferred delete touches only rows still at the old folder."""
 import pytest
-import requests
 
-from app import instance, tracker_sources
+from app import tracker_sources
 from tests.test_tracker_sources import (R, IPT_HTML, _search, env, ipt, signed_in, torrent_bytes,  # noqa: F401
                                         torznab, rss)
 from app.tracker_guard import guard_key
@@ -30,19 +29,6 @@ def test_automatic_grab_is_a_background_tv_request_on_a_capped_tracker(signed_in
     assert kind == 'torrent'
     # v203c (PM): an accepted release's download is a plain background request, never the 8/day search budget
     assert [k for _, k in log1[len(log0):]] == ['b'] and [p for _, p in pur1[len(pur0):]] == []
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_automatic_grab_sends_when_the_daily_search_cap_is_used(signed_in, env):  # noqa: F811
-    from app import tv_budget
-    rec = ipt(env['store'])
-    env['mock'].set('ipt.example', R(body=IPT_HTML), R(body=torrent_bytes()))
-    tok = _tok(signed_in)
-    gk = guard_key(env['store'].config(env['store'].get(rec['id'])))
-    for _ in range(tv_budget.AUTO_PER_TRACKER_DAILY):
-        env['guard'].note_purpose(gk, 'tv')
-    kind, _ = tracker_sources.fetch_release(tok, automatic=True)
-    assert kind == 'torrent'
 
 
 def test_manual_grab_stays_interactive(signed_in, env):  # noqa: F811
@@ -94,22 +80,6 @@ def test_every_redirect_hop_is_charged_and_a_refusal_stops_the_fetch(signed_in, 
 
 
 # ------------------------------------------------------------------ (2) the scoped add
-
-def _guarded(monkeypatch):
-    sent = []
-
-    def fake_send(self, request, **kw):
-        sent.append(request.url)
-        r = requests.Response()
-        r.status_code = 200
-        r._content = b'Ok.'
-        return r
-    monkeypatch.setattr(requests.Session, 'send', fake_send)
-    instance.uninstall_write_guard()
-    monkeypatch.setattr(instance, '_installed', {'on': False})
-    instance.install_write_guard()
-    return sent
-
 
 def test_tv_grab_marks_its_own_auto_grabs_automatic(monkeypatch):
     from app import tv_grab

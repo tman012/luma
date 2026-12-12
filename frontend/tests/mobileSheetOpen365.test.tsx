@@ -104,8 +104,7 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('the swipe hook and the presence hook keep their SW 364 bytes', () => {
-    expect(sha('hooks/useSwipeToDismiss.ts')).toBe('23cc95b91096f8c2eef2b8b6e69a60d47e20d803dc9ed6756327d61719078023');
+  it('the presence hook keeps its SW 364 bytes', () => {
     expect(sha('components/motion/useSurfacePresence.ts')).toBe('ecd5dad4728445b4652fe6dc5774acaa118f29c488a972befa3c203f8dcab2cd');
   });
 

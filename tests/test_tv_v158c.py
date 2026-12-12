@@ -7,7 +7,7 @@ import json
 import pytest
 import requests
 
-from app import instance, library_mover as lm, tracker_guard, tv_budget, tv_downloads, tv_grab, tv_search, tv_store
+from app import library_mover as lm, tracker_guard, tv_budget, tv_downloads, tv_grab, tv_search, tv_store
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_library_mover import Resp, Settings
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
@@ -32,24 +32,6 @@ def take(g, cfg, at):
 
 
 # ------------------------------------------------------------------ ruling 1: slots
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_capped_tracker_slots_are_spread_evenly_and_the_cap_is_not_raised(guard):
-    assert tv_budget.AUTO_PER_TRACKER_DAILY == 8 and tv_budget.SLOT_S == 3 * 3600
-    assert tv_budget.capped(SITE) and not tv_budget.capped(GEN)
-    t = 2e9
-    assert tv_budget.slot_free(SITE, t)
-    for i in range(8):                                           # one per 3 h fills the day
-        at = t + i * tv_budget.SLOT_S
-        assert tv_budget.slot_free(SITE, at)
-        take(guard, SITE, at)
-        assert not tv_budget.slot_free(SITE, at + tv_budget.SLOT_S - 1)
-        assert tv_budget.next_slot(SITE, at) == at + tv_budget.SLOT_S
-    assert tv_budget.usage(SITE, t + 8 * tv_budget.SLOT_S - 1, guard=guard) == {'used': 8, 'cap': 8}
-    assert tv_budget.slot_free(SITE, t + 8 * tv_budget.SLOT_S)           # the first one aged out
-    assert tv_budget.slot_free(GEN, t) and tv_budget.next_slot(GEN, t) is None
-    assert tv_budget.usage(GEN, t, guard=guard)['cap'] is None
-
 
 class Eng:
     def __init__(self):
@@ -109,13 +91,6 @@ def test_feed_capped_in_free_slots_uncapped_every_15_min_and_a_post_air_search_m
     assert [c[0] for c in engine.calls] == [1, 2]
     for cfg in (SITE, GEN):
         assert tv_search.feed_due(cfg, t + 15 * 60) and not tv_search.feed_due(cfg, t + 14 * 60)
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_status_reports_slots(engine):
-    out = tv_search.status(2e9)
-    assert out['slot_s'] == 3 * 3600 and out['feed_every_s'] == 15 * 60
-    assert {x['id']: x['cap'] for x in out['trackers']} == {1: 8, 2: None}
 
 
 # ------------------------------------------------------------------ ruling 4: the category, against a fake qBit
@@ -424,37 +399,6 @@ def test_v9_keeps_none_when_the_owner_picked_episodes_by_hand(tv_env):  # noqa: 
     assert rows('SELECT monitor FROM series WHERE id = 3')[0]['monitor'] == 'none'
 
 # ------------------------------------------------------------------ PM 7: fail closed
-
-@pytest.fixture
-def bare_env(monkeypatch, tmp_path):
-    for k in ('LUMA_QBIT_TAG', 'LUMA_TV_CATEGORY', 'LUMA_PORT', 'PORT', 'LUMA_BIND'):
-        monkeypatch.delenv(k, raising=False)
-    d = tmp_path / 'data'
-    d.mkdir()
-    monkeypatch.setenv('LUMA_DATA_DIR', str(d))
-    return d
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_v185_2a_feed_polls_are_exempt_from_every_cap_but_not_from_backoff(engine, guard):
-    """PM / Tester BLOCK: a feed poll is the guard's 'feed' purpose: it consumes no cap, slot or bucket;
-    a tracker's backoff / 429 Retry-After still stops it."""
-    from app.tracker_guard import guard_key
-    t = 2e9
-    gk = guard_key(SITE)
-    for i in range(8):                                                       # IPT's 8/day TV budget is spent
-        take(guard, SITE, t + i * 7200)
-    now = t + 8 * 7200
-    assert tv_budget.take(SITE, now, guard=guard) is not None                # a search is still capped
-    engine.now = now
-    for k in range(4):                                                       # four 15-min feed polls after 8
-        engine.calls.clear()
-        items, st = tv_search.query_trackers('', 'feed', None, False, now + k * 900, [SITE])
-        assert engine.calls == [(1, '', False, 'feed')] and st[0]['status'] == 'ok'
-        assert guard.take(gk, False, True, now=now + k * 900, purpose='feed') is None
-    guard.failure(gk, 'rate', retry_after=3600, status=429)                  # a 429 with Retry-After
-    assert guard.take(gk, False, True, purpose='feed') is not None           # the feed backs off too
-
 
 def test_v196c_past_the_daily_cap_ipt_is_skipped_and_logged(engine, monkeypatch):
     from app import tv_budget

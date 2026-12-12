@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pytest
 
 import app.main
-from app import theme
 
 ROOT = Path(__file__).resolve().parent.parent
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
@@ -87,8 +86,6 @@ def test_minimal_mode_has_no_signup(test_app, monkeypatch):
     r = c.post('/api/auth/register', json={'name': 'x', 'email': 'x@example.com', 'pin': 'pass-word-1'},
                environ_base=LAN)
     assert r.status_code == 404
-    with test_app.test_request_context('/', environ_base=LAN):
-        assert app.main._signup_open() is False
 
 
 # -- image URLs carry the URL base once --------------------------------------------

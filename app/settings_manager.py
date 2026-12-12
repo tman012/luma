@@ -468,8 +468,8 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
         "genre_roulette": {
             "_type": "object",
             "enabled":              {"type": "boolean", "default": False, "sensitive": False, "description": "Nightly Genre Roulette: one well-known film from each spun genre"},
-            "hour":                 {"type": "integer", "default": 3,     "sensitive": False, "description": "Hour (0-23, server clock) for nightly Genre Roulette run", "min": 0, "max": 23},
-            "minute":               {"type": "integer", "default": 0,     "sensitive": False, "description": "Minute (0-59) for nightly Genre Roulette run", "min": 0, "max": 59},
+            "hour":                 {"type": "integer", "default": 22,    "sensitive": False, "description": "Hour (0-23, server clock) for nightly Genre Roulette run", "min": 0, "max": 23},
+            "minute":               {"type": "integer", "default": 50,    "sensitive": False, "description": "Minute (0-59) for nightly Genre Roulette run", "min": 0, "max": 59},
             "genres_per_night":     {"type": "integer", "default": 3,     "sensitive": False, "description": "How many genres to spin each night", "min": 1, "max": 18},
             "movies_per_night":     {"type": "integer", "default": 3,     "sensitive": False, "description": "How many movies to grab each night (prod: one per spun genre)", "min": 1, "max": 20},
             "year_from":            {"type": "integer", "default": 0,     "sensitive": False, "description": "Earliest release year (0 = this year - 40)", "min": 0, "max": 2100},

@@ -62,7 +62,7 @@ describe('per-tracker status instead of the empty state (PM 1)', () => {
 
   it.each([
     ['components/media/MovieDetailModal/ExpandedLayout.tsx', 1],
-    ['components/media/MovieDetailModal/SourcesPanel.tsx', 2],
+    ['components/media/MovieDetailModal/SourcesPanel.tsx', 1],
     ['components/media/TvDetailModal/TvSourcesPanel.tsx', 2],
   ])('%s shows the status on every empty state', (p, n) => {
     expect(read(p).split('<TrackerStatusNotice').length - 1).toBe(n);

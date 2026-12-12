@@ -24,8 +24,8 @@ def test_the_tv_lanes_are_unchanged(eng):  # noqa: F811
     tv_search.query_trackers('Show S01E01', 'episode', None, False, now, [IPT])
     tv_search.query_trackers('Show S01E02', tv_search.BACKLOG, None, False, now + 1, [IPT])
     tv_search.query_trackers('Movie 2000', 'backlog', None, False, now + 2, [MOV], categories=[2000], section='movies')
-    assert [(n, p) for n, _, p in eng.sent] == [('IPTorrents', 'tv'), ('IPTorrents', 'tv'), ('MoreThanTV', 'tv')]
-    assert tv_search.LOG_PURPOSE == {tv_search.MANUAL_BACKGROUND: 'manual', tv_search.AUTOMATION: 'backlog'}
+    assert [(n, p) for n, _, p in eng.sent] == [('IPTorrents', 'tv'), ('IPTorrents', 'tv'), ('MoreThanTV', 'movie')]
+    assert tv_search.LOG_PURPOSE == {tv_search.MANUAL_BACKGROUND: 'manual', tv_search.AUTOMATION: 'backlog', 'movie': 'backlog'}
 
 
 @pytest.mark.parametrize('purpose', ['automation', 'manual-background'])

@@ -88,8 +88,8 @@ def _int_setting(settings, key: str, default: int, low: int, high: int) -> int:
 
 
 def _legacy(settings) -> Dict[str, Any]:
-    """Prod's settings.json keys (automation.downloads_guard.*), read with prod's clamping. Only
-    auto_delete_guard (the full app's /api/settings widening check) still reads these."""
+    """The old settings.json keys (automation.downloads_guard.*), for a settings object passed in that has no
+    guard store of its own."""
     from app.automation import dg_store
     p = 'automation.downloads_guard.'
     raw = settings.get(p + 'trackers', None)

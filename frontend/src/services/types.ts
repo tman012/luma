@@ -13,7 +13,6 @@ export interface HeroMovie {
   genres: string[];
   posterUrl: string | null;
   backdropUrl: string | null;
-  tmdbBackdropUrl: string | null;
   clearlogoUrl: string | null;
   addedAt: number;
   addedDate: string | null;

@@ -3,7 +3,6 @@ and standard (TFlix profile) rules on tracker rows, the empty state with no
 trackers, and a Sources button on every details modal."""
 
 import re
-from pathlib import Path
 
 from tests.frontend_ts import FRONTEND, needs_ts, run_ts
 
@@ -46,7 +45,7 @@ fetchAllResults('The Nut Job', 'movie', 2014).then((rows) => console.log(JSON.st
 @needs_ts
 def test_ipt_preference_uses_the_tracker_type_whatever_the_owner_named_it():
     out = run_ts("""
-import { pickBestInGroup, isIptRelease, recommendationsForResolution } from '@src/components/media/releaseRecommend';
+import { pickBestInGroup, isIptRelease } from '@src/components/media/releaseRecommend';
 const base = { resolution: '1080p', sourceType: 'WEB-DL', quality: 'WEBDL-1080P' };
 const other = { ...base, title: 'Movie.2020.1080p.WEB-DL.H.264-A', indexer: 'Beyond', seeders: 900, guid: 'a' };
 const ipt = { ...base, title: 'Movie.2020.1080p.WEB-DL.H.264-B', indexer: 'My private site', seeders: 20, guid: 'b',
@@ -56,18 +55,16 @@ console.log(JSON.stringify({
   best: pickBestInGroup([other, ipt])!.guid,
   bestNamed: pickBestInGroup([other, named])!.guid,
   flags: [isIptRelease(ipt), isIptRelease(named), isIptRelease(other)],
-  rec: recommendationsForResolution([other, ipt], '1080p').map((r) => r.recommended.guid),
 }));
 """)
     assert out['best'] == 'b' and out['bestNamed'] == 'c'
     assert out['flags'] == [True, True, False]
-    assert out['rec'] == ['b']
 
 
 @needs_ts
 def test_standard_profile_rules_apply_to_tracker_rows():
     out = run_ts("""
-import { matchesStandard, recommendedBadgeLabel, pickBestInGroup } from '@src/components/media/releaseRecommend';
+import { matchesStandard, pickBestInGroup } from '@src/components/media/releaseRecommend';
 const row = (title: string, resolution: string, sourceType: string, extra: any = {}) =>
   ({ title, resolution, sourceType, quality: '', indexer: 'Beyond', seeders: 5, guid: title, ...extra });
 const x264 = row('Movie.2020.1080p.WEB-DL.H.264-A', '1080p', 'WEB-DL');
@@ -76,12 +73,10 @@ const remux = row('Movie.2020.1080p.BluRay.REMUX.AVC-A', '1080p', 'REMUX');
 const uhd = row('Movie.2020.2160p.WEB-DL.DV.HEVC-A', '2160p', 'WEB-DL');
 console.log(JSON.stringify({
   std: [matchesStandard(x264), matchesStandard(x265), matchesStandard(remux), matchesStandard(uhd)],
-  badges: [recommendedBadgeLabel(x264), recommendedBadgeLabel(uhd)],
   best: pickBestInGroup([x265, x264])!.guid,
 }));
 """)
     assert out['std'] == [True, False, False, False]
-    assert out['badges'] == ['Recommended · Standard', 'Recommended']
     assert out['best'] == 'Movie.2020.1080p.WEB-DL.H.264-A'
 
 
@@ -152,16 +147,13 @@ def test_sources_panels_use_the_kiosk_theme():
     for rel in ('components/media/MovieDetailModal/SourcesPanel.tsx',
                 'components/media/TvDetailModal/TvSourcesPanel.tsx'):
         src = _read(rel)
-        assert "import { START_GLOW } from '@/components/start/StartUI';" in src
-        assert "backgroundColor: 'var(--color-kiosk-black)', backgroundImage: START_GLOW" in src
-        assert "linear-gradient(rgba(255,255,255,0.06), rgba(255,255,255,0.06)), #111318" in src  # v325: MOTION.md §7 #12, #111318 (was #15102a)
-        assert "border: '1px solid rgba(255,255,255,0.08)'" in src
         assert "expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'" in src
-        assert '...srcPrimaryBtn' in src and "'#1d4ed8'" not in src   # primary = theme accent #3b82f6
-        assert ".rejected ? '#2a2520' : 'rgba(255,255,255,0.04)'" in src
-        assert ']:hover { background: rgba(255,255,255,0.08) !important' in src
-        if 'MovieDetailModal' in rel:
-            # Above the web dimming layer (absolute, z-index 0) so the card is not greyed out.
-            assert "maxWidth: '90%', border: '1px solid rgba(255,255,255,0.08)',\n          position: 'relative', zIndex: 1," in src
+        if 'TvDetailModal' in rel:                                  # it also has the desktop card
+            assert "linear-gradient(rgba(255,255,255,0.06), rgba(255,255,255,0.06)), #111318" in src  # v325: MOTION.md §7 #12, #111318 (was #15102a)
+            assert "border: '1px solid rgba(255,255,255,0.08)'" in src
+            assert '...srcPrimaryBtn' in src
+            assert ']:hover { background: rgba(255,255,255,0.08) !important' in src
+            assert ".rejected ? '#2a2520' : 'rgba(255,255,255,0.04)'" in src
+        assert "'#1d4ed8'" not in src                # primary = theme accent #3b82f6
         for old in ("background: '#000'", "background: '#222'", "'#111112'", "'#1a1a1c'", "'#333'", '#444 !important'):
             assert old not in src, (rel, old)

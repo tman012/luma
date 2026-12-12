@@ -24,25 +24,10 @@ export interface UserInfo {
   is_admin: boolean;
 }
 
-export interface UserSettings {
-  plex_url?: string;
-  plex_token?: string;
-  use_shared_server?: boolean;
-  preferred_room_id?: string;
-  preferred_device_id?: string;
-  preferred_service_id?: string;
-  _shared_plex_url?: string;
-  // Per-user rooms
-  rooms?: Array<Record<string, unknown>>;
-}
-
 interface AuthState {
   user: UserInfo | null;
-  userSettings: UserSettings;
   loading: boolean;
   authenticated: boolean;
-  needsSetup: boolean;
-  plexAccessStatus: string | null; // 'pending' | 'approved' | 'denied' | null
   /** Fresh install with no accounts: only the Start flow is available. */
   needsStart: boolean;
   /** Owner was just created by the Start flow and hasn't tapped Done yet. */
@@ -51,9 +36,6 @@ interface AuthState {
   pinUnlock: boolean;
   /** Signed in implicitly because access is open (no sign-in needed). */
   implicit: boolean;
-  authRequired: 'disabled_local' | 'enabled' | null;
-  /** Account requests are accepted from this device. */
-  signupOpen: boolean;
   /** Luma couldn't be reached on load and this device was signed in before:
    * the offline notice shows instead of the Sign in form. */
   offline: boolean;
@@ -67,7 +49,7 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const NO_START = { needsStart: false, startInProgress: false, pinUnlock: false, implicit: false, authRequired: null, signupOpen: false, offline: false } as const;
+const NO_START = { needsStart: false, startInProgress: false, pinUnlock: false, implicit: false, offline: false } as const;
 
 /** The network failed (not an answer from Luma) and this device had a signed-in
  * user, or the browser says it is offline. */
@@ -83,11 +65,8 @@ function looksOffline(): boolean {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     user: null,
-    userSettings: {},
     loading: true,
     authenticated: false,
-    needsSetup: false,
-    plexAccessStatus: null,
     ...NO_START,
   });
 
@@ -99,31 +78,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         noteSignedInUser(data.user?.id);
         setState({
           user: data.user,
-          userSettings: data.user_settings || {},
           loading: false,
           authenticated: true,
-          needsSetup: !!data.needs_setup,
-          plexAccessStatus: data.plex_access_status || null,
           needsStart: false,
           startInProgress: !!data.start_in_progress,
           pinUnlock: false,
           implicit: !!data.implicit,
-          authRequired: data.auth_required || null,
-          signupOpen: false,
           offline: false,
         });
         return;
       }
       setState({
-        user: null, userSettings: {}, loading: false, authenticated: false, needsSetup: false, plexAccessStatus: null,
-        ...NO_START, needsStart: !!data.needs_start, pinUnlock: !!data.pin_unlock, signupOpen: !!data.signup,
+        user: null, loading: false, authenticated: false, ...NO_START,
+        needsStart: !!data.needs_start, pinUnlock: !!data.pin_unlock,
       });
       return;
     } catch {
       // Network error: no answer from Luma, so the session is unknown, not gone.
     }
-    setState({ user: null, userSettings: {}, loading: false, authenticated: false, needsSetup: false, plexAccessStatus: null,
-      ...NO_START, offline: looksOffline() });
+    setState({ user: null, loading: false, authenticated: false, ...NO_START, offline: looksOffline() });
   }, []);
 
   // Restore session on mount
@@ -153,14 +126,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       if (res.ok && data.success) {
         noteSignedInUser(data.user?.id);
-        // Set initial auth state, then refresh to get full settings + needsSetup
+        // Set initial auth state, then read the rest from /api/auth/me
         setState({
           user: data.user,
-          userSettings: {},
           loading: false,
           authenticated: true,
-          needsSetup: false,
-          plexAccessStatus: null,
           ...NO_START,
         });
         await refreshUser();
@@ -177,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await apiFetch('/api/auth/logout', { method: 'POST' });
     } catch {}
     clearAllCaches();
-    setState({ user: null, userSettings: {}, loading: false, authenticated: false, needsSetup: false, plexAccessStatus: null, ...NO_START });
+    setState({ user: null, loading: false, authenticated: false, ...NO_START });
   }, []);
 
   return (

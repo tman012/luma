@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v177 TV grab dry run (read-only). Lists the episodes an automatic TV grab could take tonight under
 tv_safety's rules: monitored show and episode, no linked file, an air date (v253: however long ago),
-through 6 AM Eastern tomorrow (or --until). Also prints the automatic grabs counted toward the daily ceiling (rolling 24 h).
+through 6 AM Eastern tomorrow (or --until). Also prints the automatic grabs of the last 24 h.
 
 Read-only: tv.db is opened with SQLite mode=ro (immutable when there is no -wal beside it, so no
 -wal/-shm files are created either). tv_settings.json and section_trackers.json beside it are read as

@@ -543,9 +543,6 @@ const pickerRow: React.CSSProperties = {
   background: 'none', cursor: 'pointer', fontFamily: FONT, boxSizing: 'border-box',
 };
 
-/** @deprecated name kept for imports: the page is Settings now. */
-export const LibrariesPage = SettingsPage;
-
 /** Desktop settings: flat navy under one fixed glow layer (no seam on long
  * sections such as Library paths and TV). */
 export const settingsPage: React.CSSProperties = { ...homePage, backgroundAttachment: undefined, ...glowPage };

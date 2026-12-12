@@ -1,10 +1,9 @@
 """Direct search across the owner's enabled trackers (no Prowlarr, no Jackett).
 
 LumaTrackersClient (get_indexers, _search_single, search_movies, sweep_movies,
-search_all) serves the Explore, Sources, Latest, Movie Night, Genre Roulette and
-upgrade code paths. get_indexer_client() returns it as soon as at least one
-tracker is enabled; v172: it is the only search client (the Prowlarr and
-Torznab-proxy clients are gone).
+search_all) serves Sources, Genre Roulette and the TV, movie and
+upgrade searches. get_indexer_client() returns it as soon as at least one
+tracker is enabled; it is the only search client.
 
 Every request goes through app.tracker_guard (rate limits, backoff on 429,
 bans, rejected credentials and failures) and a query cache (15 min for user

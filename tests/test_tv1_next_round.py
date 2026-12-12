@@ -121,10 +121,11 @@ def test_wal_and_shm_are_private_even_with_umask_0(db):
     try:
         with tv_store.connect() as c:
             c.execute('SELECT 1').fetchone()
-            tv_store.log_search(tracker_key='t:1', purpose='manual')
-            for f in (db, db.with_name('tv.db-wal'), db.with_name('tv.db-shm')):
-                assert f.exists(), f
-                assert stat.S_IMODE(os.stat(f).st_mode) == 0o600, f
+            with tv_store.write() as w:
+                w.execute("INSERT INTO search_log (ts, section, tracker_key, purpose) VALUES (1, 'tv', 't:1', 'manual')")
+                for f in (db, db.with_name('tv.db-wal'), db.with_name('tv.db-shm')):
+                    assert f.exists(), f
+                    assert stat.S_IMODE(os.stat(f).st_mode) == 0o600, f
     finally:
         os.umask(old)
 

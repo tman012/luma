@@ -265,7 +265,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   });
 
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
-  const backdropEffects = useBackdropEffects(detail?.backdropUrl, ultraBlurColors);
+  const backdropEffects = useBackdropEffects();
 
 
 

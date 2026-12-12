@@ -17,6 +17,8 @@ def at(h, m, day=23):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setitem(gs._cfg, 'db_path', str(tmp_path / 'automation.db'))
+    monkeypatch.setattr(gs, '_legacy', dict)                                       # nothing from (or to) settings.json,
+    monkeypatch.setattr(gs, '_mirror_legacy_settings', lambda cfg: None)            # which the whole run shares
     gs.save({'enabled': True})
     calls = []
     result = {'grabbed': 3, 'wanted': 3, 'status': 'done'}

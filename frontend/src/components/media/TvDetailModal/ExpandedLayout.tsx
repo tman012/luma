@@ -26,7 +26,6 @@ import { RatingsSettle } from '@/components/media/RatingsSettle';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { computeSeasonOwnership, episodeDot, episodeKey, seasonDot } from './episodeOwnership';
 import { TOKENS } from './expandedLayoutTokens';
-import { useTabletPerf } from '@/hooks/useTabletPerf';
 import { posterUrl, finalBackdropUrl } from '@/utils/image';
 import { FullPlotModal } from '@/components/media/MovieDetailModal/FullPlotModal';
 import { PlaybackModal } from '@/components/media/PlaybackModal';
@@ -42,6 +41,7 @@ import { useModalHost } from '@/contexts/ModalHostContext';
 import type { TvModalViewProps } from './types';
 import { apiUrl } from '@/urlHelpers';
 import { seasonsLabel } from '@/utils/seasonsLabel';
+import { seasonWatch } from './seasonWatch';
 import { EpisodeMark, LumaMonitorContext, MonitorNotice, SearchMark, SeasonMark, SeriesMark, useLumaSeries } from '@/components/library/tvMonitor';
 
 // ---------------------------------------------------------------------------
@@ -704,7 +704,6 @@ function SeasonDetailModal({
   const [phase, setPhase] = useState<'entering' | 'visible' | 'exiting'>('entering');
   const t = isTablet ? TOKENS.tablet : TOKENS.desktop;
 
-  const shelfOpen = showCastShelf;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setPhase('visible'));
@@ -715,13 +714,13 @@ function SeasonDetailModal({
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) {
         e.stopImmediatePropagation();
-        if (shelfOpen) { setShowCastShelf(false); return; }
+        if (showCastShelf) { setShowCastShelf(false); return; }
         handleClose();
       }
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [shelfOpen]);
+  }, [showCastShelf]);
 
   const handleClose = useCallback(() => {
     setPhase('exiting');
@@ -854,7 +853,7 @@ function SeasonDetailModal({
               maxWidth: t.logo.maxWidth,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               transition: 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
-              transform: shelfOpen ? 'translateY(-15vh)' : 'translateY(0)',
+              transform: showCastShelf ? 'translateY(-15vh)' : 'translateY(0)',
             }}>
               {titleState === 'logo' && show.clearLogoUrl ? (
                 <img
@@ -882,8 +881,8 @@ function SeasonDetailModal({
 
           {/* === Bottom content — meta + plot + pills === */}
           <div style={{
-            opacity: shelfOpen ? 0 : (phase === 'visible' ? 1 : 0),
-            transition: shelfOpen ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
+            opacity: showCastShelf ? 0 : (phase === 'visible' ? 1 : 0),
+            transition: showCastShelf ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
             willChange: 'opacity',
             display: 'flex', flexDirection: 'column', height: '100%',
             padding: t.contentPadding, textAlign: 'center',
@@ -1135,7 +1134,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const modalHost = useModalHost();
   const { isTablet } = useLayoutMode();
   const t = isTablet ? TOKENS.tablet : TOKENS.desktop;
-  const perf = useTabletPerf();
   const overlayRef = useRef<HTMLDivElement>(null);
   const logoRef = useRef<HTMLDivElement>(null);
 
@@ -1164,10 +1162,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const tvRow = useRevealFreeze(liveShow ? { seasons: seasons.length > 0 || (liveShow.numberOfSeasons ?? 0) > 0,
     cast: (liveShow.cast?.length ?? 0) > 0 || (liveShow.creators?.length ?? 0) > 0 } : null, reveal.revealed, props.openKey, ['seasons', 'cast'] as const);
 
-  // Trigger reviews fetch when detail loads
-  useEffect(() => {
-  }, [show]);
-
   // Derived
   // Episode modal uses episode cast/guest stars; series modal uses show cast.
   const castForDisplay = (inEpisodeMode && episodeData?.cast && episodeData.cast.length > 0)
@@ -1186,9 +1180,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
   if (seasonsCountDisplay) metaItems.push(seasonsCountDisplay);
   if (show?.network) metaItems.push(show.network);
   if (show?.contentRating) metaItems.push(show.contentRating);
-
-  // Any shelf open
-  const shelfOpen = showCastShelf;
 
   // Auto-select first season when opening episode grid
   useEffect(() => {
@@ -1222,7 +1213,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
 
   // Close shelf on Escape
   useEffect(() => {
-    if (!shelfOpen) return;
+    if (!showCastShelf) return;
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopImmediatePropagation();
@@ -1231,11 +1222,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [shelfOpen]);
-
-  // ---------------------------------------------------------------------------
-  // Episode search handler
-  // ---------------------------------------------------------------------------
+  }, [showCastShelf]);
 
   // ---------------------------------------------------------------------------
   // Lock body scroll
@@ -1253,10 +1240,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
     (e: React.MouseEvent) => { if (e.target === overlayRef.current && !modalEntering) onClose(); },
     [onClose, modalEntering],
   );
-
-  // ---------------------------------------------------------------------------
-  // Animation
-  // ---------------------------------------------------------------------------
 
   if (phase === 'gone') return null;
 
@@ -1350,9 +1333,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
               {artEl ? (
                 <img
                   key={`${String(props.openKey)}|${artEl}`}
-                  src={perf.limitBackdropResolution && artEl.includes('/t/p/original')
-                    ? artEl.replace('/t/p/original', '/t/p/w1280')
-                    : artEl}
+                  src={artEl}
                   alt="" fetchPriority="high" onLoad={(e) => { const im = e.currentTarget; void (typeof im.decode === 'function' ? im.decode() : Promise.resolve()).catch(() => {}).then(() => setArtPainted(artEl)); }} onError={() => setArtPainted(artEl)}
                   style={{
                     ...revealStyle(reveal.revealed ? sheetHero.state : 'hold'), animation: reveal.revealed ? HERO_ANIM : 'none',
@@ -1459,7 +1440,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
                     // v341m: no fade of its own: the row sits in the content layer and rides its CONTENT_WITH_HERO fade (one
                     // compositor start for title and content; its own animation/transition started a frame or two late, B3/I1440).
                     animation: 'none',
-                    transform: shelfOpen ? 'translateY(-15vh)' : 'translateY(0)',
+                    transform: showCastShelf ? 'translateY(-15vh)' : 'translateY(0)',
                   }}>
                     {sheetHero.state === 'logo' && sheetHero.logo ? (
                       <img
@@ -1497,8 +1478,8 @@ export function ExpandedLayout(props: TvModalViewProps) {
 
                 {/* === CONTENT — meta+plot+pills at bottom === */}
                 <div style={{
-                  opacity: shelfOpen ? 0 : 1, // the one reveal fades it (a warm open mounts it before `phase`: no second fade)
-                  transition: shelfOpen ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
+                  opacity: showCastShelf ? 0 : 1, // the one reveal fades it (a warm open mounts it before `phase`: no second fade)
+                  transition: showCastShelf ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
                   willChange: 'opacity',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1754,7 +1735,6 @@ export function ExpandedLayout(props: TvModalViewProps) {
             <PlaybackModal
               ratingKey={props.playbackRatingKey}
               title={props.playbackTitle ?? show?.title ?? ''}
-              mediaType="tv"
               onClose={() => props.setShowPlayback(false)}
             />
           )}
@@ -1866,10 +1846,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
     {seasonDetailTarget !== null && show && (() => {
       const targetSeason = seasons.find(s => s.season_number === seasonDetailTarget);
       if (!targetSeason) return null;
-      const plexSeasons = props.plexSeasons ?? [];
-      const inPlex = plexSeasons.find(ps => ps.index === seasonDetailTarget)?.ratingKey;
-      // Plex's season list hasn't answered: an owned show still plays, from where it was left.
-      const watchKey = inPlex ?? (showOwned && plexSeasons.length === 0 ? show.ratingKey : undefined) ?? null;
+      const watch = seasonWatch(props.plexSeasons, seasonDetailTarget, showOwned ? show.ratingKey : null);
       return (
         <SeasonDetailModal
           show={show}
@@ -1877,7 +1854,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
           showBackdropUrl={show.backdropUrl}
           ultraBlurColors={ultraBlurColors}
           ownership={ownership}
-          watchKey={watchKey}
+          watchKey={watch.key}
           sonarrStatus={sonarrStatus}
           castForDisplay={castForDisplay}
           creatorsForDisplay={creatorsForDisplay}
@@ -1893,7 +1870,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
           }}
           onPlaySeason={(rk) => {
             setSeasonDetailTarget(null);
-            props.onPlayEpisode?.(rk, inPlex ? `${show.title ?? 'TV show'} – ${targetSeason.name || `Season ${targetSeason.season_number}`}` : show.title ?? 'TV show');
+            props.onPlayEpisode?.(rk, watch.isSeason ? `${show.title ?? 'TV show'} – ${targetSeason.name || `Season ${targetSeason.season_number}`}` : show.title ?? 'TV show');
           }}
           onShowSources={isOwner ? (target) => {
             setSeasonDetailTarget(null);

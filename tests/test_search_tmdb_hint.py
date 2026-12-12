@@ -61,7 +61,7 @@ def test_index_requests_guids_and_stores_tmdb_id():
     assert items[0]['tmdb_id'] == 157336
 
 
-def test_library_search_includes_movie_tmdb_id(client):
+def test_library_search_includes_movie_tmdb_id(client, signed_in_gate):
     items = [_movie(tmdb_id=157336),
              {'title': 'Breaking Bad', 'year': 2008, 'rating_key': '9', 'media_type': 'show',
               'section_name': 'TV', 'tmdb_id': 1396}]
@@ -75,7 +75,7 @@ def test_library_search_includes_movie_tmdb_id(client):
     net.get.assert_not_called()
 
 
-def test_library_search_drops_tv_id_known_to_be_wrong_type(client):
+def test_library_search_drops_tv_id_known_to_be_wrong_type(client, signed_in_gate):
     # The id is a movie, not a show: leave it out, but keep it for the movie.
     app_main._tmdb_type_validation_cache['tv:157336'] = (app_main.time.time(), False)
     items = [_movie(tmdb_id=157336),
@@ -87,14 +87,14 @@ def test_library_search_drops_tv_id_known_to_be_wrong_type(client):
     assert 'tmdb_id' not in data['tv_shows'][0]
 
 
-def test_library_search_drops_id_known_to_be_wrong_type(client):
+def test_library_search_drops_id_known_to_be_wrong_type(client, signed_in_gate):
     app_main._tmdb_type_validation_cache['movie:1396'] = (app_main.time.time(), False)
     with patch.object(app_main, 'fast_search_index', _index([_movie(tmdb_id=1396)])):
         data = client.get('/api/library/search?q=inter').get_json()
     assert 'tmdb_id' not in data['movies'][0]
 
 
-def test_library_search_without_tmdb_id(client):
+def test_library_search_without_tmdb_id(client, signed_in_gate):
     with patch.object(app_main, 'fast_search_index', _index([_movie()])):
         data = client.get('/api/library/search?q=inter').get_json()
     assert 'tmdb_id' not in data['movies'][0]

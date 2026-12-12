@@ -501,11 +501,11 @@ export function EpisodeSheet({ heading, title, sub, monitored, onClose, onSearch
   return (
     <div className="luma-fullscreen luma-bleed" data-testid="tv-episode-sheet-scrim" onClick={onClose}
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(21,16,42,0.72)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
-        opacity: swipe.backdropOpacity, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+        display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-testid="tv-episode-sheet" onClick={ev => ev.stopPropagation()} {...swipe.handlers}
         style={{ margin: 8, width: '100%', maxWidth: 480, boxSizing: 'border-box', borderRadius: 24, padding: '8px 16px 22px', fontFamily: FONT,
           background: 'rgba(21,16,42,0.92)', backdropFilter: 'blur(40px)', WebkitBackdropFilter: 'blur(40px)', border: '1px solid rgba(255,255,255,0.08)',
-          transform: `translateY(${swipe.translateY}px)`, transition: swipe.transition }}>
+          transform: 'translateY(0px)' }}>
         <div aria-hidden="true" style={{ width: 36, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)', margin: '0 auto 12px' }} />
         <div style={{ fontSize: 12, color: W70 }}>{heading}</div>
         <h3 ref={titleRef} tabIndex={-1} style={{ margin: '2px 0', fontSize: 17, fontWeight: 700, color: W95, outline: 'none', overflowWrap: 'anywhere' }}>{title}</h3>
@@ -546,10 +546,10 @@ function PhoneInteractive({ heading, title, res, error, off, grabs, onClose, onG
     background: on ? '#3b82f6' : 'transparent', color: on ? '#fff' : W70 });
   return (
     <div className="luma-fullscreen luma-bleed" data-testid="tv-interactive-scrim" onClick={onClose}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(21,16,42,0.72)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', opacity: swipe.backdropOpacity }}>
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(21,16,42,0.72)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} data-testid="tv-interactive" onClick={ev => ev.stopPropagation()} {...swipe.handlers}
         style={{ position: 'absolute', top: 47, left: 0, right: 0, bottom: 0, overflowY: 'auto', borderRadius: '20px 20px 0 0', padding: '8px 0 22px', fontFamily: FONT,
-          background: 'rgba(21,16,42,0.92)', backdropFilter: 'blur(40px)', WebkitBackdropFilter: 'blur(40px)', transform: `translateY(${swipe.translateY}px)`, transition: swipe.transition }}>
+          background: 'rgba(21,16,42,0.92)', backdropFilter: 'blur(40px)', WebkitBackdropFilter: 'blur(40px)', transform: 'translateY(0px)' }}>
         <div aria-hidden="true" style={{ width: 36, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)', margin: '0 auto 8px' }} />
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '0 8px 0 16px' }}>
           <div style={{ flex: 1, minWidth: 0 }}>

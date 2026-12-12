@@ -14,14 +14,6 @@ interface SwipeToDismissOptions {
 }
 
 interface SwipeToDismissResult {
-  /** Current translateY offset to merge with card transform */
-  translateY: number;
-  /** Backdrop opacity multiplier (1 = fully opaque, 0 = transparent) */
-  backdropOpacity: number;
-  /** Whether a swipe drag is actively in progress */
-  isDragging: boolean;
-  /** Transition string to apply (empty during drag, spring on snap-back) */
-  transition: string;
   /** Touch handlers to spread on the scroll container */
   handlers: {
     onTouchStart: (e: React.TouchEvent) => void;
@@ -53,7 +45,6 @@ export function useSwipeToDismiss({
     isTracking: false,
     translateY: 0,
     backdropOpacity: 1,
-    transition: '',
   });
 
   const frameRef = useRef(0);
@@ -69,7 +60,6 @@ export function useSwipeToDismiss({
     s.isDragging = false;
     s.translateY = 0;
     s.backdropOpacity = 1;
-    s.transition = '';
     cancelAnimationFrame(frameRef.current);
     if (opts?.clearDom !== false) {
       const el = scrollRef.current;
@@ -101,7 +91,6 @@ export function useSwipeToDismiss({
     s.isDragging = false;
     s.translateY = 0;
     s.backdropOpacity = 1;
-    s.transition = '';
   }, [scrollRef, resetGesture]);
 
   const onTouchMove = useCallback((e: React.TouchEvent) => {
@@ -212,10 +201,6 @@ export function useSwipeToDismiss({
   }, [resetGesture]);
 
   return {
-    translateY: 0,
-    backdropOpacity: 1,
-    isDragging: false,
-    transition: '',
     handlers: {
       onTouchStart,
       onTouchMove,

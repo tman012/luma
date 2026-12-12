@@ -95,8 +95,7 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
 });
 
 describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes', () => {
-  it('the swipe hook and the presence hook are unchanged', () => {
-    expect(sha('hooks/useSwipeToDismiss.ts')).toBe('23cc95b91096f8c2eef2b8b6e69a60d47e20d803dc9ed6756327d61719078023');
+  it('the presence hook is unchanged', () => {
     expect(sha('components/motion/useSurfacePresence.ts')).toBe('ecd5dad4728445b4652fe6dc5774acaa118f29c488a972befa3c203f8dcab2cd');
   });
 

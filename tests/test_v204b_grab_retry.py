@@ -4,13 +4,20 @@ import pytest
 
 from app import grab_retry, tracker_guard, tracker_sources, tv_safety, tv_store
 from app.tracker_guard import TrackerGuard
-from tests.test_v177_tv_safety import NOW, _fill, adds, air, grab  # noqa: F401
+from tests.test_v177_tv_safety import NOW, adds, air, grab  # noqa: F401
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
 from tests.test_tv_search_v158b import _auto, env, item  # noqa: F401
 from tests.tv_fake import fake_tmdb  # noqa: F401
+
+
+def _fill(n):
+    with tv_store.write() as conn:
+        for i in range(n):
+            conn.execute("INSERT INTO grabs (hash, series_id, episode_ids, origin, grabbed_at, state) VALUES (?, NULL, '[]', 'auto', ?, 'imported')",
+                         (f'a{i:039d}', NOW - 3600))
 
 
 def test_no_daily_ceiling_more_than_30_automatic_grabs_a_day(env, monkeypatch):  # noqa: F811

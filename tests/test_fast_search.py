@@ -16,8 +16,7 @@ import unittest
 
 from tests.local_access import api_key_settings, local_client
 import pytest
-from unittest.mock import Mock, patch, MagicMock, call
-from typing import Dict, Any
+from unittest.mock import Mock, patch
 
 from app.fast_search import (
     FastSearchIndex,
@@ -679,8 +678,8 @@ class TestPerformance(unittest.TestCase):
         self.index._library_titles = {item['title_normalized'] for item in test_items}
         self.index._initialized = True
 
-    def test_search_10k_performance(self):
-        """Test that 10k item search completes quickly (target < 50ms per query)."""
+    def test_search_10k_library_finds_a_misspelled_title(self):
+        """A misspelled title is found among 10k items (the speed guards are below)."""
         # Create 10k items
         large_items = []
         for i in range(10000):
@@ -725,35 +724,8 @@ class TestPerformance(unittest.TestCase):
         large_index._library_titles = {item['title_normalized'] for item in large_items}
         large_index._initialized = True
         
-        # Warm up
-        large_index.search(q='Interstelar', limit=100)
-        
-        # Measure multiple queries for stable timing
-        times = []
-        for _ in range(5):
-            start = time.perf_counter()
-            results = large_index.search(q='Interstelar', limit=100)
-            elapsed_ms = (time.perf_counter() - start) * 1000
-            times.append(elapsed_ms)
-        
-        avg_time = sum(times) / len(times)
-        # Check average is reasonable, not a hard assert to avoid flakiness
-        if avg_time > 100:
-            logger.warning(f"10k search took {avg_time:.2f}ms average (target < 50ms)")
-        self.assertGreater(len(results), 0)
-
-    def test_multiple_searches_performance(self):
-        """Test multiple fuzzy searches to ensure consistent performance."""
-        queries = ['Interstelar', 'Godfahter', 'Shawshank', 'Matrxi', 'Movie']
-        
-        for query in queries:
-            start = time.perf_counter()
-            results = self.index.search(q=query, limit=100)
-            elapsed_ms = (time.perf_counter() - start) * 1000
-            
-            # Log warnings instead of hard assertions to avoid flakiness
-            if elapsed_ms > 100:
-                logger.warning(f"Search for '{query}' took {elapsed_ms:.2f}ms")
+        results = large_index.search(q='Interstelar', limit=100)
+        self.assertEqual(results[0]['title'], 'Interstellar')
 
 
 class TestTitleMapRebuild(unittest.TestCase):
@@ -1071,10 +1043,13 @@ class TestTMDbIntegration(unittest.TestCase):
         index = FastSearchIndex()
         index._initialized = True
         
-        # Should not raise exception
-        index._refresh_tmdb_titles()
-        
-        # Should log warning but continue
+        with patch('app.settings_manager.SettingsManager') as settings:
+            settings.return_value.get.side_effect = lambda k, d=None: 'key' if k == 'apis.tmdb.api_key' else d
+            index._refresh_tmdb_titles()             # does not raise
+
+        self.assertTrue(mock_get.called)
+        self.assertFalse(index._tmdb_refreshing)     # the next refresh can run
+        self.assertFalse(index._tmdb_titles_cached)
 
 
 class TestTMDb429Handling(unittest.TestCase):
@@ -1472,6 +1447,7 @@ class TestFlaskEndpoints(unittest.TestCase):
         # Correction should NOT be called (rate limited)
         mock_index.find_spelling_correction.assert_not_called()
     
+@pytest.mark.usefixtures('signed_in_gate')
 class TestLibraryEndpointTypoTolerance(unittest.TestCase):
     """Test /api/library/search endpoint with typo tolerance."""
     

@@ -2,16 +2,13 @@
 # Check built chunks (and the TypeScript sources) for root-relative URLs that
 # ignore the URL base: fetch/EventSource/WebSocket calls, /api/img image URLs
 # and src literals. These should use the apiUrl()/assetUrl()/withBase() helpers.
-# The request page (static/request/*.js) is checked too: fetch() and asset
-# URLs there must go through its url() helper.
-# Usage: check-hardcoded-urls.sh [build-dir] [src-dir] [portal-dir]
+# Usage: check-hardcoded-urls.sh [build-dir] [src-dir]
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${1:-$SCRIPT_DIR/dist/assets}"
 SRC_DIR="${2:-$SCRIPT_DIR/src}"
-PORTAL_DIR="${3:-$SCRIPT_DIR/../static/request}"
 
 if [ ! -d "$BUILD_DIR" ]; then
     echo "❌ Build directory not found: $BUILD_DIR"
@@ -64,15 +61,6 @@ if [ -n "$SRC_DIR" ] && [ -d "$SRC_DIR" ]; then
     fi
     if grep -rnE 'src=\{?["`'"'"']\/(api|static|assets)\/' "$SRC_DIR"; then
         echo "❌ FAIL: Root-relative src= literal in source"
-        FOUND_ISSUES=1
-    fi
-fi
-
-if [ -n "$PORTAL_DIR" ] && [ -d "$PORTAL_DIR" ]; then
-    # API paths are passed to api(), which adds the base; fetch() and asset
-    # paths must be wrapped in url().
-    if grep -nE 'fetch\(\s*["`'"'"']\/|(^|[^(])["`'"'"']\/(static|assets)\/' "$PORTAL_DIR"/*.js; then
-        echo "❌ FAIL: Root-relative URL in the request page not wrapped in url()"
         FOUND_ISSUES=1
     fi
 fi

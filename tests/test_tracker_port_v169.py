@@ -225,91 +225,12 @@ def test_no_tracker_module_parses_xml_with_the_stdlib():
 
 # ------------------------------------------------------------------ parity: the shipped numbers
 
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_parity_numbers_are_the_shipped_ones():
-    L = tracker_guard.LIMITS
-    assert (L['interactive_per_hour'], L['burst'], L['refill_s'], L['per_day'], L['global_per_hour'],
-            L['min_interval_s']) == (40, 5, 180.0, 300, 120, 2.0)
-    assert (L['rate_s'], L['rate_max_s'], L['banned_s'], L['auth_s'], L['auth_max_s'], L['network_s'],
-            L['network_max_s'], L['response_s'], L['response_max_s']) == (
-        3600, 6 * HOUR, DAY, 3600, 6 * HOUR, 300, HOUR, 900, 6 * HOUR)
-    G = PROWLARR_PATH_LIMITS          # the Prowlarr path: the same numbers where both have one
-    assert (G['interactive_per_hour'], G['background_burst'], G['background_refill_s'], G['per_day'],
-            G['global_per_hour'], G['min_interval_s']) == (40, 5, 180.0, 300, 120, 2.0)
-    assert (G['cooldown_429_s'], G['cooldown_400_strict_s'], G['cooldown_max_s']) == (3600, 3600, 6 * HOUR)
-    assert G['cooldown_400_s'] == 900 == L['http400_s'] and L['http400_max_s'] == G['cooldown_max_s']   # v170
-    assert (tv_budget.AUTO_PER_TRACKER_DAILY, tv_budget.AUTO_PER_TRACKER_HOURLY, tv_budget.AUTO_ALL_TRACKERS_DAILY,
-            tv_budget.AUTO_MIN_GAP_S, tv_budget.SLOT_S) == (8, 2, 40, 600, 3 * HOUR)
-    assert tv_budget.GUARD_LIMITS == {'per_tracker_day': 8, 'per_tracker_hour': 2, 'all_trackers_day': 40,
-                                      'min_gap_s': 600}
-
-
 CAPPED = ['avistaz', 'beyondhd', 'cinemaz', 'exoticaz', 'iptorrents', 'morethantv', 'pixelhd', 'privatehd']
 
 
 def test_every_site_type_is_capped_and_generic_ones_are_not():
     assert sorted(t for t in tt.TRACKER_TYPES if tv_budget.capped({'type': t})) == CAPPED
     assert not tv_budget.capped({'type': 'torznab'}) and not tv_budget.capped({'type': 'newznab'})
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-@pytest.mark.parametrize('t', CAPPED)
-def test_a_capped_tracker_gets_8_slots_a_day_3h_apart(tmp_path, t):
-    """The feed polls a capped tracker whenever it has a free slot (tv_search.feed_due), checked
-    every minute here: 8 polls in any 24 h, exactly 3 h apart."""
-    g = TrackerGuard(tmp_path / 'g.json')
-    cfg = site(t)
-    sent = []
-    for m in range(0, 3 * DAY, 60):
-        now = T0 + m
-        if tv_budget.slot_free(cfg, now, g):
-            assert tv_budget.take(cfg, now, g) is None
-            sent.append(now)
-    assert len(sent) == 24
-    gaps = {b - a for a, b in zip(sent, sent[1:])}
-    assert gaps == {3 * HOUR}
-    for s in sent:
-        assert sum(1 for x in sent if s <= x < s + DAY) <= 8
-    assert tv_budget.usage(cfg, sent[-1], g) == {'used': 8, 'cap': 8}
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-@pytest.mark.parametrize('t', ['iptorrents', 'pixelhd', 'privatehd'])
-def test_the_daily_cap_holds_even_without_slots(tmp_path, t):
-    """Straight to the guard (no slot check), every minute: 2 in an hour, 600 s apart, 8 a day,
-    then the 9th is refused until the first falls out of the 24 h window."""
-    g = TrackerGuard(tmp_path / 'g.json')
-    cfg = site(t)
-    sent, why = [], set()
-    for m in range(0, DAY, 60):
-        now = T0 + m
-        r = tv_budget.take(cfg, now, g)
-        if r is None:
-            sent.append(now)
-        else:
-            why.add(r)
-    assert len(sent) == 8
-    assert min(b - a for a, b in zip(sent, sent[1:])) >= 600
-    assert sent[1] - sent[0] == 600                         # 2 in the first hour, 600 s apart
-    assert all(sum(1 for x in sent if s <= x < s + HOUR) <= 2 for s in sent)
-    assert 'tv daily cap 8' in why and 'tv hourly cap 2' in why and 'tv spacing' in why
-    assert tv_budget.take(cfg, sent[0] + DAY - 1, g) == 'tv daily cap 8'
-    assert tv_budget.take(cfg, sent[0] + DAY + 1, g) is None
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_40_a_day_across_trackers(tmp_path):
-    g = TrackerGuard(tmp_path / 'g.json')
-    hosts = [{'type': 'torznab', 'url': f'https://t{i}.example/api'} for i in range(6)]
-    sites = [site(t) for t in CAPPED]
-    n = 0
-    for i, cfg in enumerate(sites):              # 8 site trackers x 5 = 40, through the guard's purpose caps
-        for k in range(5):
-            assert g.take(guard_key(cfg), False, tt.is_rate_strict(cfg['type']), T0 + i * 7 + k * HOUR,
-                          purpose='tv') is None
-            n += 1
-    assert n == 40
-    assert g.take(guard_key(hosts[0]), False, False, T0 + 6 * HOUR, purpose='tv') == 'tv daily cap across trackers 40'
 
 
 def test_rate_limits_on_a_fake_clock(tmp_path):
@@ -328,18 +249,6 @@ def test_rate_limits_on_a_fake_clock(tmp_path):
     # background, ordinary site: the same bucket
     ok = [g.take('host:bg.example', False, False, T0) for _ in range(6)]
     assert ok[:5] == [None] * 5 and ok[5] == 'rate limit (bucket empty)'
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_300_a_day_per_tracker_and_120_an_hour_across(tmp_path):
-    g = TrackerGuard(tmp_path / 'g.json')
-    for i in range(120):
-        assert g.take(f'host:h{i % 4}.example', True, False, T0 + i) is None
-    assert g.take('host:h9.example', True, False, T0 + 200) == 'global hourly cap 120'
-    g2 = TrackerGuard(tmp_path / 'g2.json')
-    sent = sum(g2.take('site:beyondhd', True, False, T0 + h * HOUR + i) is None for h in range(24) for i in range(40))
-    assert sent == 300
-    assert g2.take('site:beyondhd', True, False, T0 + 23 * HOUR + 3000) == 'daily cap 300'
 
 
 def test_2s_between_requests_to_one_tracker(tmp_path, monkeypatch):

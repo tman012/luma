@@ -105,28 +105,6 @@ def test_a_manual_grab_is_not_held_to_the_floor(env, monkeypatch):
     assert grab(env, 3, origin='manual').get('ok') and len(adds(env)) == 1
 
 
-def _fill(n, origin='auto', at=NOW - 3600):
-    with tv_store.write() as conn:
-        for i in range(n):
-            conn.execute("INSERT INTO grabs (hash, series_id, episode_ids, origin, grabbed_at, state) VALUES (?, NULL, '[]', ?, ?, 'imported')",
-                         (f'{origin[0]}{i:039d}', origin, at))
-
-
-@pytest.mark.skip(reason='v204b (PM, Taylor): daily ceiling of automatic TV grabs removed; see test_v204b_grab_retry')
-def test_the_daily_ceiling_is_30_automatic_grabs_in_a_rolling_24h(env, monkeypatch, caplog):
-    air(env.e2[3], NOW - 3600)
-    _fill(29)
-    _fill(40, 'manual')                                          # manual grabs don't count
-    _fill(50, 'upgrade', at=NOW - 86400 - 60)                   # older than 24 h don't count
-    assert grab(env, 3).get('ok')                                # the 30th
-    air(env.e2[4], NOW - 3600)
-    with caplog.at_level(logging.INFO, logger='app.tv_safety'):
-        g = grab(env, 4, title='Severance.S02E04.1080p.WEB-DL-B')
-    assert g['refused'] == tv_safety.CAP and len(adds(env)) == 1
-    assert any('daily limit of 30' in r.getMessage() for r in caplog.records)
-    assert grab(env, 4, origin='manual', title='Severance.S02E04.1080p.WEB-DL-B').get('ok')   # manual still works
-
-
 def test_old_missing_episodes_are_scheduled_too(env, monkeypatch):
     _auto(backlog=False)                                         # backlog_enabled is ignored
     air(env.e2[3], NOW - 3 * 86400)                              # v253: old missing: scheduled too

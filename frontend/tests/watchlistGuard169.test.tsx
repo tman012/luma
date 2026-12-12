@@ -4,16 +4,11 @@
 // watchlist' (sentence case). Anything else that says "Watchlist" must be navigation (home pills, top bar,
 // side menu, the Watchlist page's tab), a state ('In watchlist') or a removal; nothing in movie or TV
 // detail may be a bare "Watchlist" button.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = resolve(__dirname, '../src');
-const walk = (d: string): string[] => readdirSync(d).flatMap(f => {
-  const p = join(d, f);
-  return statSync(p).isDirectory() ? walk(p) : /\.tsx$/.test(f) ? [p] : [];
-});
-
 type Hit = { file: string; label: string; kind: 'add' | 'nav' | 'state' | 'remove' | 'bare'; block: string };
 const ADD = /\badd\b[^'"<>{}]*\bwatchlist\b/i;
 const NAV_FILES = ['pages/AuthenticatedHomePage.tsx', 'components/layout/TopBar.tsx', 'components/mobile/MobileSideMenu.tsx', 'pages/WatchlistPage.tsx'];
@@ -69,22 +64,6 @@ describe('watchlist button guard (v169): by role and text', () => {
     expect(ok.every(x => x.kind === 'add' && blue(x.block) && white(x.block) && sentence(x.label))).toBe(true);
   });
 
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip('every add-to-watchlist control in the app is the #3b82f6 primary, white text, sentence case', () => {
-    let adds = 0;
-    for (const f of walk(SRC)) {
-      const rel = relative(SRC, f);
-      for (const h of scan(readFileSync(f, 'utf8'), rel)) {
-        if (h.kind !== 'add') continue;
-        adds++;
-        expect(blue(h.block), `${rel}: ${h.label}`).toBe(true);
-        expect(white(h.block), `${rel}: ${h.label}`).toBe(true);
-        expect(sentence(h.label) || /^Add (season )?to watchlist$/.test(h.label.replace(/.*'(Add[^']*)'.*/, '$1')), `${rel}: ${h.label}`).toBe(true);
-      }
-    }
-    expect(adds).toBeGreaterThanOrEqual(9);        // v169: 8, + the desktop movie Sources 'No sources' add
-  });
-
   it("v169 (Tester): desktop movie Sources 'No sources' has the blue Add to watchlist, like the phone sheet", () => {
     for (const [file, testid] of [['components/media/MovieDetailModal/ExpandedLayout.tsx', 'sources-add-watchlist-desktop'],
                                   ['components/media/MovieDetailModal/SourcesPanel.tsx', 'sources-add-watchlist']]) {
@@ -99,33 +78,4 @@ describe('watchlist button guard (v169): by role and text', () => {
     }
   });
 
-
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip("v171 (Tester): 'In watchlist' states and 'Remove from watchlist' are sentence case", () => {
-    let states = 0, removes = 0;
-    for (const f of walk(SRC)) {
-      const rel = relative(SRC, f);
-      const code = readFileSync(f, 'utf8');
-      expect(code, rel).not.toMatch(/In Watchlist|Remove from Watchlist|Remove From Watchlist/);
-      states += (code.match(/In watchlist/g) || []).length;
-      removes += (code.match(/Remove from watchlist/g) || []).length;
-      for (const h of scan(code, rel)) {
-        if (h.kind === 'state' || h.kind === 'remove') expect(h.label, `${rel}: ${h.label}`).not.toMatch(/\bWatchlist\b/);
-      }
-    }
-    expect(states).toBeGreaterThanOrEqual(3);      // movie compact + expanded, TV compact
-    expect(removes).toBeGreaterThanOrEqual(2);     // the two confirm buttons
-  });
-
-  // v206 (PM, Taylor): superseded: test's movie modal matches prod 1b4ea74 (white pill, Title Case)
-  it.skip('no bare "Watchlist" button outside navigation (the 390 one Designer saw is the home nav pill)', () => {
-    for (const f of walk(SRC)) {
-      const rel = relative(SRC, f);
-      expect(scan(readFileSync(f, 'utf8'), rel).filter(h => h.kind === 'bare').map(h => `${rel}: ${h.label}`)).toEqual([]);
-    }
-    const home = readFileSync(join(SRC, 'pages/AuthenticatedHomePage.tsx'), 'utf8');
-    expect(home).toContain("{ label: 'Watchlist', id: 'watchlist'");          // navigation: opens the Watchlist sheet
-    expect(home).toContain('data-testid={`home-nav-${pill.id}`}');             // identifiable in shots and logs
-    expect(home).toContain("pill.id === 'watchlist' ? onWatchlistOpen()");
-  });
 });

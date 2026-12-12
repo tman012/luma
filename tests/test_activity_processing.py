@@ -95,3 +95,26 @@ def test_one_still_downloading_is_unchanged(queue):
 def test_a_paused_download_is_not_listed_as_downloading(queue, state):
     assert queue(state=state, progress=0.4, completion_on=0) == []
     assert queue(state='downloading', progress=0.4, completion_on=0) == [(H, 'downloading')]
+
+
+@pytest.mark.parametrize('reply', ['refused', 'http_500', 'bad_login'])
+def test_a_silent_qbittorrent_is_not_an_empty_queue(test_app, monkeypatch, reply):
+    vals = {'qbittorrent.url': 'http://qbit.test', 'qbittorrent.username': 'u', 'qbittorrent.password': 'p'}
+    monkeypatch.setattr(m.settings, 'get', lambda k, *a, **kw: vals.get(k))
+
+    class Bad(_Resp):
+        status_code, text = 500, 'Fails.'
+
+    class Session:
+        def post(self, *a, **k):
+            if reply == 'refused':
+                raise ConnectionError('refused')
+            return Bad() if reply == 'bad_login' else _Resp()
+
+        def get(self, *a, **k):
+            return Bad()
+    monkeypatch.setattr(m, '_qbit_new_session', Session)
+    m._queue_cache.update(data=None, ts=0)
+    with test_app.test_request_context():
+        assert m.get_downloads_queue().json == {'downloads': [], 'unavailable': True}
+    assert m._queue_cache['data'] is None            # asked again next time

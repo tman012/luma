@@ -28,8 +28,7 @@ MOVIE_CATEGORIES_EXPANDED = [
 ]
 
 # Newznab TV + Sports subcategories.  Appended to the movie-expanded set when
-# a raw (broad) search targets TV content — never used by the movie-only
-# Explore sweep path. Includes TV/Sport (5060) so wrestling PPVs etc. surface
+# a raw (broad) search targets TV content. Includes TV/Sport (5060) so wrestling PPVs etc. surface
 # (IPT files AEW under TV Sports). 5010/5020/5050 fill standard TV gaps;
 # 5070/5080 kept for older/nonstandard indexer mappings.
 TV_SPORTS_CATEGORIES = [5000, 5010, 5020, 5030, 5040, 5045, 5050, 5060, 5070, 5080]

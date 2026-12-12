@@ -11,7 +11,7 @@ import pytest
 
 import app.main
 from app import tv_naming
-from app import minimal, section_trackers as st, tracker_guard, tv_budget, tv_settings, tv_store
+from app import minimal, section_trackers as st, tv_budget, tv_settings, tv_store
 from app.tracker_guard import TrackerGuard
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_home_rails import REMOTE, _client
@@ -174,39 +174,6 @@ def guard(tmp_path):
     return TrackerGuard(tmp_path / 'tracker_guard.json')
 
 
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_tv_is_capped_at_8_a_day_per_tracker(guard):
-    assert tv_budget.AUTO_PER_TRACKER_DAILY == 8
-    sent = []
-    t = T0
-    while t < T0 + 86400:
-        if guard.take('site:iptorrents', False, False, now=t, purpose='tv') is None:
-            sent.append(t)
-        t += 60
-    assert len(sent) == 8
-    assert all(b - a >= tv_budget.AUTO_MIN_GAP_S for a, b in zip(sent, sent[1:]))
-    # the next day frees the budget again
-    assert guard.take('site:iptorrents', False, False, now=sent[0] + 86400 + 1, purpose='tv') is None
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_tv_hourly_cap_and_spacing(guard):
-    # v202a (Taylor): 1-min spacing, hourly cap equal to the daily cap (8)
-    assert guard.take('site:x', False, False, now=T0, purpose='tv') is None
-    assert guard.take('site:x', False, False, now=T0 + 10, purpose='tv') == 'tv spacing'
-    assert guard.take('site:x', False, False, now=T0 + 60, purpose='tv') is None
-    assert guard.take('site:x', False, False, now=T0 + 600, purpose='tv') is None      # a 3rd in the hour: no 2/h cap
-    assert tv_budget.AUTO_PER_TRACKER_HOURLY == tv_budget.AUTO_PER_TRACKER_DAILY
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_tv_cap_across_trackers(guard, monkeypatch):
-    monkeypatch.setitem(tv_budget.GUARD_LIMITS, 'all_trackers_day', 3)
-    for i in range(3):
-        assert guard.take(f'host:t{i}.example', False, False, now=T0, purpose='tv') is None
-    assert guard.take('host:t9.example', False, False, now=T0, purpose='tv').startswith('tv daily cap across')
-
-
 def test_tv_counts_on_top_of_the_guard_limits(guard):
     for i in range(5):                                          # empty the background bucket
         assert guard.take('site:x', False, False, now=T0 + i) is None
@@ -251,9 +218,12 @@ def test_78d7f1e_files_with_b_colon_tv_are_read_as_both(tmp_path):
 def test_a_rolled_back_guard_still_counts_tv_requests(tmp_path, monkeypatch):
     """The 1a4ff5e guard keeps only [ts, 'i'|'b'] log entries; TV's requests
     must survive a rollback so its shared caps still count them."""
+    import shutil
     import subprocess
     import sys
     import time
+    if not shutil.which('git'):
+        pytest.skip('git not installed')
     now = time.time()
     g = TrackerGuard(tmp_path / 'tracker_guard.json')
     for i in range(3):
@@ -281,14 +251,6 @@ def test_invalid_purpose_is_refused(guard, purpose):
 
 def test_unknown_purpose_is_refused(guard):
     assert guard.take('site:x', False, False, now=T0, purpose='music') == 'unknown purpose music'
-
-
-@pytest.mark.skip(reason='v204a (PM, Taylor): Luma daily per-tracker cap removed; see test_v204a_no_daily_cap')
-def test_tv_budget_take_and_usage(guard):
-    cfg = {'type': 'iptorrents', 'url': 'https://iptorrents.com'}
-    assert tv_budget.take(cfg, now=T0, guard=guard) is None
-    assert tv_budget.usage(cfg, now=T0 + 1, guard=guard) == {'used': 1, 'cap': 8}
-    assert guard.log == {'site:iptorrents': [[T0, 'b']]} and guard.purposes == {'site:iptorrents': [[T0, 'tv']]}
 
 
 def test_search_one_charges_the_purpose(guard, monkeypatch):

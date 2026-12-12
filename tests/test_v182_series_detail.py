@@ -17,7 +17,7 @@ from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_tv_scan import PID, lib, rows, select  # noqa: F401
 from tests.test_tv_search_v158b import _auto, env, item  # noqa: F401
 from tests.test_tv_v158c import known_token  # noqa: F401
-from tests.test_v177_tv_safety import NOW, _fill, adds, air
+from tests.test_v177_tv_safety import NOW, adds, air
 from tests.tv_fake import fake_tmdb  # noqa: F401
 
 TOKEN = '/api/trackers/release/' + 'x' * 20
@@ -123,14 +123,6 @@ def test_interactive_grab_may_go_past_the_floor_with_the_tv_category_and_tag(own
     assert data['category'] == data['tags'] == 'luma-tv'
     g = rows('SELECT * FROM grabs')[0]
     assert (g['series_id'], g['origin'], json.loads(g['episode_ids'])) == (env.sid, 'manual', [env.e2[3]])
-
-
-@pytest.mark.skip(reason='v204b (PM, Taylor): daily ceiling of automatic TV grabs removed; see test_v204b_grab_retry')
-def test_interactive_grab_is_never_held_to_the_daily_ceiling(owner, env, monkeypatch, known_token, frozen):  # noqa: F811
-    _fill(tv_safety.DAILY_CAP)                                                   # 30 automatic grabs today
-    air(env.e2[4], NOW - 3600)
-    assert tv_grab.grab(item('Severance.S02E04.1080p.WEB-DL-B'), env.sid, 2, [env.e2[4]], 'auto', NOW)['refused'] == tv_safety.CAP
-    assert _grab(owner, env.sid, 'Severance.S02E04.1080p.WEB-DL-B').get_json()['ok'] is True
 
 
 def test_an_episode_with_a_file_is_still_refused(owner, env, monkeypatch, known_token, frozen):  # noqa: F811

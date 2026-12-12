@@ -6,7 +6,7 @@ import { resolve } from 'path';
 
 const login = vi.fn(async () => ({ success: false, error: 'Invalid email, username, or password' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ login, authenticated: false, loading: false, needsStart: false, pinUnlock: false, signupOpen: false }),
+  useAuth: () => ({ login, authenticated: false, loading: false, needsStart: false, pinUnlock: false }),
 }));
 import { LoginPage } from '@/pages/LoginPage';
 import { LOGO_SRC } from '@/components/start/StartUI';

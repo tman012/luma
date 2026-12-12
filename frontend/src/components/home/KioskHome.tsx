@@ -56,7 +56,7 @@ export function KioskHome({ onReady }: { onReady?: () => void } = {}) {
           </div>
         )
       ) : movies.length > 0 ? (
-        <HeroSection movies={movies} displayOnly />
+        <HeroSection movies={movies} />
       ) : (
         <div data-testid="kiosk-empty" style={{ position: 'absolute', inset: 0 }} />
       )}

@@ -26,7 +26,6 @@ import {
   type PlaybackTarget,
   type ResumeInfo,
 } from '@/services/playbackApi';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { assetUrl } from '@/urlHelpers';
 
 // ---------------------------------------------------------------------------
@@ -40,10 +39,6 @@ export interface PlaybackModalProps {
   title: string;
   /** Clearlogo URL for branding display */
   clearLogoUrl?: string | null;
-  /** Backdrop URL for mobile library selector */
-  backdropUrl?: string | null;
-  /** Media type for display */
-  mediaType?: 'movie' | 'tv';
   /** Library names this item exists in (e.g. ["Movies", "4K", "Full Rips"]) */
   libraries?: string[];
   /** Mapping from library name to its specific rating key */
@@ -175,15 +170,12 @@ export function PlaybackModal({
   ratingKey: initialRatingKey,
   title,
   clearLogoUrl,
-  backdropUrl,
   libraries,
   libraryKeys,
   shuffle,
   shuffleLabel,
   onClose,
 }: PlaybackModalProps) {
-  const { mode } = useLayoutMode();
-  const isMobile = mode === 'compact';
   const [step, setStep] = useState<Step>(() => {
     // If multiple libraries, start with library selection
     if (libraries && libraries.length > 1) {
@@ -385,136 +377,88 @@ export function PlaybackModal({
       case 'library':
         return (
           <div style={{
-            padding: isMobile ? '40px 24px 48px' : '24px 32px 36px',
+            padding: '24px 32px 36px',
             position: 'relative',
             zIndex: 1,
-            minHeight: isMobile ? '280px' : undefined,
-            display: isMobile ? 'flex' : undefined,
-            flexDirection: isMobile ? 'column' : undefined,
-            justifyContent: isMobile ? 'center' : undefined,
           }}>
-            {/* Clearlogo or title — hidden on mobile */}
-            {!isMobile && (
-              <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                margin: '0 0 28px',
-              }}>
-                {clearLogoUrl ? (
-                  <img
-                    src={clearLogoUrl}
-                    alt={title}
-                    style={{
-                      maxHeight: '60px',
-                      maxWidth: '70%',
-                      objectFit: 'contain',
-                    }}
-                  />
-                ) : (
-                  <p style={{
-                    fontSize: '22px',
-                    fontWeight: 600,
+            {/* Clearlogo or title */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              margin: '0 0 28px',
+            }}>
+              {clearLogoUrl ? (
+                <img
+                  src={clearLogoUrl}
+                  alt={title}
+                  style={{
+                    maxHeight: '60px',
+                    maxWidth: '70%',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <p style={{
+                  fontSize: '22px',
+                  fontWeight: 600,
+                  color: '#fff',
+                  margin: 0,
+                  textAlign: 'center',
+                }}>
+                  {title}
+                </p>
+              )}
+            </div>
+            {/* 2-column grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, 1fr)',
+              gap: '20px',
+              maxWidth: '500px',
+              margin: '0 auto',
+              position: 'relative',
+              zIndex: 1,
+            }}>
+              {libraries!.map((lib) => (
+                <button
+                  key={lib}
+                  type="button"
+                  onClick={() => handleLibrarySelect(lib)}
+                  style={{
+                    padding: '35px 20px',
+                    borderRadius: '20px',
+                    border: '2px solid rgba(255,255,255,0.25)',
+                    background: 'rgba(0,0,0,0.4)',
                     color: '#fff',
-                    margin: 0,
+                    fontSize: '18px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
                     textAlign: 'center',
-                  }}>
-                    {title}
-                  </p>
-                )}
-              </div>
-            )}
-            {isMobile ? (
-              /* Mobile: stacked pills — matches room selector pattern */
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-                position: 'relative',
-                zIndex: 1,
-              }}>
-                {libraries!.map((lib) => (
-                  <button
-                    key={lib}
-                    type="button"
-                    onClick={() => handleLibrarySelect(lib)}
-                    style={{
-                      padding: '18px 22px',
-                      borderRadius: '50px',
-                      border: '1px solid rgba(255,255,255,0.12)',
-                      background: 'rgba(255,255,255,0.06)',
-                      color: '#fff',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '14px',
-                      transition: 'background 0.15s',
-                    }}
-                  >
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-                      <line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" />
-                      <line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" />
-                      <line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" />
-                      <line x1="17" y1="17" x2="22" y2="17" />
-                    </svg>
-                    <span style={{ fontSize: '17px', fontWeight: 600, flex: 1, textAlign: 'left' }}>
-                      {lib}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              /* Desktop/tablet: 2-column grid */
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
-                gap: '20px',
-                maxWidth: '500px',
-                margin: '0 auto',
-                position: 'relative',
-                zIndex: 1,
-              }}>
-                {libraries!.map((lib) => (
-                  <button
-                    key={lib}
-                    type="button"
-                    onClick={() => handleLibrarySelect(lib)}
-                    style={{
-                      padding: '35px 20px',
-                      borderRadius: '20px',
-                      border: '2px solid rgba(255,255,255,0.25)',
-                      background: 'rgba(0,0,0,0.4)',
-                      color: '#fff',
-                      fontSize: '18px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '10px',
-                      transition: 'all 0.3s ease',
-                    }}
-                  >
-                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-                      <line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" />
-                      <line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" />
-                      <line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" />
-                      <line x1="17" y1="17" x2="22" y2="17" />
-                    </svg>
-                    {lib}
-                  </button>
-                ))}
-              </div>
-            )}
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    transition: 'all 0.3s ease',
+                  }}
+                >
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+                    <line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" />
+                    <line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" />
+                    <line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="7" x2="22" y2="7" />
+                    <line x1="17" y1="17" x2="22" y2="17" />
+                  </svg>
+                  {lib}
+                </button>
+              ))}
+            </div>
 
             {/* Subtext below libraries */}
             {libraries!.length > 0 && (
               <p style={{
                 textAlign: 'center',
-                fontSize: isMobile ? '15px' : '16px',
+                fontSize: '16px',
                 fontWeight: 400,
                 letterSpacing: '0.5px',
                 color: 'rgba(255,255,255,0.5)',
@@ -528,40 +472,38 @@ export function PlaybackModal({
 
       case 'room':
         return (
-          <div style={{ padding: isMobile ? '16px 24px 28px' : '24px 40px 36px' }}>
-            {/* Clearlogo or title — hidden on mobile */}
-            {!isMobile && (
-              <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                margin: '0 0 28px',
-              }}>
-                {clearLogoUrl ? (
-                  <img
-                    src={clearLogoUrl}
-                    alt={title}
-                    style={{
-                      maxHeight: '60px',
-                      maxWidth: '70%',
-                      objectFit: 'contain',
-                    }}
-                  />
-                ) : (
-                  <p style={{
-                    fontSize: '22px',
-                    fontWeight: 600,
-                    color: '#fff',
-                    margin: 0,
-                    textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}>
-                    {title}
-                  </p>
-                )}
-              </div>
-            )}
+          <div style={{ padding: '24px 40px 36px' }}>
+            {/* Clearlogo or title */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              margin: '0 0 28px',
+            }}>
+              {clearLogoUrl ? (
+                <img
+                  src={clearLogoUrl}
+                  alt={title}
+                  style={{
+                    maxHeight: '60px',
+                    maxWidth: '70%',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <p style={{
+                  fontSize: '22px',
+                  fontWeight: 600,
+                  color: '#fff',
+                  margin: 0,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}>
+                  {title}
+                </p>
+              )}
+            </div>
 
             {roomsLoading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
@@ -583,60 +525,7 @@ export function PlaybackModal({
               }}>
                 No rooms configured. Add rooms in Settings.
               </p>
-            ) : isMobile ? (
-              /* Mobile: stacked pills with optional "Play on this device" */
-              <>
-                <div style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px',
-                }}>
-                  {[...rooms].sort((a, b) => {
-                    if (a.id === defaultPlaybackTarget.roomId) return -1;
-                    if (b.id === defaultPlaybackTarget.roomId) return 1;
-                    return 0;
-                  }).map((room) => {
-                    const available = roomHasAvailableDevice(room);
-                    return (
-                      <button
-                        key={room.id}
-                        type="button"
-                        onClick={() => available && handleRoomSelect(room)}
-                        disabled={!available || resumeLoading}
-                        style={{
-                          padding: '18px 22px',
-                          borderRadius: '50px',
-                          border: '1px solid rgba(255,255,255,0.12)',
-                          background: available ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.02)',
-                          color: available ? '#fff' : 'rgba(255,255,255,0.3)',
-                          cursor: available && !resumeLoading ? 'pointer' : 'default',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '14px',
-                          transition: 'background 0.15s',
-                          opacity: resumeLoading ? 0.5 : 1,
-                        }}
-                      >
-                        <RoomIcon name={room.name} />
-                        <span style={{ fontSize: '17px', fontWeight: 600, flex: 1, textAlign: 'left' }}>
-                          {room.name}
-                        </span>
-                        {!available && (
-                          <span style={{
-                            fontSize: '13px',
-                            color: 'rgba(255,255,255,0.3)',
-                            fontWeight: 500,
-                          }}>
-                            Offline
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
             ) : (
-              /* Desktop/tablet: 2-column grid — matches legacy web style */
               <>
               <div style={{
                 display: 'grid',
@@ -695,7 +584,7 @@ export function PlaybackModal({
             {rooms.length > 0 && !roomsLoading && !resumeLoading && (
               <p style={{
                 textAlign: 'center',
-                fontSize: isMobile ? '15px' : '16px',
+                fontSize: '16px',
                 fontWeight: 400,
                 letterSpacing: '0.5px',
                 color: 'rgba(255,255,255,0.5)',
@@ -731,146 +620,94 @@ export function PlaybackModal({
 
       case 'device':
         return (
-          <div style={{ padding: isMobile ? '16px 24px 28px' : '24px 40px 36px' }}>
-            {/* Clearlogo or title — hidden on mobile */}
-            {!isMobile && (
-              <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                margin: '0 0 28px',
-              }}>
-                {clearLogoUrl ? (
-                  <img
-                    src={clearLogoUrl}
-                    alt={title}
-                    style={{
-                      maxHeight: '60px',
-                      maxWidth: '70%',
-                      objectFit: 'contain',
-                    }}
-                  />
-                ) : (
-                  <p style={{
-                    fontSize: '22px',
-                    fontWeight: 600,
-                    color: '#fff',
-                    margin: 0,
-                    textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}>
-                    {title}
-                  </p>
-                )}
-              </div>
-            )}
+          <div style={{ padding: '24px 40px 36px' }}>
+            {/* Clearlogo or title */}
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              margin: '0 0 28px',
+            }}>
+              {clearLogoUrl ? (
+                <img
+                  src={clearLogoUrl}
+                  alt={title}
+                  style={{
+                    maxHeight: '60px',
+                    maxWidth: '70%',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <p style={{
+                  fontSize: '22px',
+                  fontWeight: 600,
+                  color: '#fff',
+                  margin: 0,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}>
+                  {title}
+                </p>
+              )}
+            </div>
 
-            {isMobile ? (
-              /* Mobile: stacked pills */
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-              }}>
-                {step.room.devices.map((device) => {
-                  const available = canPlay(device);
-                  return (
-                    <button
-                      key={device.id}
-                      type="button"
-                      onClick={() => available && handleDeviceSelect(step.room, device)}
-                      disabled={!available || resumeLoading}
-                      style={{
-                        padding: '18px 22px',
-                        borderRadius: '50px',
-                        border: '1px solid rgba(255,255,255,0.12)',
-                        background: available ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.02)',
-                        color: available ? '#fff' : 'rgba(255,255,255,0.3)',
-                        cursor: available && !resumeLoading ? 'pointer' : 'default',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '14px',
-                        transition: 'background 0.15s',
-                        opacity: resumeLoading ? 0.5 : 1,
-                      }}
-                    >
-                      <PlatformIcon platform={device.platform} />
-                      <div style={{ flex: 1, textAlign: 'left' }}>
-                        <span style={{ fontSize: '17px', fontWeight: 600, display: 'block' }}>
-                          {device.name}
-                        </span>
-                      </div>
-                      {!available && (
-                        <span style={{
-                          fontSize: '13px',
-                          color: 'rgba(255,255,255,0.3)',
-                          fontWeight: 500,
-                        }}>
-                          Offline
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              /* Desktop/tablet: 2-column grid */
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: step.room.devices.length === 1 ? '1fr' : 'repeat(2, 1fr)',
-                gap: '20px',
-                maxWidth: '500px',
-                margin: '0 auto',
-              }}>
-                {step.room.devices.map((device) => {
-                  const available = canPlay(device);
-                  return (
-                    <button
-                      key={device.id}
-                      type="button"
-                      onClick={() => available && handleDeviceSelect(step.room, device)}
-                      disabled={!available || resumeLoading}
-                      style={{
-                        padding: '25px 20px',
-                        borderRadius: '20px',
-                        border: `2px solid ${available ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.1)'}`,
-                        background: available ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.2)',
-                        color: available ? '#3b82f6' : 'rgba(255,255,255,0.3)',
-                        cursor: available && !resumeLoading ? 'pointer' : 'default',
-                        textAlign: 'center',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '12px',
-                        transition: 'all 0.3s ease',
-                        opacity: resumeLoading ? 0.5 : 1,
-                      }}
-                    >
-                      <PlatformIcon platform={device.platform} size={42} />
-                      <span style={{ fontSize: '18px', fontWeight: 600, color: '#fff' }}>
-                        {device.name}
-                      </span>
-                      <span style={{
-                        fontSize: '12px',
-                        padding: '3px 10px',
-                        borderRadius: '20px',
-                        background: 'rgba(255,255,255,0.08)',
-                        color: 'rgba(255,255,255,0.5)',
-                        fontWeight: 500,
-                      }}>
-                        {platformLabel(device.platform)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {/* 2-column grid */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: step.room.devices.length === 1 ? '1fr' : 'repeat(2, 1fr)',
+              gap: '20px',
+              maxWidth: '500px',
+              margin: '0 auto',
+            }}>
+              {step.room.devices.map((device) => {
+                const available = canPlay(device);
+                return (
+                  <button
+                    key={device.id}
+                    type="button"
+                    onClick={() => available && handleDeviceSelect(step.room, device)}
+                    disabled={!available || resumeLoading}
+                    style={{
+                      padding: '25px 20px',
+                      borderRadius: '20px',
+                      border: `2px solid ${available ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.1)'}`,
+                      background: available ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.2)',
+                      color: available ? '#3b82f6' : 'rgba(255,255,255,0.3)',
+                      cursor: available && !resumeLoading ? 'pointer' : 'default',
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '12px',
+                      transition: 'all 0.3s ease',
+                      opacity: resumeLoading ? 0.5 : 1,
+                    }}
+                  >
+                    <PlatformIcon platform={device.platform} size={42} />
+                    <span style={{ fontSize: '18px', fontWeight: 600, color: '#fff' }}>
+                      {device.name}
+                    </span>
+                    <span style={{
+                      fontSize: '12px',
+                      padding: '3px 10px',
+                      borderRadius: '20px',
+                      background: 'rgba(255,255,255,0.08)',
+                      color: 'rgba(255,255,255,0.5)',
+                      fontWeight: 500,
+                    }}>
+                      {platformLabel(device.platform)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
             {/* Subtext below devices */}
             <p style={{
               textAlign: 'center',
-              fontSize: isMobile ? '15px' : '16px',
+              fontSize: '16px',
               fontWeight: 400,
               letterSpacing: '0.5px',
               color: 'rgba(255,255,255,0.5)',
@@ -905,116 +742,77 @@ export function PlaybackModal({
 
       case 'service':
         return (
-          <div style={{ padding: isMobile ? '16px 24px 28px' : '24px 40px 36px' }}>
-            {!isMobile && (
-              <div style={{
-                display: 'flex',
-                justifyContent: 'center',
-                margin: '0 0 28px',
-              }}>
-                {clearLogoUrl ? (
-                  <img
-                    src={clearLogoUrl}
-                    alt={title}
-                    style={{
-                      maxHeight: '60px',
-                      maxWidth: '70%',
-                      objectFit: 'contain',
-                    }}
-                  />
-                ) : (
-                  <p style={{
-                    fontSize: '22px',
-                    fontWeight: 600,
-                    color: '#fff',
-                    margin: 0,
-                    textAlign: 'center',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  }}>
-                    {title}
-                  </p>
-                )}
-              </div>
-            )}
+          <div style={{ padding: '24px 40px 36px' }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              margin: '0 0 28px',
+            }}>
+              {clearLogoUrl ? (
+                <img
+                  src={clearLogoUrl}
+                  alt={title}
+                  style={{
+                    maxHeight: '60px',
+                    maxWidth: '70%',
+                    objectFit: 'contain',
+                  }}
+                />
+              ) : (
+                <p style={{
+                  fontSize: '22px',
+                  fontWeight: 600,
+                  color: '#fff',
+                  margin: 0,
+                  textAlign: 'center',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}>
+                  {title}
+                </p>
+              )}
+            </div>
 
-            {isMobile ? (
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-              }}>
-                {step.device.services.map((svc) => (
-                  <button
-                    key={svc.id}
-                    type="button"
-                    onClick={() => handleServiceSelect(step.room, step.device, svc)}
-                    disabled={resumeLoading}
-                    style={{
-                      padding: '18px 22px',
-                      borderRadius: '50px',
-                      border: '1px solid rgba(255,255,255,0.12)',
-                      background: 'rgba(255,255,255,0.06)',
-                      color: '#fff',
-                      cursor: resumeLoading ? 'default' : 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '14px',
-                      transition: 'background 0.15s',
-                      opacity: resumeLoading ? 0.5 : 1,
-                    }}
-                  >
-                    <img
-                      src={svc.type === 'plex' ? assetUrl('/static/images/plex_white.png') : assetUrl('/static/images/kodi_white.png')}
-                      alt={svc.type === 'plex' ? 'Plex' : 'Kodi'}
-                      style={{ height: svc.type === 'kodi' ? '80px' : '32px', objectFit: 'contain' }}
-                    />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: step.device.services.length === 1 ? '1fr' : 'repeat(2, 1fr)',
-                gap: '20px',
-                maxWidth: '500px',
-                margin: '0 auto',
-              }}>
-                {step.device.services.map((svc) => (
-                  <button
-                    key={svc.id}
-                    type="button"
-                    onClick={() => handleServiceSelect(step.room, step.device, svc)}
-                    disabled={resumeLoading}
-                    style={{
-                      padding: '30px 20px',
-                      borderRadius: '20px',
-                      border: '2px solid rgba(255,255,255,0.25)',
-                      background: 'rgba(0,0,0,0.4)',
-                      cursor: resumeLoading ? 'default' : 'pointer',
-                      textAlign: 'center',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      transition: 'all 0.3s ease',
-                      opacity: resumeLoading ? 0.5 : 1,
-                    }}
-                  >
-                    <img
-                      src={svc.type === 'plex' ? assetUrl('/static/images/plex_white.png') : assetUrl('/static/images/kodi_white.png')}
-                      alt={svc.type === 'plex' ? 'Plex' : 'Kodi'}
-                      style={{ height: svc.type === 'kodi' ? '100px' : '48px', objectFit: 'contain' }}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: step.device.services.length === 1 ? '1fr' : 'repeat(2, 1fr)',
+              gap: '20px',
+              maxWidth: '500px',
+              margin: '0 auto',
+            }}>
+              {step.device.services.map((svc) => (
+                <button
+                  key={svc.id}
+                  type="button"
+                  onClick={() => handleServiceSelect(step.room, step.device, svc)}
+                  disabled={resumeLoading}
+                  style={{
+                    padding: '30px 20px',
+                    borderRadius: '20px',
+                    border: '2px solid rgba(255,255,255,0.25)',
+                    background: 'rgba(0,0,0,0.4)',
+                    cursor: resumeLoading ? 'default' : 'pointer',
+                    textAlign: 'center',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.3s ease',
+                    opacity: resumeLoading ? 0.5 : 1,
+                  }}
+                >
+                  <img
+                    src={svc.type === 'plex' ? assetUrl('/static/images/plex_white.png') : assetUrl('/static/images/kodi_white.png')}
+                    alt={svc.type === 'plex' ? 'Plex' : 'Kodi'}
+                    style={{ height: svc.type === 'kodi' ? '100px' : '48px', objectFit: 'contain' }}
+                  />
+                </button>
+              ))}
+            </div>
 
             <p style={{
               textAlign: 'center',
-              fontSize: isMobile ? '15px' : '16px',
+              fontSize: '16px',
               fontWeight: 400,
               letterSpacing: '0.5px',
               color: 'rgba(255,255,255,0.5)',
@@ -1316,28 +1114,6 @@ export function PlaybackModal({
         }}
       >
         {/* Mobile library backdrop — covers entire dialog */}
-        {isMobile && step.type === 'library' && backdropUrl && (
-          <>
-            <img
-              src={backdropUrl}
-              alt=""
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                zIndex: 0,
-              }}
-            />
-            <div style={{
-              position: 'absolute',
-              inset: 0,
-              background: 'linear-gradient(to bottom, rgba(42,42,42,0.5), rgba(42,42,42,0.92))',
-              zIndex: 0,
-            }} />
-          </>
-        )}
 
         {/* Step content */}
         {renderContent()}

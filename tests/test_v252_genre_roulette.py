@@ -115,6 +115,7 @@ def rel(tid, title='X', seeders=20):
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     monkeypatch.setitem(gs._cfg, 'db_path', str(tmp_path / 'automation.db'))
+    monkeypatch.setattr(gs, '_mirror_legacy_settings', lambda cfg: None)            # settings.json is shared by the whole run
     w = World([])
     monkeypatch.setattr(sel, 'tmdb_key', lambda: 'k')
     monkeypatch.setattr(sel, 'tmdb_get', w.tmdb_get)
@@ -164,7 +165,8 @@ ONLY3 = {'include_genres': ['Action', 'Comedy', 'Drama']}
 
 # ------------------------------------------------------------------ defaults and settings
 
-def test_defaults_match_prod_and_the_final_decisions(world):
+def test_defaults_match_prod_and_the_final_decisions(world, monkeypatch):
+    monkeypatch.setattr(gs, '_legacy', dict)
     d = gs.settings()
     assert d['enabled'] is False                                   # prod: off until enabled
     assert (d['genres_per_run'], d['movies_per_genre'], d['time']) == (3, 1, '22:50')
@@ -407,6 +409,8 @@ def test_grabs_through_the_movie_scanner_path_into_qbittorrent(mv, tmp_path, mon
     monkeypatch.setattr(sel, 'omdb_key_set', lambda: False)
     monkeypatch.setattr(sel, 'plex_index', w.plex)
     monkeypatch.setattr(eng, 'notify', lambda t, b: None)
+    from app.automation import wym_full
+    monkeypatch.setattr(wym_full, 'serve', w.serve)                 # v380: picks come from What you're missing
     origins = []
     monkeypatch.setattr(grab_origin, 'record', lambda origin, **k: origins.append((origin, k)))
     q = mv.q                                        # FakeQbit and a fake link; movie/pending passed through
@@ -414,7 +418,7 @@ def test_grabs_through_the_movie_scanner_path_into_qbittorrent(mv, tmp_path, mon
         item, tid, origin, now, session_factory=q.factory, fetch=lambda u: ('torrent', _torrent(item['title'])), **k))
     mv.results = {1: [srel('Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1-GRP', seeders=3),
                       srel('Dune.Part.Two.2024.1080p.WEB-DL.DDP5.1-OK', seeders=40)]}
-    r = eng.run('manual', cfg=cfg(include_genres=['Science Fiction'], genres_per_run=1), now=NOW,
+    r = eng.run('manual', cfg=cfg(), now=NOW,
                 rng=random.Random(1), sleep=lambda s: None)
     assert r['grabbed'] == 1, r
     assert r['picks'][0]['release'].endswith('-OK')                 # 3 seeders is under the minimum 5
