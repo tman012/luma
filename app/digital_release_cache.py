@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 NY = ZoneInfo("America/New_York")
 TMDB_BASE = "https://api.themoviedb.org/3"
 CACHE_TTL_SEC = 24 * 3600
+ERROR_RETRY_SEC = 600   # a lookup that failed says nothing about the film: ask again soon
 FETCH_WORKERS = 4
 REQUEST_PAUSE = 0.05
 
@@ -103,29 +104,17 @@ def _save_cache(data: Dict[str, Any]) -> None:
 
 
 def _tmdb_release_dates(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
-    try:
-        resp = requests.get(
-            f"{TMDB_BASE}/movie/{tmdb_id}/release_dates",
-            params={"api_key": api_key},
-            timeout=10,
-        )
-        if resp.status_code == 404:
-            return None
-        if resp.status_code == 429:
-            retry = int(resp.headers.get("Retry-After", "2"))
-            time.sleep(min(retry, 15))
-            resp = requests.get(
-                f"{TMDB_BASE}/movie/{tmdb_id}/release_dates",
-                params={"api_key": api_key},
-                timeout=10,
-            )
-        if not resp.ok:
-            logger.debug("TMDb release_dates %s -> %s", tmdb_id, resp.status_code)
-            return None
-        return resp.json()
-    except Exception as e:
-        logger.debug("TMDb release_dates %s failed: %s", tmdb_id, e)
+    """TMDb's answer; None when it doesn't know the film. Raises when there was no usable answer."""
+    def ask():
+        return requests.get(f"{TMDB_BASE}/movie/{tmdb_id}/release_dates", params={"api_key": api_key}, timeout=10)
+    resp = ask()
+    if resp.status_code == 429:
+        time.sleep(min(int(resp.headers.get("Retry-After", "2")), 15))
+        resp = ask()
+    if resp.status_code == 404:
         return None
+    resp.raise_for_status()
+    return resp.json()
 
 
 def _parse_us_digital(payload: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -173,7 +162,8 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
     """Return {tmdb_id: YYYY-MM-DD|None} for the given ids, using cache.
 
     Stale or missing entries are fetched from TMDb in a small thread pool.
-    Negative cache (None) is stored so we do not re-hit every open.
+    "No date" is stored for a day too, so we do not re-hit every open; a lookup
+    that failed is tried again after ERROR_RETRY_SEC.
     """
     ids = [int(i) for i in tmdb_ids if i]
     if not ids:
@@ -213,16 +203,12 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
                         _, date = fut.result()
                         fetched[tid] = date
                     except Exception as e:
-                        logger.debug("digital_release_cache fetch %s: %s", tid, e)
-                        prior = entries.get(str(tid))
-                        if isinstance(prior, dict) and "date" in prior:
-                            fetched[tid] = prior.get("date")
-                        else:
-                            continue
+                        logger.debug("digital_release_cache fetch %s: %s", tid, type(e).__name__)   # the text has the key
 
         for tid in to_fetch:
             prior = entries.get(str(tid))
             prior_date = prior.get("date") if isinstance(prior, dict) else None
+            answered = tid in fetched
             tmdb_date = fetched.get(tid)
             if tmdb_date:
                 date, source = tmdb_date, "tmdb"
@@ -235,8 +221,7 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
                     "keeping known %s", tid, prior_date)
             else:
                 date, source = None, None
-            fetched[tid] = date
-            entry = {"date": date, "fetched_at": now}
+            entry = {"date": date, "fetched_at": now if answered else now - CACHE_TTL_SEC + ERROR_RETRY_SEC}
             if source:
                 entry["source"] = source
             entries[str(tid)] = entry

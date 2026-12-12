@@ -28,6 +28,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from app.automation import wym_store
+from app.paths import atomic_write_json, read_store
 
 logger = logging.getLogger(__name__)
 
@@ -231,27 +232,29 @@ def start_daily_missing_thread() -> bool:
 
 # ------------------------------------------------------------------ dismissed
 
-def _read_dismissed_doc() -> Dict[str, Any]:
-    path = _dismissed_path()
-    if not path.exists():
-        return {'tmdb_ids': [], 'items': {}}
-    try:
-        data = json.loads(path.read_text())
-    except Exception as e:                               # noqa: BLE001
-        logger.warning("What you're missing: dismissed read failed: %s", type(e).__name__)
-        return {'tmdb_ids': [], 'items': {}}
+def _dismissed_for_change() -> Dict[str, Any]:
+    """The dismissed films. Raises OSError when they can't be read, so a change is never saved over them."""
+    data = read_store(_dismissed_path(), logger, lambda raw: isinstance(raw, (dict, list)))
     if isinstance(data, list):                           # a bare list of ids
         data = {'tmdb_ids': data}
-    if not isinstance(data, dict):
+    data = data or {}
+    ids, items = data.get('tmdb_ids'), data.get('items')
+    return {'tmdb_ids': ids if isinstance(ids, list) else [], 'items': items if isinstance(items, dict) else {}}
+
+
+def _read_dismissed_doc() -> Dict[str, Any]:
+    """The dismissed films to show or filter by (none while the file can't be read)."""
+    try:
+        return _dismissed_for_change()
+    except OSError as e:
+        logger.warning("What you're missing: dismissed read failed: %s", type(e).__name__)
         return {'tmdb_ids': [], 'items': {}}
-    items = data.get('items') if isinstance(data.get('items'), dict) else {}
-    return {'tmdb_ids': data.get('tmdb_ids') or [], 'items': items}
 
 
-def _read_dismissed() -> Set[int]:
+def _read_dismissed(doc: Optional[Dict[str, Any]] = None) -> Set[int]:
     """Permanent tmdb_id dismissals (survive restarts/rotation)."""
     out: Set[int] = set()
-    for x in _read_dismissed_doc()['tmdb_ids']:
+    for x in (doc or _read_dismissed_doc())['tmdb_ids']:
         try:
             tid = int(x)
         except (TypeError, ValueError):
@@ -262,16 +265,11 @@ def _read_dismissed() -> Set[int]:
 
 
 def _write_dismissed(ids: Set[int], items: Dict[str, Any]) -> None:
-    path = _dismissed_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
+    atomic_write_json(_dismissed_path(), {
         'tmdb_ids': sorted(int(x) for x in ids),
         'items': {k: v for k, v in items.items() if k.isdigit() and int(k) in ids},
         'updated_at_iso': datetime.now(NY).isoformat(),
-    }
-    tmp = path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(payload, indent=2) + chr(10))
-    tmp.replace(path)
+    }, indent=2)
 
 
 def _pool_item(tid: int) -> Optional[Dict[str, Any]]:
@@ -287,8 +285,8 @@ def dismiss(tmdb_id: int) -> Dict[str, Any]:
     if tid <= 0:
         raise ValueError('tmdb_id must be a positive int')
     with _lock:
-        doc = _read_dismissed_doc()
-        ids = _read_dismissed()
+        doc = _dismissed_for_change()
+        ids = _read_dismissed(doc)
         already = tid in ids
         ids.add(tid)
         items = dict(doc['items'])
@@ -309,8 +307,8 @@ def restore(tmdb_id: int) -> Dict[str, Any]:
     if tid <= 0:
         raise ValueError('tmdb_id must be a positive int')
     with _lock:
-        doc = _read_dismissed_doc()
-        ids = _read_dismissed()
+        doc = _dismissed_for_change()
+        ids = _read_dismissed(doc)
         was = tid in ids
         ids.discard(tid)
         items = {k: v for k, v in doc['items'].items() if k != str(tid)}
@@ -337,7 +335,7 @@ def tmdb_title(tid: int) -> Dict[str, Any]:
 def list_dismissed(lookups: int = 20) -> Dict[str, Any]:
     """Dismissed films, newest first, with title, year and poster."""
     doc = _read_dismissed_doc()
-    ids = _read_dismissed()
+    ids = _read_dismissed(doc)
     out = []
     for tid in ids:
         meta = dict(doc['items'].get(str(tid)) or {})

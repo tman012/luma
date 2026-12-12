@@ -235,21 +235,13 @@ def _auth_no_store(response):
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
-    """Login page and authentication endpoint."""
-    from app.settings_manager import SettingsManager
-    from app import login_limiter
-    settings = SettingsManager()
-    
-    next_param = request.args.get('next', '/')
-    safe_next = _safe_redirect_url(next_param)
-
-    from app import minimal as _minimal
+    """The sign-in page."""
     # One sign-in screen: the SPA's one-page form (it reads ?next=).
     # A stale form post (session expired) lands back on it too.
     if request.method in ('GET', 'HEAD'):
         from app.main import _serve_spa
         return _no_store(make_response(_serve_spa()))
-    return redirect(url_for('auth.login', next=safe_next))
+    return redirect(url_for('auth.login', next=_safe_redirect_url(request.args.get('next', '/'))))
 
 
 @bp.route('/logout', methods=['POST'])

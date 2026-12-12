@@ -18,6 +18,8 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from app.paths import atomic_write_json, read_store
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -34,30 +36,22 @@ def _load_subscriptions() -> dict[str, list[dict]]:
     Returns a dict keyed by user_id string.  If the file contains the
     legacy flat-list format, it is migrated to ``{"0": old_list}`` and
     saved immediately.
+
+    Raises OSError when the file can't be read: an empty answer would be
+    saved by the next add or remove, and every other device would be lost.
     """
-    try:
-        if _SUBS_FILE.exists():
-            raw = json.loads(_SUBS_FILE.read_text())
-            if isinstance(raw, list):
-                # Legacy flat-list format → migrate to per-user dict
-                migrated: dict[str, list[dict]] = {"0": raw}
-                logger.info(f"Migrating {len(raw)} push subscriptions from flat list to per-user dict")
-                _save_subscriptions(migrated)
-                return migrated
-            if isinstance(raw, dict):
-                return raw
-    except Exception as exc:
-        logger.error(f"Failed to load push subscriptions: {exc}")
-    return {}
+    raw = read_store(_SUBS_FILE, logger, lambda r: isinstance(r, (dict, list)))
+    if isinstance(raw, list):
+        # Legacy flat-list format → migrate to per-user dict
+        logger.info(f"Migrating {len(raw)} push subscriptions from flat list to per-user dict")
+        raw = {"0": raw}
+        _save_subscriptions(raw)
+    return raw or {}
 
 
 def _save_subscriptions(subs: dict[str, list[dict]]) -> None:
-    """Write subscriptions to disk."""
-    try:
-        _SUBS_DIR.mkdir(parents=True, exist_ok=True)
-        _SUBS_FILE.write_text(json.dumps(subs, indent=2))
-    except Exception as exc:
-        logger.error(f"Failed to save push subscriptions: {exc}")
+    """Write subscriptions to disk. Raises OSError when they can't be saved."""
+    atomic_write_json(_SUBS_FILE, subs, indent=2)
 
 
 def add_subscription(user_id: int, info: dict) -> bool:
@@ -101,11 +95,7 @@ def get_subscription_count(user_id: int | None = None) -> int:
     If *user_id* is given, return count for that user only.
     If None, return total across all users.
     """
-    with _subs_lock:
-        subs = _load_subscriptions()
-        if user_id is not None:
-            return len(subs.get(str(user_id), []))
-        return sum(len(v) for v in subs.values())
+    return len(_subscriptions_for_send(user_id))
 
 
 def _all_subscriptions() -> list[dict]:
@@ -121,6 +111,16 @@ def _user_subscriptions(user_id: int) -> list[dict]:
     """Return subscriptions for a single user."""
     subs = _load_subscriptions()
     return list(subs.get(str(user_id), []))
+
+
+def _subscriptions_for_send(user_id: Optional[int]) -> list[dict]:
+    """One user's subscriptions, or everyone's (None). A send never fails its caller: unreadable is logged and empty."""
+    try:
+        with _subs_lock:
+            return _all_subscriptions() if user_id is None else _user_subscriptions(user_id)
+    except OSError as exc:
+        logger.error(f"Couldn't read push subscriptions: {type(exc).__name__}")
+        return []
 
 
 # ---------------------------------------------------------------------------
@@ -256,11 +256,15 @@ def _do_send(title: str, body: str, tag: str, url: str,
     # Clean up stale subscriptions (find and remove from correct user list)
     if stale_endpoints:
         stale_set = set(stale_endpoints)
-        with _subs_lock:
-            current = _load_subscriptions()
-            for key in list(current.keys()):
-                current[key] = [s for s in current[key] if s.get("endpoint") not in stale_set]
-            _save_subscriptions(current)
+        try:
+            with _subs_lock:
+                current = _load_subscriptions()
+                for key in list(current.keys()):
+                    current[key] = [s for s in current[key] if s.get("endpoint") not in stale_set]
+                _save_subscriptions(current)
+        except OSError as exc:                  # still listed, so the next send finds them stale again
+            logger.error(f"Couldn't remove stale push subscriptions: {type(exc).__name__}")
+            return
         logger.info(f"Cleaned {len(stale_endpoints)} stale push subscriptions")
 
 
@@ -306,8 +310,7 @@ def send_push_to_user(
         return False
     vapid_pub, vapid_priv, vapid_email = vapid
 
-    with _subs_lock:
-        subs = _user_subscriptions(user_id)
+    subs = _subscriptions_for_send(user_id)
 
     if not subs:
         logger.debug(f"No push subscribers for user {user_id} — skipping")
@@ -338,8 +341,7 @@ def send_push_notification(
         return False
     vapid_pub, vapid_priv, vapid_email = vapid
 
-    with _subs_lock:
-        subs = _all_subscriptions()
+    subs = _subscriptions_for_send(None)
 
     if not subs:
         logger.debug("No push subscribers — skipping")

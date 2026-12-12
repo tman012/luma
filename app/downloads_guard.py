@@ -375,14 +375,18 @@ def preview() -> Dict[str, Any]:
     can see what the automation *would* take before trusting it with the
     decision. `evaluate` is what says whether it would fire.
     """
-    from app.storage_cleanup import plan_cleanup
+    from app.storage_cleanup import SETTINGS_UNREADABLE, cleanup_settings, plan_cleanup
 
-    settings = _cfg()
+    settings = cleanup_settings()
+    unreadable = settings is None
+    if unreadable:
+        settings = _cfg()
     verdict = evaluate(settings)
     target = verdict.get('target_bytes') or reclaim_bytes(settings)
-    plan = plan_cleanup(target, cfg=settings)
+    plan = {'error': SETTINGS_UNREADABLE} if unreadable else plan_cleanup(target, cfg=settings)
     from app.storage_cleanup import log_never_delete
-    log_never_delete(plan.get('protected_hashes'), list(settings.get('protected_tags') or []))   # Ops: every Preview
+    if not unreadable:
+        log_never_delete(plan.get('protected_hashes'), list(settings.get('protected_tags') or []))   # Ops: every Preview
     _note_names(plan.get('torrent_names') or {})
 
     return {
@@ -434,9 +438,12 @@ def run_cycle(dry_run: bool = False, force: bool = False) -> Dict[str, Any]:
     still respects the daily ceiling and every guard in `storage_cleanup`. There
     is deliberately no way to bypass those from the UI.
     """
-    from app.storage_cleanup import run_cleanup
+    from app.storage_cleanup import SETTINGS_UNREADABLE, cleanup_settings, run_cleanup
 
-    settings = _cfg()
+    settings = cleanup_settings()
+    unreadable = settings is None
+    if unreadable:
+        settings = _cfg()                                # the defaults: only to describe the disk below
     verdict = evaluate(settings)
 
     result: Dict[str, Any] = {
@@ -459,6 +466,9 @@ def run_cycle(dry_run: bool = False, force: bool = False) -> Dict[str, Any]:
         'error': None,
     }
 
+    if unreadable:
+        result['error'] = SETTINGS_UNREADABLE
+        return result
     if not verdict['available']:
         result['error'] = verdict['reason']
         return result

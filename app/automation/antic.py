@@ -458,8 +458,10 @@ def movie_add(e: Dict[str, Any], profile_id: Optional[int], search: bool, availa
     Movies availability, v256). Search when added: a movie that is already available is searched on the scanner's
     next pass instead of waiting for its schedule; one that isn't waits (run_due never searches it early)."""
     from app import movie_scanner, movie_settings as ms, movie_watchlist
+    with ms.connect() as conn:                           # a profile deleted since: the default one
+        known = conn.execute('SELECT 1 FROM profiles WHERE id = ?', (profile_id,)).fetchone()
     body = {'tmdb_id': e['tmdb'], 'title': e['title'], **({'year': e['year']} if e['year'] else {}),
-            **({'profile_id': profile_id} if profile_id is not None else {})}
+            **({'profile_id': profile_id} if known else {})}
     try:
         movie_watchlist.add(body, now)
     except ms.Invalid as ex:

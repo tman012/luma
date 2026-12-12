@@ -165,3 +165,137 @@ def test_a_preview_that_lost_to_a_scheduled_run_is_not_left_running(monkeypatch)
     monkeypatch.setitem(remux4k._run, 'running', True)
     monkeypatch.setitem(remux4k._preview, 'running', True)                            # set by the route
     assert remux4k.run('preview') == {'error': 'Already running'} and remux4k._preview['running'] is False
+
+
+# ------------------------------------------------------------------ Downloads guard
+
+HASH = 'a' * 40
+
+
+@pytest.fixture
+def guard(tmp_path, monkeypatch):
+    from app import storage_cleanup as sc
+    from app.automation import dg_store
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    monkeypatch.setitem(dg_store._cfg, 'path', str(tmp_path / 'dg.json'))
+    dg_store.save({'enabled': True, 'protected_hashes': [HASH], 'protected_tags': ['mine'], 'min_free_gb': 77})
+    monkeypatch.setattr(sc, '_run', lambda *a: pytest.fail('a cleanup ran without its settings'))
+    return dg_store
+
+
+def test_the_never_delete_list_survives_a_failed_read(guard, tmp_path, monkeypatch):
+    before = (tmp_path / 'dg.json').read_bytes()
+    back = _unreadable(monkeypatch, 'dg.json')
+    assert guard.settings()['enabled'] is False                                       # off while unknown
+    for change in (lambda: guard.save({'min_free_gb': 100}), lambda: guard.keep(['b' * 40]), lambda: guard.unkeep([HASH])):
+        with pytest.raises(OSError):
+            change()
+    guard.remember_names({})
+    back()
+    assert (tmp_path / 'dg.json').read_bytes() == before
+    assert guard.keep(['b' * 40]) == [HASH, 'b' * 40] and guard.settings()['min_free_gb'] == 77
+
+
+@pytest.mark.parametrize('damaged', [False, True])
+def test_nothing_is_deleted_while_the_guard_settings_are_unknown(guard, tmp_path, monkeypatch, damaged):
+    from app import downloads_guard as dg, storage_cleanup as sc
+    if damaged:
+        (tmp_path / 'dg.json').write_text('{"enabled": tr')
+    else:
+        _unreadable(monkeypatch, 'dg.json')
+    monkeypatch.setattr(dg, '_data_dir', lambda: tmp_path)
+    monkeypatch.setattr(sc, 'fetch_torrents', lambda: [])
+    assert sc.run_cleanup(1)['error'] == sc.SETTINGS_UNREADABLE                        # the pill and any other caller
+    assert dg.run_cycle(force=True)['error'] == sc.SETTINGS_UNREADABLE                 # Run now
+    p = dg.preview()
+    assert p['error'] == sc.SETTINGS_UNREADABLE and p['entries'] == p['rows'] == []
+
+
+def test_damaged_guard_settings_are_kept_aside_by_the_next_save(guard, tmp_path):
+    (tmp_path / 'dg.json').write_text('{"protected_hashes": ["%s"' % HASH)
+    assert guard.settings() == guard.defaults() and not list(tmp_path.glob('*.bad-*'))  # reading moves nothing
+    guard.save({'min_free_gb': 100})
+    assert HASH in next(tmp_path.glob('dg.json.bad-*')).read_text()
+
+
+# ------------------------------------------------------------------ notifications, dismissed films, sign-in keys
+
+def test_a_failed_read_loses_no_notification_device(tmp_path, monkeypatch):
+    from app import push_service as ps
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    monkeypatch.setattr(ps, '_SUBS_FILE', tmp_path / 'push.json')
+    for n in (1, 2, 3):
+        ps.add_subscription(n, {'endpoint': f'https://p/{n}'})
+    back = _unreadable(monkeypatch, 'push.json')
+    with pytest.raises(OSError):
+        ps.add_subscription(4, {'endpoint': 'https://p/4'})
+    with pytest.raises(OSError):
+        ps.remove_subscription('https://p/1')
+    assert ps.get_subscription_count() == 0 and ps._subscriptions_for_send(1) == []    # a send never fails its caller
+    back()
+    ps.add_subscription(4, {'endpoint': 'https://p/4'})
+    assert ps.get_subscription_count() == 4 and ps.get_subscription_count(1) == 1
+    assert ps.remove_subscription('https://p/1') and ps.get_subscription_count() == 3
+
+
+def test_the_old_flat_notification_list_is_still_taken_over(tmp_path, monkeypatch):
+    from app import push_service as ps
+    monkeypatch.setattr(ps, '_SUBS_FILE', tmp_path / 'push.json')
+    (tmp_path / 'push.json').write_text(json.dumps([{'endpoint': 'https://p/1'}]))
+    assert ps.get_subscription_count(0) == 1 and _disk(tmp_path / 'push.json') == {'0': [{'endpoint': 'https://p/1'}]}
+
+
+def test_a_failed_read_keeps_the_dismissed_films(tmp_path, monkeypatch):
+    from app import daily_missing as dm
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    monkeypatch.setattr(dm, '_dismissed_path', lambda: tmp_path / 'dismissed.json')
+    monkeypatch.setattr(dm, '_pool_item', lambda tid: {'title': f'Film {tid}'})
+    dm.dismiss(1), dm.dismiss(2)
+    back = _unreadable(monkeypatch, 'dismissed.json')
+    for change in (dm.dismiss, dm.restore):
+        with pytest.raises(OSError):
+            change(3)
+    back()
+    assert dm.dismiss(3)['dismissed_count'] == 3 and dm.restore(1)['dismissed_count'] == 2
+    assert dm._read_dismissed() == {2, 3}
+    (tmp_path / 'dismissed.json').write_text('[5, 6]')                                # a bare list of ids
+    assert dm._read_dismissed() == {5, 6}
+
+
+def test_a_failed_read_keeps_the_missing_movies_settings(tmp_path, monkeypatch):
+    from app.automation import wym_store as ws
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    monkeypatch.setattr(ws, 'path', lambda: tmp_path / 'wym.json')
+    ws.save({'require_poster': False})
+    back = _unreadable(monkeypatch, 'wym.json')
+    assert ws.settings() == ws.defaults()
+    with pytest.raises(OSError):
+        ws.save({'no_repeat_days': 3})
+    back()
+    assert ws.save({'no_repeat_days': 3})['require_poster'] is False
+
+
+@pytest.mark.parametrize('text', ['{"flask_secret_key": "OLD', '', '[]'])
+def test_damaged_sign_in_keys_are_kept_and_reported(tmp_path, monkeypatch, caplog, text):
+    from app import first_run
+    monkeypatch.setenv('LUMA_STATE_DIR', str(tmp_path))
+    p = tmp_path / 'secrets.json'
+    first = first_run.load_or_create_secrets()
+    assert first_run.load_or_create_secrets() == first and p.stat().st_mode & 0o777 == 0o600 and not caplog.records
+    p.write_text(text)
+    new = first_run.load_or_create_secrets()
+    assert new['flask_secret_key'] != first['flask_secret_key'] and _disk(p) == new
+    assert next(tmp_path.glob('secrets.json.bad-*')).read_text() == text
+    assert 'sign in again' in caplog.text
+
+
+def test_sign_in_keys_that_cannot_be_read_stop_the_start(tmp_path, monkeypatch):
+    from app import first_run
+    monkeypatch.setattr(paths, 'READ_WAIT_S', 0)
+    monkeypatch.setenv('LUMA_STATE_DIR', str(tmp_path))
+    first = first_run.load_or_create_secrets()
+    back = _unreadable(monkeypatch, 'secrets.json')
+    with pytest.raises(OSError):
+        first_run.load_or_create_secrets()
+    back()
+    assert first_run.load_or_create_secrets() == first

@@ -35,6 +35,11 @@ def _out(body: Any, status: int = 200):
     return movie_settings._out(body, status)
 
 
+def _not_changed(e: OSError):
+    logger.error('Downloads guard: settings not changed (%s)', type(e).__name__)
+    return _out({'error': "Couldn't read or save the settings, so nothing was changed"}, 503)
+
+
 def view() -> Dict[str, Any]:
     from app import instance, storage_cleanup, tracker_files
     cfg = dg_store.settings()
@@ -64,7 +69,12 @@ def dg_put():
     if err:
         return err
     body = request.get_json(silent=True)
-    cur = dg_store.settings()
+    try:
+        cur = dg_store.load()
+    except OSError as e:
+        return _not_changed(e)
+    except ValueError:                                   # damaged: save() starts again from the defaults
+        cur = dg_store.defaults()
     try:
         new = dg_store.check(body, cur)
     except dg_store.Invalid as e:
@@ -78,6 +88,8 @@ def dg_put():
         dg_store.save(body)
     except dg_store.Invalid as e:
         return _out({'error': 'Invalid', 'errors': e.errors}, 400)
+    except OSError as e:
+        return _not_changed(e)
     if wider:
         logger.info('Downloads guard: %s widened by the signed-in owner', ', '.join(wider))
     return _out(view())
@@ -119,6 +131,8 @@ def dg_keep():
         kept = dg_store.keep(_hashes_body() or [], downloads_guard.known_names(hashes))   # names from Preview's qBit read
     except dg_store.Invalid as e:
         return _out({'error': 'Invalid', 'errors': e.errors}, 400)
+    except OSError as e:
+        return _not_changed(e)
     logger.info('Downloads guard: kept %s (Never delete)', ', '.join('…' + h[-4:] for h in (_hashes_body() or [])))
     return _out({'protected_hashes': kept, 'protected_names': dg_store.names()})
 
@@ -135,5 +149,7 @@ def dg_unkeep():
         kept = dg_store.unkeep(_hashes_body() or [])
     except dg_store.Invalid as e:
         return _out({'error': 'Invalid', 'errors': e.errors}, 400)
+    except OSError as e:
+        return _not_changed(e)
     logger.info('Downloads guard: unkept %s by the signed-in owner', ', '.join('…' + h[-4:] for h in (_hashes_body() or [])))
     return _out({'protected_hashes': kept})

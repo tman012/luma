@@ -62,7 +62,7 @@ def show_get(sid):
 
 @bp.route('/api/settings/tv/shows/by-tmdb/<int:tmdb_id>', methods=['GET'])
 def show_by_tmdb(tmdb_id):
-    from app import minimal, start_flow
+    from app import start_flow
     # v378: a read; the service key (SmartHome's Movies page) may ask whether a show is in Luma's TV
     err = None if start_flow.service_key_request() else tv_settings._guard()
     if err:

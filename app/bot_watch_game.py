@@ -361,14 +361,7 @@ def _candidate(
     today = is_today(game.get("date"), now)
     when = format_when(game.get("date"))
     label = f"{us_label} vs {opp_label}"
-    if live:
-        question = f"Did you mean the {us_label} game against {opp_label} on {network or 'TV'}?"
-    elif today:
-        question = f"Did you mean the {us_label} game against {opp_label} on {network or 'TV'}?"
-    else:
-        question = (
-            f"Did you mean the {us_label} game against {opp_label} on {network or 'TV'}?"
-        )
+    question = f"Did you mean the {us_label} game against {opp_label} on {network or 'TV'}?"
     # Future-day and streaming questions are applied later when it's the only candidate.
     return {
         "label": label,
@@ -414,10 +407,6 @@ def played_message(c: Dict[str, Any], room_name: str, *, game_label: Optional[st
     net = network or c.get("network")
     if net and " on " not in label:
         return f"Okay, putting {label} on in the {room_name} on {net}."
-    if game_label and not c:
-        return f"Okay, putting {game_label} on in the {room_name}."
-    if net:
-        return f"Okay, putting {label} on in the {room_name}."
     return f"Okay, putting {label} on in the {room_name}."
 
 

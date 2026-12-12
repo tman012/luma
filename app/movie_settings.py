@@ -224,8 +224,10 @@ def save_profile(body: Any, pid: Optional[int] = None) -> Dict[str, Any]:
             if pid is None:
                 if not conn.execute('SELECT 1 FROM profiles').fetchone():
                     vals['is_default'] = 1
-                pid = int(conn.execute(f'INSERT INTO profiles ({", ".join(vals)}) VALUES ({", ".join("?" * len(vals))})',
-                                       tuple(vals.values())).lastrowid)
+                top = conn.execute('SELECT MAX(id) FROM profiles').fetchone()[0] or 0
+                row = {'id': max(top, int(_meta(conn, 'last_profile_id', 0))) + 1, **vals}
+                pid = int(conn.execute(f'INSERT INTO profiles ({", ".join(row)}) VALUES ({", ".join("?" * len(row))})',
+                                       tuple(row.values())).lastrowid)
             else:
                 if conn.execute('SELECT 1 FROM profiles WHERE id = ?', (pid,)).fetchone() is None:
                     raise KeyError(pid)
@@ -248,6 +250,14 @@ def delete_profile(pid: int) -> None:
         if r['is_default']:
             raise Invalid({'profile': 'Default profile'})
         conn.execute('DELETE FROM profiles WHERE id = ?', (pid,))
+        # Its films go to the default profile, and the id is never given to a new one (save_profile): an automation may
+        # still name it, and means no profile by it now. SQLite would hand the highest deleted id out again.
+        conn.execute('UPDATE watchlist SET profile_id = (SELECT id FROM profiles WHERE is_default = 1)'
+                     ' WHERE profile_id NOT IN (SELECT id FROM profiles)')
+        _set_meta(conn, 'last_profile_id', max(pid, int(_meta(conn, 'last_profile_id', 0))))
+        chosen = list(_meta(conn, 'picker_profiles', []) or [])
+        if pid in chosen:
+            _set_meta(conn, 'picker_profiles', [i for i in chosen if i != pid])
 
 
 # ------------------------------------------------------------------ settings

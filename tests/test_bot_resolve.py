@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from flask import Flask, g
 
 from app import minimal
@@ -249,3 +250,30 @@ def test_play_by_rating_key_skips_resolve():
     assert data["status"] == "played"
     search.assert_not_called()
     assert local.call_args[0][3]["rating_key"] == 41003
+
+
+YEAR_TITLES = [
+    {"title": "1917", "year": 2019, "media_type": "movie", "rating_key": "1", "section_name": "Movies"},
+    {"title": "Blade Runner", "year": 1982, "media_type": "movie", "rating_key": "2", "section_name": "Movies"},
+    {"title": "Blade Runner 2049", "year": 2017, "media_type": "movie", "rating_key": "3", "section_name": "4K Movies"},
+    {"title": "Wonder Woman 1984", "year": 2020, "media_type": "movie", "rating_key": "4", "section_name": "Movies"},
+    {"title": "Wonder Woman", "year": 2017, "media_type": "movie", "rating_key": "5", "section_name": "Movies"},
+]
+
+
+@pytest.mark.parametrize("spoken, key", [
+    ("1917", "1"), ("1917 in 4k", None), ("Blade Runner 2049", "3"), ("Blade Runner 2049 in 4k", "3"),
+    ("Blade Runner 1982", "2"), ("Wonder Woman 1984", "4"), ("Wonder Woman 2017", "5"), ("Blade Runner 1999", None),
+])
+def test_a_year_that_belongs_to_the_title(spoken, key):
+    from app.bot_api import _resolve_title
+
+    def search(app, query):
+        words = query.lower().split()
+        return _search_data([i for i in YEAR_TITLES if words[0] in i["title"].lower()])
+    with patch("app.bot_api._library_search", side_effect=search):
+        got = _resolve_title(None, spoken)
+    if key is None:
+        assert got["status"] == "not_found"
+    else:
+        assert got["status"] == "ready" and got["version"]["rating_key"] == key

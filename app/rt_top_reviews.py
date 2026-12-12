@@ -27,7 +27,7 @@ import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.rt_scraper import rt_scraper
+from app.rt_scraper import no_answer, rt_scraper
 
 logger = logging.getLogger(__name__)
 
@@ -197,15 +197,19 @@ def _page_year(page: str) -> Optional[int]:
 
 
 def _fetch_title_page(title: str, year: Optional[int], media_type: str) -> Tuple[Optional[str], Optional[str]]:
-    """Find the RT title page using rt_scraper's slug candidates. Returns (html, url)."""
+    """Find the RT title page using rt_scraper's slug candidates. Returns (html, url), (None, None) when RT
+    doesn't have it. Raises ConnectionError when RT couldn't be asked about every candidate."""
     prefix = '/tv/' if media_type == 'tv' else '/m/'
+    unanswered = False
     for slug in rt_scraper.title_to_slug(title, year):
         url = f'{rt_scraper.BASE_URL}{prefix}{slug}'
         try:
             resp = rt_scraper.session.get(url, timeout=10)
         except Exception as e:  # network hiccup on one slug
             logger.debug(f'RT fetch failed {url}: {e}')
+            unanswered = True
             continue
+        unanswered = unanswered or no_answer(resp.status_code)
         if resp.status_code != 200 or 'tomatometer' not in resp.text.lower():
             continue
         page = resp.text
@@ -213,6 +217,8 @@ def _fetch_title_page(title: str, year: Optional[int], media_type: str) -> Tuple
         if year and py and abs(py - year) > 1 and media_type != 'tv':
             continue  # same title, different film (remake etc.)
         return page, resp.url
+    if unanswered:
+        raise ConnectionError('no answer from Rotten Tomatoes')
     return None, None
 
 

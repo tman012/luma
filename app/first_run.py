@@ -11,11 +11,14 @@ Plex URL/token) also work on an install configured only through the UI.
 """
 
 import json
+import logging
 import os
 import secrets
 import uuid
 from pathlib import Path
 from typing import Dict
+
+logger = logging.getLogger(__name__)
 
 
 def data_dir() -> Path:
@@ -37,13 +40,17 @@ def _secrets_path() -> Path:
 
 
 def load_or_create_secrets() -> Dict[str, str]:
-    """Return the install secrets, generating any that are missing."""
+    """Return the install secrets, generating any that are missing.
+
+    New keys sign everyone out and change the service key, so a damaged file is kept (.bad-...) and said so in the
+    log, and one that can't be read stops the start (OSError) instead of being replaced."""
+    from app.paths import atomic_write_json, read_store
     path = _secrets_path()
-    data: Dict[str, str] = {}
-    try:
-        data = json.loads(path.read_text())
-    except (FileNotFoundError, ValueError):
-        data = {}
+    existed = path.exists()
+    data: Dict[str, str] = read_store(path, logger, lambda raw: isinstance(raw, dict)) or {}
+    if existed and not data:
+        logger.error('%s held no usable keys: making new ones. Everyone has to sign in again, and apps that use the '
+                     'service key need the new one.', path)
     changed = False
     for key, make in (
         ('flask_secret_key', lambda: secrets.token_hex(32)),
@@ -55,11 +62,7 @@ def load_or_create_secrets() -> Dict[str, str]:
             changed = True
     if changed:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix('.tmp')
-            tmp.write_text(json.dumps(data, indent=2))
-            os.chmod(tmp, 0o600)
-            tmp.replace(path)
+            atomic_write_json(path, data, mode=0o600, indent=2)
         except OSError:
             pass  # read-only data dir: keys live for this process only
     return data

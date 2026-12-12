@@ -172,3 +172,43 @@ def test_breaker_thread_safe(scraper):
     ts = [threading.Thread(target=lambda: got.append(br.allow())) for _ in range(50)]
     [t.start() for t in ts]; [t.join() for t in ts]
     assert got.count(True) == 1
+
+
+def test_a_network_drop_is_not_remembered_as_not_found(scraper, monkeypatch):
+    import requests
+    from app import rt_top_reviews as top
+    s, _br, _clock = scraper
+    now = [1000.0]
+    monkeypatch.setattr(rs.time, 'time', lambda: now[0])
+    monkeypatch.setattr(top, '_cache', {})
+    monkeypatch.setattr(top, 'rt_scraper', s)
+    up, calls = s.session.get, []
+
+    def down(url, **k):
+        calls.append(url)
+        raise requests.ConnectionError('down')
+    for refusal in (down, lambda url, **k: Resp(503)):
+        monkeypatch.setattr(s.session, 'get', refusal)
+        s._cache.clear()
+        assert 'reach' in s.get_reviews('Heat', 1995, 1, with_reviews=False)['error']
+        assert top.get_top_reviews('Heat', 1995)['reviews'] == [] and next(iter(top._cache.values()))[1] == top._TTL_ERR
+        top._cache.clear()
+    n = len(calls)
+    monkeypatch.setattr(s.session, 'get', down)
+    s.get_reviews('Heat', 1995, 1, with_reviews=False)
+    assert len(calls) == n, 'not asked again at once'
+    now[0] += rs.RTScraper._error_ttl + 1
+    monkeypatch.setattr(s.session, 'get', up)
+    assert s.get_reviews('Heat', 1995, 1, with_reviews=False)['critic_score'] == 45
+    s._cache.clear()
+    monkeypatch.setattr(s.session, 'get', lambda url, **k: Resp(404))                    # a real "no": an hour
+    assert 'not found' in s.get_reviews('Heat', 1995, 1)['error']
+    assert next(iter(s._cache.values()))['ttl'] == 3600
+
+
+def test_the_review_cache_stays_bounded(scraper, monkeypatch):
+    s, _br, _clock = scraper
+    monkeypatch.setattr(s, '_cache_max', 8)
+    for i in range(30):
+        s._set_cache(str(i), {'i': i})
+    assert len(s._cache) <= 8 and s._get_cached('29') == {'i': 29}

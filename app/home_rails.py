@@ -26,6 +26,7 @@ from urllib.parse import quote
 from flask import Blueprint, jsonify, request
 
 from app import first_run
+from app.paths import atomic_write_json, read_text
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('home_rails', __name__)
@@ -454,8 +455,8 @@ def _prefs_path():
 
 def load_prefs() -> Dict[str, List[str]]:
     try:
-        raw = json.loads(_prefs_path().read_text())
-    except (FileNotFoundError, ValueError, OSError):
+        raw = json.loads(read_text(_prefs_path()))
+    except (OSError, ValueError):
         return {'order': [], 'hidden': []}
     if not isinstance(raw, dict):
         return {'order': [], 'hidden': []}
@@ -464,11 +465,7 @@ def load_prefs() -> Dict[str, List[str]]:
 
 
 def save_prefs(prefs: Dict[str, List[str]]) -> None:
-    p = _prefs_path()
-    tmp = p.with_suffix('.tmp')
-    tmp.write_text(json.dumps(prefs, indent=2))
-    os.chmod(tmp, 0o600)
-    tmp.replace(p)
+    atomic_write_json(_prefs_path(), prefs, mode=0o600, indent=2)
 
 
 def arrange(sections: List[Dict[str, Any]], prefs: Dict[str, List[str]],

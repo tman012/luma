@@ -569,7 +569,7 @@ def _drop_variants(s, key):
     for kind, width in w.VARIANTS.items():
         p = s.path(key, kind, width)
         if p is not None:
-            p.unlink()
+            p.unlink(missing_ok=True)   # another thread may have dropped it first
 
 
 def _parts(root):
@@ -874,3 +874,21 @@ def test_a_file_removed_before_the_response_is_read_is_404(test_app, tmp_path, m
     r = test_app.test_client().get('/api/wl-image/movie/41/backdrop?r=2&w=1280')
     assert r.status_code == 404 and r.headers['Cache-Control'] == 'no-store'
     assert s.path(('movie', 41), 'backdrop').read_bytes() == _backdrop
+
+
+def test_a_title_without_a_logo_is_not_asked_about_at_every_sync(tmp_path):
+    clock = Clock()
+    logo = {'url': None}
+    s, calls = make(tmp_path, clock=clock, resolve=lambda t, i: {'backdrop': 'https://img/b.jpg', 'logo': logo['url']})
+    for _ in range(3):
+        s.sync('movie', [5]); s.drain()
+    assert len(calls['resolve']) == 1 and s.present(('movie', 5)) == {'backdrop': True, 'logo': False}
+    logo['url'] = 'https://img/l.png'                                                  # TMDb gets one later
+    clock.t += w.NO_ART_RETRY_S + 1
+    s.sync('movie', [5]); s.drain()
+    assert s.present(('movie', 5)) == {'backdrop': True, 'logo': True}
+    assert len([u for u in calls['download'] if u.endswith('.jpg')]) == 1
+    assert not (tmp_path / 'wl' / 'movie' / '5' / 'no-logo').exists()
+    logo['url'] = None
+    s.sync('movie', [5, 6]); s.drain(); s.remove(('movie', 6))
+    assert not (tmp_path / 'wl' / 'movie' / '6').exists()

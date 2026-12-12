@@ -51,10 +51,12 @@ def parse_voice_query(title: str) -> Dict[str, Any]:
         last = year_matches[-1]
         # Only treat it as a year filter if it is at the end or the last token.
         after = rest[last.end():].strip(" ,.-")
-        if not after:
+        before = " ".join(rest[:last.start()].split())
+        if not after and before:
             year = int(last.group(1))
-            rest = (rest[:last.start()] + " " + rest[last.end():]).strip()
-            rest = " ".join(rest.split())
+            rest = before
+        elif not after:
+            rest = last.group(1)   # nothing but the year: the title itself ("1917", "2012")
     return {
         "raw": raw,
         "query": rest or raw,
@@ -62,6 +64,17 @@ def parse_voice_query(title: str) -> Dict[str, Any]:
         "format_hint": format_hint,
         "libraries": _FORMAT_LIBRARIES.get(format_hint) if format_hint else None,
     }
+
+
+def year_in_title(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The same request with its year read as part of the title ("Blade Runner 2049"), or None when it has no year."""
+    if not parsed.get("year"):
+        return None
+    return {**parsed, "query": f"{parsed['query']} {parsed['year']}", "year": None}
+
+
+def titles_with_year(items: Sequence[Dict[str, Any]], year: int) -> List[Dict[str, Any]]:
+    return [i for i in items if str(year) in normalize_text(i.get("title") or "").split()]
 
 
 def version_label(library: str) -> str:

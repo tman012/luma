@@ -99,14 +99,21 @@ class RTCFBreaker:
 rtcf_breaker = RTCFBreaker()
 
 
+def no_answer(status: int) -> bool:
+    """A refusal or a server error: it doesn't say whether RT has the title (a 404 does)."""
+    return status in (401, 403, 429) or status >= 500
+
+
 class RTScraper:
     """Scraper for Rotten Tomatoes movie and TV show reviews using RTCF API"""
 
     BASE_URL = "https://www.rottentomatoes.com"
 
-    # In-memory cache with 1-hour TTL
+    # In-memory cache: an hour, or ten minutes when RT couldn't be asked
     _cache: Dict[str, dict] = {}
-    _cache_ttl = 3600  # 1 hour in seconds
+    _cache_ttl = 3600
+    _error_ttl = 600
+    _cache_max = 2000
 
     def __init__(self):
         self.session = requests.Session()
@@ -171,17 +178,21 @@ class RTScraper:
         """
         if cache_key in self._cache:
             entry = self._cache[cache_key]
-            if time.time() - entry['timestamp'] < self._cache_ttl:
+            if time.time() - entry['timestamp'] < entry['ttl']:
                 return copy.deepcopy(entry['data'])
             else:
                 del self._cache[cache_key]
         return None
 
-    def _set_cache(self, cache_key: str, data: dict):
-        """Store result in cache"""
+    def _set_cache(self, cache_key: str, data: dict, ttl: int = _cache_ttl):
+        """Store result in cache, dropping the oldest quarter when it is full"""
+        if len(self._cache) >= self._cache_max:
+            for key, _ in sorted(list(self._cache.items()), key=lambda kv: kv[1]['timestamp'])[:self._cache_max // 4]:
+                self._cache.pop(key, None)
         self._cache[cache_key] = {
             'data': data,
-            'timestamp': time.time()
+            'timestamp': time.time(),
+            'ttl': ttl
         }
 
     def _extract_ems_id(self, html: str) -> Optional[str]:
@@ -383,10 +394,8 @@ class RTScraper:
                     break
 
             if reviews:
-                # Sort reviews: top critics first, then by date (newest first)
-                reviews.sort(key=lambda r: (not r.get('is_top_critic', False), r.get('date', '')), reverse=False)
-                # Actually we want top critics first (True before False when reversed)
-                reviews.sort(key=lambda r: (0 if r.get('is_top_critic', False) else 1, r.get('date', '') or ''), reverse=False)
+                # Top critics first, the newest first in each group
+                reviews.sort(key=lambda r: (bool(r.get('is_top_critic')), r.get('date') or ''), reverse=True)
                 logger.info(f"Successfully got {len(reviews)} critic reviews from RTCF API (top critics prioritized)")
 
         except requests.RequestException as e:
@@ -488,10 +497,9 @@ class RTScraper:
 
         return reviews
 
-    def _extract_reviews_from_html(self, html: str, max_reviews: int) -> tuple:
-        """Extract reviews from embedded JSON in HTML page"""
+    def _audience_reviews_from_html(self, html: str, max_reviews: int) -> List[dict]:
+        """Extract audience reviews from embedded JSON in HTML page"""
         import json
-        critic_reviews = []
         audience_reviews = []
 
         # Look for embedded reviewsData JSON
@@ -524,15 +532,7 @@ class RTScraper:
             except json.JSONDecodeError as e:
                 logger.debug(f"Failed to parse reviewsData JSON: {e}")
 
-        # Look for critic reviews in scorecardData or similar
-        scorecard_match = re.search(
-            r'"criticsScore":\s*\{[^}]+\}.*?"reviews":\s*\[([^\]]+)\]',
-            html,
-            re.DOTALL
-        )
-
-        # Also try to get critic reviews from the reviews page
-        return critic_reviews, audience_reviews
+        return audience_reviews
 
     def _fetch_critic_reviews_from_page(self, slug: str, max_reviews: int, path_prefix: str = '/m/') -> List[dict]:
         """Fetch critic reviews by scraping the reviews page HTML"""
@@ -621,11 +621,13 @@ class RTScraper:
 
         # RT uses /m/ for movies and /tv/ for TV shows
         path_prefix = '/tv/' if media_type == 'tv' else '/m/'
+        unanswered = False   # RT couldn't be asked about a slug, so "not found" isn't known
 
         for slug in slugs:
             url = f"{self.BASE_URL}{path_prefix}{slug}"
             try:
                 response = self.session.get(url, timeout=10)
+                unanswered = unanswered or no_answer(response.status_code)
 
                 if response.status_code == 200:
                     html = response.text
@@ -694,9 +696,7 @@ class RTScraper:
                         if ems_id:
                             result['audience_reviews'] = self._fetch_audience_reviews(ems_id, max_reviews, media_type)
                         if not result['audience_reviews']:
-                            _, audience_from_html = self._extract_reviews_from_html(html, max_reviews)
-                            if audience_from_html:
-                                result['audience_reviews'] = audience_from_html
+                            result['audience_reviews'] = self._audience_reviews_from_html(html, max_reviews)
 
                     # Mark as successful if we got at least a score or reviews
                     if (result['critic_score'] is None and
@@ -711,10 +711,16 @@ class RTScraper:
 
             except requests.RequestException as e:
                 logger.debug("RT request failed for %s: %s", redact_url(url), type(e).__name__)
+                unanswered = True
                 continue
             except Exception as e:
                 logger.debug("RT parse failed for %s: %s", redact_url(url), type(e).__name__)
                 continue
+
+        if unanswered:
+            result = {'success': False, 'error': "Couldn't reach Rotten Tomatoes"}
+            self._set_cache(cache_key, result, self._error_ttl)
+            return result
 
         # Not found - cache empty result to avoid repeated lookups
         label = 'TV show' if media_type == 'tv' else 'Movie'

@@ -50,6 +50,7 @@ MAX_TARGET_BYTES = 2 * 1024 ** 4  # 2 TiB
 
 QBIT_UNREADABLE = "Can't reach qBittorrent, so nothing was deleted"
 PLEX_UNREADABLE = "Can't reach Plex, so nothing was deleted"
+SETTINGS_UNREADABLE = "Can't read the Downloads guard settings, so nothing was deleted"
 BUSY_RUN = 'A cleanup is already running'
 _INFO_TIMEOUT = 90
 _run_lock = threading.Lock()
@@ -60,12 +61,19 @@ _run_lock = threading.Lock()
 # ---------------------------------------------------------------------------
 
 def guard_settings() -> Dict[str, Any]:
+    """To show. What deletes reads cleanup_settings()."""
+    from app.automation import dg_store
+    return dg_store.settings()
+
+
+def cleanup_settings() -> Optional[Dict[str, Any]]:
+    """The settings to delete by, or None when they can't be read: never the defaults, which protect nothing."""
     from app.automation import dg_store
     try:
-        return dg_store.settings()
-    except Exception:                                    # noqa: BLE001 - unreadable reads as prod's defaults
-        logger.exception('storage_cleanup: Downloads guard settings unreadable')
-        return dg_store.defaults()
+        return dg_store.load()
+    except dg_store.UNREADABLE as e:
+        logger.error('storage_cleanup: Downloads guard settings unreadable (%s); nothing is deleted', type(e).__name__)
+        return None
 
 
 def _media_root() -> str:
@@ -500,7 +508,11 @@ def run_cleanup(target_bytes: int = DEFAULT_TARGET_BYTES, cfg: Optional[Dict[str
         return {'success': False, 'error': BUSY_RUN, 'freed_bytes': 0, 'deleted_count': 0, 'deleted': [],
                 'failed': [], 'short': True}
     try:
-        return _run(target_bytes, cfg if cfg is not None else guard_settings())
+        cfg = cfg if cfg is not None else cleanup_settings()
+        if cfg is None:
+            return {'success': False, 'error': SETTINGS_UNREADABLE, 'freed_bytes': 0, 'deleted_count': 0,
+                    'deleted': [], 'failed': [], 'short': True}
+        return _run(target_bytes, cfg)
     finally:
         _run_lock.release()
 

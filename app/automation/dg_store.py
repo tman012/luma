@@ -13,6 +13,7 @@ those need the owner signed in with a session (dg_routes). Nothing here talks to
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
@@ -20,6 +21,8 @@ import threading
 from typing import Any, Dict, List, Optional
 
 from app import paths as _paths
+
+logger = logging.getLogger(__name__)
 
 SETTINGS_FILE = 'downloads_guard_settings.json'
 _lock = threading.RLock()
@@ -140,7 +143,10 @@ def _names(hashes: List[str], raw: Optional[Dict[str, Any]] = None) -> Dict[str,
 def remember_names(found: Dict[str, Any]) -> Dict[str, str]:
     """Store qBit's names for Never delete hashes (others ignored); hashes no longer kept are dropped."""
     with _lock:
-        hashes = settings()['protected_hashes']
+        try:
+            hashes = load()['protected_hashes']
+        except UNREADABLE:
+            return {}                                    # the list is unknown: every name would look unneeded
         raw = _raw_names()
         new = _names(hashes, raw)
         for h, n in (found or {}).items():
@@ -263,19 +269,41 @@ def _normalize(raw: Any) -> Dict[str, Any]:
     return out
 
 
-def settings() -> Dict[str, Any]:
+#: What load() raises when there is a settings file but not one that can be used.
+UNREADABLE = (OSError, ValueError)
+
+
+def load() -> Dict[str, Any]:
+    """The saved settings (the defaults when nothing was ever saved). Raises UNREADABLE when the file can't be read
+    (OSError) or is damaged (ValueError): whatever deletes must stop then, as the Never delete list is unknown."""
     with _lock:
         try:
-            with open(path(), 'r') as f:
-                raw = json.load(f)
-        except (OSError, ValueError):
-            raw = None
-        return _normalize(raw)
+            raw = json.loads(_paths.read_text(path()))
+        except FileNotFoundError:
+            return defaults()
+    if not isinstance(raw, dict):
+        raise ValueError('not an object')
+    return _normalize(raw)
+
+
+def settings() -> Dict[str, Any]:
+    """load() for showing and for the schedule: a file that can't be used reads as the defaults, so as off."""
+    try:
+        return load()
+    except UNREADABLE as e:
+        logger.error("Downloads guard: can't read the settings (%s); off until they can be read", type(e).__name__)
+        return defaults()
+
+
+def _for_change() -> Dict[str, Any]:
+    """The settings a change is applied to. One that can't be read raises OSError, so nothing is saved over it; a
+    damaged file is moved aside (kept as .bad-...) and the change starts from the defaults."""
+    return _normalize(_paths.read_store(path(), logger, lambda raw: isinstance(raw, dict)))
 
 
 def save(body: Any) -> Dict[str, Any]:
     with _lock:
-        new = check(body, settings())
+        new = check(body, _for_change())
         _paths.atomic_write_json(path(), new, mode=0o600)
         return new
 
@@ -287,8 +315,7 @@ def seed() -> Dict[str, Any]:
     `enabled`, so the guard ships off and only the signed-in owner turns it on (Ops)."""
     with _lock:
         try:
-            with open(path(), 'r') as f:
-                raw = json.load(f)
+            raw = json.loads(_paths.read_text(path()))
         except FileNotFoundError:
             raw = None
         except (OSError, ValueError):
@@ -307,7 +334,7 @@ def keep(hashes: List[str], found_names: Optional[Dict[str, str]] = None) -> Lis
     if not h:
         raise Invalid({'hashes': 'Must be a list of torrent hashes'})
     with _lock:
-        cur = settings()
+        cur = _for_change()
         new = cur['protected_hashes'] + [x for x in h if x not in cur['protected_hashes']]
         if len(new) > MAX_TAGS:
             raise Invalid({'hashes': 'Too many'})
@@ -323,7 +350,7 @@ def unkeep(hashes: List[str]) -> List[str]:
     if not h:
         raise Invalid({'hashes': 'Must be a list of torrent hashes'})
     with _lock:
-        cur = settings()
+        cur = _for_change()
         new = [x for x in cur['protected_hashes'] if x not in h]
         _paths.atomic_write_json(path(), {**cur, 'protected_hashes': new}, mode=0o600)
     remember_names({})                                   # drops the names of hashes no longer kept

@@ -26,6 +26,8 @@ from flask import Flask, g, jsonify, request
 from app.bot_resolve import (
     clarify_message,
     parse_voice_query,
+    titles_with_year,
+    year_in_title,
     public_candidate,
     ready_message,
     resolve_candidates,
@@ -248,13 +250,19 @@ def _resolve_title(
     parsed = parse_voice_query(title)
     data = _library_search(app, parsed.get("query") or title)
     items = _search_items(data)
-    return resolve_candidates(
+    resolved = resolve_candidates(
         items,
         title,
         shuffle=shuffle,
         media_type=media_type,
         parsed=parsed,
     )
+    whole = year_in_title(parsed)
+    if resolved["status"] != "not_found" or whole is None:
+        return resolved
+    items = titles_with_year(_search_items(_library_search(app, whole["query"])), parsed["year"])
+    again = resolve_candidates(items, title, shuffle=shuffle, media_type=media_type, parsed=whole)
+    return resolved if again["status"] == "not_found" else again
 
 
 def _work_as_item(work: Dict[str, Any], version: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:

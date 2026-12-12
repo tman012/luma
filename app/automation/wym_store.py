@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.paths import atomic_write_json, read_store
+
 _cfg: Dict[str, Any] = {}
+logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 
 SETTINGS_FILE = 'what_youre_missing_settings.json'
@@ -103,18 +107,23 @@ def check(body: Any, cur: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _read() -> Optional[Dict[str, Any]]:
-    try:
-        raw = json.loads(path().read_text())
-    except (FileNotFoundError, ValueError, OSError):
-        return None
-    return raw if isinstance(raw, dict) else None
+def _read() -> Dict[str, Any]:
+    """What was saved. Raises OSError when it can't be read, so a save never replaces it with the defaults."""
+    return read_store(path(), logger, lambda raw: isinstance(raw, dict)) or {}
 
 
 def settings() -> Dict[str, Any]:
     """Saved settings over the defaults; a bad saved value falls back to its default."""
+    try:
+        return _over_defaults(_read())
+    except OSError as e:
+        logger.warning("What you're missing: settings read failed: %s", type(e).__name__)
+        return defaults()
+
+
+def _over_defaults(saved: Dict[str, Any]) -> Dict[str, Any]:
     out = defaults()
-    for k, v in (_read() or {}).items():
+    for k, v in saved.items():
         try:
             out = check({k: v}, out)
         except Invalid:
@@ -122,19 +131,10 @@ def settings() -> Dict[str, Any]:
     return out
 
 
-def _write(data: Dict[str, Any]) -> None:
-    p = path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix('.tmp')
-    tmp.write_text(json.dumps(data, indent=2) + '\n')
-    os.chmod(tmp, 0o600)
-    tmp.replace(p)
-
-
 def save(body: Any) -> Dict[str, Any]:
     with _lock:
-        new = check(body, settings())
-        _write(new)
+        new = check(body, _over_defaults(_read()))
+        atomic_write_json(path(), new, mode=0o600, indent=2)
     return new
 
 

@@ -291,3 +291,22 @@ def test_named_cable_networks_resolve_exactly():
         assert mode == "exact", spoken
         assert [n["channel_index"] for n in nets] == [idx], spoken
         assert nets[0]["label"] == label, spoken
+
+
+def test_a_and_e_and_the_weather_channel():
+    lineup = CHANNELS + [
+        {"id": "ae", "num": 14, "name": "US: A&E", "group": "USA Premium", "guide": True},
+        {"id": "ae360", "num": 4841, "name": "US (TUBI) A&E Crime 360", "group": "Tubi TV (USA)", "guide": True},
+        {"id": "twc", "num": 120, "name": "US: The Weather Channel (D)", "group": "US News", "guide": True},
+        {"id": "twchd", "num": 444, "name": "US: THE WEATHER CHANNEL HD", "group": "US News", "guide": True},
+        {"id": "foxw", "num": 606, "name": "US: FOX WEATHER HD", "group": "US News", "guide": True},
+        {"id": "twn", "num": 6536, "name": "US (TUBI) The Weather Network", "group": "Tubi TV (USA)", "guide": True},
+    ]
+    for spoken in ("A&E", "a and e", "A E", "the A&E channel", "A&E Network"):
+        mode, nets = resolve_networks(spoken, lineup)
+        assert (mode, [(n["label"], n["channel_index"]) for n in nets]) == ("exact", [("A&E", 14)]), spoken
+    for spoken in ("The Weather Channel", "weather channel", "weather"):
+        mode, nets = resolve_networks(spoken, lineup)
+        assert mode == "exact" and nets[0]["channel_index"] in (120, 444), spoken
+        assert nets[0]["label"] == "The Weather Channel"
+    assert normalize_spoken("a TBS channel") == "tbs"

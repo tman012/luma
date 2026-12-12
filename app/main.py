@@ -1858,11 +1858,13 @@ def cleanup_downloads_storage():
     "sign_in": true; other admins and plain, guest or Plex-approved users 403.
     """
     try:
-        from app.storage_cleanup import GIB, guard_settings, run_cleanup
+        from app.storage_cleanup import GIB, SETTINGS_UNREADABLE, cleanup_settings, run_cleanup
         body, bad = _json_object_body()
         if bad is not None:
             return bad
-        cfg = guard_settings()
+        cfg = cleanup_settings()
+        if cfg is None:
+            return jsonify({'success': False, 'error': SETTINGS_UNREADABLE}), 500
         pill = int(cfg['pill_gb']) * GIB
         target = body.get('target_bytes') or pill
         try:

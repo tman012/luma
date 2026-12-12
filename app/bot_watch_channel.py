@@ -208,9 +208,9 @@ ALIASES = {
     "tlc": "tlc",
     "travel": "travel",
     "travel channel": "travel",
-    "weather channel": "weather channel",
-    "the weather channel": "weather channel",
-    "weather": "weather channel",
+    "weather channel": "weather",
+    "the weather channel": "weather",
+    "weather": "weather",
     "national geographic": "national geographic",
     "nat geo": "national geographic",
     "natgeo": "national geographic",
@@ -276,6 +276,8 @@ DISPLAY = {
     "fox": "FOX",
     "cw": "The CW",
     "pbs": "PBS",
+    "a and e": "A&E",
+    "weather": "The Weather Channel",
     "amc": "AMC",
     "fx": "FX",
     "fxx": "FXX",
@@ -338,7 +340,8 @@ def normalize_spoken(s: str) -> str:
     """Normalize a spoken channel request to a canonical query key."""
     text = _alnum_words(s)
     words = text.split()
-    while words and words[0] in {"the", "a", "an"}:
+    # "A&E" is said "a and e": its "a" is no article.
+    while words and words[0] in {"the", "a", "an"} and words[:3] != ["a", "and", "e"] and words[:2] != ["a", "e"]:
         words.pop(0)
     if len(words) >= 2 and words[-1] == "channel":
         words = words[:-1]
@@ -410,6 +413,8 @@ def network_key(name: str) -> str:
     # "Fox News Channel" is the same network as "Fox News".
     if text.endswith(" channel"):
         base = text[:-8].strip()
+        if base == "the weather":
+            base = "weather"
         if base in DISPLAY or base in {"fox news", "discovery", "history", "travel", "weather"}:
             text = base
     return text

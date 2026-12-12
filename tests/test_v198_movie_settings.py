@@ -99,3 +99,22 @@ def test_seeded_from_the_saved_export(ms, monkeypatch):
     assert (remux['min_mb_per_min'], remux['max_mb_per_min']) == (33.17, None)
     raw = movie_settings.SEED_FILE.read_text().lower()
     assert 'http' not in raw and 'key' not in raw and 'password' not in raw
+
+
+def test_deleting_a_profile_moves_its_films_to_the_default_and_retires_its_id(ms):
+    from app import movie_watchlist as wl
+    from app.automation import antic
+    body = {'name': 'Small', 'items': [{'id': movie_settings.qualities()[0]['id'], 'allowed': True}]}
+    default = next(p['id'] for p in movie_settings.view()['profiles'] if p['default'])
+    small = movie_settings.save_profile(body)['id']
+    wl.add({'tmdb_id': 603, 'title': 'The Matrix', 'year': 1999, 'profile_id': small})
+    movie_settings.apply_put({'picker_profiles': [small, default]})
+    movie_settings.delete_profile(small)
+    with movie_settings.connect() as conn:
+        assert conn.execute('SELECT profile_id FROM watchlist').fetchone()[0] == default
+    assert movie_settings.view()['picker_profiles'] == [default]
+    other = movie_settings.save_profile({**body, 'name': 'Other'})['id']
+    assert other > small, 'an automation that still names the old id must not get the new profile'
+    assert antic.movie_add({'tmdb': 604, 'title': 'Reloaded', 'year': 2003}, small, False, None, 0)['ok']
+    with movie_settings.connect() as conn:
+        assert conn.execute('SELECT profile_id FROM watchlist WHERE tmdb_id = 604').fetchone()[0] == default

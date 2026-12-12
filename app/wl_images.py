@@ -45,6 +45,9 @@ VARIANTS = {'backdrop': 1280, 'logo': 300}
 URL_REV = '2'
 # Written beside a backdrop that was stored as the unmodified TMDb original. Absent on a file left by the w1920 ceiling.
 SOURCE_MARK = 'source-original'
+# Written when TMDb has no such image for the title: it isn't asked again for NO_ART_RETRY_S.
+NO_ART = {k: f'no-{k}' for k in KINDS}
+NO_ART_RETRY_S = 7 * 86400
 WORKER_GAP_S = 0.05
 _MAGIC = ((b'\xff\xd8\xff', 'jpg', 'image/jpeg'), (b'\x89PNG\r\n\x1a\n', 'png', 'image/png'),
           (b'RIFF', 'webp', 'image/webp'))
@@ -240,8 +243,32 @@ class WlImageStore:
                 except OSError:
                     pass
 
+    def _no_art(self, key: Key, kind: str) -> bool:
+        """TMDb said lately that the title has no such image."""
+        try:
+            return 0 <= self._clock() - (self._dir(key) / NO_ART[kind]).stat().st_mtime < NO_ART_RETRY_S
+        except OSError:
+            return False
+
+    def _note_no_art(self, key: Key, kind: str) -> None:
+        mark = self._dir(key) / NO_ART[kind]
+        with self._lock:
+            if key not in self._wanted:                  # removed meanwhile: leave nothing behind
+                return
+            try:
+                mark.parent.mkdir(parents=True, exist_ok=True)
+                mark.write_bytes(b'')
+                now = self._clock()
+                os.utime(mark, (now, now))
+            except OSError:
+                pass                                     # asked again at the next sync
+
+    def _complete(self, key: Key) -> bool:
+        """Every image is stored, or known not to exist."""
+        return all(have or self._no_art(key, kind) for kind, have in self.present(key).items())
+
     def _needs_fetch(self, key: Key) -> bool:
-        if not all(self.present(key).values()) or not self._backdrop_current(key):
+        if not self._complete(key) or not self._backdrop_current(key):
             return True
         return self._variants_missing(key)
 
@@ -366,7 +393,7 @@ class WlImageStore:
             self._failed.pop(key, None)
         d = self._dir(key)
         if d.is_dir():
-            names = {f'{k}{v}.{e}' for k in KINDS for v in ('', f'@{VARIANTS[k]}') for e in CTYPES} | {'textless', SOURCE_MARK}
+            names = {f'{k}{v}.{e}' for k in KINDS for v in ('', f'@{VARIANTS[k]}') for e in CTYPES} | {'textless', SOURCE_MARK, *NO_ART.values()}
             for f in d.iterdir():
                 if f.name not in names and not (f.name.startswith('.') and f.name.endswith('.part')):
                     continue
@@ -424,7 +451,7 @@ class WlImageStore:
                 return False
         if not self._needs_fetch(key):
             return True
-        if all(self.present(key).values()) and self._backdrop_current(key):
+        if self._complete(key) and self._backdrop_current(key):
             for kind in KINDS:
                 if self.path(key, kind) and self._good_variant(key, kind) is None:
                     self._make_variant(key, kind)
@@ -447,6 +474,8 @@ class WlImageStore:
                 if stale:   # keep the capped file; retry later rather than dropping the only copy
                     ok = False
                     self._fail(key, ValueError('no original backdrop'))
+                else:
+                    self._note_no_art(key, kind)
                 continue
             try:
                 body = self._download(url)
@@ -468,6 +497,7 @@ class WlImageStore:
                             return False
                     raise OSError('source publish lost')
                 self._drop_other_exts(d, kind, ext)
+                (d / NO_ART[kind]).unlink(missing_ok=True)
                 self._make_variant(key, kind)
                 if kind == 'backdrop':
                     self._source_mark(key).write_bytes(b'')
