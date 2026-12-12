@@ -55,7 +55,7 @@ describe('v321 series header', () => {
     const img = screen.getByTestId('tv-detail-art');
     expect(img.getAttribute('src')).toContain('host=tvdb');
     load(img, 1000, 250);
-    expect(ratioOf(card)).toBeCloseTo(4, 5);
+    await waitFor(() => expect(ratioOf(card)).toBeCloseTo(4, 5));
     // the art fills the box edge to edge (no crop, no stretch: the box is the art's own ratio), no strip inside
     expect(img.style.objectFit).toBe('cover');
     expect(img.style.width).toBe('100%'); expect(img.style.height).toBe('100%'); expect(img.style.inset).toBe('0px');

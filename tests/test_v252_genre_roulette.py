@@ -413,6 +413,7 @@ def test_grabs_through_the_movie_scanner_path_into_qbittorrent(mv, tmp_path, mon
     monkeypatch.setattr(wym_full, 'serve', w.serve)                 # v380: picks come from What you're missing
     origins = []
     monkeypatch.setattr(grab_origin, 'record', lambda origin, **k: origins.append((origin, k)))
+    monkeypatch.setattr(grab_origin, 'load_store', list)          # other tests' grabs of the same film don't count
     q = mv.q                                        # FakeQbit and a fake link; movie/pending passed through
     monkeypatch.setattr(sc, 'grab', lambda item, tid, origin, now=None, **k: REAL_GRAB(
         item, tid, origin, now, session_factory=q.factory, fetch=lambda u: ('torrent', _torrent(item['title'])), **k))
