@@ -476,7 +476,7 @@ def popup_grab():
     if not ok_int(tmdb_id) or not tmdb_id or not ok_int(season) or (episode is not None and not ok_int(episode)) \
             or not isinstance(url, str) or not url.strip() or len(url) > 8192 or not isinstance(title, str) or len(title) > 1000:
         return _out({'error': 'Invalid'}, 400)
-    from app import tv_grab
+    from app import tv_grab, tv_release, tv_search
     bad = _link_problem(url)                          # v165 (Reviewer): no raw URL or magnet, ever
     if bad:                                           # v166 (Tester): nor a junk, unknown or expired token
         return _out({'ok': False, 'error': bad, 'fallback': False}, 400)
@@ -488,8 +488,18 @@ def popup_grab():
         return _out({'ok': False, 'error': why, 'fallback': True})
     with tv_store.connect() as conn:
         if episode is None:
-            ids = [r['id'] for r in conn.execute('SELECT id FROM episodes WHERE series_id = ? AND season_number = ?',
-                                                 (sid, season))]
+            # A season's Sources also lists single episodes: those cover only what their name says, so a
+            # file for one episode doesn't refuse another. Anything else is the season the owner opened.
+            rel, eps = tv_release.parse(title), tv_search._episodes(conn, sid)
+            ids = []
+            if rel.kind in ('episode', 'multi'):
+                ids = [e['id'] for e in eps if e['season_number'] == rel.season and e['episode_number'] in rel.episodes]
+            elif rel.kind == 'daily':
+                ids = [e['id'] for e in eps if e['air_date'] == rel.air_date]
+            if ids:
+                season = next(e['season_number'] for e in eps if e['id'] == ids[0])
+            else:
+                ids = [e['id'] for e in eps if e['season_number'] == season]
         else:
             ids = [r['id'] for r in conn.execute('SELECT id FROM episodes WHERE series_id = ? AND season_number = ?'
                                                  ' AND episode_number = ?', (sid, season, episode))]

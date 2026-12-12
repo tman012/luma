@@ -288,6 +288,20 @@ BODY = {'download_url': '/api/trackers/release/' + 'x' * 20, 'title': 'Severance
         'tmdb_id': 95396, 'season': 2, 'episode': 3, 'size': 123, 'indexer': 'IPT', 'quality': '1080p'}
 
 
+def test_a_single_episode_picked_from_the_season_sources_covers_only_that_episode(popup, qenv, owner):  # noqa: F811
+    """The season's Sources lists single episodes too: a file for one episode must not refuse another."""
+    from app import tv_safety
+    have = [n for n, i in eps(qenv, 2).items() if tv_safety.check(qenv, [i], 'manual') == tv_safety.HAS_FILE]
+    missing = [n for n in eps(qenv, 2) if n not in have]
+    assert have and len(missing) >= 2
+    out = _post(owner, {**BODY, 'episode': None, 'title': f'Severance.S02E{have[0]:02d}.1080p.WEB-DL-B'}).get_json()
+    assert out['ok'] is False and out['error'] == 'Not grabbed: already has a file' and popup.torrents == []
+    out = _post(owner, {**BODY, 'episode': None, 'title': f'Severance.S02E{missing[0]:02d}.1080p.WEB-DL-B'}).get_json()
+    assert out['ok'] is True, out
+    g = rows('SELECT * FROM grabs')
+    assert [json.loads(x['episode_ids']) for x in g] == [[eps(qenv, 2)[missing[0]]]] and g[0]['season_number'] == 2
+
+
 def test_popup_grab_goes_through_luma_with_the_tv_category(popup, qenv, owner):  # noqa: F811
     r = _post(owner, BODY)
     assert r.status_code == 200 and r.get_json()['ok'] is True
