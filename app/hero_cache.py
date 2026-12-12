@@ -142,25 +142,6 @@ class HeroCache:
 
         return movies
 
-    def _extract_tmdb_id(self, guid: str) -> Optional[int]:
-        """Extract TMDB ID from Plex guid."""
-        if not guid:
-            return None
-        # Format: plex://movie/5d776b...  or com.plexapp.agents.themoviedb://12345
-        match = re.search(r'themoviedb://(\d+)', guid)
-        if match:
-            return int(match.group(1))
-        return None
-
-    def _extract_imdb_id(self, guid: str) -> Optional[str]:
-        """Extract IMDB ID from Plex guid."""
-        if not guid:
-            return None
-        match = re.search(r'imdb://(tt\d+)', guid)
-        if match:
-            return match.group(1)
-        return None
-
     def get_tmdb_id_from_title(self, title: str, year: int) -> Optional[int]:
         """Look up TMDB ID by title and year."""
         try:

@@ -5,7 +5,7 @@
  * When episodeContext has an episodeRatingKey, fetches from Plex (owned).
  * Otherwise, fetches from TMDb using the show's tmdbId + season/episode numbers.
  *
- * The season grid is built from the library (Plex ∪ Sonarr), which is
+ * The season grid is built from the library (Plex), which is
  * TVDB-numbered, so an unowned episode's coordinates don't always exist on
  * TMDb — Hard Knocks' upcoming S27 episodes are season 21 upstream, and the
  * by-coordinate fetch 404s. `gridEpisode` is the already-resolved row from

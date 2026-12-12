@@ -172,12 +172,6 @@ def env(tmp_path, monkeypatch):
     real_sleep = time.sleep
     monkeypatch.setattr(time, 'sleep', lambda s: real_sleep(0) if s else None)
     tracked, origins = [], []
-    # The real renamer wants /app; the grab only needs track_download.
-    import sys
-    import types
-    fake_rename = types.ModuleType('app.auto_rename')
-    fake_rename.auto_renamer = types.SimpleNamespace(track_download=lambda h, d: tracked.append((h, d)))
-    monkeypatch.setitem(sys.modules, 'app.auto_rename', fake_rename)
     from app import library_mover as _lm                 # v385: every movie grab is tracked by the library mover
     monkeypatch.setattr(_lm, 'track', lambda h, d, name=None: tracked.append((h, d)))
     monkeypatch.setattr(app.main, '_record_origin', lambda origin, **kw: origins.append((origin, kw)))

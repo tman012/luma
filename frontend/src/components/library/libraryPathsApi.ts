@@ -65,7 +65,6 @@ export const addPath = (name: string, path: string) => send(LP_URL, 'POST', { na
 export const editPath = (id: string, name: string, path: string) => send(`${LP_URL}/${encodeURIComponent(id)}`, 'PUT', { name, path });
 export const deletePath = (id: string) => send(`${LP_URL}/${encodeURIComponent(id)}`, 'DELETE');
 export const saveRules = (rules: Rule[], fallback_path_id: string | null) => send(RULES_URL, 'PUT', { rules, fallback_path_id });
-export const retryJob = (hash: string) => send(`${LP_URL}/jobs/${encodeURIComponent(hash)}/retry`, 'POST');
 export const saveMapping = (body: { path_map?: PathMapRow[]; transfer?: Transfer; transfer_address?: string }) => send(MAP_URL, 'PUT', body);
 
 /** Persist media.downloads_root via PUT /api/settings (settings win over env). */
@@ -98,16 +97,6 @@ export function ruleSummary(r: Rule): string {
   if (r.resolution.length) parts.push(lbl(RESOLUTIONS, r.resolution));
   if (r.source.length) parts.push(lbl(SOURCES, r.source));
   return parts.length ? parts.join(' · ') : 'All movies';
-}
-
-/** "Since 3:05 PM" today, else "Since Oct 16". */
-export function sinceText(ts: number, now = Date.now()): string {
-  const d = new Date(ts * 1000);
-  const today = new Date(now);
-  const same = d.toDateString() === today.toDateString();
-  return 'Since ' + (same
-    ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
 }
 
 export const BROWSE_URL = '/api/settings/library-paths/browse';

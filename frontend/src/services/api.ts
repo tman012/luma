@@ -1,5 +1,4 @@
-import type { RawHeroMovie, HeroMovie, RawExploreMovie, ExploreMovie } from './types';
-import { posterUrl, backdropUrl } from '@/utils/image';
+import type { RawHeroMovie, HeroMovie } from './types';
 import { apiFetch as baseApiFetch } from '../apiClient';
 
 class ApiError extends Error {
@@ -52,23 +51,5 @@ export function mapHeroMovie(raw: RawHeroMovie): HeroMovie {
     addedAt: raw.added_at ?? 0,
     addedDate: raw.added_date ?? null,
     libraryName: raw.library_name ?? '',
-  };
-}
-
-/** Map a raw snake_case explore movie to camelCase. Explore uses TMDB paths. */
-export function mapExploreMovie(raw: RawExploreMovie): ExploreMovie {
-  return {
-    title: raw.title,
-    year: raw.year,
-    tmdbId: raw.tmdb_id,
-    posterUrl: posterUrl(raw.poster_path),
-    backdropUrl: backdropUrl(raw.backdrop_path),
-    seeders: raw.seeders,
-    sizeBytes: raw.size_bytes,
-    resolution: raw.resolution ?? null,
-    tracker: raw.tracker ?? null,
-    publishDate: raw.publish_date ?? null,
-    imdbId: raw.imdb_id ?? null,
-    overview: raw.overview ?? null,
   };
 }

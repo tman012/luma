@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('@/minimal', () => ({ isMinimal: () => true }));
-
 import { WatchlistAddSheet } from '@/components/movies/WatchlistAddSheet';
-import { fetchWatchlistTmdbIds, removeFromWatchlist } from '@/services/watchlistApi';
+import { fetchNativeWatchlistIds, removeFromWatchlist } from '@/services/watchlistApi';
 
 const SETTINGS = { monitoring: false, preferred_groups: [], trackers: [], qualities: [],
   profiles: [{ id: 1, name: 'Any', items: [], cutoff: null, min_mb_per_min: null, max_mb_per_min: null, default: false },
@@ -26,7 +24,7 @@ function stub() {
 describe('v202 the native movie watchlist', () => {
   it('reads and removes through the native watchlist, never Radarr', async () => {
     const calls = stub();
-    expect([...(await fetchWatchlistTmdbIds())]).toEqual([438631]);
+    expect([...(await fetchNativeWatchlistIds())]).toEqual([438631]);
     expect((await removeFromWatchlist(438631)).ok).toBe(true);
     expect(calls.map(c => c.url).join(' ')).not.toMatch(/radarr|\/api\/watchlist\//);
     expect(calls[1]!.url).toContain('/api/movies/watchlist/438631');

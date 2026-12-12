@@ -101,7 +101,7 @@ def env_movie(test_app, monkeypatch, tmp_path):
     import time as _time
     from tests.test_downloads_add_library_mover import QBIT, Resp
 
-    added, torrents, tracked, renamed = [], [], [], []
+    added, torrents, tracked = [], [], []
 
     class Session:
         def post(self, url, data=None, files=None, timeout=None, **kw):
@@ -120,16 +120,13 @@ def env_movie(test_app, monkeypatch, tmp_path):
     monkeypatch.setattr(_time, 'sleep', lambda s: None)
     monkeypatch.setattr(app.main, '_record_origin', lambda *a, **k: None)
     monkeypatch.setattr(lm, 'track', lambda h, d, n=None: tracked.append((h, d, n)))
-    fake = types.ModuleType('app.auto_rename')
-    fake.auto_renamer = types.SimpleNamespace(track_download=lambda h, d: renamed.append((h, d)))
-    monkeypatch.setitem(__import__('sys').modules, 'app.auto_rename', fake)
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
     monkeypatch.setattr(start_flow, '_load_state', lambda: {})
     monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
-    return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, renamed=renamed, app=test_app)
+    return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, app=test_app)
 
 
 def test_track_grab_refuses_tv_media_type(monkeypatch):

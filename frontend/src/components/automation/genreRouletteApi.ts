@@ -49,4 +49,3 @@ export const loadGr = () => call<GrView>(URL);
 export const saveGr = (patch: Partial<GrSettings>) => call<GrView>(URL, json('PUT', patch));
 export const loadGrLive = () => call<GrLive>(`${URL}/status`);
 export const runGr = () => call<{ ok: boolean }>(`${URL}/run`, { method: 'POST' });
-export const previewGr = () => call<{ ok: boolean }>(`${URL}/preview`, { method: 'POST' });

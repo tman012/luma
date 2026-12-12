@@ -8,7 +8,6 @@ import { sourcesTargetLabel } from './seasonLabels';
 import { getBadgeColor, buildQualityGroups, buildScopeOptions, filterByScope } from './tvSourcesUtils';
 import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
 import { grabToLibrary } from '@/services/allSourcesApi';
-import { isMinimal } from '@/minimal';
 import { popupGrab } from '@/components/library/tvCalendarApi';
 import { useIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
 import { START_GLOW } from '@/components/start/StartUI';
@@ -16,7 +15,6 @@ import {
   SegmentRow,
   orderSourceTypes,
   orderResolutions,
-  needsLibraryGrab,
   grabDisabledReason,
   COMPACT_SOURCES_WIZARD_HEIGHT,
   COMPACT_SOURCES_SHEET_MAX_HEIGHT,
@@ -27,16 +25,6 @@ import {
   sourceTypeLabel,
 } from '@/components/media/sourcesShared';
 
-/**
- * TV: Sonarr rows grab through Sonarr; raw indexer rows use grabToLibrary which
- * (v300) posts to /api/settings/tv/grab → tv_grab / luma-tv, not movie add.
- */
-function tvNeedsLibraryGrab(release: TvProcessedRelease): boolean {
-  return release.origin === 'indexer' && needsLibraryGrab(release);
-}
-function tvGrabDisabledReason(release: TvProcessedRelease): string | null {
-  return tvNeedsLibraryGrab(release) ? grabDisabledReason(release) : null;
-}
 import {
   displayResolution,
   pinRecommendedFirst,
@@ -155,7 +143,7 @@ function ExpandedTvSourcesView({
   // All results are fetched up front (rejected + indexer rows included). We show
   // everything, segmented by resolution → type and sorted by seeders within each
   // segment — no filtering, no toggle.
-  const { loading, error, releases, handleGrab, trackers, retry } = useTvSourcesData({
+  const { loading, error, releases, trackers, retry } = useTvSourcesData({
     target, tmdbId, title, year, indexerQuery,
   });
 
@@ -224,7 +212,6 @@ function ExpandedTvSourcesView({
     if (result.success) {
       setConfirmTarget(null);
       setMatchPickerFor(null);
-      window.dispatchEvent(new Event('download-grabbed'));
       onGrabbed();
       return;
     }
@@ -233,68 +220,35 @@ function ExpandedTvSourcesView({
 
   const handleConfirmDownload = useCallback(async () => {
     if (!confirmTarget) return;
-    const disabled = tvGrabDisabledReason(confirmTarget);
+    const disabled = grabDisabledReason(confirmTarget);
     if (disabled) { setGrabError(disabled); return; }
 
-    // v158c (PM): with Luma's TV, every row with a link grabs through Luma's own path (the TV
-    // category). Sonarr is only the fallback for its own rows.
-    if (isMinimal() && tmdbId && confirmTarget.downloadUrl && confirmTarget.protocol !== 'usenet') {
-      setConfirmLoading(true);
-      setGrabError(null);
-      const r = await popupGrab({
-        tmdb_id: tmdbId, season: target.season,
-        episode: target.type === 'episode' && typeof target.episode === 'number' ? target.episode : null,
-        download_url: confirmTarget.downloadUrl, title: confirmTarget.title,
-        indexer: confirmTarget.indexer, quality: confirmTarget.quality, size: confirmTarget.size,
-      });
-      if (r.ok) {
-        setConfirmLoading(false);
-        setConfirmTarget(null);
-        window.dispatchEvent(new Event('download-grabbed'));
-        onGrabbed();
-        return;
-      }
-      const sonarrRow = confirmTarget.origin !== 'indexer' && !!confirmTarget.guid && !!confirmTarget.indexerId;
-      if (r.blocked || !r.fallback || !sonarrRow) {
-        setGrabError(r.error);
-        setConfirmLoading(false);
-        return;
-      }
-      // fall through: Sonarr takes its own row
-    } else if (isMinimal() && tvNeedsLibraryGrab(confirmTarget)) {
+    // No confident identity → confirm the match first.
+    if (!tmdbId) {
+      setMatchPickerFor(confirmTarget);
+      return;
+    }
+    if (!confirmTarget.downloadUrl) {
       setGrabError('This release has no download link');
       return;
     }
-
-    // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
-    if (tvNeedsLibraryGrab(confirmTarget)) {
-      // Keep modal media identity for rename — only open picker when missing.
-      if (!grabContext.tmdbId) {
-        setMatchPickerFor(confirmTarget);
-        return;
-      }
-      await runLibraryGrab(confirmTarget, grabContext);
-      return;
-    }
-
-    // Normal Sonarr grab (unchanged path).
+    // v158c (PM): grabs go through Luma's own path (the TV category).
     setConfirmLoading(true);
     setGrabError(null);
-    try {
-      const success = await handleGrab(confirmTarget.guid, confirmTarget.indexerId);
-      if (success) {
-        setConfirmLoading(false);
-        setConfirmTarget(null);
-        window.dispatchEvent(new Event('download-grabbed'));
-        onGrabbed();
-        return;
-      }
-      setGrabError('Failed to grab release');
-    } catch {
-      setGrabError('Network error — could not reach server');
-    }
+    const r = await popupGrab({
+      tmdb_id: tmdbId, season: target.season,
+      episode: target.type === 'episode' && typeof target.episode === 'number' ? target.episode : null,
+      download_url: confirmTarget.downloadUrl, title: confirmTarget.title,
+      indexer: confirmTarget.indexer, quality: confirmTarget.quality, size: confirmTarget.size,
+    });
     setConfirmLoading(false);
-  }, [confirmTarget, handleGrab, onGrabbed, grabContext, runLibraryGrab, tmdbId, target]);
+    if (!r.ok) {
+      setGrabError(r.error);
+      return;
+    }
+    setConfirmTarget(null);
+    onGrabbed();
+  }, [confirmTarget, onGrabbed, tmdbId, target]);
 
   const qualityGroups = buildQualityGroups(scopedReleases);
   const selectedGroup = selectedQuality ? qualityGroups.find((g) => g.quality === selectedQuality) : null;
@@ -530,7 +484,7 @@ function ExpandedTvSourcesView({
 
       {/* Level 5: Confirm download */}
       {confirmTarget && (() => {
-        const disabledReason = tvGrabDisabledReason(confirmTarget);
+        const disabledReason = grabDisabledReason(confirmTarget);
         return (
         <SourcesScreen zIndex={10005} onBack={() => setConfirmTarget(null)}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '16px' }}>
@@ -649,7 +603,7 @@ function ReleaseCard({
   const badge = getBadgeColor(release.indexer);
   const ageDays = release.age != null ? Math.round(release.age) : null;
   const staggerDelay = index < 15 ? index * 30 : 0;
-  const disabledReason = tvGrabDisabledReason(release);
+  const disabledReason = grabDisabledReason(release);
 
   return (
     <div
@@ -826,7 +780,7 @@ function CompactTvSourcesView({
   onIndexerQueryClear,
   targetName = null,
 }: TvSourcesPanelProps) {
-  const { loading, error, releases, handleGrab, trackers, retry } = useTvSourcesData({
+  const { loading, error, releases, trackers, retry } = useTvSourcesData({
     target, tmdbId, title, year, indexerQuery,
   });
 
@@ -1030,7 +984,6 @@ function CompactTvSourcesView({
       if (result.success) {
         setGrabbedGuids(prev => new Set(prev).add(rk));
         setMatchPickerFor(null);
-        window.dispatchEvent(new Event('download-grabbed'));
         setTimeout(() => onGrabbed(), 600);
         return;
       }
@@ -1041,44 +994,19 @@ function CompactTvSourcesView({
     }
   }, [onGrabbed, target]);
 
-  // Grab handler — routes rejected / indexer rows through grab-to-library.
   const onGrabRelease = useCallback(async (release: TvProcessedRelease) => {
     if (grabInFlightRef.current) return;
-    const disabled = tvGrabDisabledReason(release);
+    const disabled = grabDisabledReason(release);
     if (disabled) { setGrabError({ key: releaseKey(release), text: disabled }); return; }
 
-    // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
-    if (tvNeedsLibraryGrab(release)) {
-      // Keep modal media identity for rename — only open picker when missing.
-      if (!grabContext.tmdbId) {
-        setGrabError(null);
-        setMatchPickerFor(release);
-        return;
-      }
-      await runLibraryGrab(release, grabContext);
+    // Keep modal media identity for rename — only open picker when missing.
+    if (!grabContext.tmdbId) {
+      setGrabError(null);
+      setMatchPickerFor(release);
       return;
     }
-
-    // Normal Sonarr grab (unchanged path).
-    grabInFlightRef.current = true;
-    const rk = releaseKey(release);
-    setGrabbingGuid(rk);
-    setGrabError(null);
-    try {
-      const success = await handleGrab(release.guid, release.indexerId);
-      if (success) {
-        setGrabbedGuids(prev => new Set(prev).add(rk));
-        window.dispatchEvent(new Event('download-grabbed'));
-        setTimeout(() => onGrabbed(), 600);
-        return;
-      }
-      setGrabError({ key: rk, text: 'Failed to grab release' });
-    } catch { setGrabError({ key: rk, text: 'Network error — could not reach server' }); }
-    finally {
-      setGrabbingGuid(null);
-      grabInFlightRef.current = false;
-    }
-  }, [handleGrab, onGrabbed, grabContext, runLibraryGrab]);
+    await runLibraryGrab(release, grabContext);
+  }, [grabContext, runLibraryGrab]);
 
   const handleSelectType = useCallback((t: string) => {
     setSelectedType(prev => {

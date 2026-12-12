@@ -42,9 +42,6 @@ export function Bottom({ children }: { children: React.ReactNode }) {
 export function Title({ children }: { children: React.ReactNode }) {
   return <h1 style={title}>{children}</h1>;
 }
-export function Sub({ children }: { children: React.ReactNode }) {
-  return <p style={sub}>{children}</p>;
-}
 export function ErrorLine({ text }: { text: string }) {
   return <p role="alert" style={errorLine}>{text}</p>;
 }
@@ -203,7 +200,6 @@ const bottom: React.CSSProperties = {
  * heading is the visible space. */
 export const TRIM: React.CSSProperties = { textBoxTrim: 'trim-both', textBoxEdge: 'cap alphabetic' } as React.CSSProperties;
 const title: React.CSSProperties = { margin: 0, fontSize: 28, fontWeight: 600, letterSpacing: '-0.01em', textAlign: 'center', ...TRIM };
-const sub: React.CSSProperties = { margin: '8px 0 0', fontSize: 15, color: 'rgba(255,255,255,0.55)', textAlign: 'center' };
 export const primaryBtn: React.CSSProperties = {
   width: '100%', height: 50, borderRadius: 25, border: 'none', ...primaryButtonColors,
   fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: 'pointer',

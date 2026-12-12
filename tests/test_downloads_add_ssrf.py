@@ -95,13 +95,7 @@ class FakeQbit:
 @pytest.fixture
 def qbit(test_app, monkeypatch):
     q = FakeQbit()
-    import sys
-    import types
     import requests
-    # auto_rename creates its container-only folders at import; not needed here
-    fake = types.ModuleType('app.auto_rename')
-    fake.auto_renamer = types.SimpleNamespace(track_download=lambda *a, **k: None)
-    monkeypatch.setitem(sys.modules, 'app.auto_rename', fake)
     monkeypatch.setattr(requests, 'Session', lambda: q)
     monkeypatch.setattr(app.main, '_record_origin', lambda *a, **k: None)
     import time

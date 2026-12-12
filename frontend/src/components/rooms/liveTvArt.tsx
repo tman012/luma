@@ -1,5 +1,5 @@
 /** Live TV empty-art fallback (v290). Shared by RoomsSheet RoomCard + FullScreenRemote. */
-import type { ActivityData } from '@/hooks/useNotifications';
+import type { ActivityData } from '@/contexts/RoomsSessionsContext';
 
 type LiveProbe = Pick<ActivityData, 'appName' | 'title' | 'thumb' | 'art'> & {
   mediaType?: string;

@@ -130,76 +130,10 @@ def classify(torrent: Dict[str, Any]) -> Optional[str]:
 
 
 # ---------------------------------------------------------------------------
-# qBittorrent access
-# ---------------------------------------------------------------------------
-
-# Generous on purpose. A qBittorrent hashing or flushing a 90GB torrent takes
-# 20-50s to answer torrents/info for ~650 torrents, and that is *precisely* the
-# state the downloads folder is in when a free-space guard needs an answer: the
-# condition that triggers the cleanup is the condition that slows the client
-# down. A tight timeout here reads a busy client as a dead one and — because
-# attribution is refused rather than guessed — cancels the run that was most
-# needed. Slow is not unreachable.
-_INFO_TIMEOUT = 90
-_INFO_RETRIES = 2
-
-
-def fetch_torrents() -> Optional[List[Dict[str, Any]]]:
-    """Every torrent qBittorrent knows about, or None if it can't be reached.
-
-    ``None`` and ``[]`` are deliberately different answers. To a caller that
-    deletes files, an empty client means "nothing here is attributable to any
-    tracker" while an unreachable one means "attribution is unavailable right
-    now" — and only the second should hold a tracker-gated run back. Collapsing
-    the two would turn a dead qBittorrent into a silent, unrestricted delete.
-
-    Retried, because a single slow answer under download load is not evidence
-    the client is gone, and the cost of wrongly concluding it is gone is a
-    cleanup that silently doesn't happen.
-    """
-    import time as _time
-
-    for attempt in range(1, _INFO_RETRIES + 2):
-        try:
-            from app.auto_rename import auto_renamer
-            session = auto_renamer.get_authenticated_session()
-            if not session:
-                logger.warning('tracker_files: qBittorrent authentication failed '
-                               '(attempt %d)', attempt)
-                continue
-            url = auto_renamer._qbit_settings()[0]
-            started = _time.monotonic()
-            resp = session.get(f'{url}/api/v2/torrents/info', timeout=_INFO_TIMEOUT)
-            elapsed = _time.monotonic() - started
-            if resp.status_code != 200:
-                logger.warning('tracker_files: torrents/info returned %s (attempt %d)',
-                               resp.status_code, attempt)
-                continue
-            data = resp.json()
-            if not isinstance(data, list):
-                logger.warning('tracker_files: torrents/info returned %s, not a list',
-                               type(data).__name__)
-                return None
-            # Surfaced so a client heading toward unusable is visible before it
-            # starts cancelling runs outright.
-            if elapsed > 15:
-                logger.warning('tracker_files: qBittorrent took %.0fs to list %d '
-                               'torrents — slow but usable', elapsed, len(data))
-            return data
-        except Exception as e:
-            logger.warning('tracker_files: could not read qBittorrent torrents '
-                           '(attempt %d): %s', attempt, e)
-
-    logger.error('tracker_files: qBittorrent unreadable after %d attempts',
-                 _INFO_RETRIES + 1)
-    return None
-
-
-# ---------------------------------------------------------------------------
 # Reporting
 # ---------------------------------------------------------------------------
 
-def summarise(fetch=None) -> Dict[str, Any]:
+def summarise(fetch) -> Dict[str, Any]:
     """Per-tracker torrent counts and sizes, plus what went unclassified.
 
     Backs the settings picker, so the trackers offered are the ones actually
@@ -208,7 +142,7 @@ def summarise(fetch=None) -> Dict[str, Any]:
     half: a tracker that has moved to a new announce domain shows up there
     instead of quietly dropping out of its own row.
     """
-    torrents = (fetch or fetch_torrents)()        # v260: the guard passes storage_cleanup.fetch_torrents
+    torrents = fetch()        # storage_cleanup.fetch_torrents; None when qBittorrent can't be read
     if torrents is None:
         return {'available': False, 'trackers': [], 'unknown_hosts': [],
                 'unclassified_count': 0, 'unclassified_bytes': 0, 'total_count': 0}

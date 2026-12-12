@@ -66,7 +66,6 @@ export const saveUpgrades = (mode: UpgradeMode) => call<TvSettingsView>(TV_URL, 
 export const saveAutomation = (patch: Partial<TvAutomation>) => call<TvSettingsView>(TV_URL, json('PUT', { automation: patch }), isView);
 
 export const loadTvLibrary = () => call<TvLibrary>(`${TV_URL}/library`, undefined, isLib);
-export const startScan = () => call<{ scan: ScanStatus }>(`${TV_URL}/scan`, json('POST'), d => !!d.scan);
 export const startImport = () => call<{ scan: ScanStatus }>(`${TV_URL}/import`, json('POST'), d => !!d.scan);
 export const loadProgress = () => call<ImportProgress>(`${TV_URL}/import`, undefined, d => typeof d.done === 'number');
 export interface ImportAllResult extends TvLibrary { imported: number[]; failed: { id: number; error: string }[] }
@@ -77,9 +76,6 @@ export const searchShows = (q: string, year?: number | null) =>
     d => Array.isArray(d.results));
 export const rematchShow = (id: number, tmdb_id: number) =>
   call<TvLibrary>(`${TV_URL}/shows/${id}/match`, json('PUT', { tmdb_id }), isLib);
-export const matchFolder = (id: number, tmdb_id: number) =>
-  call<TvLibrary>(`${TV_URL}/unmatched/${id}/match`, json('POST', { tmdb_id }), isLib);
-
 /** "Severance (2022)" or "Severance". */
 export const showLabel = (c: { title: string; year: number | null }) => (c.year ? `${c.title} (${c.year})` : c.title);
 

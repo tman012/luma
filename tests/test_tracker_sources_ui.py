@@ -91,11 +91,11 @@ def test_indexer_configured_reads_the_server_and_defaults_to_true():
 import { fetchIndexerConfigured } from '@src/services/sourcesAvailability';
 (async () => {
   const res: any[] = [];
-  answer = { status: 200, body: { movie_provider: 'radarr', radarr_configured: false, indexer_configured: false } };
+  answer = { status: 200, body: { indexer_configured: false } };
   res.push(await fetchIndexerConfigured());
   answer = { status: 200, body: { indexer_configured: true } };
   res.push(await fetchIndexerConfigured());
-  answer = { status: 200, body: { movie_provider: 'radarr' } };
+  answer = { status: 200, body: {} };
   res.push(await fetchIndexerConfigured());
   answer = { status: 500, body: {} };
   res.push(await fetchIndexerConfigured());

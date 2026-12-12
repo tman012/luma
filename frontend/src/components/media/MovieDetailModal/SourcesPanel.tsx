@@ -13,7 +13,6 @@ import {
   SegmentRow,
   orderSourceTypes,
   orderResolutions,
-  needsLibraryGrab,
   grabDisabledReason,
   COMPACT_SOURCES_WIZARD_HEIGHT,
   COMPACT_SOURCES_SHEET_MAX_HEIGHT,
@@ -36,7 +35,6 @@ import {
   type SourceTypeGroup,
   type QualitySegment,
 } from './sourcesUtils';
-import { apiFetch } from '../../../apiClient';
 
 /** Stable per-release identity for grab/expand UI state. Indexer rows can have
  *  an empty guid, so fall back to downloadUrl/infoHash/title — otherwise every
@@ -368,7 +366,6 @@ function ExpandedSourcesView({
   error,
   timedOut,
   slow: _slow,
-  movieId,
   grabContext,
   title,
   indexerQuery,
@@ -391,7 +388,6 @@ function ExpandedSourcesView({
   error: boolean;
   timedOut: boolean;
   slow: boolean;
-  movieId: number;
   grabContext: MovieGrabContext;
   title: string;
   indexerQuery: string | null;
@@ -454,7 +450,6 @@ function ExpandedSourcesView({
     if (result.success) {
       setConfirmTarget(null);
       setMatchPickerFor(null);
-      window.dispatchEvent(new Event('download-grabbed'));
       if (onGrabbed) onGrabbed();
       return;
     }
@@ -466,45 +461,14 @@ function ExpandedSourcesView({
     const disabled = grabDisabledReason(confirmTarget);
     if (disabled) { setGrabError(disabled); return; }
 
-    // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
-    if (needsLibraryGrab(confirmTarget)) {
-      // No confident identity → confirm the match first.
-      // Keep modal media identity for rename — only open picker when missing.
-      if (!grabContext.tmdbId) {
-        setMatchPickerFor(confirmTarget);
-        return;
-      }
-      await runLibraryGrab(confirmTarget, grabContext);
+    // No confident identity → confirm the match first.
+    // Keep modal media identity for rename — only open picker when missing.
+    if (!grabContext.tmdbId) {
+      setMatchPickerFor(confirmTarget);
       return;
     }
-
-    // Normal Radarr grab (unchanged path).
-    setConfirmLoading(true);
-    setGrabError(null);
-    try {
-      const resp = await apiFetch('/api/radarr/movie/grab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guid: confirmTarget.guid,
-          indexer_id: confirmTarget.indexerId,
-          movie_id: movieId,
-        }),
-      });
-      if (resp.ok) {
-        setConfirmLoading(false);
-        setConfirmTarget(null);
-        window.dispatchEvent(new Event('download-grabbed'));
-        if (onGrabbed) onGrabbed();
-        return;
-      }
-      const data = await resp.json().catch(() => ({}));
-      setGrabError(data.error || 'Failed to grab release');
-    } catch {
-      setGrabError('Network error — could not reach server');
-    }
-    setConfirmLoading(false);
-  }, [confirmTarget, movieId, onGrabbed, grabContext, runLibraryGrab]);
+    await runLibraryGrab(confirmTarget, grabContext);
+  }, [confirmTarget, grabContext, runLibraryGrab]);
 
   const qualityGroups = buildQualityGroups(releases);
   const selectedGroup = selectedQuality ? qualityGroups.find((g) => g.quality === selectedQuality) : null;
@@ -796,11 +760,6 @@ function ReleaseCard({
           </span>
         )}
 
-        {release.customFormatScore > 0 && (
-          <span style={{ fontSize: '11px', fontWeight: 600, color: '#fbbf24', marginLeft: 'auto' }}>
-            CF +{release.customFormatScore}
-          </span>
-        )}
       </div>
 
       {/* Expanded: full title + download */}
@@ -906,7 +865,6 @@ function CompactSourcesView({
   error,
   timedOut,
   slow: _slow,
-  movieId,
   grabContext,
   indexerQuery,
   seedQuery = null,
@@ -925,7 +883,6 @@ function CompactSourcesView({
   error: boolean;
   timedOut: boolean;
   slow: boolean;
-  movieId: number;
   grabContext: MovieGrabContext;
   indexerQuery: string | null;
   seedQuery?: string | null;
@@ -1105,7 +1062,6 @@ function CompactSourcesView({
       if (result.success) {
         setGrabbedGuids(prev => new Set(prev).add(rk));
         setMatchPickerFor(null);
-        window.dispatchEvent(new Event('download-grabbed'));
         if (onGrabbed) setTimeout(() => onGrabbed(), 600);
         return;
       }
@@ -1116,55 +1072,20 @@ function CompactSourcesView({
     }
   }, [onGrabbed]);
 
-  // Grab handler — routes rejected / indexer rows through grab-to-library.
   const handleGrab = useCallback(async (release: ProcessedRelease) => {
     if (grabInFlightRef.current) return;
     const disabled = grabDisabledReason(release);
     if (disabled) { setGrabError({ key: releaseKey(release), text: disabled }); return; }
 
-    // Rejected Arr row OR raw indexer row → grab-to-library pipeline.
-    if (needsLibraryGrab(release)) {
-      // No confident identity → confirm the match first (no POST yet).
-      // Keep modal media identity for rename — only open picker when missing.
-      if (!grabContext.tmdbId) {
-        setGrabError(null);
-        setMatchPickerFor(release);
-        return;
-      }
-      await runLibraryGrab(release, grabContext);
+    // No confident identity → confirm the match first (no POST yet).
+    // Keep modal media identity for rename — only open picker when missing.
+    if (!grabContext.tmdbId) {
+      setGrabError(null);
+      setMatchPickerFor(release);
       return;
     }
-
-    // Normal Radarr grab (unchanged path).
-    grabInFlightRef.current = true;
-    const rk = releaseKey(release);
-    setGrabbingGuid(rk);
-    setGrabError(null);
-    try {
-      const resp = await apiFetch('/api/radarr/movie/grab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guid: release.guid,
-          indexer_id: release.indexerId,
-          movie_id: movieId,
-        }),
-      });
-      if (resp.ok) {
-        setGrabbedGuids(prev => new Set(prev).add(rk));
-        window.dispatchEvent(new Event('download-grabbed'));
-        if (onGrabbed) setTimeout(() => onGrabbed(), 600);
-        return;
-      }
-      const data = await resp.json().catch(() => ({}));
-      setGrabError({ key: rk, text: data.error || 'Failed to grab release' });
-    } catch {
-      setGrabError({ key: rk, text: 'Network error — could not reach server' });
-    } finally {
-      setGrabbingGuid(null);
-      grabInFlightRef.current = false;
-    }
-  }, [movieId, onGrabbed, grabContext, runLibraryGrab]);
+    await runLibraryGrab(release, grabContext);
+  }, [grabContext, runLibraryGrab]);
 
   const handleSelectType = useCallback((t: string) => {
     setSelectedType(prev => {
@@ -1728,7 +1649,7 @@ export function SourcesPanel({
   // All results are fetched up front (rejected + indexer rows included). We show
   // everything, segmented by resolution → type and sorted by seeders within each
   // segment — no filtering, no toggle.
-  const { loading, error, timedOut, slow, releases, movieId, trackers, retry } = useMovieSourcesData({
+  const { loading, error, timedOut, slow, releases, trackers, retry } = useMovieSourcesData({
     tmdbId,
     title,
     year,
@@ -1744,7 +1665,6 @@ export function SourcesPanel({
         error={error}
         timedOut={timedOut}
         slow={slow}
-        movieId={movieId}
         grabContext={grabContext}
         indexerQuery={indexerQuery}
         seedQuery={seedQuery}
@@ -1768,7 +1688,6 @@ export function SourcesPanel({
       error={error}
       timedOut={timedOut}
       slow={slow}
-      movieId={movieId}
       grabContext={grabContext}
       title={title}
       indexerQuery={indexerQuery}

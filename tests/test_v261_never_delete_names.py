@@ -75,8 +75,6 @@ def test_lazy_read_is_throttled_when_qbit_is_down(env, site, monkeypatch):
 
 
 def test_boot_reads_fill_the_seeded_name(env, monkeypatch):
-    from app import dlmon_prune
-    monkeypatch.setattr(dlmon_prune, 'run_once', lambda: None)
     cfg = dg_store.seed()
     env.torrents = [tor(AHS, 'American.Horror.Story.S01')]
     dg._boot_reads(cfg)

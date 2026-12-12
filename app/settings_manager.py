@@ -515,14 +515,6 @@ ENV_VAR_MAP: Dict[str, str] = {
     "QBITTORRENT_URL":  "qbittorrent.url",
     "QBITTORRENT_USER": "qbittorrent.username",
     "QBITTORRENT_PASS": "qbittorrent.password",
-    # Sonarr
-    "SONARR_URL":     "sonarr.url",
-    "SONARR_API_KEY": "sonarr.api_key",
-    # Radarr
-    "RADARR_URL":                "radarr.url",
-    "RADARR_API_KEY":            "radarr.api_key",
-    "RADARR_MONITORING_ENABLED": "radarr.monitoring_enabled",
-    "RADARR_QBIT_CATEGORY":     "qbittorrent.radarr_category",
     # APIs
     "TMDB_API_KEY":       "apis.tmdb.api_key",
     "OMDB_API_KEY":       "apis.omdb.api_key",
@@ -536,21 +528,6 @@ ENV_VAR_MAP: Dict[str, str] = {
     "SECRET_KEY":  "network.flask_secret_key",
     "IS_DOCKER":   "network.is_docker",
 }
-
-# Env vars that feed into migration (old-style paths not in new schema)
-_ENV_VAR_MIGRATION_MAP: Dict[str, str] = {
-    "SHIELD_PLEX_IP":     "_migrate.shield_ip",
-    "DOWNLOADS_ROOT":     "media.downloads_root",
-    "MOVIES_ROOT":        "_migrate.movies_root",
-    "RECENT_ROOT":        "_migrate.recent_root",
-    "TV_ROOT":            "_migrate.tv_root",
-    "TV_4K_ROOT":         "_migrate.tv_4k_root",
-    "TV_REMUX_ROOT":      "_migrate.tv_remux_root",
-    "FULLRIPS_ROOT":      "_migrate.fullrips_root",
-    "FOURKAY_ROOT":       "_migrate.fourkay_root",
-    "DATABASE_PATH":      "media.database_path",
-}
-
 
 # ---------------------------------------------------------------------------
 # Helper functions
@@ -1151,7 +1128,7 @@ def _migrate_media_types_from_paths(data: dict) -> bool:
 
     Only runs if ``media.types`` is empty/missing AND ``media.paths`` has
     entries with type values.  Seeds the types array with definitions
-    matching the hardcoded auto_rename.py routing rules.
+    matching the built-in routing rules.
     """
     media = data.get("media")
     if not isinstance(media, dict):
@@ -1173,7 +1150,7 @@ def _migrate_media_types_from_paths(data: dict) -> bool:
     if not used_types:
         return False
 
-    # Known type definitions matching current auto_rename.py rules
+    # Known type definitions matching the built-in routing rules
     known = {
         "4k":       {"label": "4K Movies",         "media_category": "movie", "description": "4K / UHD / 2160p movies (remux quality)",      "rules": {"quality_keywords": ["2160p", "4k", "uhd"], "year_rule": None, "is_default": False}},
         "fullrips": {"label": "Full Rips",          "media_category": "movie", "description": "Blu-ray remux / full disc rips",                "rules": {"quality_keywords": ["remux", "blu-?ray\\s*remux", "bd\\s*remux"], "year_rule": None, "is_default": False}},
@@ -1831,11 +1808,6 @@ class SettingsManager:
         with self._lock:
             return copy.deepcopy(self._settings)
 
-    def get_all_masked(self) -> Dict[str, Any]:
-        """Return settings with sensitive values replaced by SECRET_MASK."""
-        with self._lock:
-            return _mask_secrets(self._settings, SETTINGS_SCHEMA)
-
     def get_section(self, section: str) -> Dict[str, Any]:
         """Return a deep copy of a top-level section."""
         with self._lock:
@@ -1891,22 +1863,6 @@ class SettingsManager:
             self._save()
         return True, []
 
-    def get_defaults(self) -> Dict[str, Any]:
-        """Return the complete default settings object from the schema."""
-        return _build_defaults(SETTINGS_SCHEMA)
-
-    def get_schema(self) -> Dict[str, Any]:
-        """Return a JSON-Schema representation of the settings schema."""
-        schema = _schema_to_json_schema(SETTINGS_SCHEMA)
-        schema["$schema"] = "http://json-schema.org/draft-07/schema#"
-        return schema
-
-    def reset_to_defaults(self) -> None:
-        """Reset all settings to schema defaults and save."""
-        with self._lock:
-            self._settings = _build_defaults(SETTINGS_SCHEMA)
-            self._save()
-
     @property
     def path(self) -> Path:
         """Return the path to the settings file."""
@@ -1916,47 +1872,11 @@ class SettingsManager:
     # Convenience helpers for list-based data
     # ------------------------------------------------------------------
 
-    def get_media_path(self, path_type: str, default: str = "") -> str:
-        """Return the filesystem path for a media path type (e.g. 'movies', 'tv', 'recent')."""
-        paths = self.get("media.paths") or []
-        for p in paths:
-            if isinstance(p, dict) and p.get("type") == path_type:
-                return p.get("path", default)
-        return default
-
-    def get_media_types(self) -> List[Dict[str, Any]]:
-        """Return a copy of all media type definitions."""
-        return copy.deepcopy(self.get("media.types") or [])
-
-    def get_media_type(self, type_id: str) -> Optional[Dict[str, Any]]:
-        """Return the media type definition matching *type_id*, or ``None``."""
-        types = self.get("media.types") or []
-        for t in types:
-            if isinstance(t, dict) and t.get("id") == type_id:
-                return copy.deepcopy(t)
-        return None
-
-    def get_media_path_by_section_id(self, section_id: int) -> Optional[Dict[str, Any]]:
-        """Return the media path entry whose ``plex_section_id`` matches *section_id*."""
-        paths = self.get("media.paths") or []
-        for p in paths:
-            if isinstance(p, dict) and p.get("plex_section_id") == section_id:
-                return copy.deepcopy(p)
-        return None
-
     def get_room(self, index: int = 0) -> Optional[Dict[str, Any]]:
         """Return a room by index (default first room)."""
         rooms = self.get("devices.rooms") or []
         if 0 <= index < len(rooms):
             return copy.deepcopy(rooms[index])
-        return None
-
-    def get_room_by_name(self, name: str) -> Optional[Dict[str, Any]]:
-        """Return the first room whose name matches (case-insensitive)."""
-        rooms = self.get("devices.rooms") or []
-        for r in rooms:
-            if isinstance(r, dict) and r.get("name", "").lower() == name.lower():
-                return copy.deepcopy(r)
         return None
 
     def get_default_device_ip(self) -> str:
@@ -2048,29 +1968,6 @@ class SettingsManager:
                 return r
         return None
 
-    def add_device(self, room_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Add a device to a room. Returns the device dict with generated ID, or None if room not found."""
-        import uuid
-        data["id"] = uuid.uuid4().hex[:8]
-        data.setdefault("services", [])
-        with self._lock:
-            room = self._find_room(room_id)
-            if not room:
-                return None
-            room.setdefault("devices", []).append(data)
-            self._save()
-        return copy.deepcopy(data)
-
-    def get_device(self, room_id: str, device_id: str) -> Optional[Dict[str, Any]]:
-        """Return a device by room+device ID, or None."""
-        room = self.get_room_by_id(room_id)
-        if not room:
-            return None
-        for d in room.get("devices", []):
-            if isinstance(d, dict) and d.get("id") == device_id:
-                return d  # already a deepcopy from get_room_by_id
-        return None
-
     def update_device(self, room_id: str, device_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Update a device inside a room. Returns updated device or None."""
         with self._lock:
@@ -2087,73 +1984,9 @@ class SettingsManager:
                     return copy.deepcopy(d)
         return None
 
-    def delete_device(self, room_id: str, device_id: str) -> bool:
-        """Remove a device from a room. Returns True if found and removed."""
-        with self._lock:
-            room = self._find_room(room_id)
-            if not room:
-                return False
-            devices = room.get("devices", [])
-            for i, d in enumerate(devices):
-                if isinstance(d, dict) and d.get("id") == device_id:
-                    devices.pop(i)
-                    self._save()
-                    return True
-        return False
-
     # ------------------------------------------------------------------
     # Service CRUD (nested inside a device inside a room)
     # ------------------------------------------------------------------
-
-    def _find_device(self, room_id: str, device_id: str):
-        """Return the live device dict inside self._settings, or None."""
-        room = self._find_room(room_id)
-        if not room:
-            return None
-        for d in room.get("devices", []):
-            if isinstance(d, dict) and d.get("id") == device_id:
-                return d
-        return None
-
-    def add_service(self, room_id: str, device_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Add a service to a device. Returns the service dict with generated ID."""
-        import uuid
-        data["id"] = uuid.uuid4().hex[:8]
-        with self._lock:
-            device = self._find_device(room_id, device_id)
-            if not device:
-                return None
-            device.setdefault("services", []).append(data)
-            self._save()
-        return copy.deepcopy(data)
-
-    def update_service(self, room_id: str, device_id: str, service_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Update a service. Returns updated service or None."""
-        with self._lock:
-            device = self._find_device(room_id, device_id)
-            if not device:
-                return None
-            for s in device.get("services", []):
-                if isinstance(s, dict) and s.get("id") == service_id:
-                    s.update(updates)
-                    s["id"] = service_id
-                    self._save()
-                    return copy.deepcopy(s)
-        return None
-
-    def delete_service(self, room_id: str, device_id: str, service_id: str) -> bool:
-        """Remove a service from a device. Returns True if found and removed."""
-        with self._lock:
-            device = self._find_device(room_id, device_id)
-            if not device:
-                return False
-            services = device.get("services", [])
-            for i, s in enumerate(services):
-                if isinstance(s, dict) and s.get("id") == service_id:
-                    services.pop(i)
-                    self._save()
-                    return True
-        return False
 
     # ------------------------------------------------------------------
     # Internal
@@ -2234,7 +2067,7 @@ class SettingsManager:
             elif migrated:
                 # Only save when migrations actually changed data — avoids
                 # race conditions when multiple SettingsManager instances
-                # load/save concurrently (e.g. auto_rename, device_wake).
+                # load/save concurrently (e.g. device_wake).
                 self._backup_before_migration()
                 self._save()
                 logger.info("Phase 2.5 migrations applied and saved")
@@ -2335,16 +2168,9 @@ class SettingsManager:
             "QBITTORRENT_URL":     "qbittorrent.url",
             "QBITTORRENT_USER":    "qbittorrent.username",
             "QBITTORRENT_PASS":    "qbittorrent.password",
-            "SONARR_URL":          "sonarr.url",
-            "SONARR_API_KEY":      "sonarr.api_key",
-            "RADARR_URL":          "radarr.url",
-            "RADARR_API_KEY":      "radarr.api_key",
             # media.downloads_root is not seeded from Config.DOWNLOADS_ROOT (/downloads):
-            # empty settings fall back to LUMA_DOWNLOADS_ROOT (v320). Explicit DOWNLOADS_ROOT
-            # env still migrates via _ENV_VAR_MIGRATION_MAP.
+            # empty settings fall back to LUMA_DOWNLOADS_ROOT (v320).
             "DATABASE_PATH":       "media.database_path",
-            "RADARR_QBIT_CATEGORY": "qbittorrent.radarr_category",
-            "RADARR_MONITORING_ENABLED": "radarr.monitoring_enabled",
         }
 
         for attr, dotted_path in config_map.items():

@@ -62,7 +62,6 @@ def shell_command(*args: str) -> str:
     return shlex.join([str(a) for a in args])
 
 ADB_TIMEOUT = 10  # seconds for connect/pair
-TCP_TIMEOUT = 1.5  # seconds for TCP probe
 # v265: LUMA_ADB_HOME moves adb's HOME (and so its key pair, HOME/.android/adbkey) onto a mounted volume;
 # test sets it inside its data volume so an accepted "Allow network debugging?" prompt survives restarts.
 ADB_HOME = os.environ.get("LUMA_ADB_HOME", "").strip() or "/app/home"

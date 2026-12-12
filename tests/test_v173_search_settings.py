@@ -60,28 +60,3 @@ def test_migration_moves_categories_strips_the_rest_and_an_already_moved_value_w
     assert data['tracker_search'] == {'movie_categories': '2000,2045'}
     assert data['indexer'] == {}                                     # v175 (Ops): stripped, not left behind
     assert _migrate_tracker_search_settings(data) is False
-
-
-def _explore_once(monkeypatch, stale):
-    import app.main
-    seen = {}
-    movies = [{'title': f'Movie Number {i}', 'year': 2000 + i % 20, 'seeders': i % 3, 'size': 10 ** 9 + i,
-               'tracker': 'IPT', 'tmdb_id': str(1000 + i), 'poster': f'/p{i}.jpg',
-               'publishDate': '2001-01-01T00:00:00Z'} for i in range(150)]
-
-    class Client:
-        def sweep_movies(self, categories='2000', **kw):
-            seen['args'] = (categories, kw)
-            return [dict(m) for m in movies]
-    monkeypatch.setattr(app.main, 'get_indexer_client', lambda s: Client())
-    real = app.main.settings.get
-    vals = {'tracker_search.movie_categories': '2000,2045', 'apis.tmdb.api_key': ''}
-    for k, v in stale.items():
-        vals[f'tracker_search.{k}'] = vals[f'indexer.{k}'] = v
-    monkeypatch.setattr(app.main.settings, 'get', lambda k, *a, **kw: vals[k] if k in vals else real(k, *a, **kw))
-    out = {}
-    monkeypatch.setattr(app.main.explore_cache, 'update_cache', lambda final: out.setdefault('final', final))
-    app.main._update_explore_cache_inner()
-    return seen['args'], out['final']
-
-

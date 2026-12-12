@@ -1327,7 +1327,7 @@ export function CompactLayout(props: MovieModalViewProps) {
               Remove {detail?.title ?? 'this movie'}?
             </p>
             <p style={{ margin: '0 0 16px', fontSize: 14, color: 'rgba(255,255,255,0.45)' }}>
-              Unmonitors in Radarr — the movie record is kept.
+              It comes off your watchlist. It will not be deleted.
             </p>
             {removeWatchlistError && (
               <p style={{ margin: '0 0 12px', fontSize: 14, color: '#f87171' }}>{removeWatchlistError}</p>

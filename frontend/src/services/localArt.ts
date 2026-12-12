@@ -119,14 +119,6 @@ export function localArt(kind: Kind, id: number | null | undefined): LocalArt | 
   return id ? reg.get(k(kind, id)) ?? null : null;
 }
 
-/** A sheet image that failed to load (an <img> error): the sheet goes back to its usual path. */
-export function localArtFailed(kind: Kind, id: number | null | undefined, url: string | null | undefined): void {
-  if (!id || !url) return;
-  const cur = reg.get(k(kind, id));
-  if (cur?.backdrop === url) drop(kind, id, 'backdrop', url);
-  if (cur?.logo === url) drop(kind, id, 'logo', url);
-}
-
 /** The local art for a sheet, re-read when one of its images fails. v348 (Designer: the same title shows the same
  *  art from every entry point): the entry is the Watchlist open's only; it is cleared when that sheet closes, so a
  *  later search / Home / CW open of the title takes its usual art. */

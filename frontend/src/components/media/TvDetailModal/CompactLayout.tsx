@@ -21,7 +21,6 @@ import type {
   TvEpisode,
   OwnershipMap,
 } from '@/services/sonarrApi';
-import { autoSearchSeason } from '@/services/sonarrApi';
 import { isSeasonMonitored } from './tvSourcesUtils';
 import { UltraBlurOverlay } from '../UltraBlurOverlay';
 import { useOneReveal, useEndPriorityOnError, useRevealFreeze, TV_TEXT } from '@/hooks/useOneReveal';
@@ -256,12 +255,9 @@ export function CompactLayout(props: TvModalViewProps) {
   const inEpisodeMode = isEpisodeIntent && !!episodeData && !episodeLoading;
 
   const [plotExpanded, setPlotExpanded] = useState(false);
-  const [autoSearchLoading, setAutoSearchLoading] = useState(false);
-  const [autoSearchToast, setAutoSearchToast] = useState<{ msg: string; ok: boolean } | null>(null);
+  const [addErrorToast, setAddErrorToast] = useState<{ msg: string; ok: boolean } | null>(null);
   // Season action sheet: which season number has the bottom sheet open
-  const [seasonActionSheet, setSeasonActionSheet] = useState<number | null>(null);
   // Return-to-sheet stack: when a child sheet closes, re-open the parent
-  const [returnToSeasonAction, setReturnToSeasonAction] = useState<number | null>(null);
   // Season detail mode: when set, the modal shows season-specific content
   const [seasonDetailMode, setSeasonDetailMode] = useState<number | null>(null);
   // Seasons shelf + episodes sheet
@@ -292,13 +288,6 @@ export function CompactLayout(props: TvModalViewProps) {
       });
       return () => registerBackHandler(null);
     }
-    if (seasonActionSheet !== null) {
-      registerBackHandler(() => {
-        setSeasonActionSheet(null);
-        return true;
-      });
-      return () => registerBackHandler(null);
-    }
     if (!showSources) {
       registerBackHandler(null);
       return;
@@ -311,7 +300,6 @@ export function CompactLayout(props: TvModalViewProps) {
   }, [
     showSeasonsSheet,
     showEpisodesSheet,
-    seasonActionSheet,
     showSources,
     setShowSources,
     showFullShow,
@@ -323,11 +311,8 @@ export function CompactLayout(props: TvModalViewProps) {
   const { handlers: swipeHandlers } = useSwipeToDismiss({
     scrollRef,
     onDismiss: onClose,
-    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showAddToSonarr && !showSeasonsSheet && !showEpisodesSheet && seasonActionSheet === null,
+    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showAddToSonarr && !showSeasonsSheet && !showEpisodesSheet,
   });
-
-  // Track which episodes/seasons have been sent to Sonarr (hides search icons)
-  const [, setSentToSonarr] = useState<Set<string>>(new Set());
 
   // Show-level add confirmation. The parent flips `watchlistToast` true only on
   // a successful add, so mirror it into a persistent session flag to flip
@@ -337,20 +322,6 @@ export function CompactLayout(props: TvModalViewProps) {
   useEffect(() => {
     if (watchlistToast) setShowAddedThisSession(true);
   }, [watchlistToast]);
-
-  // Auto-search: season — spinner → toast → hide icon
-  const handleAutoSearchSeason = useCallback(() => {
-    if (!tvdbId || selectedSeason < 0 || autoSearchLoading) return;
-    setAutoSearchLoading(true);
-    autoSearchSeason(tvdbId, selectedSeason, resolvedTmdbId ?? undefined).catch(() => {});
-    // Show spinner briefly, then toast, then hide icon
-    setTimeout(() => {
-      setAutoSearchLoading(false);
-      setAutoSearchToast({ msg: 'Sent to Sonarr', ok: true });
-      setSentToSonarr(prev => { const next = new Set(prev); next.add(`season-${selectedSeason}`); return next; });
-      setTimeout(() => setAutoSearchToast(null), 1200);
-    }, 800);
-  }, [tvdbId, selectedSeason, resolvedTmdbId, autoSearchLoading]);
 
   // Seasons the user just added (shows "monitored" before the refreshed status lands).
   const [addedSeasons, setAddedSeasons] = useState<Set<number>>(new Set());
@@ -367,8 +338,8 @@ export function CompactLayout(props: TvModalViewProps) {
       } else if (r.chooseLibrary) {
         setShowAddToSonarr(true);
       } else {
-        setAutoSearchToast({ msg: r.error, ok: false });
-        setTimeout(() => setAutoSearchToast(null), 2500);
+        setAddErrorToast({ msg: r.error, ok: false });
+        setTimeout(() => setAddErrorToast(null), 2500);
       }
     }).finally(() => setAddingSeason(false));
   }, [resolvedTmdbId, addingSeason, onSonarrAdded, setShowAddToSonarr]);
@@ -1176,13 +1147,7 @@ export function CompactLayout(props: TvModalViewProps) {
           title={show?.title ?? ''}
           shuffle
           shuffleLabel={shuffleTarget.label}
-          onClose={() => {
-            setShuffleTarget?.(null);
-            if (returnToSeasonAction !== null) {
-              setSeasonActionSheet(returnToSeasonAction);
-              setReturnToSeasonAction(null);
-            }
-          }}
+          onClose={() => setShuffleTarget?.(null)}
         />
       )}
 
@@ -1205,47 +1170,8 @@ export function CompactLayout(props: TvModalViewProps) {
           title={show?.title}
           year={show?.year ?? null}
           seedQuery={props.searchQuery}
-          onClose={() => {
-            setShowSources(null);
-            if (returnToSeasonAction !== null) {
-              setSeasonActionSheet(returnToSeasonAction);
-              setReturnToSeasonAction(null);
-            }
-          }}
+          onClose={() => setShowSources(null)}
           onGrabbed={() => onSourcesGrabbed?.()}
-        />
-      )}
-
-      {/* Season action sheet */}
-      {seasonActionSheet !== null && (
-        <SeasonActionSheet
-          seasonNumber={seasonActionSheet}
-          seasons={seasons}
-          plexSeasons={plexSeasons ?? []}
-          showOwned={showOwned}
-          sonarrEnabled={!!sonarrStatus?.enabled}
-          autoSearchLoading={autoSearchLoading}
-          ownership={ownership}
-          onShuffle={(ratingKey, label) => {
-            setReturnToSeasonAction(seasonActionSheet);
-            setSeasonActionSheet(null);
-            setShuffleTarget?.({ ratingKey, label });
-          }}
-          onAutoSearch={() => {
-            handleAutoSearchSeason();
-            setSeasonActionSheet(null);
-          }}
-          onBrowseSources={isOwner ? () => {
-            setReturnToSeasonAction(seasonActionSheet);
-            setShowSources({ type: 'season', season: seasonActionSheet });
-            setSeasonActionSheet(null);
-          } : undefined}
-          onEpisodeClick={(s, e) => {
-            setSeasonActionSheet(null);
-            onEpisodeClick?.(s, e);
-          }}
-          onClose={() => setSeasonActionSheet(null)}
-          onEpisodeSources={isOwner ? (s, e) => setShowSources({ type: 'episode', season: s, episode: e }) : undefined}
         />
       )}
 
@@ -1273,7 +1199,6 @@ export function CompactLayout(props: TvModalViewProps) {
           season={seasons.find(s => s.season_number === seasonDetailMode)!}
           seasonNumber={seasonDetailMode}
           ownership={ownership}
-          sonarrEnabled={!!sonarrStatus?.enabled}
           onEpisodeClick={(s, e) => {
             setShowEpisodesSheet(false);
             // If still in episode mode, drop seasonDetailMode so chrome stays episode-only.
@@ -1342,7 +1267,7 @@ export function CompactLayout(props: TvModalViewProps) {
 
 
       {/* Auto-search popup — portaled to body so it's always on top of action sheets */}
-      {autoSearchToast && createPortal(
+      {addErrorToast && createPortal(
         <div className="luma-fullscreen luma-bleed"
           style={{
             position: 'fixed',
@@ -1366,7 +1291,7 @@ export function CompactLayout(props: TvModalViewProps) {
               animation: 'searchPopupFadeIn var(--m-dur-crossfade) var(--m-ease-standard)',
             }}
           >
-            {autoSearchToast.msg}
+            {addErrorToast.msg}
           </div>
         </div>,
         document.body,
@@ -1378,338 +1303,6 @@ export function CompactLayout(props: TvModalViewProps) {
         @keyframes searchPopupFadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
       `}</style>
     </SheetFrame>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// SeasonActionSheet — bottom sheet with season actions
-// ---------------------------------------------------------------------------
-
-const SEASON_SHEET_DISMISS = 120;
-
-function SeasonActionSheet({
-  seasonNumber,
-  seasons,
-  plexSeasons,
-  showOwned,
-  sonarrEnabled,
-  autoSearchLoading,
-  ownership,
-  onShuffle,
-  onAutoSearch,
-  onBrowseSources,
-  onEpisodeClick,
-  onClose,
-  onEpisodeSources,
-}: {
-  seasonNumber: number;
-  seasons: TvSeason[];
-  plexSeasons: PlexSeason[];
-  showOwned: boolean;
-  sonarrEnabled: boolean;
-  autoSearchLoading: boolean;
-  ownership: OwnershipMap;
-  onShuffle: (ratingKey: number, label: string) => void;
-  onAutoSearch: () => void;
-  onBrowseSources?: () => void;
-  onEpisodeClick: (season: number, episode: number) => void;
-  onClose: () => void;
-  onEpisodeSources?: (season: number, episode: number) => void;
-}) {
-  const [entered, setEntered] = useState(false);
-  const [dismissing, setDismissing] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
-  const dragRef = useRef({ active: false, startY: 0, currentY: 0 });
-  const scrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    requestAnimationFrame(() => setEntered(true));
-  }, []);
-
-  const handleDismiss = useCallback(() => {
-    setDismissing(true);
-    setTimeout(onClose, 250);
-  }, [onClose]);
-
-  // ESC to close
-  useEffect(() => {
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !document.querySelector('[data-sources-title]')) { e.stopPropagation(); handleDismiss(); }
-    }
-    window.addEventListener('keydown', handleKey, true);
-    return () => window.removeEventListener('keydown', handleKey, true);
-  }, [handleDismiss]);
-
-  // Drag-to-dismiss from grab handle only — never fight episode list scroll.
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('[data-sheet-handle]') && e.touches.length > 0) {
-      dragRef.current = { active: true, startY: e.touches[0]!.clientY, currentY: e.touches[0]!.clientY };
-    }
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!dragRef.current.active || e.touches.length === 0) return;
-    const y = e.touches[0]!.clientY;
-    const dy = y - dragRef.current.startY;
-    if (dy > 0) { dragRef.current.currentY = y; setDragOffset(dy); }
-  }, []);
-
-  const onTouchEnd = useCallback(() => {
-    if (!dragRef.current.active) return;
-    const dy = dragRef.current.currentY - dragRef.current.startY;
-    dragRef.current.active = false;
-    if (dy > SEASON_SHEET_DISMISS) { handleDismiss(); } else { setDragOffset(0); }
-  }, [handleDismiss]);
-
-  const onTouchCancel = useCallback(() => {
-    dragRef.current.active = false;
-    setDragOffset(0);
-  }, []);
-
-  const season = seasons.find((s) => s.season_number === seasonNumber);
-  const seasonLabel = season?.name || `Season ${seasonNumber}`;
-  const episodes = season?.episodes ?? [];
-  const ownedEpCount = episodes.filter((ep) => ownership[episodeKey(seasonNumber, ep.episode_number)]?.owned).length;
-  const plexSeason = plexSeasons.find((ps) => ps.index === seasonNumber);
-  const canShuffle = showOwned && !!plexSeason;
-
-  const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
-
-  // Build action list — always show all 3 options, disable unavailable ones
-  const actions: { key: string; icon: React.ReactNode; label: string; shortLabel: string; onClick: () => void; disabled: boolean }[] = [
-    {
-      key: 'shuffle',
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="16 3 21 3 21 8" /><line x1="4" y1="20" x2="21" y2="3" />
-          <polyline points="21 16 21 21 16 21" /><line x1="15" y1="15" x2="21" y2="21" />
-          <line x1="4" y1="4" x2="9" y2="9" />
-        </svg>
-      ),
-      label: `Shuffle ${seasonLabel}`,
-      shortLabel: 'Shuffle',
-      disabled: !canShuffle,
-      onClick: () => { if (canShuffle) onShuffle(plexSeason!.ratingKey, `Shuffling ${plexSeason!.title || seasonLabel}...`); },
-    },
-    {
-      key: 'autosearch',
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-        </svg>
-      ),
-      label: 'Auto search',
-      shortLabel: 'Search',
-      disabled: !sonarrEnabled || autoSearchLoading,
-      onClick: onAutoSearch,
-    },
-    {
-      key: 'sources',
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-          <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
-        </svg>
-      ),
-      label: 'Browse sources',
-      shortLabel: 'Sources',
-      disabled: !sonarrEnabled,
-      onClick: () => onBrowseSources?.(),
-    },
-  ].filter((a) => a.key !== 'sources' || !!onBrowseSources);
-
-  return createPortal(
-    <div className="luma-fullscreen luma-bleed"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10001,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'flex-end',
-        background: entered && !dismissing ? 'rgba(0,0,0,0.4)' : 'transparent',
-        transition: 'background var(--m-dur-modal-enter) var(--m-ease-standard)',
-      }}
-      onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
-    >
-      <div className="luma-bleed-panel"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchCancel}
-        style={{
-          height: 'calc(100% - 60px)',
-          maxHeight: 'calc(100% - 60px)',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'var(--color-kiosk-black)',
-          borderRadius: '20px 20px 0 0',
-          overflow: 'hidden',
-          transform: `translateY(${sheetTranslate})`,
-          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
-          willChange: 'transform',
-        }}
-      >
-        {/* Grab handle */}
-        <div
-          data-sheet-handle
-          style={{ flexShrink: 0, display: 'flex', justifyContent: 'center', padding: '12px 0 8px', cursor: 'grab', touchAction: 'none' }}
-        >
-          <div style={{ width: '40px', height: '5px', borderRadius: '3px', background: 'rgba(255,255,255,0.3)' }} />
-        </div>
-
-        {/* Header */}
-        <div style={{ flexShrink: 0, padding: '0 20px 16px', textAlign: 'center' }}>
-          <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '0 0 4px' }}>
-            {seasonLabel}
-          </h3>
-          <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', margin: 0 }}>
-            {ownedEpCount} / {season?.episode_count ?? 0} episode{(season?.episode_count ?? 0) !== 1 ? 's' : ''}
-          </p>
-        </div>
-
-        {/* Action rows */}
-        <div style={{ flexShrink: 0, padding: '0 16px 12px', display: 'flex', gap: '8px' }}>
-          {actions.map((action) => (
-            <button
-              key={action.key}
-              type="button"
-              disabled={action.disabled}
-              onClick={action.onClick}
-              style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '12px 8px',
-                borderRadius: '12px',
-                border: 'none',
-                background: 'rgba(255, 255, 255, 0.06)',
-                color: action.disabled ? 'rgba(255,255,255,0.3)' : '#fff',
-                cursor: action.disabled ? 'default' : 'pointer',
-                textAlign: 'center',
-              }}
-            >
-              {action.icon}
-              <span style={{ fontSize: '11px', fontWeight: 600, lineHeight: 1.2 }}>{action.shortLabel}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Divider */}
-        <div style={{ flexShrink: 0, height: '1px', background: 'rgba(255,255,255,0.08)', margin: '0 16px' }} />
-
-        {/* Episodes header */}
-        <div style={{ flexShrink: 0, padding: '12px 16px 8px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-          <h4 style={{ fontSize: '15px', fontWeight: 600, color: 'rgba(255,255,255,0.7)', margin: 0 }}>
-            Episodes
-          </h4>
-          {episodes.length > 0 && (
-            <span style={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>
-              {ownedEpCount} / {episodes.length}
-            </span>
-          )}
-        </div>
-
-        {/* Scrollable episode list */}
-        <div
-          ref={scrollRef}
-          data-scroll-container
-          className="luma-scroll-y"
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehavior: 'contain',
-            touchAction: 'pan-y',
-            padding: '0 16px',
-          }}
-        >
-          {episodes.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'rgba(255,255,255,0.5)', fontSize: '14px', padding: '24px 0' }}>
-              {(season?.episode_count ?? 0) > 0 ? 'Loading episodes…' : 'No episodes available'}
-            </p>
-          ) : (
-            episodes.map((ep) => {
-              const epOwned = ownership[episodeKey(seasonNumber, ep.episode_number)]?.owned ?? false;
-              const airDate = ep.air_date
-                ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-                : null;
-              const runtime = ep.runtime ? `${ep.runtime}m` : null;
-
-              return (
-                <div
-                  key={ep.episode_number}
-                  onClick={() => onEpisodeClick(seasonNumber, ep.episode_number)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '12px 0',
-                    borderBottom: '1px solid rgba(255,255,255,0.06)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {/* Episode number */}
-                  <span style={{
-                    width: '28px',
-                    flexShrink: 0,
-                    textAlign: 'center',
-                    fontSize: '16px',
-                    fontWeight: 700,
-                    color: 'rgba(255,255,255,0.4)',
-                  }}>
-                    {ep.episode_number}
-                  </span>
-
-                  {/* Title + meta */}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-                      <span style={{
-                        width: '7px',
-                        height: '7px',
-                        borderRadius: '50%',
-                        flexShrink: 0,
-                        background: epOwned ? '#4ade80' : '#ef4444',
-                      }} />
-                      <span style={{
-                        fontSize: '15px',
-                        fontWeight: 600,
-                        color: 'rgba(255,255,255,0.9)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}>
-                        {ep.name}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', gap: '6px', fontSize: '12px', color: 'rgba(255,255,255,0.5)' }}>
-                      {airDate && <span>{airDate}</span>}
-                      {airDate && runtime && <span>·</span>}
-                      {runtime && <span>{runtime}</span>}
-                    </div>
-                  </div>
-
-                  {onEpisodeSources && <SourcesBadge size={32} onOpen={() => onEpisodeSources(seasonNumber, ep.episode_number)} />}
-
-                  {/* Chevron */}
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </div>
-              );
-            })
-          )}
-
-          {/* Safe area bottom */}
-          <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }} />
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 
@@ -2036,7 +1629,6 @@ function EpisodesBrowsingSheet({
   season: TvSeason;
   seasonNumber: number;
   ownership: OwnershipMap;
-  sonarrEnabled: boolean;
   onEpisodeClick: (season: number, episode: number) => void;
   onEpisodeSources?: (season: number, episode: number) => void;
   onClose: () => void;

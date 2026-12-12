@@ -213,25 +213,6 @@ export async function performSearch(
 }
 
 // ---------------------------------------------------------------------------
-// checkOwnership — single item, used on click
-// ---------------------------------------------------------------------------
-
-export async function checkOwnership(
-  title: string,
-  year?: number | null,
-  tmdbId?: number,
-  imdbId?: string,
-): Promise<{ owned: boolean; movie?: any }> {
-  const params = new URLSearchParams();
-  params.set('title', title);
-  if (year) params.set('year', String(year));
-  if (tmdbId) params.set('tmdb_id', String(tmdbId));
-  if (imdbId) params.set('imdb_id', imdbId);
-  const resp = await apiFetch(`/api/check-ownership?${params}`);
-  return resp.json();
-}
-
-// ---------------------------------------------------------------------------
 // fetchPersonCredits — filmography for a TMDb person
 // ---------------------------------------------------------------------------
 

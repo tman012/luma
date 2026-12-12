@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const auth = { implicit: false, authenticated: true, loading: false, login: vi.fn(), needsStart: false, pinUnlock: false, signupOpen: false };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('@/contexts/NotificationsContext', () => ({ useNotificationsContext: () => ({ downloads: [] }) }));
 
 import { SIGN_IN_TO_FREE, StoragePill } from '@/components/storage/StoragePill';
 import { LoginPage } from '@/pages/LoginPage';

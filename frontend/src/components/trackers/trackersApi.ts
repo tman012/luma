@@ -56,7 +56,6 @@ const send = <T,>(url: string, method: string, body?: unknown) => call<T>(url, {
 
 export const fetchTypes = () => call<{ types: TrackerType[] }>(`${BASE_API}/types`);
 export const fetchTrackers = () => call<{ trackers: Tracker[] }>(BASE_API);
-export const fetchTracker = (id: number) => call<{ tracker: Tracker }>(`${BASE_API}/${id}`);
 export const createTracker = (p: Payload) => send<{ tracker: Tracker }>(BASE_API, 'POST', p);
 export const updateTracker = (id: number, p: Payload) => send<{ tracker: Tracker }>(`${BASE_API}/${id}`, 'PUT', p);
 export const setTrackerEnabled = (id: number, enabled: boolean) =>

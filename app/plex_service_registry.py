@@ -30,8 +30,3 @@ def get_user_plex(user_id: int, plex_url: str, plex_token: str) -> PlexService:
         _instances[user_id] = (svc, now)
         return svc
 
-
-def invalidate_user(user_id: int) -> None:
-    """Remove cached PlexService for a user (e.g., when they change settings)."""
-    with _lock:
-        _instances.pop(user_id, None)

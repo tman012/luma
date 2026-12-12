@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
-import { installConnectServiceFetchHook } from '@/components/connect/connectService';
 import { getUrlBase } from './urlHelpers';
 import { watchBuild } from '@/utils/buildWatch';
 import { preloadRatingIcons } from '@/utils/ratingIcons';
@@ -13,8 +12,6 @@ import { stylesReady } from '@/startup/styles';
 // This ensures URL base is correctly applied. For now, services use native fetch which works
 // in production because the server handles URL base via WSGI DispatcherMiddleware, but
 // proper migration to apiFetch is needed for consistency.
-
-installConnectServiceFetchHook();
 
 let swRegistration: ServiceWorkerRegistration | null = null;
 

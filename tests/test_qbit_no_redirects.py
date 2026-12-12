@@ -127,11 +127,6 @@ def test_mover_login_redirect_is_a_failed_sign_in(server, status):
 
 @pytest.fixture
 def grab(test_app, monkeypatch):
-    import sys
-    import types
-    fake = types.ModuleType('app.auto_rename')
-    fake.auto_renamer = types.SimpleNamespace(track_download=lambda *a, **k: None)
-    monkeypatch.setitem(sys.modules, 'app.auto_rename', fake)
     monkeypatch.setattr(app.main, '_record_origin', lambda *a, **k: None)
     c = test_app.test_client()
     user_auth.create_user('owner', '1234', is_admin=True)

@@ -226,9 +226,7 @@ class QbitAdapter(HTTPAdapter):
 @pytest.fixture
 def test_qbit(test_app, monkeypatch):
     """The real write guard on a real requests.Session (fake transport)."""
-    import sys
     import time
-    import types
     monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     real_session = requests.Session
     instance.install_write_guard()
@@ -239,9 +237,6 @@ def test_qbit(test_app, monkeypatch):
         s.mount('http://', adapter)
         return s
     monkeypatch.setattr(requests, 'Session', make)
-    fake = types.ModuleType('app.auto_rename')
-    fake.auto_renamer = types.SimpleNamespace(track_download=lambda *a, **k: None)
-    monkeypatch.setitem(sys.modules, 'app.auto_rename', fake)
     monkeypatch.setattr(app.main, '_record_origin', lambda *a, **k: None)
     monkeypatch.setattr(time, 'sleep', lambda s: None)
     app.main.settings.update({'qbittorrent': {'url': 'http://qbit.test', 'username': 'u', 'password': 'p',

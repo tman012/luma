@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { SimpleSheet } from '@/components/layout/SimpleSheet';
 import { MOTION } from '@/theme/motion';
-import type { Room } from '@/hooks/useNotifications';
+import type { Room } from '@/contexts/RoomsSessionsContext';
 import { useInterpolatedProgress } from '@/hooks/useInterpolatedProgress';
 import { cn } from '@/utils/cn';
 import { apiFetch } from '../../apiClient';

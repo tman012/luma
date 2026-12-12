@@ -31,7 +31,3 @@ export interface ReviewsData {
   reviews_url: string | null;
   url: string | null;
 }
-
-export type ReviewTab = 'critics' | 'audience';
-
-export type SortMode = 'top' | 'newest' | 'positive' | 'critical';

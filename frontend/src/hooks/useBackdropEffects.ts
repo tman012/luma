@@ -25,10 +25,6 @@ const BD_POS_Y = 50;
 /** Height of the backdrop header area as a CSS value. */
 export const BACKDROP_HEIGHT = '50vh';
 
-/** Numeric fallback (px) for contexts that need a number (e.g. scroll math).
- *  This is an approximation — actual height comes from the CSS value above. */
-export const BACKDROP_HEIGHT_PX = 400;
-
 // ---------------------------------------------------------------------------
 // Return type
 // ---------------------------------------------------------------------------

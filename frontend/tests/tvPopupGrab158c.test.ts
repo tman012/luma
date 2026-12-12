@@ -1,6 +1,4 @@
-/** v158c (PM): the TV Sources popup grabs through Luma's own path; Sonarr is only a fallback. */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+/** v158c (PM): the TV Sources popup grabs through Luma's own path. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { popupGrab, tvJobStatus } from '@/components/library/tvCalendarApi';
 
@@ -18,30 +16,14 @@ describe('popupGrab', () => {
     expect(JSON.parse(String(seen[0]!.init!.body))).toEqual({ tmdb_id: 95396, season: 2, episode: 3, download_url: '/api/trackers/release/abc', title: 'Severance.S02E03' });
   });
 
-  it('passes the fallback and blocked flags through; a 5xx or no answer may fall back', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => res({ ok: false, error: 'Grabs are off on this instance', blocked: true, fallback: false })));
-    expect(await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' }))
-      .toEqual({ ok: false, error: 'Grabs are off on this instance', fallback: false, blocked: true });
+  it("passes the server's reason through", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => res({ ok: false, error: "Couldn't reach qBittorrent", fallback: true })));
     expect(await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' }))
-      .toEqual({ ok: false, error: "Couldn't reach qBittorrent", fallback: true, blocked: false });
+      .toEqual({ ok: false, error: "Couldn't reach qBittorrent" });
     vi.stubGlobal('fetch', vi.fn(async () => res({ error: 'boom' }, 500)));
     expect((await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' })).ok).toBe(false);
     vi.stubGlobal('fetch', vi.fn(async () => res({ error: 'Invalid' }, 400)));
-    expect(await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' }))
-      .toEqual({ ok: false, error: 'Invalid', fallback: false, blocked: false });
-  });
-});
-
-describe('TV Sources panel', () => {
-  const src = readFileSync(resolve(__dirname, '../src/components/media/TvDetailModal/TvSourcesPanel.tsx'), 'utf8');
-  it("tries Luma's own path first and falls back to Sonarr only for Sonarr's own rows, never when blocked", () => {
-    const luma = src.indexOf('await popupGrab(');
-    const sonarr = src.indexOf('await handleGrab(');
-    expect(luma).toBeGreaterThan(0);
-    expect(sonarr).toBeGreaterThan(luma);
-    expect(src).toContain("if (r.blocked || !r.fallback || !sonarrRow)");
-    expect(src).toContain("confirmTarget.origin !== 'indexer'");
+    expect(await popupGrab({ tmdb_id: 1, season: 1, download_url: 'x', title: 't' })).toEqual({ ok: false, error: 'Invalid' });
   });
 });
 

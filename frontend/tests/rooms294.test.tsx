@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { RoomsSheet } from '@/components/rooms/RoomsSheet';
-import type { Room } from '@/hooks/useNotifications';
+import type { Room } from '@/contexts/RoomsSessionsContext';
 
 const FR: Room = {
   roomId: '134ccd87',
@@ -48,18 +48,11 @@ function stubFetch(settingsRooms: unknown[]) {
   );
 }
 
-vi.mock('@/contexts/NotificationsContext', () => ({
-  useNotificationsContext: () => ({
+vi.mock('@/contexts/RoomsSessionsContext', () => ({
+  useRoomsSessions: () => ({
     rooms: [FR, LR],
     roomsLoading: false,
     unmatchedSessions: [],
-    count: 0,
-    items: [],
-    downloads: [],
-    markSeen: async () => {},
-    clearItems: () => {},
-    removeDownload: async () => {},
-    refreshQueue: async () => {},
   }),
 }));
 

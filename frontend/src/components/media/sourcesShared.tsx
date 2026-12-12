@@ -114,7 +114,6 @@ export function sortTrackerTopsFirst<T extends SeedRow>(releases: T[]): T[] {
 export interface ReleaseLike {
   rejected?: boolean;
   rejectionReasons?: string[];
-  origin?: 'arr' | 'indexer';
   protocol?: string;
 }
 
@@ -229,13 +228,6 @@ export function SegmentRow({ label, count, releases, colorFor, onClick, showPill
   );
 }
 
-/** A release needs grab-to-library (not the normal Arr grab) when it's a raw
- *  indexer row OR a rejected Arr row. */
-export function needsLibraryGrab(release: ReleaseLike): boolean {
-  return release.origin === 'indexer' || !!release.rejected;
-}
-
-/** Usenet can't ride the qBit pipeline — grab must be disabled (risk R3). */
 /** Scroll child into view inside container only — never scrolls outer sheet/page.
  *  block 'start': pin child top to scroller top when it fits; if taller than the
  *  visible area, keep the bottom clear (See all / Download) using insetBottom.
@@ -271,15 +263,16 @@ export const COMPACT_SOURCES_WIZARD_HEIGHT = 'min(430px, calc(100% - 60px))';
 export const COMPACT_SOURCES_SHEET_MAX_HEIGHT = 'calc(100% - 60px)';
 export const COMPACT_SOURCES_RESULTS_HEIGHT = 'calc(100% - 60px)';
 
+/** Why a release can't be grabbed, or null. Usenet can't ride the qBit pipeline (risk R3). */
 export function grabDisabledReason(release: ReleaseLike): string | null {
   if (release.protocol && release.protocol !== 'torrent') {
     return 'Usenet release — not supported by the download pipeline';
   }
-  if (needsLibraryGrab(release) && !isDownloadClientReady()) return NO_DOWNLOAD_CLIENT;
+  if (!isDownloadClientReady()) return NO_DOWNLOAD_CLIENT;
   return null;
 }
 
-/** Raw tracker rows need qBittorrent (same wording as the server). */
+/** Tracker rows need qBittorrent (same wording as the server). */
 export const NO_DOWNLOAD_CLIENT = 'qBittorrent isn’t set up';
 
 // ---------------------------------------------------------------------------

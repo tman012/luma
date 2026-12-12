@@ -1,5 +1,4 @@
 import { invalidateDetails } from '@/services/modalPrefetch';
-import { isMinimal } from '@/minimal';
 import { useSurfacePresence } from '@/components/motion/useSurfacePresence';
 import { useDetailMounted } from '@/loading/sheetOpenGate';
 import { useState, useEffect, useCallback } from 'react';
@@ -57,13 +56,12 @@ export function MovieDetailModal({
   const [watchlistToast, setWatchlistToast] = useState(false);
   const [inWatchlist, setInWatchlist] = useState(false);
 
-  // Check if movie is already in Radarr watchlist
+  // Check if movie is already in the watchlist
   useEffect(() => {
     const id = resolvedTmdbId;
     if (!id) return;
     let cancelled = false;
-    // v202: Luma reads the native watchlist; never Radarr
-    apiFetch(isMinimal() ? `${NATIVE_WATCHLIST_URL}/tmdb-ids` : '/api/radarr/watchlist/tmdb-ids')
+    apiFetch(`${NATIVE_WATCHLIST_URL}/tmdb-ids`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data?.tmdb_ids) return;

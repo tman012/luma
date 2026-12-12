@@ -247,12 +247,6 @@ class KodiService:
     def input_home(self) -> dict:
         return self._call("Input.Home")
 
-    def input_context_menu(self) -> dict:
-        return self._call("Input.ContextMenu")
-
-    def input_info(self) -> dict:
-        return self._call("Input.Info")
-
     # ------------------------------------------------------------------
     # Seek
     # ------------------------------------------------------------------

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiFetch } from '../../../apiClient';
-import { isMinimal } from '@/minimal';
 import { addToNativeWatchlist } from '@/services/watchlistApi';
 
 const DISMISS_THRESHOLD = 120;
@@ -44,8 +43,8 @@ export function MobileUpgradeSheet({
 
   useEffect(() => {
     let cancelled = false;
-    // v204: Luma's own movie profiles (movies.db, Settings > Movies); never Radarr
-    apiFetch(isMinimal() ? '/api/movies/watchlist/profiles' : '/api/radarr/upgrade-profiles')
+    // v204: Luma's own movie profiles (movies.db, Settings > Movies)
+    apiFetch('/api/movies/watchlist/profiles')
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: QualityProfile[]) => { if (!cancelled) setProfiles(data); })
       .catch(() => { if (!cancelled) setProfiles([]); });
@@ -101,43 +100,12 @@ export function MobileUpgradeSheet({
     setAdding(qualityProfile);
     setError(null);
     setErrorMsg(null);
-    if (isMinimal()) {
-      // v204: the native watchlist, with the picked profile's id
-      const opt = (profiles ?? []).find(p => p.name === qualityProfile);
-      const r = await addToNativeWatchlist({ tmdbId, title, year, profileId: opt?.id ?? null });
-      if (r.ok) { handleDismiss(); setTimeout(() => onAdded(), 280); return; }
-      setAdding(null); setError(qualityProfile); setErrorMsg(r.error ?? 'Failed');
-      setTimeout(() => { setError(null); setErrorMsg(null); }, 4000);
-      return;
-    }
-    try {
-      const resp = await apiFetch('/api/watchlist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tmdb_id: tmdbId,
-          media_type: 'movie',
-          title,
-          year,
-          quality_profile: qualityProfile,
-        }),
-      });
-      const result = (await resp.json()) as Record<string, unknown>;
-      if (resp.ok && result.success) {
-        handleDismiss();
-        setTimeout(() => onAdded(), 280);
-      } else {
-        setAdding(null);
-        setError(qualityProfile);
-        setErrorMsg((result.error as string) ?? 'Failed');
-        setTimeout(() => { setError(null); setErrorMsg(null); }, 4000);
-      }
-    } catch {
-      setAdding(null);
-      setError(qualityProfile);
-      setErrorMsg('Network error');
-      setTimeout(() => { setError(null); setErrorMsg(null); }, 4000);
-    }
+    // v204: the native watchlist, with the picked profile's id
+    const opt = (profiles ?? []).find(p => p.name === qualityProfile);
+    const r = await addToNativeWatchlist({ tmdbId, title, year, profileId: opt?.id ?? null });
+    if (r.ok) { handleDismiss(); setTimeout(() => onAdded(), 280); return; }
+    setAdding(null); setError(qualityProfile); setErrorMsg(r.error ?? 'Failed');
+    setTimeout(() => { setError(null); setErrorMsg(null); }, 4000);
   }, [adding, profiles, tmdbId, title, year, handleDismiss, onAdded]);
 
   const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';

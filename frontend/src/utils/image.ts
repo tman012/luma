@@ -168,11 +168,6 @@ export function formatRuntime(ms: number | undefined | null): string {
   return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
 }
 
-export function formatSize(bytes: number): string {
-  const gb = bytes / (1024 * 1024 * 1024);
-  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${(gb * 1024).toFixed(0)} MB`;
-}
-
 /** Plex's own people photos (metadata-static.plex.tv) are multi-MB originals:
  *  load them as a small transcode through the image proxy instead. */
 const PLEX_PEOPLE = /^https:\/\/metadata-static\.plex\.tv\/[0-9a-f]\/people\/[0-9a-f]{32}\.(?:jpe?g|png)$/i;

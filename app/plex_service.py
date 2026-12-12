@@ -107,20 +107,6 @@ class PlexService:
             logger.error('Plex XML parse error for %s: %s', path, exc)
             return None
 
-    def _get_raw(self, path: str, params: Optional[dict] = None,
-                 timeout: int = 15) -> Optional[requests.Response]:
-        """GET *path* and return the raw Response (for image streaming)."""
-        if not self.is_configured:
-            return None
-        url = f'{self.plex_url}{path}'
-        try:
-            resp = self._session.get(url, params=params, timeout=timeout, stream=True)
-            resp.raise_for_status()
-            return resp
-        except requests.RequestException as exc:
-            logger.error('Plex raw request failed: %s — %s', path, exc)
-            return None
-
     # ------------------------------------------------------------------
     # Health / discovery
     # ------------------------------------------------------------------
@@ -821,38 +807,6 @@ class PlexService:
         logger.info('get_watch_history() → %d rows', len(rows))
         return rows
 
-    def get_titles_lean(self, rating_keys: List[int]) -> Dict[int, Dict[str, Any]]:
-        """Map ``rating_key -> {title, year}`` for many items in ONE request.
-
-        Plex accepts a comma-separated key list on /library/metadata, so this is
-        a single round-trip regardless of how many keys are asked for. Exists
-        because the history API returns no year and the alternative was one
-        metadata call per row. Shows come back as <Directory>, movies as
-        <Video>, so both are walked.
-        """
-        keys = [k for k in dict.fromkeys(rating_keys) if k]
-        if not keys:
-            return {}
-
-        root = self._get('/library/metadata/' + ','.join(str(k) for k in keys))
-        if root is None:
-            return {}
-
-        out: Dict[int, Dict[str, Any]] = {}
-        for el in list(root.findall('.//Video')) + list(root.findall('.//Directory')):
-            rk_raw = el.get('ratingKey')
-            if not rk_raw:
-                continue
-            try:
-                rk = int(rk_raw)
-            except (TypeError, ValueError):
-                continue
-            out[rk] = {
-                'title': el.get('title', ''),
-                'year': int(el.get('year')) if el.get('year') else None,
-            }
-        return out
-
     def get_all_shows(self, section_id: int, sort: str = 'addedAt:desc',
                       limit: int = 50, offset: int = 0,
                       genre: Optional[str] = None,
@@ -981,20 +935,6 @@ class PlexService:
 
         logger.info('get_show_children(%d) → %d seasons', rating_key, len(seasons))
         return seasons
-
-    def get_genres(self, section_id: int) -> List[str]:
-        """Get all genre tags for a library section."""
-        root = self._get(f'/library/sections/{section_id}/genre')
-        if root is None:
-            return []
-
-        genres = []
-        for directory in root.findall('.//Directory'):
-            tag = directory.get('title', '')
-            if tag:
-                genres.append(tag)
-
-        return sorted(genres)
 
     # ------------------------------------------------------------------
     # Ownership index (replaces CIFS/SQLite queries)

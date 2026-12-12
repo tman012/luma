@@ -9,7 +9,6 @@ media_player middleman.
 import logging
 
 from plexapi.server import PlexServer
-from plexapi.exceptions import NotFound
 
 logger = logging.getLogger(__name__)
 

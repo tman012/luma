@@ -382,12 +382,6 @@ export const homePage: React.CSSProperties = {
 const page: React.CSSProperties = { ...homePage, background: 'var(--color-kiosk-black)', backgroundAttachment: undefined };
 /** v259: prod 1b4ea74's first phone rail starts at the content offset (no top margin). */
 const phoneFirstRailCss = '[data-phone-rails] > section:first-child, [data-phone-rails] > * > section:first-child, [data-phone-rails] > * > * > section:first-child, [data-phone-rails] .luma-skel-out > * > section:first-child { margin-top: 0 !important; }';
-export const homeBar: React.CSSProperties = {
-  position: 'sticky', top: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-  padding: 'calc(env(safe-area-inset-top) + 12px) 20px 12px',
-  background: 'rgba(21,16,42,0.55)', backdropFilter: 'blur(20px) saturate(160%)', WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-  borderBottom: '1px solid rgba(255,255,255,0.06)',
-};
 /** v259: prod 1b4ea74's phone TopBar (AuthenticatedHomePage.tsx:394-428): fixed, z 50, solid kiosk black, the safe
  * area above a 56 px row (6 px left, 12 px right). No blur, border, shadow or scroll-driven state. */
 export const phoneBar: React.CSSProperties = {

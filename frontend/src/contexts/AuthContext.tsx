@@ -32,12 +32,6 @@ export interface UserSettings {
   preferred_device_id?: string;
   preferred_service_id?: string;
   _shared_plex_url?: string;
-  // Per-user Arr stack
-  radarr_url?: string;
-  radarr_api_key?: string;
-  radarr_quality_profile_id?: number;
-  sonarr_url?: string;
-  sonarr_api_key?: string;
   // Per-user rooms
   rooms?: Array<Record<string, unknown>>;
 }

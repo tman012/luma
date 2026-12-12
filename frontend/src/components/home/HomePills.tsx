@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { StoragePill } from '@/components/storage/StoragePill';
 import { TvCalendarSheet } from '@/components/calendar/TvCalendarSheet';
 import { RoomsSheet } from '@/components/rooms/RoomsSheet';
-import { RoomsSessionsProvider } from '@/contexts/NotificationsContext';
+import { RoomsSessionsProvider } from '@/contexts/RoomsSessionsContext';
 import { ActivitySheet } from '@/components/activity/ActivitySheet';
 
 interface PillDef {

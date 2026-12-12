@@ -1,10 +1,9 @@
 import { apiFetch } from '../apiClient';
 import { getSeriesByTmdb } from '@/components/library/tvCalendarApi';
 /**
- * Sonarr TV API — shared service for kiosk TV modal.
+ * TV API — shared service for the TV modal.
  *
  * Endpoints:
- *   POST /api/sonarr/episode/download         → grab a release
  *   GET  /api/tv/seasons/<tmdb_id>            → TMDb seasons & episodes
  *   GET  /api/tv/ownership/<tvdb_id>/cached   → Plex episode ownership
  *   GET  /api/tv/<tmdb_id>                    → TMDb show details + credits
@@ -69,7 +68,7 @@ interface TvOwnershipResult {
 }
 
 // ---------------------------------------------------------------------------
-// Sonarr status & management
+// Status in Luma's TV
 // ---------------------------------------------------------------------------
 
 // Short-TTL caches + in-flight dedup so reopening a TV show doesn't re-fire the
@@ -83,12 +82,6 @@ const _seasonsInflight = new Map<string, Promise<SeasonsResult>>();
 const _tvOwnCache = new Map<string, CacheEntry<TvOwnershipResult>>();
 const _tvOwnInflight = new Map<string, Promise<TvOwnershipResult>>();
 
-/** Clear the ownership cache after a mutation so the UI's refresh
- *  reflects the new state immediately (seasons are static, left intact). */
-function invalidateTvCaches(): void {
-  _tvOwnCache.clear();
-}
-
 /** Whether Luma's TV has the show, and which seasons it monitors. */
 export async function lumaTvStatus(tmdbId: number): Promise<SonarrStatus> {
   const r = await getSeriesByTmdb(tmdbId);
@@ -98,88 +91,6 @@ export async function lumaTvStatus(tmdbId: number): Promise<SonarrStatus> {
     exists: true, enabled: false,
     series: { id, title, tmdbId, monitored, seasons: seasons.map((x) => ({ seasonNumber: x.season, monitored: x.monitored })) },
   };
-}
-
-// ---------------------------------------------------------------------------
-// Auto search (Sonarr picks best release by quality profile)
-// ---------------------------------------------------------------------------
-
-export async function autoSearchSeason(
-  tvdbId: number,
-  season: number,
-  tmdbId?: number,
-): Promise<{ success: boolean; message: string }> {
-  try {
-    const resp = await apiFetch('/api/sonarr/search/season', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tvdb_id: tvdbId,
-        season,
-        tmdb_id: tmdbId,
-      }),
-    });
-    invalidateTvCaches();
-    return resp.json();
-  } catch {
-    return { success: false, message: 'Network error' };
-  }
-}
-
-export async function autoSearchEpisode(
-  tvdbId: number,
-  season: number,
-  episode: number,
-  tmdbId?: number,
-  title?: string,
-): Promise<{ success: boolean; message: string }> {
-  try {
-    const resp = await apiFetch('/api/sonarr/search/episode', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tvdb_id: tvdbId,
-        tmdb_id: tmdbId,
-        season,
-        episode,
-        title,
-      }),
-    });
-    invalidateTvCaches();
-    return resp.json();
-  } catch {
-    return { success: false, message: 'Network error' };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Download
-// ---------------------------------------------------------------------------
-
-export async function downloadRelease(
-  guid: string,
-  indexerId: number,
-  opts?: { seriesId?: number; season?: number; episodeId?: number; tmdbId?: number; title?: string },
-): Promise<{ success: boolean; message: string }> {
-  try {
-    const resp = await apiFetch('/api/sonarr/episode/download', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guid,
-        indexer_id: indexerId,
-        series_id: opts?.seriesId,
-        season: opts?.season,
-        episode_id: opts?.episodeId,
-        tmdb_id: opts?.tmdbId,
-        title: opts?.title,
-      }),
-    });
-    invalidateTvCaches();
-    return resp.json();
-  } catch {
-    return { success: false, message: 'Network error' };
-  }
 }
 
 // ---------------------------------------------------------------------------

@@ -156,15 +156,6 @@ def test_the_mover_hook_links_its_file_at_once(owner, scanned):  # noqa: F811
     assert tv_watch.link_path(str(scanned.parent / 'Movies' / 'x.mkv')) is False      # not a TV show's folder
 
 
-def test_auto_rename_copy_calls_the_tv_link(monkeypatch, tmp_path):
-    from app import auto_rename
-    got = []
-    monkeypatch.setattr(tv_watch, 'link_path', lambda p: got.append(p))
-    monkeypatch.setattr(auto_rename.threading, 'Thread', lambda target, **k: type('T', (), {'start': lambda s: target()})())
-    auto_rename._link_tv_file('/mnt/TV/Show/Season 1/Show - S01E01.mkv')
-    assert got == ['/mnt/TV/Show/Season 1/Show - S01E01.mkv']
-
-
 def test_inotify_links_within_seconds_on_a_local_disk(owner, scanned):  # noqa: F811
     try:
         tv_watch._Inotify().close()
@@ -195,7 +186,7 @@ def test_start_is_a_no_op_in_tests_and_never_twice(monkeypatch):
     assert tv_watch.start() is False
 
 
-def test_auto_rename_calls_the_import_hook_and_the_hook_never_raises(monkeypatch, tmp_path):
+def test_the_import_hook_never_raises(monkeypatch, tmp_path):
     monkeypatch.setattr(tv_watch, 'link_path', lambda p: (_ for _ in ()).throw(OSError('gone')))
     assert tv_watch.episode_imported('/mnt/TV/Show/Season 1/x.mkv') is False      # the pipeline goes on
 

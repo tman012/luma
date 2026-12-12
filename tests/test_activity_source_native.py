@@ -46,26 +46,16 @@ def env(tmp_path, monkeypatch):
     rows = {H['mov']: {'tmdb_id': 77, 'grabbed_at': T}, H['old']: {'tmdb_id': 88, 'grabbed_at': T},
             H['gr']: {'tmdb_id': 99, 'grabbed_at': T}}
     monkeypatch.setattr(movie_grabs, 'by_hash', lambda h: rows.get(h))
-
-    def no_arr(*a, **k):
-        raise AssertionError('Radarr/Sonarr must never be asked on luma-movies')
-    monkeypatch.setattr(grab_origin, '_arr_context', no_arr)
-    monkeypatch.setattr(grab_origin, '_arr_get', no_arr)
     grab_origin._cache.clear()
     yield
     grab_origin._cache.clear()
-
-
-class _S:
-    def get(self, k, d=None):
-        return 'http://radarr:7878' if k.endswith('.url') else ('key' if k.endswith('api_key') else d)
 
 
 def test_mixed_sources(env):
     grab_origin.record('genre_roulette', info_hash=H['gr'], tmdb_id=99, media_type='movie')
     grab_origin.record('manual', info_hash=H['mman'], tmdb_id=55, media_type='movie', hash_only=True)
     items = [{'torrent_hash': h, 'completed_timestamp': T + 900, 'tmdb_id': None} for h in H.values()]
-    got = {k: o['origin_label'] for k, o in zip(H, grab_origin.resolve(items, _S()))}
+    got = {k: o['origin_label'] for k, o in zip(H, grab_origin.resolve(items))}
     assert got == {'man': 'Manual', 'auto': 'TV Auto', 'ttv': 'Trending TV', 'antic': 'Anticipated',
                    'gr': 'Genre Roulette', 'mov': 'Anticipated', 'old': 'Other', 'mman': 'Manual'}
 

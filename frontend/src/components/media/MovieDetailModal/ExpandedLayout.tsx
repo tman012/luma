@@ -30,7 +30,7 @@ import {
   getBadgeColor,
 } from './sourcesUtils';
 import { useMovieSourcesData } from './useMovieSourcesData';
-import { SegmentRow, sortTrackerTopsFirst, needsLibraryGrab, grabDisabledReason, IndexerQueryOverride, sourceTypeLabel } from '@/components/media/sourcesShared';
+import { SegmentRow, sortTrackerTopsFirst, grabDisabledReason, IndexerQueryOverride, sourceTypeLabel } from '@/components/media/sourcesShared';
 import { fetchIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
 import { grabToLibrary } from '@/services/allSourcesApi';
 import { ManualMatchPicker } from '@/components/media/ManualMatchPicker';
@@ -46,7 +46,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { FixMatchSheet, type FixMatchResult } from './FixMatchSheet';
 import { FileInfoSheet, FileInfoIcon } from './FileInfoSheet';
 import { TopReviewsRow, ReviewSheet, useTopReviewsSettled, type TopReview } from '@/components/media/TopReviews';
-import { apiFetch } from '../../../apiClient';
 
 // ---------------------------------------------------------------------------
 // ShelfSurface — the slide-up shelf frame shared by the Cast and Reviews views
@@ -534,7 +533,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
     error: sourcesError,
     timedOut: sourcesTimedOut,
     releases: sourcesReleases,
-    movieId: sourcesMovieId,
     trackers: sourcesTrackers,
     retry: sourcesRetry,
   } = useMovieSourcesData({
@@ -545,7 +543,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
     enabled: showSourcesShelf && !!detail,
   });
 
-  // Raw indexer row or a rejected Arr row → grab-to-library (bypasses Arr).
   const runSrcLibraryGrab = useCallback(async (
     target: ProcessedRelease, ident: { tmdbId?: number | null; title: string; year: number | null },
   ) => {
@@ -564,7 +561,6 @@ export function ExpandedLayout(props: MovieModalViewProps) {
         setSrcConfirmLoading(false);
         setSrcConfirmTarget(null);
         setShowSourcesShelf(false);
-        window.dispatchEvent(new Event('download-grabbed'));
         onSourcesGrabbed?.();
         return;
       }
@@ -578,59 +574,12 @@ export function ExpandedLayout(props: MovieModalViewProps) {
   // Handle sources confirm download
   const handleSrcDownload = useCallback(async () => {
     if (!srcConfirmTarget) return;
-    if (needsLibraryGrab(srcConfirmTarget) && !detail?.tmdbId) {
+    if (!detail?.tmdbId) {
       setSrcMatchFor(srcConfirmTarget);       // pick a title first
       return;
     }
-    setSrcConfirmLoading(true);
-    setSrcGrabError(null);
-    try {
-      if (needsLibraryGrab(srcConfirmTarget)) {
-        const result = await grabToLibrary({
-          downloadUrl: srcConfirmTarget.downloadUrl ?? '',
-          torrentName: srcConfirmTarget.title,
-          tmdbId: detail?.tmdbId,
-          mediaType: 'movie',
-          title: detail?.title ?? srcConfirmTarget.title,
-          year: detail?.year ?? null,
-        });
-        if (result.success) {
-          setSrcConfirmLoading(false);
-          setSrcConfirmTarget(null);
-          setShowSourcesShelf(false);
-          window.dispatchEvent(new Event('download-grabbed'));
-          onSourcesGrabbed?.();
-          return;
-        }
-        setSrcGrabError(result.error || "Couldn't add download");
-        setSrcConfirmLoading(false);
-        return;
-      }
-
-      const resp = await apiFetch('/api/radarr/movie/grab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          guid: srcConfirmTarget.guid,
-          indexer_id: srcConfirmTarget.indexerId,
-          movie_id: sourcesMovieId,
-        }),
-      });
-      if (resp.ok) {
-        setSrcConfirmLoading(false);
-        setSrcConfirmTarget(null);
-        setShowSourcesShelf(false);
-        window.dispatchEvent(new Event('download-grabbed'));
-        onSourcesGrabbed?.();
-        return;
-      }
-      const data = await resp.json().catch(() => ({}));
-      setSrcGrabError(data.error || `Failed to grab release (${resp.status})`);
-    } catch {
-      setSrcGrabError("Can't reach server");
-    }
-    setSrcConfirmLoading(false);
-  }, [srcConfirmTarget, sourcesMovieId, onSourcesGrabbed, detail]);
+    await runSrcLibraryGrab(srcConfirmTarget, detail);
+  }, [srcConfirmTarget, detail, runSrcLibraryGrab]);
 
   // Parallax removed — fit-to-viewport layout, no scrolling needed
 
@@ -1521,7 +1470,7 @@ export function ExpandedLayout(props: MovieModalViewProps) {
                 Remove from Watchlist?
               </p>
               <p style={{ fontSize: '15px', color: 'rgba(255,255,255,0.5)', margin: '0 0 20px' }}>
-                {detail?.title ?? 'This movie'} will be unmonitored in Radarr. It will not be deleted.
+                {detail?.title ?? 'This movie'} will be removed from your watchlist. It will not be deleted.
               </p>
               {removeWatchlistError && (
                 <p style={{ fontSize: '14px', color: '#f87171', margin: '0 0 12px' }}>{removeWatchlistError}</p>

@@ -5,9 +5,7 @@ Origin is decided server-side, per completed torrent, from real evidence:
 1. Luma's own origin store (data/grab_origins.json), written at grab time by
    Luma itself and keyed by info-hash / release guid / download URL:
    Sources grabs ("manual"), Genre Roulette, request adds, and backfills.
-2. Radarr/Sonarr grab history for the torrent (downloadId = info-hash), whose
-   releaseSource says how the *arr picked it: ReleasePush (something pushed a
-   chosen release), InteractiveSearch, UserInvokedSearch, Search or Rss.
+2. Luma's own grab records (tv.db and movies.db).
 3. Luma automation logs (Genre Roulette, Movie Night, Latest Feed, 4K Remux,
    Franchise Completer, Trending, Trending TV, Now Available, Anticipated),
    matched by tmdb id (or title + year) and time relative to the grab.
@@ -26,8 +24,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-
-import requests
 
 logger = logging.getLogger(__name__)
 
@@ -50,9 +46,9 @@ LABELS = {
 }
 
 # Automations that pick a release and push it right away: their log row is
-# written within minutes of the *arr grab.
+# written within minutes of the grab.
 _PUSHERS = {'genre_roulette', 'movie_night', 'latest_feed', 'upgrade_4k', 'franchise'}
-# Automations that only add a title (with search); the *arr grabs it soon after.
+# Automations that only add a title (with search); the grab follows soon after.
 _ADDERS = {'trending', 'trending_tv', 'now_available', 'anticipated'}
 _ADDER_WINDOW = 3 * 86400
 
@@ -214,113 +210,22 @@ def _automation_events() -> Dict[str, list]:
     return {'by_tmdb': by_tmdb, 'by_title': by_title}
 
 
-def _arr_get(base: str, key: str, path: str, params=None, timeout=15):
-    r = requests.get(f"{base.rstrip('/')}/api/v3/{path}", params=params or {},
-                     headers={'X-Api-Key': key}, timeout=timeout)
-    r.raise_for_status()
-    return r.json()
-
-
-_LEAN = {'includeMovie': 'false', 'includeSeries': 'false', 'includeEpisode': 'false'}
-
-
-def _arr_context(settings) -> Dict[str, Any]:
-    out: Dict[str, Any] = {'grabs': {}, 'by_guid': {}, 'movie_grabs': {}, 'ep_imports': {},
-                           'added': {}}
-    from concurrent.futures import ThreadPoolExecutor
-    jobs = {}
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        for kind, ev in (('radarr', 1), ('sonarr', 1), ('sonarr', 3)):
-            base, key = settings.get(f'{kind}.url'), settings.get(f'{kind}.api_key')
-            if base and key:
-                jobs[(kind, ev)] = ex.submit(_arr_get, base, key, 'history', {
-                    'pageSize': 300, 'sortKey': 'date', 'sortDirection': 'descending',
-                    'eventType': ev, **_LEAN})
-    fetched = {}
-    for k, f in jobs.items():
-        try:
-            fetched[k] = f.result().get('records') or []
-        except Exception as e:  # noqa: BLE001
-            logger.warning('grab_origin: %s history unavailable: %s', k[0], e)
-    for kind in ('radarr', 'sonarr'):
-        base, key = settings.get(f'{kind}.url'), settings.get(f'{kind}.api_key')
-        if not base or not key:
-            continue
-        out.setdefault('conn', {})[kind] = (base, key)
-        if (kind, 1) not in fetched:
-            continue
-        for r in fetched[(kind, 1)]:
-            data = r.get('data') or {}
-            g = {
-                'kind': kind,
-                'ts': _to_ts(r.get('date')),
-                'source': data.get('releaseSource') or '',
-                'guid': data.get('guid') or '',
-                'movie_id': r.get('movieId'),
-                'series_id': r.get('seriesId'),
-                'episode_id': r.get('episodeId'),
-                'tmdb_id': data.get('tmdbId'),
-                'download_url': data.get('downloadUrl') or '',
-            }
-            did = _norm_hash(r.get('downloadId')) or _norm_hash(data.get('torrentInfoHash'))
-            if did:
-                out['grabs'].setdefault(did, []).append(g)
-            if g['guid']:
-                out['by_guid'].setdefault(g['guid'], g)
-            if kind == 'radarr' and g['movie_id']:
-                out['movie_grabs'].setdefault(g['movie_id'], []).append((g['ts'], did))
-        if kind == 'sonarr':
-            for r in fetched.get(('sonarr', 3), []):
-                if r.get('episodeId'):
-                    out['ep_imports'].setdefault(r['episodeId'], []).append(
-                        (_to_ts(r.get('date')), _norm_hash(r.get('downloadId'))))
-    return out
-
-
-def _added_ts(arr: Dict[str, Any], kind: str, lib_id) -> Optional[float]:
-    """When a movie/series was added to Radarr/Sonarr (fetched on demand)."""
-    k = (kind, lib_id)
-    if k in arr['added']:
-        return arr['added'][k]
-    ts = None
-    conn = (arr.get('conn') or {}).get(kind)
-    if conn and lib_id:
-        try:
-            it = _arr_get(conn[0], conn[1], f"{'series' if kind == 'sonarr' else 'movie'}/{lib_id}", timeout=8)
-            ts = _to_ts((it or {}).get('added'))
-        except Exception as e:  # noqa: BLE001
-            logger.debug('grab_origin: %s %s lookup failed: %s', kind, lib_id, e)
-    arr['added'][k] = ts
-    return ts
-
-
-def _context(settings) -> Dict[str, Any]:
+def _context() -> Dict[str, Any]:
     now = time.time()
     c = _cache.get('ctx')
     if c and now - c['at'] < _CACHE_TTL:
         return c
     store = load_store()
-    by_hash, by_guid, by_url, by_tmdb = {}, {}, {}, {}
+    by_hash, by_tmdb = {}, {}
     for e in store:
         if e.get('hash'):
             by_hash.setdefault(e['hash'], e)
-        if e.get('guid'):
-            by_guid.setdefault(e['guid'], e)
-        if e.get('download_url'):
-            by_url.setdefault(e['download_url'], e)
         if e.get('tmdb_id') and not e.get('hash_only'):
             by_tmdb.setdefault(int(e['tmdb_id']), []).append(e)
-    legacy_manual = {}
-    for e in _read_json('manual_grab_log.json', []) or []:
-        if isinstance(e, dict) and e.get('tmdb_id'):
-            legacy_manual.setdefault(int(e['tmdb_id']), []).append(_to_ts(e.get('ts')))
     c = {
         'at': now,
-        'store': {'hash': by_hash, 'guid': by_guid, 'url': by_url, 'tmdb': by_tmdb},
-        'legacy_manual': legacy_manual,
+        'store': {'hash': by_hash, 'tmdb': by_tmdb},
         'auto': _automation_events(),
-        'arr': None,
-        'settings': settings,
     }
     _cache['ctx'] = c
     return c
@@ -342,17 +247,6 @@ def _pick_automation(cands: list, grab_ts: float) -> Optional[str]:
             if best is None or d < best[0]:
                 best = (d, origin)
     return best[1] if best else None
-
-
-def _is_upgrade(arr: Dict[str, Any], g: Dict[str, Any], did: str) -> bool:
-    ts = g.get('ts') or 0
-    if g['kind'] == 'radarr' and g.get('movie_id'):
-        return any(t and t < ts - 6 * 3600 and h != did
-                   for t, h in arr['movie_grabs'].get(g['movie_id'], []))
-    if g['kind'] == 'sonarr' and g.get('episode_id'):
-        return any(t and t < ts - 600 and h != did
-                   for t, h in arr['ep_imports'].get(g['episode_id'], []))
-    return False
 
 
 def _added_by(table: str, col: str, val, grab_ts: float, extra: str = '') -> bool:
@@ -416,24 +310,7 @@ def resolve_one(item: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, str]:
     if nat:
         return out(*nat)
 
-    if ctx['arr'] is None:
-        ctx['arr'] = {'grabs': {}, 'by_guid': {}, 'movie_grabs': {}, 'ep_imports': {}, 'added': {}}  # Luma reads no *arr
-    if ctx['arr'] is None:
-        a = _cache.get('arr')
-        if not a or time.time() - a['at'] > _CACHE_TTL:
-            a = {'at': time.time(), 'data': _arr_context(ctx['settings'])}
-            _cache['arr'] = a
-        ctx['arr'] = a['data']
-    arr = ctx['arr']
-    grabs = arr['grabs'].get(did) or []
-    g = grabs[0] if grabs else None
-    if g:
-        e = st['guid'].get(g['guid']) or st['url'].get(g['download_url']) or (
-            st['url'].get(g['guid'][5:]) if g['guid'].startswith('PUSH-') else None)
-        if e:
-            return out(e['origin'], 'luma-store:guid')
-
-    grab_ts = (g or {}).get('ts') or item.get('completed_timestamp') or 0
+    grab_ts = item.get('completed_timestamp') or 0
     tmdb = item.get('tmdb_id')
     try:
         tmdb = int(tmdb) if tmdb else None
@@ -451,8 +328,6 @@ def resolve_one(item: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, str]:
             else:
                 win = 30 * 60
             if grab_ts - win <= ts <= grab_ts + 15 * 60:
-                if e['origin'] == 'manual' and g and g['source'] not in ('InteractiveSearch', 'ReleasePush'):
-                    continue
                 d = abs(grab_ts - ts)
                 if best is None or d < best[0]:
                     best = (d, e['origin'])
@@ -466,36 +341,14 @@ def resolve_one(item: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, str]:
     if auto:
         return out(auto, 'automation-log')
 
-    # Legacy manual log (written by Sources grabs AND watchlist adds): only a
-    # Sources grab produces an interactive/pushed release within minutes.
-    if tmdb and g and g['source'] in ('InteractiveSearch', 'ReleasePush'):
-        if any(t and abs(grab_ts - t) <= 30 * 60 for t in ctx['legacy_manual'].get(tmdb, [])):
-            return out('manual', 'manual-log+interactive-grab')
-
-    if not g:
-        if (item.get('qb_category') or '').lower() == _app_category():
-            return out('manual', 'qbit-category')
-        return out('other', 'no-arr-grab')
-
-    src = g['source']
-    if src in ('Rss', 'Search', 'UserInvokedSearch') and _is_upgrade(arr, g, did):
-        return out('upgrade', f'{g["kind"]}:{src}+prior-file')
-    if src == 'UserInvokedSearch':
-        return out('requested', f'{g["kind"]}:UserInvokedSearch')
-    if src == 'Search':
-        lib_id = g.get('movie_id') if g['kind'] == 'radarr' else g.get('series_id')
-        added = _added_ts(arr, g['kind'], lib_id)
-        if added and 0 <= grab_ts - added <= 30 * 60:
-            return out('requested', f'{g["kind"]}:Search right after add')
-        return out('auto', f'{g["kind"]}:Search')
-    if src == 'Rss':
-        return out('auto', f'{g["kind"]}:Rss')
-    return out('other', f'{g["kind"]}:{src or "unknown"}')
+    if (item.get('qb_category') or '').lower() == _app_category():
+        return out('manual', 'qbit-category')
+    return out('other', 'no-grab-record')
 
 
-def resolve(items: List[Dict[str, Any]], settings) -> List[Dict[str, str]]:
+def resolve(items: List[Dict[str, Any]]) -> List[Dict[str, str]]:
     try:
-        ctx = _context(settings)
+        ctx = _context()
     except Exception as e:  # noqa: BLE001
         logger.warning('grab_origin: context failed: %s', e)
         return [{'origin': 'other', 'origin_label': LABELS['other'], 'origin_evidence': 'error'}

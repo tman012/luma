@@ -85,13 +85,3 @@ export function buildRatingItems(ratings: Ratings): RatingItem[] {
   // Intentionally omit TMDb vote_average — user-facing scores are IMDb-only.
   return items;
 }
-
-/** Resolve RT critic icon based on score */
-export function rtCriticIcon(score: number): string {
-  return score >= RT_FRESH_THRESHOLD ? RATING_ICONS.rtCriticFresh : RATING_ICONS.rtCriticRotten;
-}
-
-/** Resolve RT audience icon based on score */
-export function rtAudienceIcon(score: number): string {
-  return score >= RT_FRESH_THRESHOLD ? RATING_ICONS.rtAudienceGood : RATING_ICONS.rtAudienceBad;
-}

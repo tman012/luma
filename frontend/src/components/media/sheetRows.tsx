@@ -5,8 +5,6 @@ import type { CSSProperties, ReactNode } from 'react';
 import { isMinimal } from '@/minimal';
 import { tapShell } from '@/services/modalPrefetch';
 
-/** Under the 140px title block: the title block's own bottom margin (title `margin: 0 auto 24px`). */
-export const TITLE_BLOCK_H = 140;
 export const TITLE_BLOCK_MB = 24;
 
 /** Meta line: year • runtime • rating • genres. */

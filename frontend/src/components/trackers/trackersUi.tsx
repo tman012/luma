@@ -2,7 +2,7 @@
  * phone header, dialogs and the top toast (docs: settings-page-spec.md,
  * "Settings > Trackers"). Self-contained so the section drops into any
  * Settings shell. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type React from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { T } from '@/theme/tokens';
@@ -224,17 +224,6 @@ export function TopToast({ text, onDone }: { text: string; onDone: () => void })
       {text}
     </div>
   );
-}
-
-/** A transient value that clears itself after `ms` (the 4 s Test status). */
-export function useTransient<T>(ms: number): [T | null, (v: T | null) => void] {
-  const [value, setValue] = useState<T | null>(null);
-  useEffect(() => {
-    if (value === null) return;
-    const t = window.setTimeout(() => setValue(null), ms);
-    return () => window.clearTimeout(t);
-  }, [value, ms]);
-  return [value, setValue];
 }
 
 export const srOnly: React.CSSProperties = {

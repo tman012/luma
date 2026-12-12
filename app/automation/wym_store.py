@@ -49,11 +49,6 @@ GENRES: Dict[str, int] = {
     'Thriller': 53,
 }
 LANGUAGES = ('en', 'fr', 'es', 'de', 'it', 'ja', 'ko', 'zh', 'hi', 'sv', 'da', 'no', 'pt', 'ru')
-LANGUAGE_NAMES: Dict[str, str] = {
-    'en': 'English', 'fr': 'French', 'es': 'Spanish', 'de': 'German', 'it': 'Italian', 'ja': 'Japanese',
-    'ko': 'Korean', 'zh': 'Chinese', 'hi': 'Hindi', 'sv': 'Swedish', 'da': 'Danish', 'no': 'Norwegian',
-    'pt': 'Portuguese', 'ru': 'Russian',
-}
 # Prod's non-Latin title filter (:331-352) keeps an English shelf; it applies while every chosen language is
 # written in Latin script.
 LATIN_LANGUAGES = frozenset({'en', 'fr', 'es', 'de', 'it', 'sv', 'da', 'no', 'pt'})

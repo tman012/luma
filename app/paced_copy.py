@@ -1,9 +1,4 @@
-"""Paced file copy, shared by the auto-rename monitor and the library mover.
-
-Moved out of app/auto_rename.py unchanged (auto_rename re-imports the same
-names), so the library mover can use it without importing the auto-rename
-monitor and its container-only data files.
-"""
+"""Paced file copy for the library mover."""
 
 import os
 import queue

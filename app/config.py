@@ -22,18 +22,6 @@ class Config:
     QBITTORRENT_USER = os.environ.get('QBITTORRENT_USER', '')
     QBITTORRENT_PASS = os.environ.get('QBITTORRENT_PASS', '')
 
-    # Sonarr settings
-    SONARR_URL = os.environ.get('SONARR_URL', '')
-    SONARR_API_KEY = os.environ.get('SONARR_API_KEY', '')
-
-    # Radarr settings
-    RADARR_URL = os.environ.get('RADARR_URL', '')
-    RADARR_API_KEY = os.environ.get('RADARR_API_KEY', '')
-
-    # Radarr download monitoring - monitors qBittorrent category for Radarr downloads
-    RADARR_QBIT_CATEGORY = os.environ.get('RADARR_QBIT_CATEGORY', 'radarr')
-    RADARR_MONITORING_ENABLED = os.environ.get('RADARR_MONITORING_ENABLED', 'true').lower() == 'true'
-
     # Media paths - Docker environment
     IS_DOCKER = os.environ.get('IS_DOCKER', 'true').lower() == 'true'
     DOWNLOADS_ROOT = os.environ.get('DOWNLOADS_ROOT', '/downloads')

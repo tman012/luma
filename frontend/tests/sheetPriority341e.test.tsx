@@ -86,7 +86,7 @@ describe('v341f: Reviewer F1/F2/F4', () => {
       expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).toMatch(/const artInFrame = !sheetArt \|\| sheetHero\.state !== 'hold' \|\| /);
       expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).not.toMatch(/artWaitCapped/);
     }
-    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/capLeft\(BACKDROP_ART_DEADLINE_MS\)\);\n    return \(\) => window\.clearTimeout\(t\);\n  \}, \[openKey\]\);\n  return k === openKey;/);
+    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/capLeft\(BACKDROP_ART_DEADLINE_MS\)/);
   });
 });
 describe('v341g: Tester PREP B1/B2', () => {

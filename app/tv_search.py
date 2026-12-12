@@ -46,7 +46,6 @@ TICK_S = 60
 FEED_S = 15 * 60
 SLOT_BUSY = 'tv slot'
 REFRESH_S = 12 * 3600
-BACKOFF_H = (3, 6, 12, 24, 48, 96, 168)
 # v256 (PM, Sonarr-style): an aired, missing episode is searched at air, +1 h and +3 h (Settings: Air-time
 # searches; AIR_STEPS_S), then by the slow sweep (Settings: Slow sweep for missing episodes) 1, 2 and 4 days
 # after that window (SWEEP_STEPS_S), then weekly (SWEEP_WEEK_S) until it is grabbed. The sweep searches

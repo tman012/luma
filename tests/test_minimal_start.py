@@ -1,20 +1,11 @@
 """LUMA_MINIMAL=1 fresh-install build and the Start flow's Set password step."""
 
-import sys
 from unittest import mock
 
 import pytest
 
 REMOTE = {'REMOTE_ADDR': '203.0.113.9'}
 ORIGIN = {'Origin': 'http://localhost'}
-
-AUTOMATION_MODULES = [
-    'app.anticipated_watchlist', 'app.auto_rename', 'app.daily_missing', 'app.downloads_guard',
-    'app.franchise_completer', 'app.genre_roulette', 'app.latest_auto_grab', 'app.movie_collections',
-    'app.movie_night', 'app.now_available_watchlist', 'app.trending_tv_watchlist',
-    'app.trending_watchlist', 'app.upgrade_4k_auto_grab', 'app.upgrade_scheduler',
-    'app.watchlist_digital_dates',
-]
 
 DISABLED = [
     '/api/rails/what-youre-missing/dismissed', '/api/automation/features', '/api/automation/latest-auto-grab/status',
@@ -99,34 +90,6 @@ def test_core_routes_stay_on_in_minimal_mode(test_app, minimal, monkeypatch, tmp
     assert me.status_code == 200 and me.json['authenticated'] is False   # signed out is expected here
     assert c.get('/login').status_code == 200
     assert c.get('/sw.js').status_code == 200
-
-
-# -- startup -------------------------------------------------------------------
-
-@pytest.fixture
-def patched_start(test_app, monkeypatch):
-    import app.main
-    monkeypatch.setattr(app.main, '_AUTOMATIONS_DISABLED', False)
-    fakes = {name: mock.MagicMock(name=name) for name in AUTOMATION_MODULES}
-    with mock.patch.dict(sys.modules, fakes), \
-            mock.patch('app.main.init_database') as init_db, \
-            mock.patch.object(app.main.user_auth, 'init_db') as ua_init, \
-            mock.patch.object(app.main.fast_search_index, 'start') as search_start, \
-            mock.patch.object(app.main.hero_cache, 'start_scheduler') as hero_start, \
-            mock.patch('app.main.explore_cache_updater') as explore, \
-            mock.patch('app.main.tunnel_auto_start') as tunnel, \
-            mock.patch('app.library_mover.start') as mover, \
-            mock.patch('app.tv_scan.start_scheduler') as tv_rescan, \
-            mock.patch('app.home_rails.start_trakt_warm') as trakt_warm, \
-            mock.patch('app.cache_updater.start_ownership_warm') as own_warm, \
-            mock.patch('threading.Thread') as thread:
-        yield dict(init_db=init_db, ua_init=ua_init, search=search_start, hero=hero_start,
-                   explore=explore, tunnel=tunnel, thread=thread, mover=mover, tv_rescan=tv_rescan,
-                   trakt_warm=trakt_warm, own_warm=own_warm, fakes=fakes)
-
-
-def _started(fakes):
-    return [n for n, m in fakes.items() if any(c[0].startswith('start_') for c in m.mock_calls)]
 
 
 # -- Set password --------------------------------------------------------------

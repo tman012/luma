@@ -1,8 +1,7 @@
 """Authentication routes for forms-based login."""
 
 import logging
-from flask import Blueprint, request, jsonify, make_response, redirect, url_for, render_template_string, session, current_app
-from werkzeug.security import check_password_hash
+from flask import Blueprint, request, jsonify, make_response, redirect, url_for, session, current_app
 import app.user_auth as user_auth
 import app.access as access
 

@@ -108,6 +108,6 @@ def test_a_skipped_no_destination_item_says_so(monkeypatch):
             'E' * 40: {'state': 'waiting', 'status': lm.NO_WRITABLE_DEST, 'title': 'Ronin', 'name': 'Ronin.1998'}}
     monkeypatch.setattr(fm, 'load', lambda: {'jobs': jobs})
     downloads = []
-    app.main._mark_not_mapped(downloads, [], {}, set())
+    app.main._mark_not_mapped(downloads, [])
     got = {d['hash']: d['status'] for d in downloads}
     assert got == {'c' * 40: 'no_destination', 'e' * 40: 'no_writable'}     # a day old skip is gone

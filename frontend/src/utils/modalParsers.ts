@@ -387,7 +387,7 @@ export function parseTmdbTvResponse(data: Record<string, unknown>): TvShowDetail
     contentRating = (usRating.rating as string) ?? null;
   }
 
-  // Extract tvdbId from external_ids (unblocks ownership + Sonarr fetches early)
+  // Extract tvdbId from external_ids (unblocks the ownership fetch early)
   const externalIds = (data.external_ids ?? {}) as Record<string, unknown>;
   const tvdbId = typeof externalIds.tvdb_id === 'number' ? externalIds.tvdb_id : undefined;
 

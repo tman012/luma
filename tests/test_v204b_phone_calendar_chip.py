@@ -79,7 +79,7 @@ def test_compact_watchlist_buttons_and_confirm_are_prods():
 def test_native_watchlist_remove_api():
     s = (ROOT / 'frontend/src/services/watchlistApi.ts').read_text()
     i = s.index('export async function removeFromWatchlist')
-    assert "if (isMinimal())" in s[i:i + 300] and "method: 'DELETE'" in s[i:i + 400]
+    assert "${NATIVE_WATCHLIST_URL}/${tmdbId}`, { method: 'DELETE' }" in s[i:i + 300]
 
 
 def test_expanded_watchlist_pill_is_prods():

@@ -2109,13 +2109,11 @@ class TestCachePaths(unittest.TestCase):
         self.assertTrue(app_main.app.config['HERO_CACHE_DIR'])
         self.assertIsInstance(hero_cache.cache_dir, Path)
 
-    def test_explore_and_library_default_under_cache_root(self):
+    def test_library_default_under_cache_root(self):
         import tempfile
-        from app.explore_cache import ExploreCache
         from app.library_cache import LibraryCache
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {'LUMA_CACHE_DIR': tmp}):
-                self.assertEqual(ExploreCache().cache_dir, Path(tmp) / 'explore')
                 self.assertEqual(LibraryCache().cache_dir, Path(tmp) / 'library')
 
 

@@ -183,10 +183,10 @@ def test_the_item_says_no_writable_destination_at_once_and_files_once_fixed(env)
         assert j['state'] == 'waiting' and j['status'] == lm.NO_WRITABLE_DEST   # flagged on the first pass
         import app.main as main
         downloads = []
-        main._mark_not_mapped(downloads, list(env.q.torrents.values()), {}, set())
+        main._mark_not_mapped(downloads, list(env.q.torrents.values()))
         assert [d['status'] for d in downloads] == ['no_writable']
         rows_ = [{'hash': H1, 'status': 'downloading', 'state': 'downloading'}]
-        main._mark_not_mapped(rows_, [], {}, set())
+        main._mark_not_mapped(rows_, [])
         assert rows_[0]['status'] == 'no_writable'
     finally:
         ro.chmod(0o755)

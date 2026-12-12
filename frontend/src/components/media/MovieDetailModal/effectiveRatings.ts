@@ -28,8 +28,3 @@ export function useEffectiveRatingsState(ratings: Ratings | null | undefined, ti
   // Settled: no RT fill needed, or the reviews request has answered (a failure counts).
   return { ratings: merged, settled: !needRt || (!!title && !q.loading) };
 }
-
-export function useEffectiveRatings(ratings: Ratings | null | undefined, title: string | null | undefined, year: number | null | undefined,
-  inline = false): Ratings | null {
-  return useEffectiveRatingsState(ratings, title, year, inline).ratings;
-}

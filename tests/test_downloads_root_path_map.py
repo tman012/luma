@@ -91,7 +91,7 @@ def test_activity_row_says_not_mapped(env):
     env.tick(now=1000)
     downloads = [{'hash': 'f' * 40, 'status': 'downloading', 'title': 'Busy'}]
     torrents = [{'hash': H1.upper(), 'name': 'Heat.1995.mkv', 'total_size': 9, 'tracker': ''}]
-    m._mark_not_mapped(downloads, torrents, {}, set())
+    m._mark_not_mapped(downloads, torrents)
     assert downloads[0]['status'] == 'downloading'
     row = downloads[1]
     assert row['hash'] == H1 and row['status'] == 'not_mapped' and row['title'] == 'Heat'
@@ -105,5 +105,5 @@ def test_activity_existing_row_is_relabeled(env):
     _qbit_says_downloads(torrent(env, H1, 'Heat.1995.mkv'), 'Heat.1995.mkv')
     env.tick(now=1000)
     downloads = [{'hash': H1, 'status': 'importing', 'title': 'Heat'}]
-    m._mark_not_mapped(downloads, [], {}, set())
+    m._mark_not_mapped(downloads, [])
     assert downloads == [{'hash': H1, 'status': 'not_mapped', 'state': 'not_mapped', 'title': 'Heat'}]

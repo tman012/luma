@@ -1,12 +1,12 @@
 /**
- * sourcesUtils — pure utility functions for movie sources (Radarr releases).
+ * sourcesUtils — pure utility functions for movie sources.
  *
  * Extracted from SourcesPanel.tsx so that component files contain only
  * presentation logic and other modules (ExpandedLayout, useMovieSourcesData)
  * don't need to import from a React component file.
  */
 
-import { classifySourceType, SOURCE_TYPE_SEGMENT_ORDER, orderResolutions } from '@/components/media/sourcesShared';
+import { SOURCE_TYPE_SEGMENT_ORDER, orderResolutions } from '@/components/media/sourcesShared';
 import { NEUTRAL_GLASS, type ChipColor } from '@/components/media/chipGlass';
 
 // ---------------------------------------------------------------------------
@@ -33,12 +33,6 @@ export function extractResolution(qualityName: string, relTitle: string): string
   return 'Unknown';
 }
 
-/** Delegates to the shared classifier (REMUX / BLURAY / WEB-DL / Other).
- *  Kept as a thin re-export for existing callers. */
-export function getSourceType(name: string): string {
-  return classifySourceType(name);
-}
-
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -52,7 +46,6 @@ export interface ProcessedRelease {
   seeders: number;
   leechers: number;
   quality: string;
-  customFormatScore: number;
   age: number | null;
   protocol: string;
   resolution: string;
@@ -60,9 +53,7 @@ export interface ProcessedRelease {
   sizeGb: string | null;
   rejected?: boolean;
   rejectionReasons?: string[];
-  /** Where the release came from. 'arr' = Radarr (default), 'indexer' = raw indexer sweep. */
-  origin?: 'arr' | 'indexer';
-  /** Direct download link (indexer rows + all-results Arr rows). Feeds grab-to-library. */
+  /** Direct download link — feeds grab-to-library. */
   downloadUrl?: string;
   /** Torrent info hash (lowercased dedup key). May be empty. */
   infoHash?: string;
@@ -109,41 +100,6 @@ export function buildQualityGroups(releases: ProcessedRelease[]): QualitySegment
         type,
         items: sourceTypes[type]!.sort((a, b) => b.seeders - a.seeders),
       })),
-    };
-  });
-}
-
-export function processRawReleases(rawReleases: Record<string, unknown>[]): ProcessedRelease[] {
-  return rawReleases.map((r) => {
-    const relTitle = (r.title as string) ?? '';
-    const qualityName = (r.quality as string) ?? '';
-    const resolution = extractResolution(qualityName, relTitle);
-    // Classify from the Radarr quality string + title together — the quality
-    // field is authoritative (e.g. "Bluray-1080p") and the title fills gaps.
-    const sourceType = classifySourceType(`${qualityName} ${relTitle}`);
-    const size = (r.size as number) ?? 0;
-    const sizeGb = size ? (size / (1024 * 1024 * 1024)).toFixed(2) : null;
-    return {
-      guid: (r.guid as string) ?? '',
-      title: relTitle,
-      indexer: (r.indexer as string) || 'Unknown',
-      indexerId: (r.indexerId as number) ?? (r.indexer_id as number) ?? 0,
-      size,
-      seeders: (r.seeders as number) ?? 0,
-      leechers: (r.leechers as number) ?? 0,
-      quality: qualityName,
-      customFormatScore: (r.customFormatScore as number) ?? (r.custom_format_score as number) ?? 0,
-      age: (r.age as number) ?? null,
-      protocol: (r.protocol as string) ?? 'torrent',
-      resolution,
-      sourceType,
-      sizeGb,
-      rejected: (r.rejected as boolean) ?? false,
-      rejectionReasons: (r.rejection_reasons as string[]) ?? [],
-      // Passthrough for all-results merge. Default origin 'arr' for Radarr rows.
-      origin: (r.origin as 'arr' | 'indexer') ?? 'arr',
-      downloadUrl: (r.download_url as string) ?? (r.downloadUrl as string) ?? '',
-      infoHash: (r.info_hash as string) ?? (r.infoHash as string) ?? '',
     };
   });
 }

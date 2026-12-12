@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { SimpleSheet } from '@/components/layout/SimpleSheet';
 import { MOTION, SURFACE_FADE } from '@/theme/motion';
-import { type Room, type SessionData } from '@/hooks/useNotifications';
-import { useNotificationsContext } from '@/contexts/NotificationsContext';
+import { useRoomsSessions, type Room, type SessionData } from '@/contexts/RoomsSessionsContext';
 import { useInterpolatedProgress } from '@/hooks/useInterpolatedProgress';
 import { FullScreenRemote } from '@/components/rooms/FullScreenRemote';
 import { isLiveTvNoArt, liveTvDisplayTitle, LiveTvGlyph } from '@/components/rooms/liveTvArt';
@@ -384,7 +383,7 @@ export function _clearRoomsCache() { deviceCache = null; }
 export const ROOMS_WAIT_MS = 4000;
 
 export function RoomsSheet({ open, onClose }: RoomsSheetProps) {
-  const { rooms, roomsLoading, unmatchedSessions } = useNotificationsContext();
+  const { rooms, roomsLoading, unmatchedSessions } = useRoomsSessions();
   const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
   const [remoteTarget, setRemoteTarget] = useState<{ roomId: string; deviceId: string } | null>(null);
   const [deviceMap, setDeviceMap] = useState<Record<string, DeviceData[]>>(() => deviceCache?.map ?? {});

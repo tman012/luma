@@ -209,7 +209,7 @@ export function useTvDetail(
             }
             // Show modal immediately, fetch clearlogo in background
             setShow(parsed);
-            // Unblock ownership + Sonarr fetches immediately (no longer waits for seasons)
+            // Unblock ownership fetch immediately (no longer waits for seasons)
             if (parsed.tvdbId) setTvdbId(parsed.tvdbId);
             extractTrailerAndEnrich(data);
             // Fire-and-forget clearlogo fetch (no longer blocks modal render)
@@ -320,7 +320,7 @@ export function useTvDetail(
             setShowOwned(true);
             setTrailerKey(null); // No TMDb data, no trailer
 
-            // If Plex provided a tvdb_id directly, use it for ownership/Sonarr
+            // If Plex provided a tvdb_id directly, use it for ownership
             const plexTvdbId = plexData.tvdb_id as number | null;
             if (plexTvdbId) {
               setTvdbId(plexTvdbId);

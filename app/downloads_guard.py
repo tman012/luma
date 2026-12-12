@@ -682,16 +682,14 @@ def get_log() -> List[Dict[str, Any]]:
 
 def startup_seed_and_log() -> None:
     """Boot (minimal builds): seed the settings file (defaults, off), then, in the background so boot doesn't
-    wait on qBittorrent, the one-time download_monitor.json prune (dlmon_prune_v260) and the Never delete
-    log line."""
+    wait on qBittorrent, the Never delete log line."""
     from app.automation import dg_store
     cfg = dg_store.seed()
     threading.Thread(target=lambda: _boot_reads(cfg), daemon=True, name='downloads-guard-never-delete').start()
 
 
 def _boot_reads(cfg) -> None:
-    from app import dlmon_prune, storage_cleanup
-    _quiet(dlmon_prune.run_once)
+    from app import storage_cleanup
     _quiet(storage_cleanup.log_never_delete_now, cfg)
     _quiet(fill_names)                                   # v261: the seeded hash's name, read lazily from qBit
 

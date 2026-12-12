@@ -2,7 +2,7 @@
  * releaseRecommend — ranking helpers for Sources UI "Recommended" picks.
  *
  * Product UX (resolution → one Recommended per source type → See all):
- *   - pickBestInGroup / recommendationsForResolution work for EVERY resolution
+ *   - pickBestInGroup works for EVERY resolution
  *     including 4K/2160p. Tester no-4K rules apply only to bot grabs, not UX.
  *
  * standard eligibility (matchesStandard) is still used as a ranking preference for
@@ -13,8 +13,6 @@
  * Recommended row when present. UX type buckets are REMUX / BLURAY / WEB-DL /
  * Other (WEBRip and junk fold into Other).
  */
-
-import { orderSourceTypes } from '@/components/media/sourcesShared';
 
 /** Minimal release shape both movie + TV ProcessedRelease satisfy. */
 export interface ReleaseLike {
@@ -99,14 +97,6 @@ export function matchesStandard(r: ReleaseLike): boolean {
   return true;
 }
 
-function resolutionRank(resolution: string): number {
-  const r = (resolution || '').toLowerCase();
-  if (r === '2160p' || r === '4k') return 3;
-  if (r === '1080p') return 2;
-  if (r === '720p') return 1;
-  return 0;
-}
-
 /**
  * Compare two releases for a single resolution+type bucket.
  * Prefer IPT → (non-4K: standard-eligible / non-x265) → seeders.
@@ -129,15 +119,6 @@ export function compareBucketRank(a: ReleaseLike, b: ReleaseLike): number {
   return (b.seeders || 0) - (a.seeders || 0);
 }
 
-/** Compare across mixed resolutions (legacy flat-list helper). IPT > res > seeders. */
-export function compareStandardRank(a: ReleaseLike, b: ReleaseLike): number {
-  const ipt = Number(isIptRelease(b)) - Number(isIptRelease(a));
-  if (ipt !== 0) return ipt;
-  const res = resolutionRank(b.resolution) - resolutionRank(a.resolution);
-  if (res !== 0) return res;
-  return (b.seeders || 0) - (a.seeders || 0);
-}
-
 /** Best release inside an already-scoped group (same res + type). Always picks one if non-empty — including 4K. */
 export function pickBestInGroup<T extends ReleaseLike>(releases: T[]): T | null {
   let best: T | null = null;
@@ -145,53 +126,6 @@ export function pickBestInGroup<T extends ReleaseLike>(releases: T[]): T | null 
     if (!best || compareBucketRank(r, best) < 0) best = r;
   }
   return best;
-}
-
-/**
- * Legacy: best standard-eligible release across a list, or null if none qualify.
- * Prefer recommendationsForResolution for the product UX.
- */
-export function pickRecommendedStandard<T extends ReleaseLike>(releases: T[]): T | null {
-  let best: T | null = null;
-  for (const r of releases) {
-    if (!matchesStandard(r)) continue;
-    if (!best || compareStandardRank(r, best) < 0) best = r;
-  }
-  return best;
-}
-
-export interface TypeRecommendation<T extends ReleaseLike> {
-  type: string;
-  recommended: T;
-  all: T[];
-}
-
-/**
- * For a selected resolution, one Recommended pick per source type present
- * (REMUX / BLURAY / WEB-DL / Other), ordered by SOURCE_TYPE_SEGMENT_ORDER.
- * Includes 4K buckets — never skips recommending because resolution is 2160p.
- */
-export function recommendationsForResolution<T extends ReleaseLike>(
-  releases: T[],
-  resolution: string,
-): TypeRecommendation<T>[] {
-  const inRes = releases.filter((r) => r.resolution === resolution);
-  const byType = new Map<string, T[]>();
-  for (const r of inRes) {
-    const list = byType.get(r.sourceType);
-    if (list) list.push(r);
-    else byType.set(r.sourceType, [r]);
-  }
-  const types = orderSourceTypes(byType.keys());
-  const out: TypeRecommendation<T>[] = [];
-  for (const type of types) {
-    const all = [...(byType.get(type) || [])].sort(
-      (a, b) => (b.seeders || 0) - (a.seeders || 0),
-    );
-    const recommended = pickBestInGroup(all);
-    if (recommended) out.push({ type, recommended, all });
-  }
-  return out;
 }
 
 /**
@@ -210,9 +144,4 @@ export function pinRecommendedFirst<T extends ReleaseLike>(
 
 export function isSameRelease(a: ReleaseLike, b: ReleaseLike): boolean {
   return releaseKey(a) === releaseKey(b);
-}
-
-/** Badge label — standard mark only when the pick is actually standard-eligible. */
-export function recommendedBadgeLabel(r: ReleaseLike): string {
-  return matchesStandard(r) ? 'Recommended · Standard' : 'Recommended';
 }

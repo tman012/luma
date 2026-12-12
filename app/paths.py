@@ -44,7 +44,6 @@ def hero_cache_dir() -> Path:
 LEGACY_DATA_DIR = '/app/data'        # the data dir before LUMA_DATA_DIR existed
 LEGACY_DATABASE_PATH = LEGACY_DATA_DIR + '/media.db'
 _db_logged = set()
-_file_logged = set()
 _log = logging.getLogger(__name__)
 
 

@@ -5,12 +5,11 @@
  * it shows is always the real post-cleanup figure.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { SimpleSheet } from '@/components/layout/SimpleSheet';
 import { MOTION } from '@/theme/motion';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
-import { useNotificationsContext } from '@/contexts/NotificationsContext';
 import {
   fetchDownloadsStorage,
   cleanupDownloads,
@@ -19,10 +18,8 @@ import {
   type CleanupResult,
 } from '@/services/storageApi';
 
-/** Repoll cadence while the page is visible and nothing is downloading. */
-const USAGE_POLL_IDLE_MS = 60_000;
-/** Faster cadence while torrents are writing into the downloads folder. */
-const USAGE_POLL_ACTIVE_MS = 15_000;
+/** Repoll cadence while the page is visible. */
+const USAGE_POLL_MS = 60_000;
 
 type Step = 'idle' | 'confirm' | 'running' | 'done' | 'error' | 'signin';
 /** Label of the sign-in prompt for the cleanup (sentence case, no helper text). */
@@ -44,26 +41,9 @@ export function StoragePill() {
     }
   }, []);
 
-  // Piggyback on the shared download-queue poller rather than adding another.
-  const { downloads } = useNotificationsContext();
-  const hasActive = downloads.length > 0;
-  // Stable primitive dep: only changes when a torrent joins or leaves the queue.
-  const queueKey = downloads.map((d) => d.name).join('|');
-  const prevQueueRef = useRef<string[]>([]);
-
-  // A torrent leaving the queue means its last bytes just hit the downloads
-  // folder — refresh right then instead of waiting out the interval.
-  useEffect(() => {
-    const names = queueKey ? queueKey.split('|') : [];
-    const finished = prevQueueRef.current.some((n) => !names.includes(n));
-    prevQueueRef.current = names;
-    if (finished) void refresh();
-  }, [queueKey, refresh]);
-
   // Poll while visible, pause while hidden, and refresh the moment the tab or
   // kiosk comes back — otherwise an app left open overnight shows yesterday's
-  // free space after downloads have landed. Space drains *during* a download
-  // (qBittorrent writes as it goes), so an active queue polls faster.
+  // free space after downloads have landed.
   useEffect(() => {
     void refresh();
 
@@ -71,7 +51,7 @@ export function StoragePill() {
       if (typeof document !== 'undefined' && document.hidden) return;
       void refresh();
     };
-    const timer = setInterval(tick, hasActive ? USAGE_POLL_ACTIVE_MS : USAGE_POLL_IDLE_MS);
+    const timer = setInterval(tick, USAGE_POLL_MS);
 
     const onVisible = () => {
       if (typeof document !== 'undefined' && !document.hidden) void refresh();
@@ -84,7 +64,7 @@ export function StoragePill() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [refresh, hasActive]);
+  }, [refresh]);
 
   const label = usage?.available ? `${formatBytes(usage.freeBytes)} free` : 'Storage';
 

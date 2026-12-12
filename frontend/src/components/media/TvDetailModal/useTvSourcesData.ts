@@ -6,7 +6,6 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { downloadRelease } from '@/services/sonarrApi';
 import { fetchAllResults, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';
 import { classifySourceType } from '@/components/media/sourcesShared';
 import type { SourcesTarget } from './types';
@@ -26,8 +25,6 @@ export interface TvProcessedRelease {
   sizeGb: string | null;
   rejected?: boolean;
   rejectionReasons?: string[];
-  /** Where the release came from. 'arr' = Sonarr (default), 'indexer' = raw indexer sweep. */
-  origin?: 'arr' | 'indexer';
   /** Direct download link (indexer rows). Feeds grab-to-library. */
   downloadUrl?: string;
   /** Torrent info hash (lowercased dedup key). May be empty. */
@@ -96,7 +93,6 @@ function indexerToProcessed(r: AllResultsRelease): TvProcessedRelease {
     sizeGb,
     rejected: r.rejected,
     rejectionReasons: r.rejectionReasons,
-    origin: 'indexer',
     downloadUrl: r.downloadUrl,
     infoHash: r.infoHash,
     protocol: r.protocol,
@@ -158,8 +154,8 @@ interface UseTvSourcesDataOptions {
   /** Show first-air year. Not sent to the indexer sweep (see below). */
   year?: number | null;
   /**
-   * Optional plain-text query used ONLY for the ungated indexer / Prowlarr
-   * sweep. Sonarr search + grab/rename identity keep using title + tmdbId.
+   * Optional plain-text query used ONLY for the tracker search. The
+   * grab/rename identity keeps using title + tmdbId.
    */
   indexerQuery?: string | null;
 }
@@ -168,7 +164,6 @@ interface UseTvSourcesDataResult {
   loading: boolean;
   error: boolean;
   releases: TvProcessedRelease[];
-  handleGrab: (guid: string, indexerId: number) => Promise<boolean>;
   /** Trackers that were not searched or failed (sign-in, limits). */
   trackers: TrackerStatus[];
   /** Search again, skipping the server's caches. */
@@ -257,20 +252,5 @@ export function useTvSourcesData({
     };
   }, [tmdbId, target, title, year, indexerQuery, attempt]);
 
-  const handleGrab = async (
-    guid: string,
-    indexerId: number,
-  ): Promise<boolean> => {
-    try {
-      const result = await downloadRelease(guid, indexerId, {
-        season: target.type === 'season' ? target.season : undefined,
-        tmdbId,
-      });
-      return result.success;
-    } catch {
-      return false;
-    }
-  };
-
-  return { loading, error, releases, handleGrab, trackers, retry };
+  return { loading, error, releases, trackers, retry };
 }

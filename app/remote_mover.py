@@ -49,7 +49,6 @@ ENV_TIMEOUT = 'LUMA_REMOTE_MOVER_TIMEOUT_S'
 
 # Ops FINAL: in-container socket (host ~/luma-mover bind-mounted → /run/luma-mover).
 DEFAULT_SOCK = '/run/luma-mover/mover.sock'
-DEFAULT_SOCK_CANDIDATES = (DEFAULT_SOCK,)
 DEFAULT_DOWNLOADS = '/scratch/downloads'
 DEFAULT_MEDIA = '/media'
 DEFAULT_TIMEOUT_S = 3600

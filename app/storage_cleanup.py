@@ -51,8 +51,6 @@ MAX_TARGET_BYTES = 2 * 1024 ** 4  # 2 TiB
 QBIT_UNREADABLE = "Can't reach qBittorrent, so nothing was deleted"
 PLEX_UNREADABLE = "Can't reach Plex, so nothing was deleted"
 BUSY_RUN = 'A cleanup is already running'
-DELETE_FAILED = "qBittorrent didn't delete them"
-
 _INFO_TIMEOUT = 90
 _run_lock = threading.Lock()
 

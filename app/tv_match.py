@@ -500,9 +500,6 @@ def decide(rows: List[Dict[str, Any]], q: Dict[str, Any], hints: Optional[Hints]
     return 'likely', 'same title'
 
 
-SAME_NAME = ('same title', 'same title and year', 'not first in TMDB order', 'files fit another show')
-
-
 def backed(rows, hints, details, tid) -> bool:
     """Review may pre-check pick *tid* only when its title is exact or the files back it: they fit it
     and no other top result, and its seasons end where the files do (a few episodes of season 1 fit

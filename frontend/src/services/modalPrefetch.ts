@@ -498,17 +498,6 @@ export function watchSheet(onClosed: () => void): () => void {
   return () => { if (done) return; done = true; obs.disconnect(); window.clearTimeout(t); };
 }
 
-/** MOTION.md §1.3: the tap waits at most this long for warm details, then opens with the seed shell. */
-export const OPEN_BUDGET_MS = 150;
-/** How long a tap waits for warm details before it opens the sheet anyway (on the seeded hero). With the
- *  mount and one primed frame this keeps tap-to-motion under OPEN_BUDGET_MS, also at 4x CPU (captap.py). */
-export const OPEN_WAIT_MS = 0;   // one macrotask: details already warm (prefetched on hover/press) still win
-/** How long a mounted sheet may still hold for its details: none after a tap (it already waited OPEN_WAIT_MS);
- *  OPEN_BUDGET_MS for a sheet opened any other way. */
-export function budgetLeft(): number {
-  if (tapAt && now() - tapAt < 5000) return 0;
-  return OPEN_BUDGET_MS;
-}
 /** Fired by SheetFrame on the frame the phone sheet starts moving. */
 export const SHEET_MOVING_EVENT = 'luma:sheet-moving';
 /** Press feedback (Designer 10:16 PM): a .luma-pressable (Home card, search row) scales to 0.98 on pointerdown,

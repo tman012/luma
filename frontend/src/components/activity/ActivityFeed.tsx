@@ -41,7 +41,7 @@ interface ActiveDownload {
   mediaType: 'movie' | 'tv';
   progress: number;      // 0..1
   eta: string | null;
-  status: string;        // 'downloading' | 'stalled' | 'copying' | 'importing'
+  status: string;        // 'downloading' | 'stalled' | 'importing'
   tracker: string | null;
   name: string;
   hash: string;          // qBittorrent info-hash (for remove / delete+files)
@@ -238,8 +238,6 @@ function originChipStyle(badge: string): React.CSSProperties | undefined {
 
 /** The last answers (this session): a reopened sheet renders them on frame 0, then refreshes quietly. */
 let feedCache: { entries: ActivityEntry[]; active: ActiveDownload[]; activeLoaded: boolean; historyLoaded: boolean } = { entries: [], active: [], activeLoaded: false, historyLoaded: false };
-export function _clearActivityCache() { feedCache = { entries: [], active: [], activeLoaded: false, historyLoaded: false }; }
-
 export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: boolean; onOpen?: () => void;
   /** In a sheet: the first load (history and the active list) settles in one ContentReveal. */
   reveal?: { id: string; landMs: number } }) {
@@ -362,7 +360,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
             speed: (d.speed as number) ?? 0,
             posterPath: (d.poster_path as string) ?? null,
           }));
-          // When an item leaves the active list (finished copying/importing),
+          // When an item leaves the active list (finished importing),
           // refresh the completed-history so it shows up immediately, no gap.
           const newKeys = list.map((d) => d.name || d.title);
           if (prevActiveKeysRef.current.some((k) => !newKeys.includes(k))) {
@@ -439,13 +437,11 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
           const c = dl.tracker ? getBadgeColor(dl.tracker) : null;
           const pct = Math.round(dl.progress * 100);
           const stalled = dl.status === 'stalled';
-          const copying = dl.status === 'copying';
           const importing = dl.status === 'importing';
-          const accent = copying || importing ? '#4ade80' : stalled ? '#fbbf24' : '#60a5fa';
-          const barColor = copying || importing ? '#22c55e' : stalled ? '#f59e0b' : '#3b82f6';
+          const accent = importing ? '#4ade80' : stalled ? '#fbbf24' : '#60a5fa';
+          const barColor = importing ? '#22c55e' : stalled ? '#f59e0b' : '#3b82f6';
           const statusLabel = importing
             ? 'Processing…'
-            : copying ? `Copying to library… ${pct}%`
             : stalled ? 'Stalled'
             : dl.eta ? `${dl.eta} left` : 'Downloading…';
           const speedStr = dl.status === 'downloading' && dl.speed > 0 ? fmtSpeed(dl.speed) : null;
@@ -526,7 +522,7 @@ export function ActivityFeed({ embedded = false, onOpen, reveal }: { embedded?: 
                   }} />
               </div>
               <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-white/35">
-                <span className="min-w-0 truncate" style={{ color: copying || importing || stalled ? accent : undefined }}>
+                <span className="min-w-0 truncate" style={{ color: importing || stalled ? accent : undefined }}>
                   {statusLabel}{speedStr ? ` · ↓ ${speedStr}` : ''}
                 </span>
                 <span className="shrink-0 tabular-nums">{fmtGb(dl.sizeTotal - dl.sizeRemaining)} / {fmtGb(dl.sizeTotal)}</span>

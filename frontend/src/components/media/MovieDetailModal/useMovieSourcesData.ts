@@ -1,34 +1,17 @@
-import { apiFetch } from '../../../apiClient';
 /**
  * useMovieSourcesData — the ONE implementation of "search sources for a movie".
  *
  * Used by SourcesPanel (compact + expanded views) and by the ExpandedLayout
- * sources shelf. ExpandedLayout previously carried its own inline copy of this
- * logic that had drifted: it awaited the two legs sequentially, and it treated
- * a single failed leg as a total failure, so a Radarr hiccup blanked out
- * indexer rows that had come back fine.
- *
- * ALL results are fetched up front: the Radarr releases AND the ungated indexer
- * sweep (via allSourcesApi) are merged with the shared mergeReleases() dedup
- * (Arr wins on collision), and rejected rows are KEPT. The panel decides
- * client-side whether to hide rejected rows — toggling that does NOT re-search.
- *
- * The two fetches run CONCURRENTLY and fail INDEPENDENTLY. A tracker outage or a
- * slow indexer sweep must never blank out Radarr rows that already came back
- * (and vice versa) — `error` is only set when both sides fail.
- *
- * Both legs are bounded by a client-side timeout. Without one a stalled search
- * is an indefinite spinner: the Radarr endpoint alone can sit for its full 120s
- * server-side budget, which reads as "broken" rather than "slow".
+ * sources shelf. Every release comes from the owner's trackers (allSourcesApi);
+ * the search is bounded by a client-side timeout, so a stalled tracker never
+ * reads as an endless spinner.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { processRawReleases, extractResolution, type ProcessedRelease } from './sourcesUtils';
+import { extractResolution, type ProcessedRelease } from './sourcesUtils';
 import { classifySourceType } from '@/components/media/sourcesShared';
-import { fetchAllResults, mergeReleases, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';
+import { fetchAllResults, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';
 
-/** Radarr's interactive search gets 120s server-side; allow slack past that. */
-const ARR_TIMEOUT_MS = 130_000;
 /** The all-results indexer sweep gets 60s server-side. */
 const INDEXER_TIMEOUT_MS = 75_000;
 /** How long a search may run before we tell the user it is unusually slow. */
@@ -39,9 +22,8 @@ interface UseMovieSourcesDataOptions {
   title: string;
   year: number | null;
   /**
-   * Optional plain-text query used ONLY for the ungated indexer / Prowlarr
-   * sweep (fetchAllResults). Does not change Arr interactive search or the
-   * grab/rename identity — those keep using title + tmdbId.
+   * Optional plain-text query used ONLY for the tracker search. The
+   * grab/rename identity keeps using title + tmdbId.
    */
   indexerQuery?: string | null;
   /**
@@ -60,7 +42,6 @@ interface UseMovieSourcesDataResult {
   /** Still loading, and past SLOW_AFTER_MS — the UI should say so. */
   slow: boolean;
   releases: ProcessedRelease[];
-  movieId: number;
   /** Trackers that were not searched or failed (sign-in, limits). */
   trackers: TrackerStatus[];
   /** Search again, skipping the server's caches. */
@@ -69,9 +50,8 @@ interface UseMovieSourcesDataResult {
 
 interface SourcesResult {
   releases: ProcessedRelease[];
-  movieId: number;
   trackers: TrackerStatus[];
-  /** Both legs failed — there is nothing to show. */
+  /** The search failed — there is nothing to show. */
   failed: boolean;
   timedOut: boolean;
 }
@@ -90,7 +70,6 @@ function indexerToProcessed(r: AllResultsRelease): ProcessedRelease {
     seeders: r.seeders,
     leechers: r.leechers,
     quality: r.quality,
-    customFormatScore: 0,
     age: null,
     protocol: r.protocol,
     resolution,
@@ -98,7 +77,6 @@ function indexerToProcessed(r: AllResultsRelease): ProcessedRelease {
     sizeGb,
     rejected: r.rejected,
     rejectionReasons: r.rejectionReasons,
-    origin: 'indexer',
     downloadUrl: r.downloadUrl,
     infoHash: r.infoHash,
     trackerType: r.trackerType,
@@ -129,80 +107,31 @@ async function loadSources(
   indexerQuery?: string | null,
   refresh = false,
 ): Promise<SourcesResult> {
-  const arrClock = deadline(ARR_TIMEOUT_MS);
-  const indexerClock = deadline(INDEXER_TIMEOUT_MS);
+  const clock = deadline(INDEXER_TIMEOUT_MS);
   // Plain-text override replaces only the indexer query string. When overriding,
   // omit year — matched metadata year (often wrong for sports PPVs / fuzzy
   // TMDb hits) turns "aew forbidden door" into "… 2021" and zeroes IPT Sports.
   const indexerTitle = (indexerQuery || '').trim() || title;
   const indexerYear = (indexerQuery || '').trim() ? null : year;
   let trackers: TrackerStatus[] = [];
-
-  /** Radarr interactive search. Throws when the call fails or times out. */
-  async function fetchArr(): Promise<{ releases: ProcessedRelease[]; movieId: number }> {
-    const params = new URLSearchParams();
-    if (tmdbId) params.set('tmdb_id', String(tmdbId));
-    params.set('title', title);
-    if (year) params.set('year', String(year));
-    try {
-      const resp = await apiFetch(
-        `/api/radarr/movie/releases?${params.toString()}`,
-        { signal: arrClock.signal },
-      );
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = (await resp.json()) as Record<string, unknown>;
-      return {
-        releases: processRawReleases((data.releases ?? []) as Record<string, unknown>[]),
-        movieId: (data.movie_id as number) ?? 0,
-      };
-    } finally {
-      arrClock.clear();
-    }
+  try {
+    const rows = await fetchAllResults(indexerTitle, 'movie', indexerYear, tmdbId, clock.signal, refresh,
+      (t) => { trackers = t; });
+    return { releases: rows.map(indexerToProcessed), trackers, failed: false, timedOut: false };
+  } catch {
+    return { releases: [], trackers, failed: true, timedOut: clock.expired };
+  } finally {
+    clock.clear();
   }
-
-  // Both legs in flight at once — the indexer sweep is the slow one and
-  // there's no reason to make Radarr wait behind it.
-  const [arrOutcome, indexerOutcome] = await Promise.allSettled([
-    fetchArr(),
-    fetchAllResults(indexerTitle, 'movie', indexerYear, tmdbId, indexerClock.signal, refresh,
-      (t) => { trackers = t; })
-      .finally(() => indexerClock.clear()),
-  ]);
-
-  const arr = arrOutcome.status === 'fulfilled' ? arrOutcome.value : null;
-  const indexerReleases =
-    indexerOutcome.status === 'fulfilled'
-      ? indexerOutcome.value.map(indexerToProcessed)
-      : [];
-
-  return {
-    // Merge whatever came back (Arr wins on collision). Rejected rows are
-    // kept — the panel decides client-side whether to show them.
-    releases: mergeReleases(arr?.releases ?? [], indexerReleases) as ProcessedRelease[],
-    movieId: arr?.movieId ?? 0,
-    trackers,
-    // Only a total failure is an error. One leg down still renders rows; zero
-    // rows from two healthy legs is "no sources", which the panel handles.
-    failed: arrOutcome.status === 'rejected' && indexerOutcome.status === 'rejected',
-    timedOut:
-      (arrOutcome.status === 'rejected' && arrClock.expired) ||
-      (indexerOutcome.status === 'rejected' && indexerClock.expired),
-  };
 }
 
 /**
  * In-flight searches, keyed by the movie being searched.
  *
  * Closing and reopening the sources shelf remounts this hook. Without
- * coalescing that fires a SECOND Radarr interactive search while the first is
- * still running, and Radarr re-queries every indexer on each call — so the
- * duplicate doubles tracker load and can push the original past its own
- * timeout. That is exactly what happened during a library-copy stall: two
- * searches for the same movie, one returning at 90s and the other timing out.
- *
- * Deliberately NOT tied to a consumer's AbortSignal. Aborting the fetch does
- * not stop Radarr's search server-side, so cancelling on unmount buys nothing
- * and would break the shared request for anyone still waiting on it.
+ * coalescing that starts a SECOND tracker search while the first is still
+ * running. Deliberately NOT tied to a consumer's AbortSignal: aborting on
+ * unmount would break the shared request for anyone still waiting on it.
  */
 const inFlight = new Map<string, Promise<SourcesResult>>();
 
@@ -247,7 +176,6 @@ export function useMovieSourcesData({
   const [timedOut, setTimedOut] = useState(false);
   const [slow, setSlow] = useState(false);
   const [releases, setReleases] = useState<ProcessedRelease[]>([]);
-  const [movieId, setMovieId] = useState(0);
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const [trackers, setTrackers] = useState<TrackerStatus[]>([]);
   // Bumped by Retry: a new search that skips the server's caches.
@@ -292,7 +220,6 @@ export function useMovieSourcesData({
       .then((result) => {
         if (cancelled) return;
         setReleases(result.releases);
-        setMovieId(result.movieId);
         setTrackers(result.trackers);
         setError(result.failed);
         setTimedOut(result.timedOut);
@@ -311,5 +238,5 @@ export function useMovieSourcesData({
     };
   }, [key, tmdbId, title, year, indexerQuery, attempt]);
 
-  return { loading, error, timedOut, slow: loading && slow, releases, movieId, trackers, retry };
+  return { loading, error, timedOut, slow: loading && slow, releases, trackers, retry };
 }

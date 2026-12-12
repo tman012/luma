@@ -30,8 +30,6 @@ from app import paths as _paths
 logger = logging.getLogger(__name__)
 
 DB_NAME = 'tv.db'
-SEARCH_LOG_KEEP_S = 30 * 86400
-PURPOSES = ('feed', 'episode', 'season', 'backlog', 'manual')
 SECTIONS = ('tv', 'movies')
 
 _cfg: Dict[str, Any] = {}

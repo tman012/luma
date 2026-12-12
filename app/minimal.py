@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import re
 
-_TRUE = ('1', 'true', 'yes', 'on')
-
 # Pages and API paths that stay on in minimal mode.
 ALLOWED_PATHS = frozenset({
     '/', '/start', '/login', '/logout', '/unlock', '/health',

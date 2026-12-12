@@ -1,6 +1,5 @@
 """/api/downloads/add hands grabs to the library mover with Luma's qBittorrent tag."""
 
-import sys
 import time
 import types
 
@@ -28,7 +27,7 @@ class Resp:
 
 @pytest.fixture
 def env(test_app, monkeypatch, tmp_path):
-    added, torrents, tracked, renamed = [], [], [], []
+    added, torrents, tracked = [], [], []
 
     class Session:
         def post(self, url, data=None, files=None, timeout=None, **kw):
@@ -47,14 +46,11 @@ def env(test_app, monkeypatch, tmp_path):
     monkeypatch.setattr(app.main, '_record_origin', lambda *a, **k: None)
     from app import library_mover
     monkeypatch.setattr(library_mover, 'track', lambda h, d, n=None: tracked.append((h, d, n)))
-    fake = types.ModuleType('app.auto_rename')
-    fake.auto_renamer = types.SimpleNamespace(track_download=lambda h, d: renamed.append((h, d)))
-    monkeypatch.setitem(sys.modules, 'app.auto_rename', fake)
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
     monkeypatch.setattr(start_flow, '_load_state', lambda: {})
-    return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, renamed=renamed, app=test_app)
+    return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, app=test_app)
 
 
 def _grab(c):
@@ -69,7 +65,6 @@ def test_minimal_grab_is_tagged_and_goes_to_the_library_mover(env, monkeypatch):
     assert r.status_code == 200, r.get_json()
     assert env.added[0]['tags'] == 'luma-movies' and env.added[0]['category'] == 'luma-movies'
     assert env.tracked == [(H, TMDB, 'Heat.1995.1080p.BluRay')]
-    assert env.renamed == []
 
 
 def test_minimal_regrab_of_an_existing_torrent_is_tracked_not_retagged(env, monkeypatch):
@@ -79,6 +74,6 @@ def test_minimal_regrab_of_an_existing_torrent_is_tracked_not_retagged(env, monk
     env.torrents.append({'hash': H, 'added_on': 1})
     r = _grab(_client(env.app))
     assert r.status_code == 200 and r.get_json()['message'] == 'Already downloading'
-    assert env.added == [] and env.tracked and env.renamed == []
+    assert env.added == [] and env.tracked
 
 

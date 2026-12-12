@@ -34,21 +34,6 @@ def _fetch_all_states(ha_url: str, access_token: str, timeout: int = 10) -> list
         return []
 
 
-# Domains the smart-home panel is allowed to show. Anything outside this list
-# is noise (sun, persistent_notification, weather sensors, etc.) and would
-# clutter the UI without being controllable in a meaningful way.
-CONTROLLABLE_DOMAINS = {
-    "light",
-    "fan",
-    "cover",
-    "climate",
-    "scene",
-    "script",
-    "input_boolean",
-    "lock",
-}
-
-
 def call_service(
     ha_url: str,
     access_token: str,

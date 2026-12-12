@@ -13,31 +13,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-AUTOMATION_MODULES = [
-    'app.anticipated_watchlist', 'app.auto_rename', 'app.daily_missing', 'app.downloads_guard',
-    'app.franchise_completer', 'app.genre_roulette', 'app.latest_auto_grab', 'app.movie_collections',
-    'app.movie_night', 'app.now_available_watchlist', 'app.trending_tv_watchlist',
-    'app.trending_watchlist', 'app.upgrade_4k_auto_grab', 'app.upgrade_scheduler',
-    'app.watchlist_digital_dates', 'app.push_service',
-]
-
-
-@pytest.fixture
-def patched(test_app, monkeypatch):
-    """start_services with every side effect replaced by mocks (no real threads)."""
-    import app.main
-    monkeypatch.setattr(app.main, '_AUTOMATIONS_DISABLED', False)
-    fakes = {name: mock.MagicMock(name=name) for name in AUTOMATION_MODULES}
-    with mock.patch.dict(sys.modules, fakes), \
-            mock.patch('app.main.init_database') as init_db, \
-            mock.patch.object(app.main.user_auth, 'init_db') as ua_init, \
-            mock.patch.object(app.main.fast_search_index, 'start') as search_start, \
-            mock.patch('app.main.explore_cache_updater') as explore, \
-            mock.patch('threading.Thread') as thread:
-        starters = {n: m for n, m in fakes.items() if n != 'app.push_service'}
-        yield init_db, ua_init, thread, {'search': search_start, 'explore': explore}, starters
-
-
 JOBS = {'app.library_mover': 'start', 'app.movie_import': 'start', 'app.import_reconciler': 'start',
         'app.tv_downloads': 'start', 'app.tv_search': 'start', 'app.movie_scanner': 'start',
         'app.automation.gr_scheduler': 'start', 'app.automation.antic': 'start', 'app.automation.ttv': 'start',

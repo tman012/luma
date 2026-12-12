@@ -4,7 +4,6 @@
  * --color-accent token from index.css). Plex sign-in keeps Plex amber.
  */
 export const LUMA_BLUE = '#3b82f6';
-export const LUMA_BLUE_HOVER = '#60a5fa';
 export const PLEX_AMBER = '#e5a00d';
 
 export const primaryButtonColors = { background: LUMA_BLUE, color: '#fff' } as const;

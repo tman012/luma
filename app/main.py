@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import List, Dict, Optional, Any
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from flask import Flask, request, jsonify, send_from_directory, send_file, redirect, g, make_response, Response
+from flask import Flask, request, jsonify, send_from_directory, redirect, g, make_response, Response
 from dotenv import load_dotenv
 import requests
 
@@ -31,7 +31,6 @@ from app import access as _access
 first_run.export_settings_to_env()
 _INSTALL_SECRETS = first_run.load_or_create_secrets()
 
-# Import explore cache
 if __name__ == '__main__':
     # Fail fast (exit 1) before the cache modules below touch the disk, if
     # LUMA_DATA_DIR / LUMA_CACHE_DIR / HERO_CACHE_DIR or a database in them is
@@ -39,14 +38,12 @@ if __name__ == '__main__':
     # Under gunicorn the same check runs from gunicorn.conf.py on_starting.
     from app.paths import ensure_writable_or_exit
     ensure_writable_or_exit()
-from app.explore_cache import explore_cache
 from app.fast_search import fast_search_index
 from app import search_correct
 
 
 # Import library cache
 from app.library_cache import library_cache
-from app.cache_updater import initialize_caches, update_continue_watching_cache, update_library_browse_cache, update_recent_items_cache, update_recent_tv_episodes_cache, update_library_stats_cache, collapse_recent_tv_episodes
 
 # Import RT scraper
 from app.rt_scraper import rt_scraper
@@ -59,7 +56,7 @@ from app.plex_service import plex_service
 from app.imdb_ratings import enrich_imdb_ratings
 
 # Import settings manager
-from app.settings_manager import SettingsManager, SECRET_MASK
+from app.settings_manager import SettingsManager
 import app.user_auth as user_auth
 
 # Import indexer API
@@ -76,7 +73,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-from app.err_text import SECRET_QS as _SECRET_QS, SECRET_AUTH as _SECRET_AUTH, redact as _redact_secrets  # noqa: E402
+from app.err_text import redact as _redact_secrets  # noqa: E402
 
 
 _PUBLIC_ERROR = 'Something went wrong'
@@ -371,52 +368,6 @@ def get_plex_for_request():
     return plex_service
 
 
-def get_radarr_for_request():
-    """Resolve the correct RadarrAPI for the current request.
-
-    Returns the user's personal RadarrAPI if they have one configured,
-    otherwise falls back to constructing one from global settings.
-    Returns None if neither user nor global config exists.
-    """
-    from app.radarr_api import RadarrAPI
-    from app.radarr_service_registry import get_user_radarr
-    user = _get_current_user()
-    if user:
-        user_settings = user_auth.get_user_settings(user['id']) or {}
-        radarr_url = user_settings.get('radarr_url')
-        radarr_api_key = user_settings.get('radarr_api_key')
-        if radarr_url and radarr_api_key:
-            return get_user_radarr(user['id'], radarr_url, radarr_api_key)
-    # Fallback to global settings
-    url = settings.get('radarr.url')
-    api_key = settings.get('radarr.api_key')
-    if url and api_key:
-        return RadarrAPI(url, api_key)
-    return None
-
-
-def get_sonarr_for_request():
-    """Resolve the correct SonarrAPI for the current request.
-
-    Returns the user's personal SonarrAPI if they have one configured,
-    otherwise falls back to the global sonarr singleton.
-    Returns None if neither user nor global config exists.
-    """
-    from app.sonarr_api import sonarr as global_sonarr
-    from app.sonarr_service_registry import get_user_sonarr
-    user = _get_current_user()
-    if user:
-        user_settings = user_auth.get_user_settings(user['id']) or {}
-        sonarr_url = user_settings.get('sonarr_url')
-        sonarr_api_key = user_settings.get('sonarr_api_key')
-        if sonarr_url and sonarr_api_key:
-            return get_user_sonarr(user['id'], sonarr_url, sonarr_api_key)
-    # Fallback to global singleton
-    if global_sonarr.enabled:
-        return global_sonarr
-    return None
-
-
 def set_auth_cookie(resp, token, max_age=60 * 60 * 24 * 30):
     """Issue the session cookie: httponly, secure per scheme, scoped to the URL base."""
     resp.set_cookie(AUTH_COOKIE, token, max_age=max_age, httponly=True, samesite='Lax',
@@ -576,9 +527,6 @@ class Config:
     QBITTORRENT_USER = os.environ.get('QBITTORRENT_USER', '')
     QBITTORRENT_PASS = os.environ.get('QBITTORRENT_PASS', '')
 
-    # Radarr settings
-    RADARR_URL = os.environ.get('RADARR_URL', '')
-    RADARR_API_KEY = os.environ.get('RADARR_API_KEY', '')
 
 
 # No env TMDB key: only a key saved in Settings > Connectors counts (settings.get gates it),
@@ -702,28 +650,6 @@ plex_service.update_config(
     settings.get('plex.url', ''),
     settings.get('plex.token', ''),
 )
-
-# Ownership cache - stores ownership check results to avoid slow network DB queries
-# Cache entries expire after 5 minutes
-_ownership_cache = {}
-_ownership_cache_ttl = 300  # 5 minutes
-
-def get_ownership_cache_key(title, year, tmdb_id=None, imdb_id=None):
-    """Generate a cache key for ownership checks."""
-    return f"{title.lower().strip()}|{year}|{tmdb_id}|{imdb_id}"
-
-def get_cached_ownership(title, year, tmdb_id=None, imdb_id=None):
-    """Get cached ownership data if available and not expired."""
-    key = get_ownership_cache_key(title, year, tmdb_id, imdb_id)
-    if key in _ownership_cache:
-        cached_time, data = _ownership_cache[key]
-        if time.time() - cached_time < _ownership_cache_ttl:
-            return data
-        else:
-            # Expired, remove from cache
-            del _ownership_cache[key]
-    return None
-
 
 # ---------------------------------------------------------------------------
 # Hero popularity enrichment cache
@@ -1294,24 +1220,6 @@ class TMDBClient:
             logger.error(f"TMDB TV details error: {_redact_secrets(e)}")
             return None
 
-    def get_popular(self, page: int = 1) -> List[Dict]:
-        """Get popular movies from TMDB."""
-        if not self.api_key:
-            return []
-
-        try:
-            response = requests.get(
-                f"{self.BASE_URL}/movie/popular",
-                params={'api_key': self.api_key, 'page': page},
-                timeout=10
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data.get('results', [])
-        except Exception as e:
-            logger.error(f"TMDB popular error: {_redact_secrets(e)}")
-            return []
-
     def get_trending(self, media_type: str = 'movie', time_window: str = 'week') -> List[Dict]:
         """Get trending content from TMDB."""
         if not self.api_key:
@@ -1525,33 +1433,12 @@ def spa_settings_route(section):
     return _serve_spa()
 
 
-# The pre-React Jinja pages were removed; keep their old URLs working for
-# bookmarks by sending them to the SPA equivalent.
-_LEGACY_PAGE_REDIRECTS = {
-    '/activity': '/',
-    '/browse_libraries': '/browse',
-    '/browse_media': '/browse',
-    '/legacy/explore': '/explore',
-}
-
-
-_radarr_wl_cache: Dict[str, tuple] = {}  # key → (timestamp, data)
-_RADARR_WL_TTL = 120  # 2 minutes
-
-
-_sonarr_wl_cache: Dict[str, tuple] = {}  # key → (timestamp, data)
-_SONARR_WL_TTL = 120  # 2 minutes
-
-
 @app.route('/api/sources/config')
 def get_sources_config():
-    """Return the effective movie sources provider for the frontend."""
+    """What Sources needs: a tracker to search and a download client."""
     try:
-        radarr_configured = bool(settings.get('radarr.api_key'))
         from app import tracker_sources as _tsrc
         return jsonify({
-            'movie_provider': 'radarr',
-            'radarr_configured': radarr_configured,
             # Trackers (Settings > Trackers) or a Prowlarr/Torznab connection.
             'indexer_configured': _tsrc.indexer_available(settings),
             # Raw tracker rows are added through qBittorrent: without it the
@@ -1560,7 +1447,7 @@ def get_sources_config():
         })
     except Exception as e:
         logger.error(f"Error getting sources config: {e}")
-        return jsonify({'movie_provider': 'radarr', 'radarr_configured': False})
+        return jsonify({})
 
 
 def _indexer_viewer_denied():
@@ -1606,13 +1493,6 @@ def _tracker_member_denied():
 
 import hashlib as _hashlib_links
 import threading as _threading_links
-
-_SECRET_QUERY_KEYS = frozenset({
-    'passkey', 'apikey', 'api_key', 'api-key', 'key', 'token', 'authkey', 'auth',
-    'torrent_pass', 'rsskey', 'rss_key', 'pass', 'password', 'secret', 'sid', 'uid', 'hash_key',
-})
-_SECRETISH_SEGMENT = re.compile(r'^[A-Za-z0-9]{24,}$')
-
 
 # Opaque links for indexer (Prowlarr/Torznab) download URLs that carry a key.
 # The real URL stays here; /api/downloads/add swaps it back server-side.
@@ -1947,19 +1827,7 @@ def tmdb_match_search():
         return jsonify({'error': _public_error(e)}), 500
 
 
-# Cache qBit torrent data to avoid hammering qBit on rapid 1s polls
 import threading
-_qbit_cache = {'data': {}, 'ts': 0}
-_qbit_cache_lock = threading.Lock()
-# Cache movie metadata (title/year/poster) by hash so it persists after
-# tracked_downloads is cleared at end of copy
-_dl_meta_cache = {}  # lowercase hash → {title, year, tmdb_id, poster_path, _ts}
-_dl_meta_cache_lock = threading.Lock()
-_DL_META_CACHE_MAX = 500
-
-
-_tv_watchlist_cache = {'ts': 0.0, 'data': None}
-_TV_WATCHLIST_TTL = 120  # 2 minutes — matches the Sonarr watchlist-IDs cache
 
 
 @app.route('/api/storage/downloads')
@@ -2102,7 +1970,7 @@ def downloads_guard_run():
 _queue_cache: dict = {'ts': 0.0, 'data': None}
 
 
-def _mark_not_mapped(downloads, torrents, meta_by_hash, seen_hashes):
+def _mark_not_mapped(downloads, torrents):
     """Activity: a waiting library-mover job flagged 'path not mapped' shows as
     status 'not_mapped' (its row, or a new one for a finished torrent)."""
     try:
@@ -2131,15 +1999,14 @@ def _mark_not_mapped(downloads, torrents, meta_by_hash, seen_hashes):
             rows[h].update(status=st, state=st)
             continue
         t = by_hash.get(h) or {}
-        meta = meta_by_hash.get(h, {})
         downloads.append({
-            'title': meta.get('title') or job.get('title') or t.get('name') or 'Unknown',
+            'title': job.get('title') or t.get('name') or 'Unknown',
             'name': t.get('name') or job.get('name') or '',
             'hash': h,
-            'year': meta.get('year') or job.get('year') or 0,
-            'tmdb_id': meta.get('tmdb_id') or job.get('tmdb_id'),
-            'poster_path': meta.get('poster_path'),
-            'media_type': meta.get('media_type') or 'movie',
+            'year': job.get('year') or 0,
+            'tmdb_id': job.get('tmdb_id'),
+            'poster_path': None,
+            'media_type': 'movie',
             'progress': 1.0,
             'size_total': t.get('total_size', 0),
             'size_remaining': 0,
@@ -2148,28 +2015,51 @@ def _mark_not_mapped(downloads, torrents, meta_by_hash, seen_hashes):
             'status': st,
             'state': st,
             'tracker': _normalize_tracker_url(t.get('tracker', '')) if t else None,
-            'queue_id': meta.get('queue_id'),
+            'queue_id': None,
         })
+
+
+def _awaiting_import(torrents):
+    """The finished *torrents* Luma grabbed (its movie or TV category) whose import hasn't ended yet."""
+    from app import file_management as _fm, movie_grabs, qbit_owner, tv_downloads, tv_store
+    movies, tv = qbit_owner.tag_name().lower(), tv_downloads.category().lower()
+    out = []
+    try:
+        jobs = _fm.load().get('jobs') or {}
+        for t in torrents:
+            h, cat = (t.get('hash') or '').lower(), (t.get('category') or '').lower()
+            if cat == tv:
+                with tv_store.connect() as conn:
+                    grab = conn.execute('SELECT state FROM grabs WHERE hash = ?', (h,)).fetchone()
+                waiting = not grab or grab['state'] in ('downloading', 'importing')
+            elif cat == movies:
+                # Either importer may file a movie: the library mover's job or the movie grab.
+                grab, job = movie_grabs.by_hash(h), jobs.get(h) or {}
+                waiting = job.get('state', 'waiting') == 'waiting' \
+                    and not (grab and grab['state'] in ('imported', 'failed'))
+            else:
+                waiting = False
+            if waiting:
+                out.append(t)
+    except Exception as e:
+        logger.warning(f"Downloads queue: import state unavailable: {e}")
+    return out
+
+
 _QUEUE_CACHE_TTL = 3   # seconds — collapse the burst of concurrent pollers
 
 
 @app.route('/api/downloads/queue')
 def get_downloads_queue():
-    """Every currently-active torrent in qBittorrent, enriched with title /
-    poster / tmdb where we can resolve it.
-
-    Unlike /api/radarr/queue (which only lists what Radarr's queue knows about),
-    this reads qBittorrent directly, so it also surfaces torrents added manually
-    or by any client Radarr/Sonarr never saw. Unknown torrents fall back to
-    their torrent name. Powers the "downloading now" section of the Activity
-    feed. Sorted most-complete first.
+    """Every currently-active torrent in qBittorrent (whoever added it), with
+    its poster and tmdb id where the name can be matched. Powers the
+    "downloading now" section of the Activity feed. Sorted most-complete first.
     """
     import requests as req
 
     # Micro-cache: this endpoint is polled by several always-mounted components
-    # every 3-5s and does 2+ upstream round-trips (qBit login+scan, Radarr queue,
-    # 500-row history iteration) per call. A short shared cache collapses the
-    # concurrent-poller burst into one real computation.
+    # every 3-5s and signs in to qBit and lists every torrent per call. A short
+    # shared cache collapses the concurrent-poller burst into one real computation.
     if _queue_cache['data'] is not None and time.time() - _queue_cache['ts'] < _QUEUE_CACHE_TTL:
         return jsonify(_queue_cache['data'])
 
@@ -2193,83 +2083,10 @@ def get_downloads_queue():
         logger.error(f"Error fetching qBittorrent queue: {e}")
         return jsonify({'downloads': []})
 
-    # 2) Build a hash → metadata map so known items get nice titles/posters.
-    meta_by_hash = {}
-    try:
-        radarr = get_radarr_for_request()
-        if radarr:
-            for item in radarr.get_queue(include_movie=True):
-                h = (item.get('downloadId') or '').lower()
-                if not h:
-                    continue
-                movie = item.get('movie') or {}
-                poster_path = None
-                for img in movie.get('images', []):
-                    if img.get('coverType') == 'poster':
-                        remote = img.get('remoteUrl', '')
-                        if '/t/p/' in remote:
-                            poster_path = '/' + remote.split('/t/p/')[1].split('/', 1)[-1]
-                        break
-                meta_by_hash[h] = {
-                    'title': movie.get('title') or item.get('title', ''),
-                    'year': movie.get('year', 0),
-                    'tmdb_id': movie.get('tmdbId'),
-                    'poster_path': poster_path,
-                    'media_type': 'movie',
-                    'queue_id': item.get('id'),
-                }
-    except Exception:
-        pass
-
-    # In-memory meta cache (populated by /api/radarr/queue polls + grab-to-library).
-    try:
-        with _dl_meta_cache_lock:
-            for h, m in _dl_meta_cache.items():
-                if h not in meta_by_hash:
-                    meta_by_hash[h] = {
-                        'title': m.get('title', ''), 'year': m.get('year', 0),
-                        'tmdb_id': m.get('tmdb_id'), 'poster_path': m.get('poster_path'),
-                        'media_type': m.get('media_type') or 'movie',
-                    }
-    except Exception:
-        pass
-
-    # auto_renamer tracking (covers Sonarr TV + the app's own grab-to-library)
-    # AND the post-download copy-into-library progress.
-    copy_data = {}
-    managed_cats = set()     # qBit categories whose completed torrents WE copy into the library
-    history_hashes = set()   # lowercase hashes already finished (in our history) — don't re-show
-    try:
-        from app.auto_rename import auto_renamer
-        if auto_renamer:
-            copy_data = auto_renamer.get_copy_progress() or {}
-            managed_cats = {
-                (settings.get('qbittorrent.radarr_category') or 'radarr').lower(),
-                _qbit_app_category().lower(),
-            }
-            for hi in auto_renamer.get_history(500):
-                hh = (hi.get('torrent_hash') or '').lower()
-                if hh:
-                    history_hashes.add(hh)
-            for t_hash, info in auto_renamer.get_tracking_data().items():
-                h = t_hash.lower()
-                if h not in meta_by_hash and getattr(info, 'title', None):
-                    yr = getattr(info, 'year', 0)
-                    meta_by_hash[h] = {
-                        'title': info.title,
-                        'year': int(yr) if yr and str(yr).isdigit() else 0,
-                        'tmdb_id': getattr(info, 'tmdb_id', None),
-                        'poster_path': None,
-                        'media_type': getattr(info, 'media_type', None) or 'movie',
-                    }
-    except Exception:
-        pass
-
-    # 3) Keep torrents that are still downloading (progress < 100%), skipping
+    # 2) Keep torrents that are still downloading (progress < 100%), skipping
     #    paused/errored ones. Everything actively working counts as "downloading".
     _SKIP_STATES = {'pausedDL', 'pausedUP', 'error', 'missingFiles'}
     downloads = []
-    seen_hashes = set()
     for t in torrents:
         progress = t.get('progress', 0) or 0
         state = t.get('state', '')
@@ -2278,12 +2095,6 @@ def get_downloads_queue():
         if state in _SKIP_STATES:
             continue
         h = (t.get('hash') or '').lower()
-        # Only mark ACTIVE (still-downloading) torrents as seen. A completed
-        # torrent that's now seeding stays in qBit at 100% — if we marked it
-        # seen here, the copy-progress loop below would skip it and the
-        # copy-into-library phase would never show.
-        if h:
-            seen_hashes.add(h)
         eta_secs = t.get('eta', 0)
         if eta_secs and eta_secs < 8640000:
             hv = eta_secs // 3600
@@ -2292,17 +2103,15 @@ def get_downloads_queue():
         else:
             eta_str = None
 
-        meta = meta_by_hash.get(h, {})
-        category = (t.get('category') or '').lower()
-        media_type = meta.get('media_type') or ('tv' if ('tv' in category or 'sonarr' in category) else 'movie')
+        media_type = 'tv' if 'tv' in (t.get('category') or '').lower() else 'movie'
 
         downloads.append({
-            'title': meta.get('title') or t.get('name', 'Unknown'),
+            'title': t.get('name', 'Unknown'),
             'name': t.get('name', ''),
             'hash': h,
-            'year': meta.get('year', 0),
-            'tmdb_id': meta.get('tmdb_id'),
-            'poster_path': meta.get('poster_path'),
+            'year': 0,
+            'tmdb_id': None,
+            'poster_path': None,
             'media_type': media_type,
             'progress': round(progress, 3),
             'size_total': t.get('total_size', 0),
@@ -2312,72 +2121,27 @@ def get_downloads_queue():
             'status': 'stalled' if 'stalled' in state.lower() else 'downloading',
             'state': state,
             'tracker': _normalize_tracker_url(t.get('tracker', '')),
-            'queue_id': meta.get('queue_id'),
-        })
-
-    # 4) File-copy-into-library items (post-download). These have left the qBit
-    #    "downloading" set (progress 100%) and are now being copied by the
-    #    auto-renamer — surface them with their copy progress so the user sees
-    #    the move into the library, not a gap.
-    copy_hashes = set()
-    for cp_hash, cp in copy_data.items():
-        h = cp_hash.lower()
-        cp_pct = cp.get('progress', 0)
-        if h in seen_hashes or cp_pct >= 100:
-            continue
-        copy_hashes.add(h)
-        meta = meta_by_hash.get(h, {})
-        cp_size = cp.get('size', 0) or 0
-        downloads.append({
-            'title': meta.get('title') or cp.get('torrent_name') or 'Unknown',
-            'name': cp.get('torrent_name', ''),
-            'hash': h,
-            'year': meta.get('year', 0),
-            'tmdb_id': meta.get('tmdb_id'),
-            'poster_path': meta.get('poster_path'),
-            'media_type': meta.get('media_type', 'movie'),
-            'progress': round(cp_pct / 100, 3),
-            'size_total': cp_size,
-            'size_remaining': int(cp_size * (1 - cp_pct / 100)),
-            'speed': 0,
-            'eta': None,
-            'status': 'copying',
-            'state': 'copying',
-            'tracker': None,
             'queue_id': None,
         })
 
-    # 5) Bridge the gap: a torrent in one of OUR managed categories (Radarr /
-    #    app grab-to-library) that JUST finished downloading but whose copy
-    #    hasn't started yet (auto-renamer polls every 30s) — show it
-    #    "Processing" so the file never disappears between download-complete and
-    #    copy-start. Gated on RECENT completion (completion_on within the bridge
-    #    window) so the whole seeding library isn't flagged. Stops once it lands
-    #    in history (copy done → moves to the completed list) or copy begins.
-    _GAP_WINDOW = 600  # seconds — a fresh completion still in the pre-copy gap
+    # 3) Bridge the gap: a torrent Luma just finished downloading but hasn't
+    #    imported yet shows "Processing", so it never disappears between
+    #    download-complete and the library. Only RECENT completions, so the whole
+    #    seeding library isn't flagged; it stops once its import has ended.
+    _GAP_WINDOW = 600  # seconds — a fresh completion still in the pre-import gap
     _now = time.time()
-    for t in torrents:
-        if (t.get('progress', 0) or 0) < 1.0:
-            continue
-        if t.get('state', '') in _SKIP_STATES:
-            continue
-        if (t.get('category') or '').lower() not in managed_cats:
-            continue
-        completed_on = t.get('completion_on', 0) or 0
-        if completed_on <= 0 or (_now - completed_on) > _GAP_WINDOW:
-            continue
-        h = (t.get('hash') or '').lower()
-        if h in seen_hashes or h in copy_hashes or h in history_hashes:
-            continue
-        meta = meta_by_hash.get(h, {})
+    recent = [t for t in torrents
+              if (t.get('progress', 0) or 0) >= 1.0 and t.get('state', '') not in _SKIP_STATES
+              and 0 <= _now - (t.get('completion_on', 0) or 0) <= _GAP_WINDOW]
+    for t in _awaiting_import(recent):
         downloads.append({
-            'title': meta.get('title') or t.get('name', 'Unknown'),
+            'title': t.get('name', 'Unknown'),
             'name': t.get('name', ''),
-            'hash': h,
-            'year': meta.get('year', 0),
-            'tmdb_id': meta.get('tmdb_id'),
-            'poster_path': meta.get('poster_path'),
-            'media_type': meta.get('media_type', 'movie'),
+            'hash': (t.get('hash') or '').lower(),
+            'year': 0,
+            'tmdb_id': None,
+            'poster_path': None,
+            'media_type': 'tv' if 'tv' in (t.get('category') or '').lower() else 'movie',
             'progress': 1.0,
             'size_total': t.get('total_size', 0),
             'size_remaining': 0,
@@ -2386,22 +2150,16 @@ def get_downloads_queue():
             'status': 'importing',
             'state': 'importing',
             'tracker': _normalize_tracker_url(t.get('tracker', '')),
-            'queue_id': meta.get('queue_id'),
+            'queue_id': None,
         })
 
-    # 5b) Grabs whose qBit save path doesn't map under the downloads folder
-    #     (LUMA_DOWNLOADS_ROOT, any path; the Library paths path map): say so
-    #     instead of failing silently.
-    _mark_not_mapped(downloads, torrents, meta_by_hash, seen_hashes)
+    # 4) Grabs whose qBit save path doesn't map under the downloads folder
+    #    (LUMA_DOWNLOADS_ROOT, any path; the Library paths path map): say so
+    #    instead of failing silently.
+    _mark_not_mapped(downloads, torrents)
 
-    # 6) Poster backfill. The meta sources above only carry artwork while
-    #    Radarr's live queue still knows the item — Radarr drops it the moment
-    #    the download finishes, so copying/importing rows lose their poster.
-    #    Sonarr TV and manual/app grabs come from auto_renamer tracking, which
-    #    has no poster at all. Both render "No art" in the Activity feed without
-    #    this. Resolve from TMDb here rather than at each meta source: it's
-    #    bounded to the handful of rows we actually return, and
-    #    _resolve_tmdb_info caches hits AND misses for an hour, so the 3-5s
+    # 5) Poster and tmdb id from TMDb. Bounded to the handful of rows returned,
+    #    and _resolve_tmdb_info caches hits AND misses for an hour, so the 3-5s
     #    poll costs nothing after the first resolve.
     def _backfill_poster(d):
         title = (d.get('title') or '').strip()
@@ -2658,15 +2416,6 @@ def search():
                 pass
 
     return jsonify(results)
-
-# ---------------------------------------------------------------------------
-# AI Natural Language Search
-# ---------------------------------------------------------------------------
-
-_natural_search_cache: Dict[str, tuple] = {}  # md5 → (timestamp, response_data)
-_NATURAL_SEARCH_TTL = 5 * 60  # 5 minutes
-_NATURAL_SEARCH_CACHE_MAX = 200
-
 
 # ---------------------------------------------------------------------------
 # Voice Assistant
@@ -3897,184 +3646,6 @@ def trakt_anticipated_shows():
     """Proxy Trakt anticipated (unreleased) shows, ranked by list_count."""
     payload, code = _fetch_trakt_anticipated('shows')
     return jsonify(payload), code
-
-
-import threading as _threading
-_explore_lock = _threading.Lock()
-
-
-_in_theaters_cache: Dict[str, tuple] = {}  # key → (timestamp, data)
-_IN_THEATERS_TTL = 30 * 60  # 30 minutes
-_IN_THEATERS_CACHE_MAX = 50
-
-
-# ---------------------------------------------------------------------------
-# Vibe Engine — full library index for mood-based browsing
-# ---------------------------------------------------------------------------
-
-_vibe_cache: dict = {}  # keyed by plex_url → {'data': ..., 'ts': float}
-_VIBE_CACHE_TTL = 600  # 10 minutes
-
-
-_VIBE_STALE_MAX = 24 * 3600  # serve a stale index (and refresh in background) for up to 24h
-_vibe_refreshing: set = set()
-_vibe_refresh_lock = threading.Lock()
-
-
-def _vibe_build(plex, _vibe_key, now):
-    """Walk every Plex section and (re)build the Vibe Engine index.
-
-    Returns (payload, None) on success or (None, (error_body, status)).
-    No Flask request/app context needed, so it can run in a background thread.
-    """
-    if not plex.is_configured:
-        logger.warning('Vibe Engine: plex_service not configured')
-        return None, ({'error': 'Plex not configured', 'items': [], 'total': 0}, 503)
-
-    sections = plex.get_sections_lean()
-    if not sections:
-        logger.warning('Vibe Engine: no library sections returned from Plex')
-        return None, ({'error': 'No Plex libraries found', 'items': [], 'total': 0}, 503)
-
-    excluded_libraries = settings.get('ui.vibe_engine.excluded_libraries', []) or []
-
-    # ----- helper: fetch all items for one section -----
-    def _fetch_section(section):
-        sec_id = section['id']
-        sec_type = section['type']
-        sec_title = section['title']
-        section_items = []
-        page_size = 500
-        timeout = 30
-
-        try:
-            if sec_type == 'movie':
-                offset = 0
-                while True:
-                    result = plex.get_all_movies(
-                        section_id=sec_id, sort='titleSort:asc',
-                        limit=page_size, offset=offset, timeout=timeout,
-                    )
-                    for m in result['movies']:
-                        section_items.append({
-                            'rating_key': m['ratingKey'],
-                            'title': m['title'],
-                            'year': m.get('year'),
-                            'type': 'movie',
-                            'runtime_minutes': round(m.get('duration', 0) / 60000),
-                            'genres': m.get('genres', []),
-                            'summary': m.get('summary', ''),
-                            'content_rating': m.get('contentRating', ''),
-                            'rating': m.get('rating'),
-                            'audience_rating': m.get('audienceRating'),
-                            'poster_url': f"/api/img/plex?url={m['thumbPath']}" if m.get('thumbPath') else None,
-                            'backdrop_url': f"/api/img/plex?url={m['artPath']}" if m.get('artPath') else None,
-                            'tmdb_id': m.get('tmdb_id'),
-                            'imdb_id': m.get('imdb_id'),
-                            'view_count': m.get('viewCount', 0),
-                            'last_viewed_at': m.get('lastViewedAt', 0),
-                            'added_at': m.get('addedAt', 0),
-                            'library_name': sec_title,
-                        })
-                    if not result['has_more']:
-                        break
-                    offset += page_size
-
-            elif sec_type == 'show':
-                offset = 0
-                while True:
-                    result = plex.get_all_shows(
-                        section_id=sec_id, sort='titleSort:asc',
-                        limit=page_size, offset=offset, timeout=timeout,
-                    )
-                    for s in result['shows']:
-                        section_items.append({
-                            'rating_key': s['ratingKey'],
-                            'title': s['title'],
-                            'year': s.get('year'),
-                            'type': 'tv',
-                            'runtime_minutes': round(s.get('duration', 0) / 60000),
-                            'genres': s.get('genres', []),
-                            'summary': s.get('summary', ''),
-                            'content_rating': s.get('contentRating', ''),
-                            'rating': s.get('rating'),
-                            'audience_rating': s.get('audienceRating'),
-                            'poster_url': f"/api/img/plex?url={s['thumbPath']}" if s.get('thumbPath') else None,
-                            'backdrop_url': f"/api/img/plex?url={s['artPath']}" if s.get('artPath') else None,
-                            'tmdb_id': s.get('tmdb_id'),
-                            'imdb_id': s.get('imdb_id'),
-                            'view_count': s.get('viewCount', 0),
-                            'last_viewed_at': s.get('lastViewedAt', 0),
-                            'added_at': s.get('addedAt', 0),
-                            'library_name': sec_title,
-                        })
-                    if not result['has_more']:
-                        break
-                    offset += page_size
-
-        except Exception as exc:
-            logger.error('Vibe Engine: failed to fetch section "%s" (id=%s): %s',
-                         sec_title, sec_id, exc)
-
-        if not section_items and sec_type in ('movie', 'show'):
-            logger.warning('Vibe Engine: section "%s" (%s, id=%s) returned 0 items '
-                           '— possible timeout or error', sec_title, sec_type, sec_id)
-        else:
-            logger.info('Vibe Engine: section "%s" (%s, id=%s) → %d items',
-                        sec_title, sec_type, sec_id, len(section_items))
-
-        return section_items
-
-    # ----- filter sections and fetch in parallel -----
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-
-    active_sections = [
-        s for s in sections
-        if s['title'] not in excluded_libraries and s['type'] in ('movie', 'show')
-    ]
-    for s in sections:
-        if s['title'] in excluded_libraries:
-            logger.debug('Vibe Engine: skipping excluded library "%s"', s['title'])
-
-    items = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(_fetch_section, s): s for s in active_sections}
-        for future in as_completed(futures):
-            items.extend(future.result())
-
-    payload = {
-        'items': items,
-        'total': len(items),
-        'cached_at': int(now),
-    }
-
-    # Only cache non-empty results so retries work when Plex was temporarily down.
-    # An older (stale) entry is kept otherwise, so it can still be served.
-    if items:
-        _vibe_cache[_vibe_key] = {'data': payload, 'ts': now}
-
-    logger.info('Vibe Engine: indexed %d items across %d sections',
-                 len(items), len(active_sections))
-    return payload, None
-
-
-def _vibe_refresh_async(plex, _vibe_key):
-    """Rebuild the index in the background (one refresh per key at a time)."""
-    with _vibe_refresh_lock:
-        if _vibe_key in _vibe_refreshing:
-            return
-        _vibe_refreshing.add(_vibe_key)
-
-    def _run():
-        try:
-            _vibe_build(plex, _vibe_key, time.time())
-        except Exception as exc:  # keep serving the stale copy
-            logger.error(f"Vibe Engine background refresh error: {exc}")
-        finally:
-            with _vibe_refresh_lock:
-                _vibe_refreshing.discard(_vibe_key)
-
-    threading.Thread(target=_run, name='vibe-refresh', daemon=True).start()
 
 
 _person_credits_cache: Dict[str, tuple] = {}  # person_id → (timestamp, data)
@@ -6014,13 +5585,6 @@ def _warm_logos(pairs, logo_size: str = 'w300'):
     return out
 
 
-# ---------------------------------------------------------------------------
-# TMDb Discover — paginated discover proxy for Vibe Engine "Something New"
-# ---------------------------------------------------------------------------
-_tmdb_discover_cache: Dict[str, tuple] = {}   # cache_key → (timestamp, data)
-_TMDB_DISCOVER_CACHE_TTL = 15 * 60            # 15 minutes
-
-
 # Hero Content — shared logic
 _hero_result_cache: dict = {}   # keyed by plex_url → {'movies': [...], 'boost': bool, 'ts': float}
 _HERO_RESULT_TTL = 120          # 2-minute cache — Plex data doesn't change rapidly
@@ -6335,58 +5899,6 @@ def get_hero_content():
 # =============================================================================
 # Kiosk Settings
 # =============================================================================
-
-
-# =============================================================================
-# Weather API
-# =============================================================================
-
-_weather_cache: dict = {}  # {"data": ..., "ts": float}
-_WEATHER_CACHE_TTL = 900   # 15 minutes
-
-
-# =============================================================================
-# Sports API (MLB Stats)
-# =============================================================================
-
-_sports_cache: dict = {}   # {cache_key: {"data": ..., "ts": float}}
-_SPORTS_CACHE_TTL_IDLE = 900   # 15 min when no live game
-_SPORTS_CACHE_TTL_LIVE = 10    # 10 seconds during a live game (teamtracker uses 5s)
-
-# ESPN scoreboard API — same source HA TeamTracker uses. Free, no auth.
-# Map user-facing league codes to the (sport, league) path segments used
-# by the ESPN site API.
-_ESPN_LEAGUE_MAP: dict = {
-    'MLB':   ('baseball', 'mlb'),
-    'NFL':   ('football', 'nfl'),
-    'NBA':   ('basketball', 'nba'),
-    'WNBA':  ('basketball', 'wnba'),
-    'NHL':   ('hockey', 'nhl'),
-    'NCAAF': ('football', 'college-football'),
-    'NCAAM': ('basketball', 'mens-college-basketball'),
-    'NCAAW': ('basketball', 'womens-college-basketball'),
-    'MLS':   ('soccer', 'usa.1'),
-    'EPL':   ('soccer', 'eng.1'),
-    'UCL':   ('soccer', 'uefa.champions'),
-}
-
-_ESPN_UA = (
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 11_6) AppleWebKit/605.1.15 '
-    '(KHTML, like Gecko) Version/15.0 Safari/605.1.15'
-)
-
-
-# Teams-list cache: maps "{sport}:{league}" to a list of {id, abbr, slug, display}
-# records pulled once from ESPN and reused forever.
-_espn_teams_cache: dict = {}
-
-
-# =============================================================================
-# News API (RSS)
-# =============================================================================
-
-_news_cache: dict = {}   # {feed_url: {"data": ..., "ts": float}}
-_NEWS_CACHE_TTL = 900    # 15 minutes
 
 
 # =============================================================================
@@ -8499,9 +8011,6 @@ def _plex_client_target(raw):
     return None
 
 
-_SEEK_MAX_MS = 24 * 60 * 60 * 1000
-
-
 @app.route('/api/plex/lookup')
 def plex_movie_lookup():
     """Fast single-movie ownership check using Plex search (no full index build).
@@ -8746,7 +8255,6 @@ def _fix_match_invalidate(plex, rating_key, items):
         _plex_ratings_cache.pop(key, None)
         _ultrablur_cache.pop(key, None)
     _ultrablur_guid_cache.clear()
-    _ownership_cache.clear()
     try:
         from app import rt_top_reviews as _rt
         with _rt._lock:
@@ -8765,10 +8273,6 @@ def _fix_match_invalidate(plex, rating_key, items):
         except Exception as exc:
             logger.warning(f"Fix Match: ownership rebuild failed: {exc}")
     threading.Thread(target=_rebuild, name='fixmatch-ownership', daemon=True).start()
-    try:
-        _vibe_refresh_async(plex, getattr(plex, 'plex_url', '') or 'global')
-    except Exception as exc:
-        logger.warning(f"Fix Match: vibe refresh failed: {exc}")
 
 
 def _fix_match_followup(plex, rating_key, out):
@@ -8886,13 +8390,6 @@ def top_reviews():
         return jsonify({'source': None, 'reviews': [], 'url': None})
 
 
-# Recently Watched — Plex history, collapsed to one tile per title.
-# Short TTL: this rail is the one place in the app that should visibly react to
-# something you finished five minutes ago.
-_recently_watched_cache: Dict[str, tuple] = {}
-_RECENTLY_WATCHED_TTL = 120
-
-
 # Download tracking endpoints
 
 
@@ -8951,12 +8448,10 @@ _HISTORY_CACHE_TTL = 180  # 3 minutes
 
 @app.route('/api/downloads/history')
 def get_download_history():
-    """Get download history from qBittorrent completed torrents + auto_renamer,
-    enriched with TMDb poster/id.  Default limit 30, max 100."""
+    """Get download history from qBittorrent's completed torrents, enriched
+    with TMDb poster/id.  Default limit 30, max 100."""
     try:
         from concurrent.futures import ThreadPoolExecutor
-        import requests as req
-        from app.auto_rename import auto_renamer
 
         limit = min(int(request.args.get('limit', 30)), 100)
 
@@ -8967,13 +8462,6 @@ def get_download_history():
             ts, data = cached
             if time.time() - ts < _HISTORY_CACHE_TTL:
                 return jsonify(data)
-
-        # --- Build lookup from auto_renamer history (keyed by hash) ---
-        renamer_by_hash = {}
-        for item in auto_renamer.get_history(limit=100):
-            h = (item.get('torrent_hash') or '').lower()
-            if h:
-                renamer_by_hash[h] = item
 
         # --- Fetch completed torrents from qBittorrent ---
         qb_items = []
@@ -9000,122 +8488,48 @@ def get_download_history():
         except Exception as e:
             logger.warning(f"qBittorrent unavailable for history: {e}")
 
-        # --- Union qB completed torrents with the persistent auto_renamer
-        # history. qBittorrent removes torrents once Radarr/Sonarr import them,
-        # so qB alone silently drops recently-imported downloads — the
-        # auto_renamer log keeps them. Key by hash; the live qB torrent (when
-        # present) supplies tracker/category, the persistent record supplies
-        # title/metadata. This is why the feed could read "no downloads" even
-        # when titles had just finished. ---
-        qb_by_hash = {}
-        for t in qb_items:
-            h = (t.get('hash') or '').lower()
-            if h:
-                qb_by_hash[h] = t
+        def _completion_ts(t):
+            return t.get('completion_on', t.get('added_on', 0)) or 0
 
-        def _completion_ts(h):
-            t = qb_by_hash.get(h)
-            if t:
-                return t.get('completion_on', t.get('added_on', 0)) or 0
-            return (renamer_by_hash.get(h) or {}).get('completed_timestamp', 0) or 0
-
-        union_hashes = list(qb_by_hash.keys())
-        for h in renamer_by_hash:
-            if h not in qb_by_hash:
-                union_hashes.append(h)
-        union_hashes.sort(key=_completion_ts, reverse=True)
-        union_hashes = union_hashes[:limit]
+        qb_items = [t for t in qb_items if t.get('hash')]
+        qb_items.sort(key=_completion_ts, reverse=True)
 
         items_meta = []
-        for t_hash in union_hashes:
-            t = qb_by_hash.get(t_hash)
-            renamer = renamer_by_hash.get(t_hash)
-
-            if renamer:
-                title = renamer.get('tmdb_title', '')
-                year = str(renamer.get('tmdb_year', ''))
-                media_type = renamer.get('media_type', 'movie')
-                success = renamer.get('success', True)
-                error_msg = renamer.get('error_message')
-                dest = renamer.get('destination_path', '')
-            elif t:
-                parsed = _parse_torrent_name(t.get('name', ''), t.get('category', ''))
-                title = parsed['title']
-                year = parsed['year']
-                media_type = parsed['media_type']
-                success = True
-                error_msg = None
-                dest = t.get('save_path', '')
-            else:
-                continue
-
-            name = (t.get('name', '') if t else '') or (renamer.get('torrent_name', '') if renamer else '')
-            # tracker/source come from the live qB torrent's category; a record
-            # qB has already removed has no category → fall back by media type.
-            if t:
-                tracker_name = _normalize_tracker_url(t.get('tracker', ''))
-                category = (t.get('category') or '').lower()
-                if 'sonarr' in category:
-                    source = 'sonarr'
-                elif 'radarr' in category:
-                    source = 'radarr'
-                else:
-                    source = 'manual'
-            else:
-                tracker_name = ''
-                source = 'sonarr' if media_type == 'tv' else 'manual'
-
-            season_num, episode_num = (None, None)
-            if media_type == 'tv':
-                season_num, episode_num = _parse_season_episode(name)
-            stored_tmdb = (renamer or {}).get('tmdb_id')
-            stored_poster = (renamer or {}).get('poster_path')
+        for t in qb_items[:limit]:
+            name = t.get('name', '')
+            category = (t.get('category') or '').lower()
+            parsed = _parse_torrent_name(name, t.get('category', ''))
+            media_type = parsed['media_type']
+            season_num, episode_num = _parse_season_episode(name) if media_type == 'tv' else (None, None)
             items_meta.append({
-                'qb_category': (t.get('category') or '').lower() if t else '',
-                'torrent_hash': t_hash,
+                'qb_category': category,
+                'torrent_hash': t['hash'].lower(),
                 'torrent_name': name,
-                'title': title,
-                'year': year,
+                'title': parsed['title'],
+                'year': parsed['year'],
                 'media_type': media_type,
-                'completed_timestamp': _completion_ts(t_hash),
-                'success': success,
-                # v170: the library mover handled it (Downloads paints the row green only then)
-                'imported': bool(renamer) and bool(success),
-                'error_message': error_msg,
-                'destination_path': dest,
-                'tracker': tracker_name,
-                'source': source,
+                'completed_timestamp': _completion_ts(t),
+                'destination_path': t.get('save_path', ''),
+                'tracker': _normalize_tracker_url(t.get('tracker', '')),
+                'source': 'sonarr' if 'sonarr' in category else 'radarr' if 'radarr' in category else 'manual',
                 'season': season_num,
                 'episode': episode_num,
-                'tmdb_id': stored_tmdb,
-                'poster_path': stored_poster,
             })
 
         # --- Resolve TMDb info in parallel (8 workers) ---
         def _resolve_one(item):
-            # Prefer art/id persisted at grab/history-write time.
-            if item.get('poster_path') and item.get('tmdb_id'):
-                return item
-            info = _resolve_tmdb_info(
-                item['title'], item['year'], item['media_type'],
-                tmdb_id=item.get('tmdb_id'),
-            )
-            return {
-                **item,
-                'poster_path': item.get('poster_path') or info.get('poster_path'),
-                'tmdb_id': item.get('tmdb_id') or info.get('tmdb_id'),
-            }
+            info = _resolve_tmdb_info(item['title'], item['year'], item['media_type'])
+            return {**item, 'poster_path': info.get('poster_path'), 'tmdb_id': info.get('tmdb_id')}
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             history_enriched = list(pool.map(_resolve_one, items_meta))
 
         # Who started each download (see app/grab_origin.py).
         from app import grab_origin
-        for h, o in zip(history_enriched, grab_origin.resolve(history_enriched, settings)):
+        for h, o in zip(history_enriched, grab_origin.resolve(history_enriched)):
             h.update(o)
 
-        # Episode titles come from the Sonarr import webhooks (authoritative),
-        # keyed by (series tmdb_id, season, episode).
+        # Episode titles come from the import notifications, keyed by (series tmdb_id, season, episode).
         ep_title_index = {}
         for n in (_webhook_notifications or []):
             if n.get('media_type') != 'tv':
@@ -9139,9 +8553,8 @@ def get_download_history():
             'tmdb_year': h['year'],
             'media_type': h['media_type'],
             'completed_timestamp': h['completed_timestamp'],
-            'success': h['success'],
-            'imported': bool(h.get('imported')),
-            'error_message': h['error_message'],
+            'success': True,
+            'error_message': None,
             'destination_path': h['destination_path'],
             'poster_path': h['poster_path'],
             'tmdb_id': h['tmdb_id'],
@@ -9247,7 +8660,7 @@ def _evict_notification_tmdb_cache():
 
 # Webhook notification store — persisted to JSON, capped at 200
 _webhook_notifications: list = []
-_webhook_notifications_lock = _threading.Lock()
+_webhook_notifications_lock = threading.Lock()
 _WEBHOOK_NOTIFICATIONS_FILE = (
     os.path.join('logs', 'webhook_notifications.json') if os.name == 'nt'
     else '/app/data/webhook_notifications.json'
@@ -9283,18 +8696,6 @@ def _add_webhook_notification(record: dict):
 _load_webhook_notifications()
 
 
-# ---------------------------------------------------------------------------
-# Manual-grab log — authoritative record of acquisitions the USER initiated
-# (via the Sources panel grab). Lets the activity log show "Manual" vs the
-# automation that grabbed something, with certainty instead of inference.
-# ---------------------------------------------------------------------------
-_manual_grab_lock = _threading.Lock()
-_MANUAL_GRAB_FILE = (
-    os.path.join('logs', 'manual_grab_log.json') if os.name == 'nt'
-    else '/app/data/manual_grab_log.json'
-)
-
-
 def _record_origin(origin: str, **kw):
     """Record who started a grab for the Activity badge. Never raises."""
     try:
@@ -9312,7 +8713,7 @@ def _clean_title_for_tmdb(title: str) -> str:
     """Strip junk that breaks TMDb search (e.g. 'Show (2004)' → 'Show')."""
     import re
     t = (title or '').strip()
-    # Trailing parenthetical year — common in Sonarr/folder names
+    # Trailing parenthetical year — common in folder names
     t = re.sub(r'\s*\((?:19|20)\d{2}\)\s*$', '', t).strip()
     t = re.sub(r'\s+', ' ', t)
     return t
@@ -9366,29 +8767,6 @@ def _resolve_tmdb_info(title: str, year: str, media_type: str,
             _notification_tmdb_cache[key] = (time.time(), result)
         return result
 
-    # Check download metadata cache first (populated from Radarr queue)
-    for meta in list(_dl_meta_cache.values()):
-        meta_title = (meta.get('title') or '').lower()
-        if not meta.get('tmdb_id') or meta_title != clean.lower():
-            continue
-        meta_year = str(meta.get('year', '') or '')
-        year_ok = (not year) or meta_year == str(year)
-        if not year_ok:
-            try:
-                year_ok = abs(int(meta_year or 0) - int(year or 0)) <= 1
-            except Exception:
-                year_ok = False
-        if not year_ok:
-            continue
-        result = {'tmdb_id': meta['tmdb_id'], 'poster_path': meta.get('poster_path')}
-        if result.get('tmdb_id') and not result.get('poster_path'):
-            filled = _tmdb_poster_by_id(int(result['tmdb_id']), media_type)
-            if filled.get('poster_path'):
-                result['poster_path'] = filled['poster_path']
-        with _notification_tmdb_cache_lock:
-            _notification_tmdb_cache[key] = (time.time(), result)
-        return result
-
     result = {'tmdb_id': None, 'poster_path': None}
     try:
         yr = int(year) if year and str(year).isdigit() else None
@@ -9429,9 +8807,7 @@ def _resolve_tmdb_info(title: str, year: str, media_type: str,
 def get_unseen_notifications():
     """Get unseen download notifications (successful downloads since last seen)"""
     try:
-        from app.auto_rename import auto_renamer
-
-        # Determine seen-at file path (same Docker-vs-Windows pattern as AutoRenamer)
+        # Determine seen-at file path
         if os.name == 'nt':
             seen_file = os.path.join('logs', 'notifications_seen_at.json')
         else:
@@ -9446,21 +8822,14 @@ def get_unseen_notifications():
             except Exception:
                 seen_at = 0.0
 
-        # --- Source 1: AutoRenamer history ---
-        history = auto_renamer.get_history()
-        renamer_items = [
-            item for item in history
-            if item.get('success') and item.get('completed_timestamp', 0) > seen_at
-        ]
-
-        # --- Source 2: Webhook notifications ---
+        # --- Source 1: import notifications ---
         with _webhook_notifications_lock:
             webhook_items = [
                 item for item in _webhook_notifications
                 if item.get('completed_timestamp', 0) > seen_at
             ]
 
-        # --- Source 2b: Luma library_notify local buffer (when the bell hook was unset) ---
+        # --- Source 2: Luma library_notify local buffer (when the bell hook was unset) ---
         try:
             from app import library_notify as _ln
             for item in _ln.local_records(seen_at):
@@ -9468,45 +8837,12 @@ def get_unseen_notifications():
         except Exception:
             pass
 
-        # Build unified list from renamer items
         unified = []
-        seen_keys: set = set()  # (title_lower, year) for dedup
-
-        for item in renamer_items:
-            title = item.get('tmdb_title', '')
-            year = item.get('tmdb_year', '')
-            ts = item.get('completed_timestamp', 0)
-            key = (title.lower(), str(year))
-            seen_keys.add((key, ts))
-            tmdb_info = _resolve_tmdb_info(
-                title, str(year), item.get('media_type', 'movie')
-            )
-            unified.append({
-                'tmdb_title': title,
-                'tmdb_year': year,
-                'media_type': item.get('media_type', 'movie'),
-                'completed_timestamp': ts,
-                'library_name': _dest_path_to_library_name(item.get('destination_path', '')),
-                'poster_path': tmdb_info.get('poster_path'),
-                'tmdb_id': tmdb_info.get('tmdb_id'),
-                'season_number': item.get('season_number'),
-                'episode_number': item.get('episode_number'),
-            })
-
-        # Merge webhook items, deduplicating against renamer items
         for item in webhook_items:
             title = item.get('title', '')
             year = item.get('year', '')
             ts = item.get('completed_timestamp', 0)
-            key = (title.lower(), str(year))
-            # Skip if renamer already has this title+year within 5 minutes
-            is_dupe = any(
-                k == key and abs(t - ts) < 300
-                for k, t in seen_keys
-            )
-            if is_dupe:
-                continue
-            # Webhook items may already have tmdb_id from the Radarr/Sonarr payload
+            # The importer usually knows the tmdb_id already
             tmdb_id = item.get('tmdb_id')
             tmdb_info = _resolve_tmdb_info(title, str(year), item.get('media_type', 'movie'))
             poster_path = tmdb_info.get('poster_path')
@@ -9567,7 +8903,7 @@ def remove_from_tracking(torrent_hash):
     Accepts deleteFiles / delete_files via query string or JSON body (default
     false = remove torrent only, keep files). Only the owner signed in with a
     session may, with or without files: the service key and no session get 401
-    with "sign_in": true, everyone else 403. Also drops app tracking + busts
+    with "sign_in": true, everyone else 403. Also busts
     the downloads-queue micro-cache so Activity refreshes immediately.
     """
     try:
@@ -9616,15 +8952,6 @@ def remove_from_tracking(torrent_hash):
                 'success': False,
                 'error': f'qBittorrent delete failed ({dr.status_code})',
             }), 502
-
-        try:
-            from app.auto_rename import auto_renamer
-            if auto_renamer:
-                auto_renamer.remove_from_tracking(h)
-                if torrent_hash != h:
-                    auto_renamer.remove_from_tracking(torrent_hash)
-        except Exception as te:
-            logger.warning(f"remove tracking after qBit delete: {te}")
 
         # Bust queue micro-cache so Activity / Downloads pollers see the removal.
         try:
@@ -9714,7 +9041,7 @@ def _safe_magnet(uri: str) -> Optional[str]:
 def _track_grab(torrent_hash, tmdb_data, torrent_name=None):
     """Hand a confirmed grab to the library mover, which files it into the library.
 
-    v300: never hand TV to library_mover / AutoRenamer — that path hard-skips
+    v300: never hand TV to library_mover — that path hard-skips
     TV (error=tv) and leaves packs orphaned under the movie tag. TV grabs go
     through tv_grab (luma-tv) instead.
     """
@@ -10134,17 +9461,6 @@ def add_torrent_to_qbittorrent():
             pass
         return jsonify({'error': 'Couldn’t add download'}), 500
 
-# Sonarr Integration Endpoints
-
-
-# In-memory cache for Sonarr calendar. Kiosk polls every 15 min; cache evens
-# out bursts of client reloads without going out of date on the upcoming window.
-# Keyed by window (rolling `days` or an explicit start:end range) so the
-# daily-kiosk widget, the watchlist page and the TV Calendar week pager don't
-# evict each other's entry and re-hit Sonarr on every switch.
-_sonarr_calendar_cache: Dict[str, tuple] = {}  # key → (timestamp, episodes)
-_SONARR_CALENDAR_TTL = 10 * 60  # 10 minutes
-_SONARR_CALENDAR_MAX_KEYS = 16
 
 
 # ── Home Assistant: smart-home panel endpoints ────────────────────────────
@@ -10273,41 +9589,10 @@ _TV_SEASONS_CACHE_MAX = 300
 
 
 def _library_episodes(tvdb_id, tmdb_id):
-    """Every episode your library knows about, keyed (season, episode).
-
-    Plex and Sonarr are both TVDB-numbered — Sonarr writes the files Plex
-    imports — so their episode lists union cleanly with no reconciliation.
-    Neither is complete alone: 31 shows here are in Plex but not Sonarr, and
-    28 more have episodes Plex holds that Sonarr has never heard of, so a
-    single-source grid either loses whole shows or hides owned episodes.
-
-    Plex contributes ownership + the rating_key that makes Play work; Sonarr
-    contributes episodes that exist but aren't downloaded yet, so gaps stay
-    visible and searchable.
-    """
+    """Every episode Plex has for a show, keyed (season, episode), with the
+    rating_key that makes Play work."""
     lib = {}
 
-    # --- Sonarr first: the "what exists" skeleton, incl. not-yet-downloaded ---
-    try:
-        sonarr = get_sonarr_for_request()
-        if sonarr and sonarr.enabled:
-            matches = sonarr.get_series(tvdb_id=tvdb_id, tmdb_id=tmdb_id)
-            if matches:
-                for ep in sonarr.get_episodes(matches[0]['id']):
-                    s, e = ep.get('seasonNumber'), ep.get('episodeNumber')
-                    if s is None or e is None:
-                        continue
-                    lib[(s, e)] = {
-                        'air_date': ep.get('airDate'),
-                        'title': ep.get('title'),
-                        'overview': ep.get('overview') or '',
-                        'runtime': ep.get('runtime') or None,
-                        'rating_key': None,
-                    }
-    except Exception as e:
-        logger.warning(f"Season grid: Sonarr unavailable for tmdb={tmdb_id}: {e}")
-
-    # --- Plex second: authoritative for what is actually on disk ---
     try:
         index = plex_service.build_ownership_index()
         entry = (index['tv_by_tvdb'].get(tvdb_id) if tvdb_id else None) \
@@ -10336,7 +9621,7 @@ def _build_season_grid(tmdb_seasons, tvdb_id, tmdb_id):
 
     The grid used to come from TMDb with ownership painted on top, which breaks
     whenever TMDb partitions a show differently from TVDB: Hard Knocks is 21
-    seasons on TMDb but 27 in Plex and Sonarr, so the newest episode had no row
+    seasons on TMDb but 27 in Plex, so the newest episode had no row
     to live in and read as missing. Inverting it — library defines structure,
     TMDb decorates — removes that whole class of bug, because the grid is now
     in the same numbering as the ownership data and the playback rating_keys.
@@ -10348,7 +9633,7 @@ def _build_season_grid(tmdb_seasons, tvdb_id, tmdb_id):
     episode_number among same-date candidates. Season posters fall back to the
     TMDb season with the same season_number when date mapping is empty.
 
-    Falls back to the TMDb grid untouched for shows in neither Plex nor Sonarr.
+    Falls back to the TMDb grid untouched for shows not in Plex.
     """
     lib = _library_episodes(tvdb_id, tmdb_id)
     if not lib:
@@ -10824,7 +10109,7 @@ def get_tv_ownership_cached(tvdb_id):
         logger.info(f"TV ownership check: tvdb={tvdb_id}, title={title}, year={year}, "
                      f"show_rk={show_rating_key}, force={force}")
 
-        # Check cache first (5-minute TTL) — mirrors the movie get_cached_ownership pattern
+        # Check cache first (5-minute TTL)
         if not force:
             cached_ownership = library_cache.get_tv_episode_ownership(cache_key, max_age_seconds=300)
             if cached_ownership:
@@ -11158,9 +10443,6 @@ def spa_fonts(filename):
 # =============================================================================
 # Settings API — Phase 1
 # =============================================================================
-
-
-from app.settings_manager import SettingsVeto as _SettingsVeto  # noqa: E402
 
 
 @app.route('/api/settings/rooms', methods=['GET'])

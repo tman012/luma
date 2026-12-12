@@ -44,7 +44,7 @@ describe('Rooms sheet bounded wait', () => {
 });
 
 import { RoomsSheet } from '@/components/rooms/RoomsSheet';
-import { RoomsSessionsProvider } from '@/contexts/NotificationsContext';
+import { RoomsSessionsProvider } from '@/contexts/RoomsSessionsContext';
 
 describe('Rooms sheet reopen', () => {
   const Sheet = ({ open }: { open: boolean }) => (

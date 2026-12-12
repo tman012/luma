@@ -6,11 +6,9 @@ data/digital_release_cache.json keyed by tmdb_id. Refreshes entries older
 than CACHE_TTL_SEC (daily). Used by /api/watchlist to enrich + sort.
 TV is out of scope — do not call for series.
 
-Fallback + stickiness: when TMDb has no US type-4 date (or the fetch fails)
-we fall back to Radarr's own digitalRelease for the movie, and a previously
+Stickiness: when TMDb has no US type-4 date (or the fetch fails) a previously
 known date is never replaced by None. TMDb pulled Resident Evil's US digital
-row after we had seen Nov 3 and the next refresh blanked it; Verity only ever
-had a date in Radarr.
+row after we had seen Nov 3 and the next refresh blanked it.
 """
 from __future__ import annotations
 
@@ -171,42 +169,6 @@ def _fetch_one(tmdb_id: int, api_key: str) -> Tuple[int, Optional[str]]:
     return tmdb_id, _parse_us_digital(payload)
 
 
-_RADARR_TTL_SEC = 10 * 60
-_radarr_mem: Dict[str, Any] = {"ts": 0.0, "dates": {}}
-
-
-def _radarr_digital_dates() -> Dict[int, str]:
-    """{tmdb_id: YYYY-MM-DD} from Radarr movie.digitalRelease (our own data).
-
-    Cached briefly; returns {} when Radarr is unreachable/unconfigured.
-    """
-    now = time.time()
-    with _lock:
-        if now - _radarr_mem["ts"] < _RADARR_TTL_SEC and _radarr_mem["dates"]:
-            return dict(_radarr_mem["dates"])
-    out: Dict[int, str] = {}
-    try:
-        from app.radarr_api import RadarrAPI
-        from app.settings_manager import SettingsManager
-        settings = SettingsManager()
-        url = settings.get("radarr.url", "")
-        key = settings.get("radarr.api_key", "")
-        if not url or not key:
-            return {}
-        for m in RadarrAPI(url, key).get_movies() or []:
-            tid = m.get("tmdbId")
-            raw = (m.get("digitalRelease") or "")[:10]
-            if tid and len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
-                out[int(tid)] = raw
-    except Exception as e:
-        logger.debug("digital_release_cache: radarr fallback unavailable: %s", e)
-        return {}
-    with _lock:
-        _radarr_mem["ts"] = now
-        _radarr_mem["dates"] = out
-    return dict(out)
-
-
 def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Dict[int, Optional[str]]:
     """Return {tmdb_id: YYYY-MM-DD|None} for the given ids, using cache.
 
@@ -240,7 +202,7 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
         api_key = _api_key()
         fetched: Dict[int, Optional[str]] = {}
         if not api_key:
-            # Still fall through to the Radarr fallback / known-date keep below.
+            # Still fall through to the known-date keep below.
             logger.warning("digital_release_cache: no TMDB API key")
         else:
             with ThreadPoolExecutor(max_workers=min(FETCH_WORKERS, len(to_fetch))) as pool:
@@ -258,24 +220,18 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
                         else:
                             continue
 
-        # Ids TMDb gave us no US digital date for (empty, failed or errored).
-        missing = [tid for tid in to_fetch if not fetched.get(tid)]
-        radarr_dates = _radarr_digital_dates() if missing else {}
-
         for tid in to_fetch:
             prior = entries.get(str(tid))
             prior_date = prior.get("date") if isinstance(prior, dict) else None
             tmdb_date = fetched.get(tid)
             if tmdb_date:
                 date, source = tmdb_date, "tmdb"
-            elif radarr_dates.get(tid):
-                date, source = radarr_dates[tid], "radarr"
             elif prior_date:
                 # Never let a failed/empty fetch clobber a date we already knew.
                 date = prior_date
                 source = (prior.get("source") if isinstance(prior, dict) else None) or "sticky"
                 logger.info(
-                    "digital_release_cache: no date from TMDb/Radarr for %s — "
+                    "digital_release_cache: no date from TMDb for %s — "
                     "keeping known %s", tid, prior_date)
             else:
                 date, source = None, None

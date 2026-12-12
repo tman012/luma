@@ -5,8 +5,7 @@ import { apiFetch } from '../apiClient';
  * This is the ONE place that talks to the ungated indexer endpoint, the TMDb
  * match-search endpoint, and the grab-to-library pipeline. Both the movie and
  * TV modals route their "all results" logic through here so the two stay
- * consistent (one fetch impl, one merge/dedup impl, one grab impl, one picker
- * data source).
+ * consistent (one fetch impl, one grab impl, one picker data source).
  *
  * Backend contracts (live, verified):
  *   GET  /api/sources/all-results?title=&media_type=&year=&tmdb_id=
@@ -35,7 +34,6 @@ export interface AllResultsRelease {
   downloadUrl: string;
   infoHash: string;
   pubDate: string | null;
-  origin: 'indexer';
   rejected: boolean;
   rejectionReasons: string[];
   /** Tracker type from Settings > Trackers ('iptorrents', 'torznab', ...); '' for Prowlarr rows. */
@@ -94,8 +92,7 @@ export async function fetchAllResults(
 
   const resp = await apiFetch(`/api/sources/all-results?${params.toString()}`, { signal });
   if (!resp.ok) {
-    // 503 (no indexer) / 400 (bad request) — degrade to empty rather than
-    // blowing up the Arr results the modal already has.
+    // 503 (no indexer) / 400 (bad request): no sources rather than an error.
     return [];
   }
   const data = (await resp.json()) as { releases?: Record<string, unknown>[]; trackers?: unknown };
@@ -126,7 +123,6 @@ function normalizeIndexerRelease(r: Record<string, unknown>): AllResultsRelease 
     downloadUrl: (r.download_url as string) ?? '',
     infoHash: (r.info_hash as string) ?? '',
     pubDate: (r.pub_date as string) ?? null,
-    origin: 'indexer',
     rejected: (r.rejected as boolean) ?? false,
     rejectionReasons: (r.rejection_reasons as string[]) ?? [],
     trackerType: (r.tracker_type as string) || '',
@@ -235,69 +231,4 @@ export async function grabToLibrary(
   } catch {
     return { success: false, error: "Can't reach server" };
   }
-}
-
-// ---------------------------------------------------------------------------
-// Merge / dedup — the ONE implementation used by both modals
-// ---------------------------------------------------------------------------
-
-function alnum(s: string | undefined | null): string {
-  return (s ?? '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-}
-
-/** Minimal shape a release must expose to participate in merge/dedup. */
-export interface MergeableRelease {
-  guid?: string;
-  title?: string;
-  infoHash?: string;
-  rejected?: boolean;
-}
-
-/**
- * Merge Arr releases with raw indexer releases, de-duplicating by (in priority
- * order):
- *   1. info_hash (lowercased, exact)
- *   2. guid (exact)
- *   3. alnum(title) — non-alphanumerics stripped, lowercased
- *
- * On a collision the Arr release is kept (quality scoring, grab routing),
- * unless the Arr copy is rejected and the tracker copy isn't: a release the
- * Arr profile rejects must not hide the same release from the owner's own
- * trackers. Indexer rows that don't collide are appended.
- */
-export function mergeReleases<
-  A extends MergeableRelease,
-  I extends MergeableRelease,
->(arrReleases: A[], indexerReleases: I[]): (A | I)[] {
-  const merged: (A | I)[] = [...arrReleases];
-  const byHash = new Map<string, number>();
-  const byGuid = new Map<string, number>();
-  const byTitle = new Map<string, number>();
-  const index = (r: MergeableRelease, i: number) => {
-    const h = alnum(r.infoHash);
-    if (h && !byHash.has(h)) byHash.set(h, i);
-    if (r.guid && !byGuid.has(r.guid)) byGuid.set(r.guid, i);
-    const t = alnum(r.title);
-    if (t && !byTitle.has(t)) byTitle.set(t, i);
-  };
-  arrReleases.forEach((a, i) => index(a, i));
-  const arrCount = arrReleases.length;
-
-  for (const r of indexerReleases) {
-    const h = alnum(r.infoHash);
-    const t = alnum(r.title);
-    const hit =
-      (h ? byHash.get(h) : undefined) ??
-      (r.guid ? byGuid.get(r.guid) : undefined) ??
-      (t ? byTitle.get(t) : undefined);
-    if (hit === undefined) {
-      merged.push(r);
-      continue;
-    }
-    if (hit < arrCount && merged[hit]?.rejected && !r.rejected) {
-      // Replaced once: later tracker copies of this release are duplicates.
-      merged[hit] = r;
-    }
-  }
-  return merged;
 }

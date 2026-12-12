@@ -139,7 +139,7 @@ def test_plex_xml_parses_go_through_safe_xml():
             if re.search(r'\b(ET|ElementTree|etree|minidom|cElementTree)\.(fromstring|parse|XML|parseString|XMLParser|iterparse)\(', line):
                 offenders.append(f'{f.name}:{n}')
     assert offenders == []
-    for name in ('plex_service.py', 'plex_match.py', 'plex_api_on_deck.py'):
+    for name in ('plex_service.py', 'plex_match.py'):
         assert '_safe_xml.fromstring(' in (root / name).read_text(encoding='utf-8')
 
 
