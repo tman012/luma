@@ -62,6 +62,11 @@ def test_search_opens_an_owned_title_ready_to_watch(page, errors, typed, title):
     page.screenshot(path=os.path.join(SHOTS, f"flow-{page.viewport_name}-{typed}.png"))
     watch = page.get_by_role("button", name=re.compile(r"^(Watch|Play)\b")).first
     assert watch.is_visible()
+    if page.viewport_name == "phone":                  # the shared cast row, in both sheets
+        page.get_by_text("Amy Example", exact=True).scroll_into_view_if_needed()
+        assert page.get_by_text("Lead", exact=True).is_visible()
+        page.wait_for_timeout(500)
+        page.screenshot(path=os.path.join(SHOTS, f"flow-phone-{typed}-cast.png"))
 
 
 def test_settings_is_not_part_of_the_start_and_arrives_on_its_own(page, errors):

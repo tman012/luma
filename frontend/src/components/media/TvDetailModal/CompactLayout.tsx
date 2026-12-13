@@ -1,4 +1,4 @@
-import { StagedBox, StagedProvider } from '@/components/motion/useStagedMount';
+import { StagedProvider } from '@/components/motion/useStagedMount';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { sheetBase } from '@/utils/posterColors';
 import { META_ROW, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows, ratingsExpectedAtTap } from '../sheetRows';
@@ -6,21 +6,19 @@ import { APP_BG, SHEET_NEUTRAL } from '@/theme/motion';
 import { useSheetPresent } from '@/loading/sheetPresent';
 import { SheetFrame, SheetCard, SeedLayer, useSeededHero, useSheetPaletteAt, PaletteFade, SEEDED_WASH, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
-import { CastPhoto } from '@/components/media/CastPhoto';
+import { PhoneCastRow } from '@/components/media/PhoneCastRow';
 import { REVEALED_EVENT, tapShell } from '@/services/modalPrefetch';
 import { useTitleReveal, logoInput } from '@/hooks/useTitleReveal';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  PERSON_FALLBACK_SVG,
-  getCastImageUrl,
   type CastMember,
 } from '@/utils/modalParsers';
 import type {
   TvSeason,
   TvEpisode,
   OwnershipMap,
-} from '@/services/sonarrApi';
+} from '@/services/tvApi';
 import { computeSeasonOwnership, episodeDot, seasonDot } from './episodeOwnership';
 import { isSeasonMonitored } from './tvSourcesUtils';
 import { UltraBlurOverlay } from '../UltraBlurOverlay';
@@ -121,9 +119,6 @@ function ActionButton({
 // Main component
 // ---------------------------------------------------------------------------
 
-/** The cast rail's box before its photos mount: photo 90 + 8, name and character lines, the rail's 10 px padding (StagedBox). */
-const CAST_RAIL_RESERVE = 170;
-
 export function CompactLayout(props: TvModalViewProps) {
   const { user } = useAuth();
   const isOwner = !!user?.is_admin;
@@ -134,7 +129,7 @@ export function CompactLayout(props: TvModalViewProps) {
     seasons,
     ownership,
     showOwned,
-    sonarrStatus,
+    tvStatus,
     loading,
     error,
     sheetColors: detailColors = null,
@@ -142,12 +137,12 @@ export function CompactLayout(props: TvModalViewProps) {
     setSelectedSeason,
     phase,
     onClose,
-    showAddToSonarr,
-    setShowAddToSonarr,
+    showAddShow,
+    setShowAddShow,
     onPersonSearch,
     grabToast,
     watchlistToast,
-    onSonarrAdded,
+    onShowAdded,
     onSourcesGrabbed,
     tvdbId,
     resolvedTmdbId,
@@ -276,13 +271,13 @@ export function CompactLayout(props: TvModalViewProps) {
   const { handlers: swipeHandlers } = useSwipeToDismiss({
     scrollRef,
     onDismiss: onClose,
-    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showAddToSonarr && !showSeasonsSheet && !showEpisodesSheet,
+    enabled: phase === 'visible' && props.active !== false && !showSources && !showPlayback && !showAddShow && !showSeasonsSheet && !showEpisodesSheet,
   });
 
   // Show-level add confirmation. The parent flips `watchlistToast` true only on
   // a successful add, so mirror it into a persistent session flag to flip
   // the primary action to an "In watchlist" state immediately (optimistic, and
-  // it survives the 2s toast timeout until `sonarrStatus.exists` catches up).
+  // it survives the 2s toast timeout until `tvStatus.exists` catches up).
   const [showAddedThisSession, setShowAddedThisSession] = useState(false);
   useEffect(() => {
     if (watchlistToast) setShowAddedThisSession(true);
@@ -299,15 +294,15 @@ export function CompactLayout(props: TvModalViewProps) {
     void addToTv(resolvedTmdbId, [season]).then((r) => {
       if (r.ok) {
         setAddedSeasons(prev => { const next = new Set(prev); next.add(season); return next; });
-        onSonarrAdded?.();
+        onShowAdded?.();
       } else if (r.chooseLibrary) {
-        setShowAddToSonarr(true);
+        setShowAddShow(true);
       } else {
         setAddErrorToast({ msg: r.error, ok: false });
         setTimeout(() => setAddErrorToast(null), 2500);
       }
     }).finally(() => setAddingSeason(false));
-  }, [resolvedTmdbId, addingSeason, onSonarrAdded, setShowAddToSonarr]);
+  }, [resolvedTmdbId, addingSeason, onShowAdded, setShowAddShow]);
 
 
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
@@ -697,7 +692,7 @@ export function CompactLayout(props: TvModalViewProps) {
                         </svg>
                         Watch
                       </button>
-                    ) : (activeSeasonData && (addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(sonarrStatus, seasonDetailMode!))) ? (
+                    ) : (activeSeasonData && (addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!))) ? (
                       /* Season already monitored — show status, not an action */
                       <div data-box="watchlist"
                         style={{
@@ -714,7 +709,7 @@ export function CompactLayout(props: TvModalViewProps) {
                         </svg>
                         Monitoring Season
                       </div>
-                    ) : (!activeSeasonData && (sonarrStatus?.exists || showAddedThisSession)) ? (
+                    ) : (!activeSeasonData && (tvStatus?.exists || showAddedThisSession)) ? (
                       /* Show already in Luma's TV — status, not an action */
                       <div data-box="watchlist"
                         style={{
@@ -742,7 +737,7 @@ export function CompactLayout(props: TvModalViewProps) {
                           if (activeSeasonData) {
                             handleAddSeasonToWatchlist(seasonDetailMode!);
                           } else {
-                            setShowAddToSonarr(true);
+                            setShowAddShow(true);
                           }
                         }}
                         style={{
@@ -960,92 +955,7 @@ export function CompactLayout(props: TvModalViewProps) {
 
                 {/* Cast & Crew — horizontal scroll with circular photos */}
                 {/* Creators appear first, then cast */}
-                {allCastForDisplay.length > 0 && (
-                  <div style={{ marginBottom: '20px', textAlign: 'left' }}>
-                    <h2
-                      style={{
-                        fontSize: '18px',
-                        fontWeight: 600,
-                        color: '#fff',
-                        margin: '0 0 10px',
-                        padding: '0 16px',
-                      }}
-                    >
-                      Cast &amp; crew
-                    </h2>
-                    <StagedBox at={1} reserve={CAST_RAIL_RESERVE}
-                      style={{
-                        display: 'flex',
-                        gap: '20px',
-                        padding: '10px 16px',
-                        overflowX: 'auto',
-                        WebkitOverflowScrolling: 'touch',
-                        scrollbarWidth: 'none',
-                      }}
-                    >
-                      {allCastForDisplay.map((member, idx) => {
-                        const imgUrl = getCastImageUrl(member);
-                        return (
-                          <div
-                            key={`cast-${member.name}-${idx}`}
-                            onClick={() => {
-                              if (member.tmdbPersonId) {
-                                modalHost.openPerson({ personId: member.tmdbPersonId, personName: member.name });
-                              } else {
-                                onPersonSearch?.(member.name, member.tmdbPersonId);
-                              }
-                            }}
-                            style={{
-                              flexShrink: 0,
-                              width: '90px',
-                              textAlign: 'center',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <CastPhoto
-                              src={imgUrl}
-                              alt={member.name}
-                              ready={composed}
-                              fallback={PERSON_FALLBACK_SVG}
-                              style={{
-                                width: '90px',
-                                height: '90px',
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                                background: 'rgba(255,255,255,0.1)',
-                                marginBottom: '8px',
-                              }}
-                            />
-                            <p
-                              style={{
-                                fontSize: '13px',
-                                fontWeight: 500,
-                                color: 'rgba(255,255,255,0.9)',
-                                margin: '0 0 2px',
-                                lineHeight: 1.3,
-                                wordWrap: 'break-word',
-                              }}
-                            >
-                              {member.name}
-                            </p>
-                            {(member.character || member.role) && (
-                              <p
-                                style={{
-                                  fontSize: '12px',
-                                  color: 'rgba(255,255,255,0.7)',
-                                  margin: 0,
-                                  lineHeight: 1.3,
-                                }}
-                              >
-                                {member.character ?? member.role}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </StagedBox>
-                  </div>
-                )}
+                <PhoneCastRow cast={allCastForDisplay} ready={composed} onPersonSearch={onPersonSearch} />
 
                 {/* Bottom spacing — extends past safe area */}
                 <div
@@ -1117,12 +1027,12 @@ export function CompactLayout(props: TvModalViewProps) {
       )}
 
       {/* Add to watchlist dialog */}
-      {showAddToSonarr && resolvedTmdbId && show && (
+      {showAddShow && resolvedTmdbId && show && (
         <AddShowModal
           tmdbId={resolvedTmdbId}
           seasons={seasons}
-          onClose={() => setShowAddToSonarr(false)}
-          onAdded={() => { setShowAddToSonarr(false); onSonarrAdded?.(); }}
+          onClose={() => setShowAddShow(false)}
+          onAdded={() => { setShowAddShow(false); onShowAdded?.(); }}
         />
       )}
 

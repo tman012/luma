@@ -47,18 +47,6 @@ def _build_search_query(query: str, year: Optional[int] = None) -> str:
         return f'{query} {year}'
     return query
 
-# Compound sweep queries for "Hot recent" mode.  Year × format narrows
-# results enough that Prowlarr returns high-seeder items (not just newest).
-SWEEP_QUERIES = [
-    'WEB-DL 2024', 'WEB-DL 2025', 'WEB-DL 2026',
-    'BluRay 2024', 'BluRay 2025', 'BluRay 2026',
-    'REMUX 2024',  'REMUX 2025',  'REMUX 2026',
-    '2160p 2024',  '2160p 2025',  '2160p 2026',
-    '1080p 2024',  '1080p 2025',  '1080p 2026',
-    'h264 2024',   'h264 2025',   'h264 2026',
-    'h265 2024',   'h265 2025',   'h265 2026',
-]
-
 
 def _expand_movie_categories(categories_str: str) -> List[int]:
     """Expand a comma-separated category string.
@@ -132,38 +120,6 @@ def _parse_title(name: str) -> Dict[str, Any]:
                 result['source'] = raw
 
     return result
-
-
-def parse_items(raw_items: list) -> List[Dict]:
-    """Convert raw release items (the native trackers' item shape) into normalised movie dicts."""
-    movies: List[Dict] = []
-    for item in raw_items:
-        seeders = item.get('seeders', 0)
-        if seeders is None:
-            seeders = 0
-        elif isinstance(seeders, str):
-            seeders = int(seeders) if seeders.isdigit() else 0
-
-        parsed = _parse_title(item.get('title', ''))
-        movies.append({
-            'title': parsed['clean_title'],
-            'year': parsed['year'] or '',
-            'seeders': seeders,
-            'size_gb': round(item.get('size', 0) / (1024 ** 3), 2) if item.get('size') else 0,
-            'resolution': parsed['resolution'] or '',
-            'source': parsed['source'] or '',
-            'tracker': item.get('indexer', ''),
-            'pub_date': item.get('publishDate', ''),
-            'download_url': item.get('downloadUrl', ''),
-            'info_hash': item.get('infoHash', ''),
-            'imdb_id': item.get('imdbId', '') or '',
-            'torrent_name': item.get('title', ''),
-            # Needed for Radarr's "grab specific release" endpoint —
-            # without these the user can't trigger a direct download.
-            'guid': item.get('guid', '') or '',
-            'indexer_id': item.get('indexerId'),
-        })
-    return movies
 
 
 # ---------------------------------------------------------------------------

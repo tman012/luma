@@ -72,7 +72,7 @@ class H(BaseHTTPRequestHandler):
                 hit = [x for x in (base if m[1] == "movie" else TV) if x[3] == int(m[2])]
                 if hit:
                     d = (mv if m[1] == "movie" else tv)(hit[0])
-                    return self.send(json.dumps({**d, "genres": [], "credits": {"cast": [], "crew": []}, "images": {"logos": []},
+                    return self.send(json.dumps({**d, "genres": [], "credits": {"cast": [{"id": 9, "name": "Amy Example", "character": "Lead"}], "crew": []}, "images": {"logos": []},
                         "external_ids": {}, "runtime": 120, "number_of_seasons": 1,
                         "seasons": [{"season_number": 1, "episode_count": 1, "name": "Season 1"}]}), "application/json")
                 r = []
@@ -93,7 +93,7 @@ class H(BaseHTTPRequestHandler):
             if hit:
                 tag, sec = ("Video", 1) if kind == "movie" else ("Directory", 2)
                 return self.send(f'<MediaContainer size="1"><{tag} ratingKey="{hit[0]}" key="{p}" type="{kind}" title={quoteattr(hit[1])} '
-                                 f'year="{hit[2]}" librarySectionID="{sec}" duration="7200000"><Guid id="tmdb://{hit[3]}"/></{tag}></MediaContainer>', "text/xml")
+                                 f'year="{hit[2]}" librarySectionID="{sec}" duration="7200000"><Guid id="tmdb://{hit[3]}"/><Role tag="Amy Example" role="Lead"/></{tag}></MediaContainer>', "text/xml")
         if p.endswith("/all"):
             sid = p.split("/")[3]; start = int(qs.get("X-Plex-Container-Start", 0))
             items = MOVIES if sid == "1" else TV

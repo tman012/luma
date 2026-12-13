@@ -1,6 +1,6 @@
 /** Which episodes are in the library, for the season and episode dots. A null map is "unknown" (Plex didn't answer):
  *  it shows as neither owned nor missing. */
-import type { OwnershipMap } from '@/services/sonarrApi';
+import type { OwnershipMap } from '@/services/tvApi';
 
 const OWNED = '#4ade80', PARTIAL = '#fbbf24', MISSING = '#ef4444', UNKNOWN = '#9ca3af';
 

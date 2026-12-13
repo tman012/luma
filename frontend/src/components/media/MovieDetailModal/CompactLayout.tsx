@@ -1,4 +1,4 @@
-import { StagedBox, StagedProvider } from '@/components/motion/useStagedMount';
+import { StagedProvider } from '@/components/motion/useStagedMount';
 import { sheetBase } from '@/utils/posterColors';
 import { ACTION_CIRCLE_SLOT, ACTION_LABEL_LINE, META_ROW, ratingsExpectedAtTap, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows } from '../sheetRows';
 import { APP_BG, SHEET_NEUTRAL } from '@/theme/motion';
@@ -6,7 +6,7 @@ import { useSheetPresent } from '@/loading/sheetPresent';
 import { SheetFrame, SheetCard, SeedLayer, useSeededHero, useSheetPaletteAt, PaletteFade, SEEDED_WASH, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
 import { SURFACE_FADE } from '@/theme/motion';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
-import { CastPhoto } from '@/components/media/CastPhoto';
+import { PhoneCastRow } from '@/components/media/PhoneCastRow';
 import { REVEALED_EVENT } from '@/services/modalPrefetch';
 import { useTitleReveal, logoInput } from '@/hooks/useTitleReveal';
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -14,8 +14,6 @@ import { formatRuntime, finalBackdropUrl } from '@/utils/image';
 import { useSheetHero, HERO_FADE } from '@/hooks/useSheetBackdrop';
 import { reducedMotion } from '@/theme/motion';
 import {
-  PERSON_FALLBACK_SVG,
-  getCastImageUrl,
   type CastMember,
 } from '@/utils/modalParsers';
 import { SourcesPanel } from './SourcesPanel';
@@ -115,9 +113,6 @@ function ActionButton({
 // ---------------------------------------------------------------------------
 // CompactLayout — full-screen with UltraBlur color gradients (phone)
 // ---------------------------------------------------------------------------
-
-/** The cast rail's box before its photos mount: photo 90 + 8, name and character lines, the rail's 10 px padding (StagedBox). */
-const CAST_RAIL_RESERVE = 170;
 
 export function CompactLayout(props: MovieModalViewProps) {
   const {
@@ -885,93 +880,7 @@ export function CompactLayout(props: MovieModalViewProps) {
 
                 {/* Cast & Crew — horizontal scroll with circular photos */}
                 {/* Directors appear first, then cast */}
-                {allCastForDisplay.length > 0 && (
-                  <div style={{ marginBottom: '20px', textAlign: 'left' }}>
-                    <h2
-                      style={{
-                        fontSize: '18px',
-                        fontWeight: 600,
-                        color: '#fff',
-                        textShadow: '0 1px 4px rgba(0,0,0,0.5)',
-                        margin: '0 0 10px',
-                        padding: '0 16px',
-                      }}
-                    >
-                      Cast &amp; crew
-                    </h2>
-                    <StagedBox at={1} reserve={CAST_RAIL_RESERVE}
-                      style={{
-                        display: 'flex',
-                        gap: '20px',
-                        padding: '10px 16px',
-                        overflowX: 'auto',
-                        WebkitOverflowScrolling: 'touch',
-                        scrollbarWidth: 'none',
-                      }}
-                    >
-                      {allCastForDisplay.map((member, idx) => {
-                        const imgUrl = getCastImageUrl(member);
-                        return (
-                          <div
-                            key={`cast-${member.name}-${idx}`}
-                            onClick={() => {
-                              if (member.tmdbPersonId) {
-                                modalHost.openPerson({ personId: member.tmdbPersonId, personName: member.name });
-                              } else {
-                                onPersonSearch?.(member.name, member.tmdbPersonId);
-                              }
-                            }}
-                            style={{
-                              flexShrink: 0,
-                              width: '90px',
-                              textAlign: 'center',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <CastPhoto
-                              src={imgUrl}
-                              alt={member.name}
-                              ready={composed}
-                              fallback={PERSON_FALLBACK_SVG}
-                              style={{
-                                width: '90px',
-                                height: '90px',
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                                background: 'rgba(255,255,255,0.1)',
-                                marginBottom: '8px',
-                              }}
-                            />
-                            <p
-                              style={{
-                                fontSize: '13px',
-                                fontWeight: 500,
-                                color: 'rgba(255,255,255,0.9)',
-                                margin: '0 0 2px',
-                                lineHeight: 1.3,
-                                wordWrap: 'break-word',
-                              }}
-                            >
-                              {member.name}
-                            </p>
-                            {(member.character || member.role) && (
-                              <p
-                                style={{
-                                  fontSize: '12px',
-                                  color: 'rgba(255,255,255,0.7)',
-                                  margin: 0,
-                                  lineHeight: 1.3,
-                                }}
-                              >
-                                {member.character ?? member.role}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </StagedBox>
-                  </div>
-                )}
+                <PhoneCastRow cast={allCastForDisplay} ready={composed} titleShadow="0 1px 4px rgba(0,0,0,0.5)" onPersonSearch={onPersonSearch} />
 
                 {/* Libraries — show which Plex libraries contain this movie */}
                 {isOwned && detail?.libraries && detail.libraries.length > 0 && (

@@ -6,7 +6,7 @@ vi.mock('@/apiClient', async (orig) => ({ ...(await orig<typeof import('@/apiCli
 import { apiFetch } from '@/apiClient';
 import { addToTv } from '@/components/library/tvCalendarApi';
 import { AddShowModal } from '@/components/media/TvDetailModal/AddShowModal';
-import { lumaTvStatus } from '@/services/sonarrApi';
+import { lumaTvStatus } from '@/services/tvApi';
 
 const TV = '/api/settings/tv';
 const SHOW = { id: 7, title: 'Andor', tmdb_id: 83867, monitored: true, episodes: [],

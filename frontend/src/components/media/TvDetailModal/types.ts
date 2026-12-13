@@ -1,5 +1,5 @@
 import type { TvShowDetail, UltraBlurColors, CastMember } from '@/utils/modalParsers';
-import type { TvSeason, OwnershipMap, SonarrStatus } from '@/services/sonarrApi';
+import type { TvSeason, OwnershipMap, TvStatus } from '@/services/tvApi';
 import type { ModalSource, EpisodeContext } from '@/contexts/ModalHostContext';
 import type { PlexSeason } from '@/services/playbackApi';
 
@@ -41,7 +41,7 @@ export interface TvModalViewProps {
   tvdbId: number | null;
   ownership: OwnershipMap | null;
   showOwned: boolean;
-  sonarrStatus: SonarrStatus | null;
+  tvStatus: TvStatus | null;
   loading: boolean;
   error: boolean;
   seasonsLoading: boolean;
@@ -58,13 +58,13 @@ export interface TvModalViewProps {
   active?: boolean;
   // Sub-modal visibility
   showSources: SourcesTarget | null;
-  showAddToSonarr: boolean;
+  showAddShow: boolean;
   showFullPlot: boolean;
   showPlayback: boolean;
   // Handlers
   onClose: () => void;
   setShowSources: (v: SourcesTarget | null) => void;
-  setShowAddToSonarr: (v: boolean) => void;
+  setShowAddShow: (v: boolean) => void;
   setShowFullPlot: (v: boolean) => void;
   setShowPlayback: (v: boolean) => void;
   onPersonSearch?: (name: string, personId?: number) => void;
@@ -74,7 +74,7 @@ export interface TvModalViewProps {
   watchlistToast: boolean;
   // Callbacks for sub-modal success
   onSourcesGrabbed?: () => void;
-  onSonarrAdded?: () => void;
+  onShowAdded?: () => void;
   // Episode mode
   episodeContext?: EpisodeContext;
   episodeData?: EpisodeData | null;

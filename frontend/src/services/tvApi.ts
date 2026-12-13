@@ -13,7 +13,7 @@ import { getSeriesByTmdb } from '@/components/library/tvCalendarApi';
 // Types
 // ---------------------------------------------------------------------------
 
-export interface SonarrStatus {
+export interface TvStatus {
   exists: boolean;
   enabled: boolean;
   series?: {
@@ -83,7 +83,7 @@ const _tvOwnCache = new Map<string, CacheEntry<TvOwnershipResult>>();
 const _tvOwnInflight = new Map<string, Promise<TvOwnershipResult>>();
 
 /** Whether Luma's TV has the show, and which seasons it monitors. */
-export async function lumaTvStatus(tmdbId: number): Promise<SonarrStatus> {
+export async function lumaTvStatus(tmdbId: number): Promise<TvStatus> {
   const r = await getSeriesByTmdb(tmdbId);
   if (!r.ok) return { exists: false, enabled: false };
   const { id, title, monitored, seasons } = r.data;

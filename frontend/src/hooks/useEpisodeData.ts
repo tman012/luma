@@ -18,7 +18,7 @@ import { useState, useEffect } from 'react';
 import type { EpisodeContext } from '@/contexts/ModalHostContext';
 import type { EpisodeData } from '@/components/media/TvDetailModal/types';
 import type { CastMember } from '@/utils/modalParsers';
-import { fetchPlexEpisode, fetchTmdbEpisode } from '@/services/sonarrApi';
+import { fetchPlexEpisode, fetchTmdbEpisode } from '@/services/tvApi';
 import { posterUrl } from '@/utils/image';
 import { apiUrl } from '@/urlHelpers';
 

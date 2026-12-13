@@ -1584,6 +1584,21 @@ def refresh(now: float) -> int:
     return n
 
 
+LOG_KEEP_S = 90 * 86400
+
+
+def trim_log(now: float) -> int:
+    """Once a day, drop search_log rows older than LOG_KEEP_S (about 2,400 are added a day)."""
+    if now - float(tv_store.get_meta('search_log_trimmed_at') or 0) < 86400:
+        return 0
+    with tv_store.write() as conn:
+        n = conn.execute('DELETE FROM search_log WHERE ts < ?', (now - LOG_KEEP_S,)).rowcount
+    tv_store.set_meta('search_log_trimmed_at', str(now))
+    if n:
+        logger.info('TV search: dropped %d search log rows older than %d days', n, LOG_KEEP_S // 86400)
+    return n
+
+
 def tick(now: Optional[float] = None) -> Dict[str, Any]:
     """One pass: the 12 h refresh, then (automation on and grabs allowed) scheduling, the feed
     every FEED_S, and the due searches."""
@@ -1609,6 +1624,7 @@ def tick(now: Optional[float] = None) -> Dict[str, Any]:
             out['due'] = run_due(now)
             from app import grab_retry
             out['pending'] = grab_retry.run_due(now, 'tv')
+        trim_log(now)                                # last: it never holds up a search
     finally:
         _lock.release()
     if _refresh_running['on']:

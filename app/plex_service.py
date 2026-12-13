@@ -474,72 +474,6 @@ class PlexService:
             'has_more': (offset + limit) < total,
         }
 
-    def hub_search(self, query: str, limit: int = 10,
-                   media_type: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Cross-library fuzzy search via Plex Hub Search.
-
-        Better for voice queries where titles may be approximate.
-        Returns flat list: {type, ratingKey, title, year, thumbPath, key}
-        """
-        params: Dict[str, Any] = {
-            'query': query,
-            'limit': limit,
-            'includeGuids': 1,
-        }
-        root = self._get('/hubs/search', params=params, timeout=15)
-        if root is None:
-            return []
-
-        results: List[Dict[str, Any]] = []
-        for hub in root.findall('.//Hub'):
-            hub_type = hub.get('type', '')
-            # Filter by media type if specified
-            if media_type == 'movie' and hub_type not in ('movie',):
-                continue
-            if media_type == 'show' and hub_type not in ('show',):
-                continue
-
-            for el in hub:
-                tag_name = el.tag  # Video or Directory
-                rk = int(el.get('ratingKey', 0))
-                if not rk:
-                    continue
-
-                item_type = el.get('type', hub_type)
-                entry: Dict[str, Any] = {
-                    'type': item_type,
-                    'ratingKey': rk,
-                    'title': el.get('title', ''),
-                    'year': int(el.get('year', 0)) if el.get('year') else None,
-                    'thumbPath': el.get('thumb'),
-                    'key': el.get('key', ''),
-                }
-
-                # Extract external IDs
-                guid = el.get('guid', '')
-                tmdb_match = re.search(r'themoviedb://(\d+)', guid)
-                imdb_match = re.search(r'imdb://(tt\d+)', guid)
-                entry['tmdb_id'] = int(tmdb_match.group(1)) if tmdb_match else None
-                entry['imdb_id'] = imdb_match.group(1) if imdb_match else None
-
-                # Also check Guid child elements
-                if not entry['tmdb_id'] or not entry['imdb_id']:
-                    for guid_el in el.findall('.//Guid'):
-                        gid = guid_el.get('id', '')
-                        if not entry['tmdb_id']:
-                            m = re.search(r'tmdb://(\d+)', gid)
-                            if m:
-                                entry['tmdb_id'] = int(m.group(1))
-                        if not entry['imdb_id']:
-                            m = re.search(r'imdb://(tt\d+)', gid)
-                            if m:
-                                entry['imdb_id'] = m.group(1)
-
-                results.append(entry)
-
-        logger.info('hub_search(%r, type=%s) → %d results', query, media_type, len(results))
-        return results
-
     def search_library(self, query: str,
                        section_id: Optional[int] = None,
                        media_type: int = 1,
@@ -682,55 +616,6 @@ class PlexService:
 
         return self._parse_video(video)
 
-    def get_library_stats(self) -> Dict[str, Any]:
-        """Get library statistics via API (replaces DB count queries)."""
-        stats: Dict[str, Any] = {
-            'movies': {},
-            'tv_shows': {},
-            'total_movies': 0,
-            'total_shows': 0,
-            'total_episodes': 0,
-        }
-
-        sections_root = self._get('/library/sections')
-        if sections_root is None:
-            return stats
-
-        for directory in sections_root.findall('.//Directory'):
-            sec_type = directory.get('type', '')
-            sec_id = directory.get('key', '')
-            title = directory.get('title', '')
-
-            if sec_type == 'movie':
-                # Get count by fetching with container size 0
-                count_root = self._get(f'/library/sections/{sec_id}/all', params={
-                    'type': 1,
-                    'X-Plex-Container-Size': 0,
-                })
-                count = int(count_root.get('totalSize', 0)) if count_root is not None else 0
-                stats['movies'][title] = count
-                stats['total_movies'] += count
-
-            elif sec_type == 'show':
-                # Get show count
-                show_root = self._get(f'/library/sections/{sec_id}/all', params={
-                    'type': 2,
-                    'X-Plex-Container-Size': 0,
-                })
-                show_count = int(show_root.get('totalSize', 0)) if show_root is not None else 0
-                stats['tv_shows'][title] = {'shows': show_count}
-                stats['total_shows'] += show_count
-
-                # Get episode count
-                ep_root = self._get(f'/library/sections/{sec_id}/all', params={
-                    'type': 4,
-                    'X-Plex-Container-Size': 0,
-                })
-                ep_count = int(ep_root.get('totalSize', 0)) if ep_root is not None else 0
-                stats['total_episodes'] += ep_count
-
-        return stats
-
     def get_on_deck(self, limit: int = 25) -> List[Dict[str, Any]]:
         """Fetch on-deck (continue watching) items via API."""
         root = self._get('/library/onDeck', params={
@@ -752,60 +637,6 @@ class PlexService:
 
         logger.info('get_on_deck() → %d items', len(items))
         return items
-
-    def get_watch_history(self, limit: int = 100) -> List[Dict[str, Any]]:
-        """Fetch the watch history (newest first) via Plex's history API.
-
-        History rows are much leaner than library metadata — no <Media>, no
-        <Guid>, so no tmdb_id. That is fine for our use: every row carries a
-        ratingKey (or grandparentRatingKey for episodes), which is all the
-        detail modals need to open. Returns raw-ish rows; collapsing episodes
-        to their show is the caller's job.
-        """
-        root = self._get('/status/sessions/history/all', params={
-            'sort': 'viewedAt:desc',
-            'X-Plex-Container-Start': 0,
-            'X-Plex-Container-Size': limit,
-        })
-        if root is None:
-            return []
-
-        rows: List[Dict[str, Any]] = []
-        for video in root.findall('.//Video'):
-            vtype = video.get('type', '')
-            if vtype not in ('movie', 'episode'):
-                continue
-            rating_key = int(video.get('ratingKey') or 0)
-            if not rating_key:
-                continue
-
-            row: Dict[str, Any] = {
-                'rating_key': rating_key,
-                'type': vtype,
-                'title': video.get('title', ''),
-                'year': int(video.get('year')) if video.get('year') else None,
-                'viewed_at': int(video.get('viewedAt') or 0),
-                'account_id': int(video.get('accountID')) if video.get('accountID') else None,
-                'thumb_path': video.get('thumb'),
-            }
-            if vtype == 'episode':
-                # History rows expose the show as grandparentKey
-                # ("/library/metadata/85831") and omit grandparentRatingKey
-                # entirely, unlike library metadata. Read the attribute if a
-                # future Plex adds it, otherwise dig the id out of the path.
-                show_rk = video.get('grandparentRatingKey')
-                if not show_rk:
-                    m = re.search(r'/(\d+)$', video.get('grandparentKey') or '')
-                    show_rk = m.group(1) if m else None
-                row['show_rating_key'] = int(show_rk) if show_rk else None
-                row['show_title'] = video.get('grandparentTitle', '')
-                row['season_number'] = int(video.get('parentIndex') or 0) or None
-                row['episode_number'] = int(video.get('index') or 0) or None
-                row['show_thumb_path'] = video.get('grandparentThumb')
-            rows.append(row)
-
-        logger.info('get_watch_history() → %d rows', len(rows))
-        return rows
 
     def get_all_shows(self, section_id: int, sort: str = 'addedAt:desc',
                       limit: int = 50, offset: int = 0,

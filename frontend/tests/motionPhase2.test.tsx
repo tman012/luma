@@ -301,8 +301,10 @@ describe('deferred detail sections still render', () => {
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       const src = read(f);
       expect(src, f).toMatch(/<StagedProvider total=\{1\}/);
-      expect(src, f).toMatch(/<StagedBox at=\{1\} reserve=\{CAST_RAIL_RESERVE\}/);
-      expect(src, f).toMatch(/const CAST_RAIL_RESERVE = \d+/);
+      expect(src, f).toContain('<PhoneCastRow cast={allCastForDisplay} ready={composed}');
     }
+    const row = read('components/media/PhoneCastRow.tsx');
+    expect(row).toMatch(/<StagedBox at=\{1\} reserve=\{CAST_RAIL_RESERVE\}/);
+    expect(row).toMatch(/const CAST_RAIL_RESERVE = \d+/);
   });
 });

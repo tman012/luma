@@ -841,16 +841,6 @@ def init_database():
         )
     ''')
 
-    # Create search history table
-    cursor.execute('''
-        CREATE TABLE IF NOT EXISTS search_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            query TEXT NOT NULL,
-            results_count INTEGER,
-            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    ''')
-
     # Create indexes
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_movies_title ON movies(title)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_movies_year ON movies(year)')
@@ -2034,12 +2024,8 @@ def get_downloads_queue():
         qbit_url = settings.get('qbittorrent.url')
         if not qbit_url:
             return jsonify({'downloads': []})
-        qs = _qbit_new_session()  # no proxy, never follows a redirect
-        lr = qs.post(f"{qbit_url}/api/v2/auth/login", data={
-            'username': settings.get('qbittorrent.username'),
-            'password': settings.get('qbittorrent.password'),
-        }, timeout=8, allow_redirects=False)
-        if not _qbit_login_ok(lr):
+        qs = _qbit_signed_in()
+        if qs is None:
             return jsonify({'downloads': [], 'unavailable': True})
         tr = qs.get(f"{qbit_url}/api/v2/torrents/info", timeout=8)
         if tr.status_code != 200:
@@ -2374,6 +2360,18 @@ _tmdb_detail_cache: Dict[str, tuple] = {}  # key → (timestamp, data)
 _tmdb_detail_cache_lock = threading.Lock()
 _TMDB_DETAIL_TTL = 30 * 60  # 30 minutes
 _TMDB_DETAIL_CACHE_MAX = 500
+
+
+_cache_put_lock = threading.Lock()
+
+
+def _cache_put(cache: dict, key, value, limit: int = 500) -> None:
+    """Store *value*, dropping the entries stored longest ago past *limit*."""
+    with _cache_put_lock:
+        cache.pop(key, None)
+        cache[key] = value
+        while len(cache) > limit:
+            del cache[next(iter(cache))]
 
 
 # Guards against Plex guids that point to the wrong TMDb entity (e.g. a TV
@@ -3421,7 +3419,7 @@ def get_tmdb_person_credits_by_id(tmdb_person_id):
         }
 
         if person_response.ok:          # a missing name and photo is tried again next time
-            _person_credits_cache[cache_key] = (time.time(), result)
+            _cache_put(_person_credits_cache, cache_key, (time.time(), result))
 
         return jsonify(result)
 
@@ -3942,6 +3940,16 @@ def _qbit_login_ok(resp) -> bool:
     return login_ok(resp)
 
 
+def _qbit_signed_in(timeout: int = 8):
+    """A signed-in qBittorrent session, or None when it refused the saved sign-in. Raises when it can't be reached."""
+    session = _qbit_new_session()
+    r = session.post(f"{settings.get('qbittorrent.url')}/api/v2/auth/login",
+                     data={'username': settings.get('qbittorrent.username'),
+                           'password': settings.get('qbittorrent.password')},
+                     timeout=timeout, allow_redirects=False)
+    return session if _qbit_login_ok(r) else None
+
+
 def _download_client_unavailable():
     """qBittorrent couldn't be reached. Generic on purpose: no host or port."""
     return jsonify({'error': 'Download client unavailable'}), 503
@@ -3985,7 +3993,6 @@ def auth_me():
     is_admin = bool(user['is_admin'])
     has_shared = user_settings_data.get('use_shared_server') is True
     has_own = bool(user_settings_data.get('plex_url'))
-    plex_pending = user_settings_data.get('plex_access_status') == 'pending'
     # Needs setup if: no approved shared access AND no own server configured
     needs_setup = not is_admin and not has_shared and not has_own
     plex_access_status = user_settings_data.get('plex_access_status', None)
@@ -5040,7 +5047,7 @@ def get_tmdb_colors(tmdb_id):
         data = resp.json()
         image_path = data.get('backdrop_path') or data.get('poster_path')
         if not image_path:
-            _tmdb_colors_cache[cache_key] = {'colors': null_result, 'ts': time.time()}
+            _cache_put(_tmdb_colors_cache, cache_key, {'colors': null_result, 'ts': time.time()})
             return jsonify(null_result)
 
         # Fetch the image (w300 is plenty for color sampling — much faster to download)
@@ -5052,7 +5059,7 @@ def get_tmdb_colors(tmdb_id):
             return jsonify(null_result)
 
         colors = _extract_colors_from_image(img_resp.content)
-        _tmdb_colors_cache[cache_key] = {'colors': colors, 'ts': time.time()}
+        _cache_put(_tmdb_colors_cache, cache_key, {'colors': colors, 'ts': time.time()})
         return jsonify(colors)
 
     except Exception as e:
@@ -7056,7 +7063,7 @@ def _lookup_kodi_artwork(title: str, year: int | None = None) -> dict:
             except Exception as e:
                 logger.debug(f"TMDb poster lookup failed for '{title}': {e}")
 
-    _kodi_poster_cache[cache_key] = {'url': thumb, 'art': art, 'ts': time.time()}
+    _cache_put(_kodi_poster_cache, cache_key, {'url': thumb, 'art': art, 'ts': time.time()})
     return {'thumb': thumb, 'art': art}
 
 
@@ -7158,10 +7165,10 @@ def _get_youtube_thumbnail(title: str, device_ip: str, adb_port: int) -> str | N
                     vr = item.get('videoRenderer')
                     if vr and vr.get('videoId'):
                         thumb_url = f'https://img.youtube.com/vi/{vr["videoId"]}/hqdefault.jpg'
-                        _yt_thumb_cache[title] = {'url': thumb_url, 'ts': _time.time()}
+                        _cache_put(_yt_thumb_cache, title, {'url': thumb_url, 'ts': _time.time()})
                         return thumb_url
         # No result — cache to avoid re-querying
-        _yt_thumb_cache[title] = {'url': None, 'ts': _time.time()}
+        _cache_put(_yt_thumb_cache, title, {'url': None, 'ts': _time.time()})
     except Exception as e:
         logger.debug(f"YouTube InnerTube search failed for '{title}': {e}")
 
@@ -8063,16 +8070,8 @@ def get_download_history():
         # --- Fetch completed torrents from qBittorrent ---
         qb_items = []
         try:
-            session = _qbit_new_session()  # no proxy, never follows a redirect
-            login_resp = session.post(
-                f"{settings.get('qbittorrent.url')}/api/v2/auth/login",
-                data={
-                    'username': settings.get('qbittorrent.username'),
-                    'password': settings.get('qbittorrent.password'),
-                },
-                timeout=10, allow_redirects=False,
-            )
-            if _qbit_login_ok(login_resp):
+            session = _qbit_signed_in(timeout=10)
+            if session is not None:
                 torrents_resp = session.get(
                     f"{settings.get('qbittorrent.url')}/api/v2/torrents/info",
                     timeout=10,
@@ -8418,16 +8417,8 @@ def remove_from_tracking(torrent_hash):
         if not qbit_url:
             return jsonify({'success': False, 'error': 'qBittorrent not configured', 'needs_setup': 'qbittorrent'}), 500
 
-        qs = _qbit_new_session()  # no proxy, never follows a redirect
-        lr = qs.post(
-            f"{qbit_url}/api/v2/auth/login",
-            data={
-                'username': settings.get('qbittorrent.username'),
-                'password': settings.get('qbittorrent.password'),
-            },
-            timeout=8, allow_redirects=False,
-        )
-        if not _qbit_login_ok(lr):
+        qs = _qbit_signed_in()
+        if qs is None:
             return jsonify({'success': False, 'error': 'qBittorrent login failed'}), 502
 
         dr = qs.post(

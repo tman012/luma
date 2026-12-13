@@ -239,35 +239,8 @@ def is_known_host(host: str, settings=None) -> bool:
 
 
 def should_authenticate(settings, request) -> bool:
-    """True when this request must authenticate (new auth_required logic).
-    
-    Uses security.auth_required (migrated from legacy access_mode):
-    - 'enabled': everyone must authenticate
-    - 'disabled_local': local requests get implicit owner, remote must authenticate
-    
-    Default: 'disabled_local' (LAN and kiosk don't need sign-in)
-    
-    """
-    # Luma never treats any address as the implicit owner: everyone signs in.
+    """Everyone signs in: no address, local or not, is the owner without it."""
     return True
-
-    # A trusted proxy sent an unknown or inconsistent X-Forwarded-Host
-    if getattr(request, 'environ', {}).get(HOST_UNTRUSTED):
-        return True
-    
-    # Read auth_required setting (legacy access_mode is migrated at settings load)
-    auth_req = (settings.get('security.auth_required') or 'disabled_local').strip()
-    
-    if auth_req == 'enabled':
-        # Everyone must authenticate
-        return True
-    elif auth_req == 'disabled_local':
-        # Local gets implicit owner on a known Host; everyone else signs in
-        return not (is_local_request(request, settings)
-                    and is_known_host(request.host, settings))
-    else:
-        # Unknown value, default to safe (require auth)
-        return True
 
 
 def owner(user_auth) -> Optional[dict]:

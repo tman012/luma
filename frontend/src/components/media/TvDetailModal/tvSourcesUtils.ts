@@ -1,19 +1,19 @@
 /**
- * tvSourcesUtils — pure utility functions for TV sources (Sonarr releases).
+ * tvSourcesUtils — pure utility functions for TV sources.
  *
  * Extracted from TvSourcesPanel.tsx so that the component file contains only
  * presentation logic.
  */
 
 import type { TvProcessedRelease } from './useTvSourcesData';
-import type { SonarrStatus } from '@/services/sonarrApi';
+import type { TvStatus } from '@/services/tvApi';
 
 /** Whether a given season is currently monitored. */
 export function isSeasonMonitored(
-  sonarrStatus: SonarrStatus | null,
+  tvStatus: TvStatus | null,
   seasonNumber: number,
 ): boolean {
-  const seasons = sonarrStatus?.series?.seasons;
+  const seasons = tvStatus?.series?.seasons;
   if (!seasons) return false;
   return seasons.some((s) => s.seasonNumber === seasonNumber && s.monitored);
 }

@@ -18,9 +18,9 @@ afterEach(cleanup);
 
 const base = (over: Record<string, unknown>) => ({
   show: { title: 'Andor', year: 2022, isOwned: false, backdropUrl: null, posterUrl: null, clearLogoUrl: null, overview: 'x', genres: [], cast: [], crew: [], creators: [], networks: [] },
-  seasons: [], ownership: null, showOwned: false, sonarrStatus: null, loading: false, error: null, ultraBlurColors: null,
-  selectedSeason: null, setSelectedSeason: () => {}, phase: 'visible', onClose: () => {}, showAddToSonarr: false,
-  setShowAddToSonarr: () => {}, onPersonSearch: () => {}, grabToast: null, watchlistToast: null, onSonarrAdded: () => {},
+  seasons: [], ownership: null, showOwned: false, tvStatus: null, loading: false, error: null, ultraBlurColors: null,
+  selectedSeason: null, setSelectedSeason: () => {}, phase: 'visible', onClose: () => {}, showAddShow: false,
+  setShowAddShow: () => {}, onPersonSearch: () => {}, grabToast: null, watchlistToast: null, onShowAdded: () => {},
   onSourcesGrabbed: () => {}, tvdbId: 393189, resolvedTmdbId: 83867, showSources: false, setShowSources: () => {},
   showPlayback: false, setShowPlayback: () => {}, episodeContext: null, episodeData: null, episodeLoading: false,
   showFullShow: false, setShowFullShow: () => {}, onEpisodeClick: () => {}, playbackRatingKey: null, playbackTitle: null,

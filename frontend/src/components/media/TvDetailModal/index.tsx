@@ -4,7 +4,7 @@ import { useDetailMounted } from '@/loading/sheetOpenGate';
 import { useTvDetail } from '@/hooks/useTvDetail';
 import { useEpisodeData } from '@/hooks/useEpisodeData';
 import { useLayoutMode } from '@/contexts/LayoutModeContext';
-import { lumaTvStatus, type SonarrStatus } from '@/services/sonarrApi';
+import { lumaTvStatus, type TvStatus } from '@/services/tvApi';
 import { fetchPlexSeasons, type PlexSeason } from '@/services/playbackApi';
 import type { TvDetailModalProps, SourcesTarget } from './types';
 import { ExpandedLayout } from './ExpandedLayout';
@@ -30,7 +30,7 @@ export function TvDetailModal({
     tvdbId,
     ownership,
     showOwned,
-    sonarrStatus: hookSonarrStatus,
+    tvStatus: hookTvStatus,
     loading,
     error,
     seasonsLoading,
@@ -63,8 +63,8 @@ export function TvDetailModal({
   );
 
   // Refreshed after adding the show or a season
-  const [sonarrStatusOverride, setSonarrStatusOverride] = useState<SonarrStatus | null>(null);
-  const sonarrStatus = sonarrStatusOverride ?? hookSonarrStatus;
+  const [tvStatusOverride, setTvStatusOverride] = useState<TvStatus | null>(null);
+  const tvStatus = tvStatusOverride ?? hookTvStatus;
 
   // UI-only state
   const [selectedSeason, setSelectedSeason] = useState<number>(-1);
@@ -93,7 +93,7 @@ export function TvDetailModal({
     }
   }, [initialSeason, seasons, selectedSeason, localEpisodeContext]);
   const [showSources, setShowSources] = useState<SourcesTarget | null>(null);
-  const [showAddToSonarr, setShowAddToSonarr] = useState(false);
+  const [showAddShow, setShowAddShow] = useState(false);
   const [showFullPlot, setShowFullPlot] = useState(false);
   const [showPlayback, setShowPlayback] = useState(false);
   const [playbackRatingKey, setPlaybackRatingKey] = useState<number | undefined>();
@@ -116,10 +116,10 @@ export function TvDetailModal({
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
   // mounted sheet, and Escape / Back only while this sheet is the top one.
   const { mode } = useLayoutMode();
-  const nestedOpen = !!showSources || showAddToSonarr || showFullPlot || showPlayback;
+  const nestedOpen = !!showSources || showAddShow || showFullPlot || showPlayback;
   const { phase, requestClose: handleClose } = useSurfacePresence({
     kind: mode === 'compact' ? 'sheet' : 'modal', onExited: onClose, active, escapeBlocked: nestedOpen,
-    onClosing: () => { setShowSources(null); setShowAddToSonarr(false); setShowFullPlot(false); onLeave?.(); },
+    onClosing: () => { setShowSources(null); setShowAddShow(false); setShowFullPlot(false); onLeave?.(); },
   });
 
   // Navigate to episode detail view from an episode row click
@@ -131,7 +131,7 @@ export function TvDetailModal({
   }, [ownership]);
 
   // Sources always opens the release browser (manual grab). A show that
-  // isn't in Sonarr yet is added unmonitored by the backend on demand, so a
+  // isn't in Luma's TV yet is added unmonitored by the backend on demand, so a
   // manual grab never turns on monitoring.
   const requestSources = useCallback((v: SourcesTarget | null) => {
     setShowSources(v);
@@ -151,7 +151,7 @@ export function TvDetailModal({
     tvdbId,
     ownership,
     showOwned,
-    sonarrStatus,
+    tvStatus,
     loading,
     error,
     seasonsLoading,
@@ -163,12 +163,12 @@ export function TvDetailModal({
     phase,
     active,
     showSources,
-    showAddToSonarr,
+    showAddShow,
     showFullPlot,
     showPlayback,
     onClose: handleClose,
     setShowSources: requestSources,
-    setShowAddToSonarr,
+    setShowAddShow,
     setShowFullPlot,
     setShowPlayback,
     onPersonSearch,
@@ -197,8 +197,8 @@ export function TvDetailModal({
   };
 
 
-  const handleSonarrAdded = useCallback(() => {
-    if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setSonarrStatusOverride);
+  const handleShowAdded = useCallback(() => {
+    if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setTvStatusOverride);
     setWatchlistToast(true);
     setTimeout(() => setWatchlistToast(false), 2000);
   }, [resolvedTmdbId]);
@@ -208,15 +208,15 @@ export function TvDetailModal({
   // Future / None / specific seasons) instead of blindly grabbing every season.
   // This also guarantees visible feedback — no silent background add.
   const requestAddToWatchlist = useCallback((open: boolean) => {
-    setShowAddToSonarr(open);
+    setShowAddShow(open);
   }, []);
 
   const extendedProps = {
     ...viewProps,
     openKey: `${ratingKey ?? ''}:${tmdbId ?? ''}`,
-    setShowAddToSonarr: requestAddToWatchlist,
+    setShowAddShow: requestAddToWatchlist,
     onSourcesGrabbed: handleSourcesGrabbed,
-    onSonarrAdded: handleSonarrAdded,
+    onShowAdded: handleShowAdded,
   };
 
   useDetailMounted();

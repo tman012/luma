@@ -11,10 +11,10 @@ import {
   lumaTvStatus,
   fetchTvSeasons,
   fetchTvOwnership,
-  type SonarrStatus,
+  type TvStatus,
   type TvSeason,
   type OwnershipMap,
-} from '@/services/sonarrApi';
+} from '@/services/tvApi';
 import { resolveOwnership, mediaKey } from '@/services/ownership';
 import { detailFetch, remainingCap, preloadImage, fetchClearlogo as fetchLogo } from '@/services/modalPrefetch';
 import { TMDB_BACKDROP_WAIT_MS } from './useMovieDetail';
@@ -32,7 +32,7 @@ interface UseTvDetailResult {
   /** Null: Plex didn't answer, so what's in the library isn't known. */
   ownership: OwnershipMap | null;
   showOwned: boolean;
-  sonarrStatus: SonarrStatus | null;
+  tvStatus: TvStatus | null;
   loading: boolean;
   error: boolean;
   seasonsLoading: boolean;
@@ -71,8 +71,8 @@ export function useTvDetail(
   const ownershipFor = useRef<number | null>(null);   // the show the map above answers for
   const [showOwned, setShowOwned] = useState(false);
 
-  // Sonarr status
-  const [sonarrStatus, setSonarrStatus] = useState<SonarrStatus | null>(null);
+  // Whether Luma's TV has the show
+  const [tvStatus, setTvStatus] = useState<TvStatus | null>(null);
 
   // Trailer
   const [trailerKey, setTrailerKey] = useState<string | null | undefined>(undefined);
@@ -444,7 +444,7 @@ export function useTvDetail(
   useEffect(() => {
     if (!resolvedTmdbId) return;
     let cancelled = false;
-    void lumaTvStatus(resolvedTmdbId).then((status) => { if (!cancelled) setSonarrStatus(status); });
+    void lumaTvStatus(resolvedTmdbId).then((status) => { if (!cancelled) setTvStatus(status); });
     return () => { cancelled = true; };
   }, [resolvedTmdbId]);
 
@@ -468,7 +468,7 @@ export function useTvDetail(
     ownership,
     // Once owned (Plex key, the server's answer, or the ownership check), never shown as unowned for this show.
     showOwned: showOwned || !!show?.isOwned,
-    sonarrStatus,
+    tvStatus,
     loading: loading || (!colorsSettled && !error),
     error,
     seasonsLoading,

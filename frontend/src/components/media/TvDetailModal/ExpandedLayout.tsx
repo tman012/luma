@@ -16,7 +16,7 @@ import {
 import {
   type TvEpisode,
   type OwnershipMap,
-} from '@/services/sonarrApi';
+} from '@/services/tvApi';
 import { UltraBlurOverlay } from '@/components/media/UltraBlurOverlay';
 import { RATINGS_SLOT_LG } from '@/components/media/RatingsBar';
 import { useImdbRatingsState, ratingsDone } from '@/hooks/useImdbRatings';
@@ -659,7 +659,7 @@ function SeasonDetailModal({
   ultraBlurColors: parentUltraBlurColors,
   ownership,
   watchKey,
-  sonarrStatus,
+  tvStatus,
   castForDisplay,
   creatorsForDisplay,
   isTablet,
@@ -679,7 +679,7 @@ function SeasonDetailModal({
   ownership: OwnershipMap | null;
   /** What Watch plays (this season in Plex); null when the season isn't in Plex. */
   watchKey: number | null;
-  sonarrStatus: import('@/services/sonarrApi').SonarrStatus | null;
+  tvStatus: import('@/services/tvApi').TvStatus | null;
   castForDisplay: CastMember[];
   creatorsForDisplay: import('@/utils/modalParsers').Director[];
   isTablet: boolean;
@@ -699,7 +699,7 @@ function SeasonDetailModal({
   const [justAdded, setJustAdded] = useState(false);
   const [addFailed, setAddFailed] = useState(false);
   const [addInFlight, setAddInFlight] = useState(false);
-  const seasonMonitored = justAdded || isSeasonMonitored(sonarrStatus, season.season_number);
+  const seasonMonitored = justAdded || isSeasonMonitored(tvStatus, season.season_number);
   const seasonModalHost = useModalHost();
   const [phase, setPhase] = useState<'entering' | 'visible' | 'exiting'>('entering');
   const t = isTablet ? TOKENS.tablet : TOKENS.desktop;
@@ -1080,7 +1080,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
     seasons,
     ownership,
     showOwned,
-    sonarrStatus,
+    tvStatus,
     loading,
     error,
     seasonsLoading,
@@ -1090,14 +1090,14 @@ export function ExpandedLayout(props: TvModalViewProps) {
     setSelectedSeason,
     phase,
     showFullPlot,
-    showAddToSonarr,
+    showAddShow,
     showSources,
     onClose,
     setShowSources,
     setShowFullPlot,
-    setShowAddToSonarr,
+    setShowAddShow,
     onPersonSearch,
-    onSonarrAdded,
+    onShowAdded,
     onSourcesGrabbed,
     // Episode mode
     episodeContext,
@@ -1206,10 +1206,10 @@ export function ExpandedLayout(props: TvModalViewProps) {
   const handleAddSeasonToWatchlist = useCallback(async (season: number): Promise<boolean> => {
     if (!resolvedTmdbId) return false;
     const r = await addToTv(resolvedTmdbId, [season]);
-    if (r.ok) { setTvAdds((n) => n + 1); onSonarrAdded?.(); }
-    else if (r.chooseLibrary) { setSeasonDetailTarget(null); setShowAddToSonarr(true); }
+    if (r.ok) { setTvAdds((n) => n + 1); onShowAdded?.(); }
+    else if (r.chooseLibrary) { setSeasonDetailTarget(null); setShowAddShow(true); }
     return r.ok;
-  }, [resolvedTmdbId, onSonarrAdded, setShowAddToSonarr]);
+  }, [resolvedTmdbId, onShowAdded, setShowAddShow]);
 
   // Close shelf on Escape
   useEffect(() => {
@@ -1601,7 +1601,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
                               }}
                             />
                             </span>
-                          ) : sonarrStatus?.exists ? (
+                          ) : tvStatus?.exists ? (
                             <PillButton
                               primary
                               padding={t.pill.padding}
@@ -1629,7 +1629,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
                                 </svg>
                               }
                               label="Add to watchlist"
-                              onClick={() => setShowAddToSonarr(true)}
+                              onClick={() => setShowAddShow(true)}
                             />
                             </span>
                           )}
@@ -1740,12 +1740,12 @@ export function ExpandedLayout(props: TvModalViewProps) {
           )}
 
           {/* Add to watchlist dialog */}
-          {showAddToSonarr && resolvedTmdbId && show && (
+          {showAddShow && resolvedTmdbId && show && (
             <AddShowModal
               tmdbId={resolvedTmdbId}
               seasons={seasons}
-              onClose={() => setShowAddToSonarr(false)}
-              onAdded={() => { setShowAddToSonarr(false); setTvAdds((n) => n + 1); onSonarrAdded?.(); }}
+              onClose={() => setShowAddShow(false)}
+              onAdded={() => { setShowAddShow(false); setTvAdds((n) => n + 1); onShowAdded?.(); }}
             />
           )}
 
@@ -1855,7 +1855,7 @@ export function ExpandedLayout(props: TvModalViewProps) {
           ultraBlurColors={ultraBlurColors}
           ownership={ownership}
           watchKey={watch.key}
-          sonarrStatus={sonarrStatus}
+          tvStatus={tvStatus}
           castForDisplay={castForDisplay}
           creatorsForDisplay={creatorsForDisplay}
           isTablet={isTablet}

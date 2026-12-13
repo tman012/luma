@@ -1,8 +1,7 @@
 """Direct search across the owner's enabled trackers (no Prowlarr, no Jackett).
 
-LumaTrackersClient (get_indexers, _search_single, search_movies, sweep_movies,
-search_all) serves Sources, Genre Roulette and the TV, movie and
-upgrade searches. get_indexer_client() returns it as soon as at least one
+LumaTrackersClient.search_all serves Sources, Genre Roulette and the TV, movie
+and upgrade searches. get_indexer_client() returns it as soon as at least one
 tracker is enabled; it is the only search client.
 
 Every request goes through app.tracker_guard (rate limits, backoff on 429,
@@ -451,7 +450,7 @@ class TrackerSearch:
     # -- results -----------------------------------------------------------
 
     def to_item(self, cfg: Dict[str, Any], r: Dict[str, Any], secret_values: List[str]) -> Optional[Dict[str, Any]]:
-        """A client result in the shared raw item shape (indexer_api.parse_items), secrets removed."""
+        """A client result in the shared raw item shape, secrets removed."""
         link = r.get('download_url') or ''
         magnet = r.get('magnet_url') or ''
         # An http download stays the payload. A trackerless magnet does not hide a magnet that has tr=.
@@ -542,13 +541,6 @@ class LumaTrackersClient:
     def __init__(self, search: Optional[TrackerSearch] = None):
         self.engine = search or get_search()
 
-    def test_connection(self) -> bool:
-        return bool(self.engine.store.enabled_configs())
-
-    def get_indexers(self) -> List[Dict[str, Any]]:
-        return sorted(({'id': c['id'], 'name': c['name'], 'enabled': True}
-                       for c in self.engine.store.enabled_configs()), key=lambda i: i['name'].lower())
-
     def _search_single(self, query: str, categories: str, limit: int,
                        indexer_ids: Optional[List[int]] = None) -> List[dict]:
         from app.indexer_api import IndexerSkipped, _expand_movie_categories
@@ -558,34 +550,6 @@ class LumaTrackersClient:
             # Pinned callers must see "couldn't search", not "no results".
             raise IndexerSkipped(f'all requested trackers {skipped} skipped or failed')
         return items
-
-    @staticmethod
-    def _parse_items(raw_items: list) -> List[Dict]:
-        from app.indexer_api import parse_items
-        return parse_items(raw_items)
-
-    def search_movies(self, categories: str = '2000', limit: int = 300) -> List[Dict]:
-        try:
-            return self._parse_items(self._search_single('', categories, limit)[:limit])
-        except Exception as e:
-            logger.error('Tracker browse failed: %s', type(e).__name__)
-            return []
-
-    def sweep_movies(self, categories: str = '2000', queries: Optional[List[str]] = None,
-                     max_workers: int = 3) -> List[Dict]:
-        from app.indexer_api import SWEEP_QUERIES
-        seen, raw = set(), []
-        for q in (queries if queries is not None else list(SWEEP_QUERIES)):
-            try:
-                items = self._search_single(q, categories, 500)
-            except Exception:
-                continue
-            for it in items:
-                key = (it.get('indexerId'), it.get('guid'))
-                if key not in seen:
-                    seen.add(key)
-                    raw.append(it)
-        return self._parse_items(raw)
 
     supports_ids = True
 

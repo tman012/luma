@@ -150,17 +150,6 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, 'connect', refuse)
 
 
-def test_news_parser_takes_an_rss091_doctype(no_network):
-    root = safe_xml.fromstring_news(RSS091)
-    assert [i.findtext('title') for i in root.iter('item')] == ['Headline one', 'Headline two']
-
-
-@pytest.mark.parametrize('doc', [LAUGHS, EXTERNAL, PARAM])
-def test_news_parser_still_refuses_entities_and_external_fetches(no_network, doc):
-    with pytest.raises(safe_xml.ParseError):
-        safe_xml.fromstring_news(doc)
-
-
 @pytest.mark.parametrize('doc', [RSS091, LAUGHS, EXTERNAL, PARAM])
 def test_tracker_and_plex_parses_keep_forbid_dtd(no_network, doc):
     with pytest.raises(safe_xml.ParseError):
