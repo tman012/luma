@@ -787,6 +787,12 @@ class PlexService:
     _ownership_build_lock = threading.Lock()
     _ownership_refreshing: bool = False
     _ownership_refresh_after: float = 0
+    # A routine refresh skips the walk while Plex reports no change (_library_marks), but never for longer than this:
+    # an edit Plex didn't report is picked up by then.
+    _OWNERSHIP_FULL_S: int = 3600
+    _ownership_marks: Optional[Dict[str, Any]] = None   # read just before the walk that made the held index
+    _ownership_settled: bool = False                    # two walks in a row began with those same marks
+    _ownership_full_ts: float = 0                       # when the held index was last really read
 
     def build_ownership_index(self, force: bool = False) -> Dict[str, Any]:
         """The Plex ownership index (is this title in the library), from the Plex HTTP API.
@@ -808,7 +814,8 @@ class PlexService:
         at once and a single background refresh replaces it (a rebuild walks every section, 10-20 s, longer than
         Home's own budget, so the first Home load after an idle spell used to lose its rails to it).
         Only the very first build (nothing held yet) and force=True (a caller that just changed the library)
-        wait for a build, and concurrent callers share one build instead of each walking Plex.
+        wait for a build, and concurrent callers share one build instead of each walking Plex. The background
+        refresh itself walks only when Plex reports a change, or once an hour (refresh_ownership_index).
         """
         now = time.time()
         held = self._ownership_index
@@ -824,14 +831,46 @@ class PlexService:
         index = self.build_ownership_index() or {}
         return index if index.get('complete', True) else {}
 
-    def _build_ownership_index_shared(self, newer_than: float) -> Dict[str, Any]:
+    def refresh_ownership_index(self) -> Dict[str, Any]:
+        """The routine refresh: waits for it, and walks Plex only when something changed (or an hour has passed)."""
+        return self._build_ownership_index_shared(newer_than=time.time(), routine=True)
+
+    def _build_ownership_index_shared(self, newer_than: float, routine: bool = False) -> Dict[str, Any]:
         """Build under the one build lock. A build that began at or after newer_than (finished while this call
-        waited for the lock) is returned as is; newer_than=0 takes any held index."""
+        waited for the lock) is returned as is; newer_than=0 takes any held index. routine: the held index also
+        stands while Plex reports no change since it was read."""
         with self._ownership_build_lock:
             held = self._ownership_index
             if held and self._ownership_index_started >= newer_than:
                 return held
-            return self._build_ownership_index_now()
+            marks = self._library_marks()
+            if (routine and held and held.get('complete', True) and self._ownership_settled
+                    and marks and marks == self._ownership_marks
+                    and time.time() - self._ownership_full_ts < self._OWNERSHIP_FULL_S):
+                self._ownership_index_ts = time.time()
+                logger.debug('Ownership index: no change in Plex, kept')
+                return held
+            return self._build_ownership_index_now(marks)
+
+    def _library_marks(self) -> Optional[Dict[str, Any]]:
+        """What changes when a movie or show library does: Plex's change counter for it and its number of titles
+        (the count also covers a removal). None, so never "unchanged", when any of it can't be read."""
+        root = self._get('/library/sections')
+        if root is None:
+            return None
+        marks: Dict[str, Any] = {'server': self.plex_url}
+        for directory in root.findall('.//Directory'):
+            kind = {'movie': 1, 'show': 2}.get(directory.get('type', ''))
+            if not kind:
+                continue
+            key, counter = directory.get('key'), directory.get('contentChangedAt')
+            page = self._get(f'/library/sections/{key}/all', params={
+                'type': kind, 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 0}) if counter else None
+            total = page.get('totalSize') if page is not None else None
+            if total is None:
+                return None
+            marks[key] = (counter, total, directory.get('title'))
+        return marks
 
     def _refresh_ownership_index_async(self) -> None:
         """One background refresh of a stale index (none while one runs, none soon after a failure)."""
@@ -842,7 +881,7 @@ class PlexService:
 
         def run() -> None:
             try:
-                self._build_ownership_index_shared(newer_than=asked)
+                self._build_ownership_index_shared(newer_than=asked, routine=True)
             except Exception as e:    # noqa: BLE001 - the stale index keeps serving; try again after a pause
                 self._ownership_refresh_after = time.time() + self._OWNERSHIP_RETRY_S
                 logger.warning('Ownership index refresh failed (%s); serving the held one', type(e).__name__)
@@ -851,7 +890,8 @@ class PlexService:
 
         threading.Thread(target=run, name='ownership-refresh', daemon=True).start()
 
-    def _build_ownership_index_now(self) -> Dict[str, Any]:
+    def _build_ownership_index_now(self, marks: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Walk every library. marks: _library_marks() from just before, kept with the index this makes."""
         logger.info('Building ownership index from Plex HTTP API...')
         start = time.time()
 
@@ -984,6 +1024,9 @@ class PlexService:
         self._ownership_index = index
         self._ownership_index_ts = time.time()
         self._ownership_index_started = start
+        self._ownership_full_ts = start
+        self._ownership_settled = bool(marks) and marks == self._ownership_marks
+        self._ownership_marks = marks
         elapsed = time.time() - start
         logger.info('Ownership index built in %.2fs: %d movies, %d TV shows',
                      elapsed, len(movies), len(tv))
