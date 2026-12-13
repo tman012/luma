@@ -68,7 +68,7 @@ def test_short_queries_prefix_only(api, q):
     bad = [t for t in titles(d["results"]) if not any(w.lower().startswith(q.lower()) for w in [t] + t.split())]
     assert not bad, f"non-prefix matches for {q!r}: {bad[:5]}"
 
-def test_corrected_after_direct_and_deduped(api, mock):
+def test_corrected_leads_a_weak_direct_hit_and_is_deduped(api, mock):
     q = "Godfahter Part"   # mock TMDb returns a weak direct hit for 'part'
     direct = mock.get(f"/tmdb/search/multi?query={q}").json()["results"]
     direct_ids = [m["id"] for m in direct if m["media_type"] == "movie"]
@@ -76,8 +76,8 @@ def test_corrected_after_direct_and_deduped(api, mock):
     ids = [m["id"] for m in d["movies"]]
     assert len(ids) == len(set(ids)), "duplicate ids"
     assert direct_ids, "test setup: expected a direct hit"
-    assert ids[:len(direct_ids)] == direct_ids, f"direct {direct_ids} should lead, got {ids}"
-    assert len(ids) > len(direct_ids), "expected corrected results appended"
+    assert titles(d["movies"])[0] == "The Godfather", "the title the typo means should lead"
+    assert set(direct_ids) <= set(ids), "direct hits dropped"
     assert not DID_YOU_MEAN.search(json.dumps(d))
     assert all("_corrected" not in m for m in d["movies"])
 
@@ -123,8 +123,7 @@ def dismiss_connect_sheets(page):
 def open_search(page):
     page.goto(BASE + "/"); page.wait_for_load_state("networkidle")
     dismiss_connect_sheets(page)
-    name = "Search" if page.viewport_name == "phone" else "Open search"
-    page.get_by_role("button", name=name, exact=True).first.click()
+    page.get_by_role("button", name="Search", exact=True).first.click()
     return page.locator("input[type=search]:visible").first
 
 @pytest.mark.parametrize("typo,want", TYPOS.items())

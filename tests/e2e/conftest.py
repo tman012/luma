@@ -1,4 +1,4 @@
-import os, pytest
+import os, tempfile, pytest
 
 # Guard playwright import so default pytest collection doesn't fail
 playwright = pytest.importorskip("playwright")
@@ -21,10 +21,8 @@ def pytest_collection_modifyitems(session, config, items):
     items.sort(key=lambda it: it.originalname in _RUN_LAST if hasattr(it, "originalname") else False)
 API_KEY = os.environ.get("LUMA_E2E_API_KEY", "qa-key")
 USER, PIN = os.environ.get("LUMA_E2E_USER", "qa"), os.environ.get("LUMA_E2E_PIN", "1234")
-# LUMA_E2E_SHOTS must be set in environment; no hard-coded default
-SHOTS = os.environ.get("LUMA_E2E_SHOTS")
-if SHOTS:
-    os.makedirs(SHOTS, exist_ok=True)
+SHOTS = os.environ.get("LUMA_E2E_SHOTS") or tempfile.mkdtemp(prefix="luma-e2e-")
+os.makedirs(SHOTS, exist_ok=True)
 
 @pytest.fixture(scope="session")
 def pw():

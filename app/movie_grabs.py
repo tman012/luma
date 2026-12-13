@@ -71,6 +71,12 @@ def record(tmdb_id: int, release_title: str, download_hash: str, now: Optional[f
         return dict(conn.execute('SELECT * FROM movie_grabs WHERE hash = ?', (h,)).fetchone())
 
 
+def open_hashes() -> set:
+    """The downloads still to be imported."""
+    with _Db() as conn:
+        return {r[0] for r in conn.execute("SELECT hash FROM movie_grabs WHERE state NOT IN ('imported', 'failed')")}
+
+
 def by_hash(download_hash: str) -> Optional[Dict[str, Any]]:
     try:
         h = _hash(download_hash)

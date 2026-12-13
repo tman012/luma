@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { Suspense, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { LayoutModeProvider } from '@/contexts/LayoutModeContext';
@@ -12,7 +12,7 @@ import { UnlockPage } from '@/pages/UnlockPage';
 import { MinimalHomePage } from '@/pages/MinimalHomePage';
 import { signalContentReady } from '@/components/start/StartupLoading';
 import { SetupToast } from '@/components/start/SetupToast';
-import { LibrariesRedirect, SettingsPage as MinimalSettingsPage } from '@/pages/LibrariesPage';
+import { LibrariesRedirect, MinimalSettingsPage, fetchSettingsEarly } from '@/pages/settingsChunk';
 import { getUrlBase } from '@/urlHelpers';
 import { MINIMAL_ROUTES } from './minimalRoutes';
 
@@ -44,11 +44,14 @@ function LumaApp() {
         {/* Main's movie/TV popup, display-only here (html.luma-minimal hides its actions). */}
         <LayoutModeProvider>
         <AppModalHost>
-        <StartupSplashGate />
         <MinimalSearchHost />
         {/* Local voice (the orb, expanded mode): shown only when the server
             reports the on-server voice service; otherwise renders nothing. */}
         <VoiceProvider>
+        {/* Settings arrives in its own file. The gate waits inside: opened straight at Settings, the splash stays
+            until the page is there. */}
+        <Suspense fallback={null}>
+        <StartupSplashGate />
         <Routes>
           {/* MINIMAL_ROUTES is the one list of minimal pages (the top nav bar offers only destinations in it). */}
           <Route path={MINIMAL_ROUTES.home} element={<MinimalHomePage />} />
@@ -61,6 +64,7 @@ function LumaApp() {
           <Route path={MINIMAL_ROUTES.settingsSub} element={<MinimalSettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         </VoiceProvider>
         </AppModalHost>
         </LayoutModeProvider>
@@ -72,6 +76,7 @@ function LumaApp() {
 
 export default function App() {
   useVisualViewport();
+  useEffect(fetchSettingsEarly, []);
   document.documentElement.classList.add('luma-minimal');
   return <LumaApp />;
 }

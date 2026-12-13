@@ -36,7 +36,7 @@ def _lan(client, path):
     return client.get(path, environ_base={'REMOTE_ADDR': '192.168.1.20'})
 
 
-@pytest.mark.parametrize('page', ['/luma/', '/luma/library', '/luma/settings'])
+@pytest.mark.parametrize('page', ['/luma/', '/luma/login', '/luma/start'])
 def test_index_and_bundle_load_under_base(client, page):
     r = _lan(client, page)
     assert r.status_code == 200
@@ -51,6 +51,11 @@ def test_index_and_bundle_load_under_base(client, page):
         assert len(a.data) > 0
     assert 'href="/luma/manifest.json"' in html
     assert not re.search(r'(?:src|href)="/(?!luma/)(?:assets|static)/', html)
+
+
+def test_settings_asks_for_sign_in_under_base(client):
+    r = _lan(client, '/luma/settings')
+    assert r.status_code == 302 and r.headers['Location'].startswith('/luma/login?next=')
 
 
 def test_js_chunks_have_no_root_relative_asset_urls(client):

@@ -36,6 +36,9 @@ jobs:
       - name: Check the SPA for hard-coded URLs
         run: bash frontend/check-hardcoded-urls.sh frontend/dist/assets frontend/src
 
+      - name: Check the size of the start
+        run: bash frontend/check-start-size.sh frontend/dist
+
       - name: Place the built SPA where Flask serves it
         run: |
           rm -rf static/spa
@@ -58,3 +61,27 @@ jobs:
           test -f static/spa/index.html
           python -m pytest tests/test_url_base_spa.py -rs | tee spa.log
           ! grep -q SKIPPED spa.log
+
+      - name: Browser tests
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          tests/e2e/run.sh
+
+  side-services:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [luma_mcp, luma_voice]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'      # as their images
+          cache: pip
+          cache-dependency-path: ${{ matrix.service }}/requirements.txt
+
+      - run: pip install -r ${{ matrix.service }}/requirements.txt pytest
+
+      - run: python -m pytest ${{ matrix.service }}/tests

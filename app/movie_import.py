@@ -459,8 +459,11 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
             pm = fm.load().get('path_map') or []
             path_map = lambda p: fm.map_path(p, pm)  # noqa: E731
         torrents = (fetch or _torrents)() or []
+        waiting = movie_grabs.open_hashes() if torrents else set()
         for t in torrents:
             if not isinstance(t, dict) or not _is_movie(t) or not _complete(t):
+                continue
+            if str(t.get('hash') or '').strip().lower() not in waiting:
                 continue
             g = movie_grabs.by_hash(str(t.get('hash') or ''))
             if not g or g['state'] in ('imported', 'failed'):

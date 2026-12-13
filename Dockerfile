@@ -26,7 +26,9 @@ WORKDIR $APP_HOME
 
 # Copy requirements first for better caching
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Compiled here because the container can't write (PYTHONDONTWRITEBYTECODE): without it every start, and every
+# health check, compiles all of it again.
+RUN pip install --no-cache-dir -r requirements.txt && python -m compileall -q /usr/local/lib/python3.11
 
 # Copy application code
 COPY app/ ./app/
@@ -34,6 +36,7 @@ COPY static/ ./static/
 COPY entrypoint.sh ./entrypoint.sh
 COPY gunicorn.conf.py ./gunicorn.conf.py
 COPY scripts/healthcheck.py ./scripts/healthcheck.py
+RUN python -m compileall -q app
 
 # Built frontend lives at /app/spa, outside /app/static, so a bind-mounted
 # ./static (dev/live-reload setups) cannot hide it. Served via SPA_DIR.

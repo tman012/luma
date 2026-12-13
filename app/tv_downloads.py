@@ -88,6 +88,18 @@ def status(h: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _statuses() -> Dict[str, Dict[str, Any]]:
+    """Every torrent's record in one read, by hash."""
+    out = {}
+    with tv_store.connect() as conn:
+        for key, v in conn.execute("SELECT key, value FROM meta WHERE key >= 'tvdl:' AND key < 'tvdl;'"):
+            try:
+                out[key[len('tvdl:'):]] = json.loads(v)
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
 def _save(h: str, **fields) -> None:
     tv_store.set_meta(_key(h), json.dumps({**(status(h) or {}), **fields}))
 
@@ -602,6 +614,13 @@ def still_in_library(st: Optional[Dict[str, Any]], g: Optional[Dict[str, Any]]) 
         return ids <= _verified(conn, sorted(ids))
 
 
+def _settled(st: Dict[str, Any], name: Any) -> bool:
+    """This record needs nothing more from the watcher. A refusal the current matcher may now read is not settled."""
+    return st.get('state') in _DONE and not (st.get('state') == 'refused' and st.get('error') == NO_EPISODES
+                                             and int(st.get('matcher') or 1) < MATCHER
+                                             and tv_release.parse(str(name or '')).kind == 'daily')
+
+
 def _reconcile_safely(now: Optional[float] = None) -> int:
     try:
         return reconcile(now)
@@ -837,16 +856,17 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
                         torrents.append(t)
             data = fm.load()
             list_files = mover._files_of(sess, url)
+            known = _statuses()
             for t in torrents:
                 if not is_mine(t) or not _complete(t):
                     continue                                  # only this instance's TV torrents, never others
                 h = str(t.get('hash') or '').lower()
                 if not mover._HASH_RE.match(h):
                     continue
-                st = status(h) or {}
-                if st.get('state') in _DONE and not (st.get('state') == 'refused' and st.get('error') == NO_EPISODES
-                                                     and int(st.get('matcher') or 1) < MATCHER
-                                                     and tv_release.parse(str(t.get('name') or '')).kind == 'daily'):
+                if _settled(known.get(h) or {}, t.get('name')):
+                    continue                                  # nearly all of them: no read each
+                st = status(h) or {}                          # fresh: this pass may already have run for minutes
+                if _settled(st, t.get('name')):
                     continue
                 if st.get('state') == 'waiting' and float(st.get('next_try') or 0) > now:
                     continue                                  # hotfix: an OSError backoff is running

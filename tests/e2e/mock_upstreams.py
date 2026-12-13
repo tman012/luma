@@ -3,7 +3,7 @@
 Plex search and TMDb search are deliberately *literal* (case-insensitive
 substring), like the real services, so typo tolerance must come from Luma.
 """
-import json, sys
+import json, re, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from xml.sax.saxutils import quoteattr
@@ -68,6 +68,14 @@ class H(BaseHTTPRequestHandler):
             elif p == "/search/person": r = []
             elif p == "/movie/popular": r = [mv(m) for m in MOVIES[:17]] if qs.get("page") == "1" else []
             elif p == "/tv/popular": r = [tv(s) for s in TV] if qs.get("page") == "1" else []
+            elif m := re.fullmatch(r"/(movie|tv)/(\d+)", p):
+                hit = [x for x in (base if m[1] == "movie" else TV) if x[3] == int(m[2])]
+                if hit:
+                    d = (mv if m[1] == "movie" else tv)(hit[0])
+                    return self.send(json.dumps({**d, "genres": [], "credits": {"cast": [], "crew": []}, "images": {"logos": []},
+                        "external_ids": {}, "runtime": 120, "number_of_seasons": 1,
+                        "seasons": [{"season_number": 1, "episode_count": 1, "name": "Season 1"}]}), "application/json")
+                r = []
             else: r = []
             return self.send(json.dumps({"page": 1, "results": r, "total_results": len(r)}), "application/json")
         # ---------- Plex ----------
@@ -80,6 +88,12 @@ class H(BaseHTTPRequestHandler):
                     {"key": "1", "title": "Movies", "type": "movie"}, {"key": "2", "title": "TV Shows", "type": "show"}]}}), "application/json")
             return self.send('<MediaContainer><Directory key="1" title="Movies" type="movie"><Location path="/m"/></Directory>'
                              '<Directory key="2" title="TV Shows" type="show"><Location path="/t"/></Directory></MediaContainer>', "text/xml")
+        if m := re.fullmatch(r"/library/metadata/(\d+)", p):
+            kind, hit = next(((k, i) for k, rows in (("movie", MOVIES), ("show", TV)) for i in rows if i[0] == int(m[1])), (None, None))
+            if hit:
+                tag, sec = ("Video", 1) if kind == "movie" else ("Directory", 2)
+                return self.send(f'<MediaContainer size="1"><{tag} ratingKey="{hit[0]}" key="{p}" type="{kind}" title={quoteattr(hit[1])} '
+                                 f'year="{hit[2]}" librarySectionID="{sec}" duration="7200000"><Guid id="tmdb://{hit[3]}"/></{tag}></MediaContainer>', "text/xml")
         if p.endswith("/all"):
             sid = p.split("/")[3]; start = int(qs.get("X-Plex-Container-Start", 0))
             items = MOVIES if sid == "1" else TV

@@ -13,6 +13,7 @@ import io
 import secrets
 import sqlite3
 import logging
+import mimetypes
 import urllib.parse
 import subprocess
 import time
@@ -24,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from flask import Flask, request, jsonify, send_from_directory, redirect, g, make_response, Response
 from dotenv import load_dotenv
 import requests
+from werkzeug.utils import safe_join
 
 # First-run bootstrap: install secrets in the data dir, and settings saved in
 # the UI exported to the environment before modules that read it are imported.
@@ -9884,7 +9886,15 @@ def service_worker():
 def spa_assets(filename):
     """Serve Vite-built assets (JS/CSS) for the React SPA.
     Hashed filenames → immutable cache (1 year)."""
-    resp = send_from_directory(os.path.join(app.config['SPA_DIR'], 'assets'), filename)
+    folder = os.path.join(app.config['SPA_DIR'], 'assets')
+    packed = os.path.exists(safe_join(folder, filename + '.gz') or '')       # made by the build (vite.config.ts)
+    if packed and request.accept_encodings.quality('gzip') > 0:
+        resp = send_from_directory(folder, filename + '.gz', mimetype=mimetypes.guess_type(filename)[0])
+        resp.headers['Content-Encoding'] = 'gzip'
+    else:
+        resp = send_from_directory(folder, filename)
+    if packed:
+        resp.vary.add('Accept-Encoding')
     resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
     return resp
 

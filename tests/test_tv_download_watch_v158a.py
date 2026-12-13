@@ -194,3 +194,24 @@ def test_v158b_no_space_uses_the_movers_rule_once_then_retry(dl, monkeypatch):
     assert tv_downloads.retry(H1) and 'auto_retried' not in tv_downloads.status(H1)
     dl.tick(now=t0 + 6 * lm.SPACE_RETRY_S)
     assert need['n'] == 3
+
+
+def test_settled_torrents_are_not_read_one_by_one(dl, monkeypatch):
+    """Hundreds of finished torrents stay in qBittorrent: each pass takes their records in one read."""
+    for i in range(30):
+        grab(dl, f'{i:040x}', f'Done.S01E{i:02}.1080p-GRP', [])
+        tv_downloads._save(f'{i:040x}', state='imported')
+    _on(2, 3)
+    grab(dl, H1, 'Severance.S02E03.1080p.WEB-DL-GRP', ['Severance.S02E03.1080p.WEB-DL-GRP.mkv'])
+    asked, real = [], tv_downloads.status
+    monkeypatch.setattr(tv_downloads, 'status', lambda h: asked.append(h) or real(h))
+    assert dl.tick() == {'checked': 1, 'imported': 1}
+    assert set(asked) == {H1}
+
+
+def test_a_torrent_settled_since_the_pass_began_is_left_alone(dl, monkeypatch):
+    _on(2, 3)
+    grab(dl, H1, 'Severance.S02E03.1080p.WEB-DL-GRP', ['Severance.S02E03.1080p.WEB-DL-GRP.mkv'])
+    tv_downloads._save(H1, state='imported')
+    monkeypatch.setattr(tv_downloads, '_statuses', lambda: {H1: {'state': 'waiting'}})
+    assert dl.tick() == {'checked': 0, 'imported': 0}

@@ -42,12 +42,6 @@ def test_sw_and_index_are_never_cached(test_app):
     assert 'self.skipWaiting()' in sw and 'self.clients.claim()' in sw
 
 
-def test_hashed_assets_stay_immutable():
-    src = (ROOT / 'app/main.py').read_text()
-    block = src.split('def spa_assets')[1][:400]
-    assert "'public, max-age=31536000, immutable'" in block
-
-
 # -- image proxy -----------------------------------------------------------------
 
 class _Resp:

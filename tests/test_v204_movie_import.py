@@ -145,3 +145,16 @@ def test_v203_library_path_never_falls_back_to_lumas_movies_path(env, monkeypatc
                         [{'type': 'tv', 'path': '/tv'}, {'type': 'movies', 'path': '/media/Movies'}] if k == 'media.paths' else d)
     assert mi.root() == ''
     assert mi.tick(now=100, fetch=lambda: [], path_map=lambda p: p)['imported'] == 0
+
+
+def test_downloads_already_dealt_with_are_not_read_one_by_one(env, monkeypatch):
+    dl, _ = env
+    movie_grabs.record(693134, REL, H)
+    others = [f'{i:040x}' for i in range(20)]
+    for h in others[:10]:
+        movie_grabs.record(1, 'x', h)
+        movie_grabs.set_state(h, 'imported')
+    asked, real = [], movie_grabs.by_hash
+    monkeypatch.setattr(movie_grabs, 'by_hash', lambda h: asked.append(h) or real(h))
+    out = mi.tick(now=100, fetch=lambda: [torrent(dl, hash=h) for h in (*others, H.upper())], path_map=lambda p: p)
+    assert out == {'checked': 1, 'imported': 1} and {h.lower() for h in asked} == {H}
