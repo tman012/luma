@@ -86,9 +86,10 @@ def test_dockerfile_spa_and_cache_dir():
 
 # 3) e2e docs ------------------------------------------------------------------------
 
-def test_e2e_readme_exports_spa_dir():
-    src = (ROOT / 'tests' / 'e2e' / 'README.md').read_text()
-    assert 'export LUMA_SPA_DIR=$STATIC/spa' in src
+def test_browser_tests_use_this_checkouts_build():
+    """Not an /app/spa that happens to be on the machine."""
+    sh = (ROOT / 'tests/e2e/run.sh').read_text()
+    assert 'LUMA_SPA_DIR=$PWD/static/spa' in sh
 
 
 def test_single_conftest_sandbox():
