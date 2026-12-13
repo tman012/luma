@@ -366,12 +366,16 @@ SCHEMA_V13 = "ALTER TABLE series ADD COLUMN banner_url TEXT;"
 # only after a week.
 SCHEMA_V14 = "ALTER TABLE series ADD COLUMN banner_checked_at REAL;"
 
+# "Does this episode have a file" looks links up by episode. The table's own key starts with file_id, so without
+# this every such check read the whole table.
+SCHEMA_V15 = "CREATE INDEX IF NOT EXISTS episode_file_links_episode ON episode_file_links(episode_id);"
+
 
 # MIGRATIONS[n] takes user_version n to n + 1.
 MIGRATIONS: List[Any] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6,
                          (SCHEMA_V7, monitor_defaults), SCHEMA_V8, (SCHEMA_V9, monitor_labels),
                          (SCHEMA_V10, repair_v9_labels), (SCHEMA_V11, daily_types), (SCHEMA_V12, undaily_titles),
-                         SCHEMA_V13, SCHEMA_V14]
+                         SCHEMA_V13, SCHEMA_V14, SCHEMA_V15]
 # A step is SQL, or (SQL, fn(conn)) run in the same transaction after it.
 SCHEMA_VERSION = len(MIGRATIONS)
 

@@ -395,6 +395,22 @@ def test_get_library_titles_pages_both_kinds_sorted():
     assert [t["title"] for t in p2["titles"]] == ["Zodiac"] and "next_offset" not in p2
 
 
+def test_titles_are_an_error_not_an_empty_library_while_luma_is_loading():
+    """Right after a restart: local voice keeps its old titles and asks again, instead of taking none."""
+    state = {"ready": False}
+
+    def fast(req):
+        rows = [{"rating_key": "1", "title": "Alien", "year": 1979, "media_type": "movie"}]
+        show = req.url.params["media_type"] == "show"
+        return 200, {"results": rows if state["ready"] and not show else [], "index_initialized": state["ready"]}
+
+    server, _ = make({FAST: fast})
+    with pytest.raises(Exception, match="still loading"):
+        run(server, "get_library_titles")
+    state["ready"] = True                      # the empty answer was not kept
+    assert [t["title"] for t in run(server, "get_library_titles")["titles"]] == ["Alien"]
+
+
 def test_tv_calendar():
     server, fake = make({("GET", "/api/settings/tv/calendar"): (200, {"episodes": [
         {"show": "B", "season": 1, "episode": 2, "title": "Two", "air_date": "2026-12-10",

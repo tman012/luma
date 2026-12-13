@@ -181,7 +181,8 @@ TV_OPEN = ('downloading', 'importing')
 
 
 def import_state(h: str, torrent: Dict[str, Any]) -> str:
-    """'imported', 'untracked' (Luma never tracked it), 'pending' (waiting or mid-import) or 'not_imported'."""
+    """'imported', 'untracked' (Luma never tracked it), 'pending' (waiting or mid-import) or 'not_imported'.
+    An import only counts while what it filed is still in the library: otherwise this download may be the only copy."""
     from app import file_management as fm
     h = (h or '').lower()
     job = (fm.load().get('jobs') or {}).get(h)
@@ -189,7 +190,7 @@ def import_state(h: str, torrent: Dict[str, Any]) -> str:
     if job:
         st = job.get('state')
         if st in MOVER_IMPORTED:
-            return 'imported'
+            return 'imported' if _job_in_library(job) else 'not_imported'
         if st == 'skipped' and job.get('error') == 'tv':
             tv_handoff = True
         else:
@@ -197,16 +198,17 @@ def import_state(h: str, torrent: Dict[str, Any]) -> str:
     try:
         from app import tv_downloads, tv_store
         st = tv_downloads.status(h)
-        if st:
-            return 'imported' if st.get('state') == 'imported' else 'pending'
+        if st and st.get('state') != 'imported':
+            return 'pending'
         with tv_store.connect() as conn:
-            row = conn.execute('SELECT state FROM grabs WHERE hash = ?', (h,)).fetchone()
+            row = conn.execute('SELECT state, episode_ids FROM grabs WHERE lower(hash) = ?', (h,)).fetchone()
+        if st or (row is not None and row['state'] == 'imported'):
+            return 'imported' if tv_downloads.still_in_library(st, row and dict(row)) else 'not_imported'
     except Exception:                                   # noqa: BLE001 - unreadable: never treat as imported
         logger.exception('storage_cleanup: TV import state unreadable')
         return 'pending'
     if row is not None:
-        state = row[0]
-        return 'imported' if state == 'imported' else 'pending' if state in TV_OPEN else 'not_imported'
+        return 'pending' if row['state'] in TV_OPEN else 'not_imported'
     movie = _movie_import_state(h)
     if movie:
         return movie
@@ -216,8 +218,7 @@ def import_state(h: str, torrent: Dict[str, Any]) -> str:
 
 
 def _movie_import_state(h: str) -> Optional[str]:
-    """The movie importer's own record (it files movies without a mover job), or None when it has none.
-    An import only counts while the movie is still in the library: otherwise this download may be the only copy."""
+    """The movie importer's own record (it files movies without a mover job), or None when it has none."""
     try:
         from app import movie_grabs
         g = movie_grabs.by_hash(h)
@@ -229,6 +230,16 @@ def _movie_import_state(h: str) -> Optional[str]:
     if g['state'] == 'imported':
         return 'imported' if _movie_in_library(g.get('path')) else 'not_imported'
     return 'not_imported' if g['state'] == 'failed' else 'pending'
+
+
+def _job_in_library(job: Dict[str, Any]) -> bool:
+    """Every file the library mover's job filed. A film in one file may since have been renamed or replaced."""
+    folder = str(job.get('dest') or '')
+    names = [str(f.get('file') or '') for f in job.get('files') or [] if isinstance(f, dict)]
+    if not folder or not names or not all(names):
+        return False
+    paths = [os.path.join(folder, n) for n in names]
+    return _movie_in_library(paths[0]) if len(paths) == 1 else all(os.path.isfile(p) for p in paths)
 
 
 def _movie_in_library(path: Optional[str]) -> bool:

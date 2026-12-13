@@ -60,7 +60,7 @@ def _series():
 
 
 def test_schema_v14_adds_banner_checked_at(db):  # noqa: F811
-    assert tv_store.schema_version() == tv_store.SCHEMA_VERSION == 14
+    assert tv_store.schema_version() == tv_store.SCHEMA_VERSION
     with tv_store.connect() as conn:
         assert 'banner_checked_at' in {r[1] for r in conn.execute('PRAGMA table_info(series)')}
 
@@ -77,7 +77,7 @@ def test_a_v13_file_migrates_to_v14_keeping_banners(db):  # noqa: F811
     conn.execute('PRAGMA user_version = 13')
     conn.commit()
     conn.close()
-    assert tv_store.schema_version() == 14
+    assert tv_store.schema_version() == tv_store.SCHEMA_VERSION
     with tv_store.connect() as c:
         r = c.execute('SELECT banner_url, banner_checked_at FROM series').fetchone()
     assert (r['banner_url'], r['banner_checked_at']) == ('https://artworks.thetvdb.com/banners/a.jpg', None)

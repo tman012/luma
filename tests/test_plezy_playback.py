@@ -159,3 +159,29 @@ def test_am_start_falls_back_when_activity_flags_unknown(monkeypatch):
     assert 'am start -S' in adb.starts()[1]
     assert "'plezy://play?server=abc123&id=501'" in adb.starts()[1]
 
+
+
+OPEN = {'ratingKey': '501', 'state': 'playing', 'title': 'Dune', 'sessionKey': '7', 'viewOffset': 1000}
+
+
+def test_the_same_title_already_open_on_the_tv_counts_once_it_plays_again(monkeypatch):
+    """A new Plex session, or the position moving after the launch, is playback."""
+    for after in ([{**OPEN, 'sessionKey': '8'}], [OPEN, OPEN, {**OPEN, 'viewOffset': 11000}]):
+        assert _run(monkeypatch, FakeAdb(), [OPEN, *after]).get_json()['success']
+
+
+def test_a_leftover_session_of_the_same_title_is_not_playback(monkeypatch, caplog):
+    """The old session Plex hasn't dropped yet, even when its last report landed as the app was closed."""
+    late = {**OPEN, 'viewOffset': 2000}
+    for after in ([OPEN], [late], [OPEN, {**OPEN, 'state': 'paused', 'viewOffset': 3000}]):
+        caplog.clear()
+        _, code = _run(monkeypatch, FakeAdb(), [OPEN, *after])
+        assert code == 409 and 'Plex last saw rk=501' in caplog.text
+
+
+def test_a_shuffle_that_keeps_the_old_episode_playing_is_not_a_new_shuffle(monkeypatch):
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: ({'501'}, '77'))
+    kw = dict(play_queue_id=55, source_rating_key='77')
+    _, code = _run(monkeypatch, FakeAdb(), [OPEN, OPEN, {**OPEN, 'viewOffset': 11000}], **kw)
+    assert code == 409
+    assert _run(monkeypatch, FakeAdb(), [OPEN, {**OPEN, 'sessionKey': '8'}], **kw).get_json()['success']

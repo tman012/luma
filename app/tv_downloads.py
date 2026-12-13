@@ -577,6 +577,31 @@ def _covered(st: Dict[str, Any]) -> Optional[List[int]]:
     return sorted(ids) if ids else None
 
 
+def still_in_library(st: Optional[Dict[str, Any]], g: Optional[Dict[str, Any]]) -> bool:
+    """True when everything this torrent delivered is still in the library: each file its import record (*st*)
+    names, or (renamed, or replaced by a better copy) a verified file for each of that file's episodes. With no
+    record, the grab row's (*g*) episodes. Anything it can't tell is False: the download may be the only copy."""
+    ids: set = set()
+    files = (st or {}).get('files') or []
+    known = set(_covered(st or {}) or []) or set(_want(g) if g else [])
+    for f in files:
+        path = str(f.get('path') or '') if isinstance(f, dict) else ''
+        if path and os.path.isfile(path) and os.path.getsize(path) > 0:
+            continue
+        own = set(_covered({'files': [f]}) or []) or known
+        if not own:
+            return False
+        ids |= own
+    if not files:
+        if not known:
+            return False
+        ids = known
+    if not ids:
+        return True
+    with tv_store.connect() as conn:
+        return ids <= _verified(conn, sorted(ids))
+
+
 def _reconcile_safely(now: Optional[float] = None) -> int:
     try:
         return reconcile(now)

@@ -233,6 +233,9 @@ def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
             "/api/library/search/fast",
             {"media_type": "show" if kind == "tv" else "movie", "limit": 100000},
         ))
+        if data.get("index_initialized") is False:
+            # Just after a Luma restart. An empty list here would replace a good one (local voice's index).
+            raise ToolError("Luma's library index is still loading. Try again in a minute.")
         rows = [clean_library_item(r, ("rating_key", "title", "year", "media_type", "tmdb_id", "section_name"))
                 for r in data.get("results") or []]
         titles_cache[kind] = (time.monotonic(), rows)

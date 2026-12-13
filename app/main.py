@@ -6558,6 +6558,19 @@ def _plex_session_matches(session, rating_key, play_queue_id=None, source_rating
     return False
 
 
+def _plezy_is_fresh(before, first, seen, shuffle):
+    """Whether *seen*, the item that was already on the TV before the launch, is really playing now and not the
+    old session Plex hasn't dropped yet: Plex gave it a new session, or (a single title) its position moved since
+    *first*, the first look after the launch. A shuffle that only keeps playing never took the new link."""
+    if (seen.get('sessionKey') or None) != (before.get('sessionKey') or None):
+        return True
+    return not shuffle and seen.get('state') == 'playing' and seen.get('viewOffset') != first.get('viewOffset')
+
+
+def _session_brief(s):
+    return f"rk={s.get('ratingKey')} {s.get('state')} at {s.get('viewOffset')} ms" if s else 'nothing'
+
+
 def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, room_name,
                          play_queue_id=None, source_rating_key=None):
     """Play on a room TV in Plezy via an ADB VIEW intent with a plezy://play link.
@@ -6624,7 +6637,7 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
                 "error": out[:300],
             }), 409
 
-    session = None
+    session = seen = first = None
     for _ in range(35):
         _t.sleep(1)
         seen = _plex_session_on(device_ip)
@@ -6632,23 +6645,16 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
             seen, rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
         ):
             continue
-        # A pre-existing session for a *different* queue must not count; if the
-        # same episode is still playing after the launch, keep waiting unless
-        # it is actually the requested item and we have no prior session.
-        if before_rk and str(seen.get("ratingKey") or "") == before_rk and not _plex_session_matches(
-            before, rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
-        ):
-            continue
         if before_rk and str(seen.get("ratingKey") or "") == before_rk:
-            # Already playing something in the requested season/show — wait
-            # for a change so we know the new link landed. If it never
-            # changes, this is not a confirmed new play.
-            continue
+            first = first or seen
+            if not _plezy_is_fresh(before, first, seen, shuffle):
+                continue
         session = seen
         break
 
     if not session:
-        logger.error("Plezy: nothing started rk=%s pq=%s on %s", link_rk, play_queue_id, device_ip)
+        logger.error("Plezy: nothing started rk=%s pq=%s on %s; Plex last saw %s (before the launch: %s)",
+                     link_rk, play_queue_id, device_ip, _session_brief(seen), _session_brief(before))
         return jsonify({
             "success": False,
             "message": f"Plezy playback failed in {room_name}",
@@ -6697,6 +6703,7 @@ def _plex_session_on(device_ip):
             if p is None or p.get('address') != device_ip:
                 continue
             return {
+                'sessionKey': v.get('sessionKey'),
                 'title': v.get('title'),
                 'grandparentTitle': v.get('grandparentTitle'),
                 'parentTitle': v.get('parentTitle'),

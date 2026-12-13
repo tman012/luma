@@ -1,6 +1,7 @@
 """v260 Downloads guard (PM): prod 1b4ea74's cleaner, deleting only through qBittorrent's
 torrents/delete with deleteFiles=true. Every outside service is replaced: qBittorrent (fetch_torrents,
 delete_with_files, the HTTP session), Plex (plex_playing_files, requests.get) and statvfs (shutil.disk_usage)."""
+import os
 import shutil
 import time
 from collections import namedtuple
@@ -11,7 +12,7 @@ from flask import jsonify
 
 from app import downloads_guard as dg
 from app import file_management as fm
-from app import instance, minimal, qbit_owner, storage_cleanup as sc, tv_settings, tv_store
+from app import instance, minimal, qbit_owner, storage_cleanup as sc, tv_downloads, tv_settings, tv_store
 from app.automation import dg_routes, dg_store
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -149,18 +150,70 @@ def test_plex_sessions_are_read_only_and_mapped(monkeypatch):
     assert sc.plex_playing_files() is None
 
 
-def test_not_imported_and_mid_import_are_skipped(env):
+def filed(folder, *names):
+    """A finished mover job's record of *names* in *folder*, with the files there."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        (folder / n).write_bytes(b'x')
+    return {'dest': str(folder), 'files': [{'file': n, 'result': 'copied'} for n in names]}
+
+
+def test_not_imported_and_mid_import_are_skipped(env, tmp_path):
     data = fm.load()
-    data['jobs'] = {'m1': {'hash': 'm1', 'state': 'waiting'}, 'm2': {'hash': 'm2', 'state': 'done'},
-                    'm3': {'hash': 'm3', 'state': 'failed'}, 'm4': {'hash': 'm4', 'state': 'exists'}}
+    data['jobs'] = {'m1': {'hash': 'm1', 'state': 'waiting'},
+                    'm2': {'hash': 'm2', 'state': 'done', **filed(tmp_path / 'lib' / 'M2', 'M2.mkv')},
+                    'm3': {'hash': 'm3', 'state': 'failed'},
+                    'm4': {'hash': 'm4', 'state': 'exists', **filed(tmp_path / 'lib' / 'M4', 'M4.mkv')}}
     fm.save(data)
     with tv_store.write() as conn:
         for h, st in (('t1', 'importing'), ('t2', 'imported'), ('t3', 'downloading')):
             conn.execute("INSERT INTO grabs (hash, origin, grabbed_at, state) VALUES (?, 'auto', ?, ?)", (h, NOW, st))
+    ep = filed(tmp_path / 'lib' / 'Show', 'E1.mkv')
+    tv_downloads._save('t2', state='imported', files=[{'path': os.path.join(ep['dest'], 'E1.mkv'), 'episode_ids': [1]}])
     env.torrents = [tor(h, f'N{h}') for h in ('m1', 'm2', 'm3', 'm4', 't1', 't2', 't3')] + [tor('p1', 'Prods')]
     p = sc.plan_cleanup(1000 * GIB)
     assert sorted(names(p)) == ['Nm2', 'Nm4', 'Nt2', 'Prods']      # imported, and prod's untracked downloads
     assert p['held']['not imported'] == 4
+
+
+def test_a_mover_film_no_longer_in_the_library_stays(env, tmp_path):
+    lib, data = tmp_path / 'lib', fm.load()
+    jobs = {h: {'hash': h, 'state': 'done', **filed(lib / h, *names)} for h, names in
+            {'m1': ['a.mkv'], 'm2': ['a.mkv'], 'm3': ['p1.mkv', 'p2.mkv'], 'm4': ['a.mkv']}.items()}
+    (lib / 'm1' / 'a.mkv').unlink()                                        # gone
+    (lib / 'm2' / 'a.mkv').rename(lib / 'm2' / 'better.mkv')               # renamed or replaced: still there
+    (lib / 'm3' / 'p2.mkv').unlink()                                       # half of a two-part film
+    data['jobs'] = {**jobs, 'm5': {'hash': 'm5', 'state': 'done'}}         # a record that doesn't say where
+    fm.save(data)
+    env.torrents = [tor(h, f'N{h}') for h in data['jobs']]
+    p = sc.plan_cleanup(1000 * GIB)
+    assert sorted(names(p)) == ['Nm2', 'Nm4'] and p['held']['not imported'] == 3
+
+
+def test_tv_downloads_no_longer_in_the_library_stay(env, tmp_path, monkeypatch):
+    """Every episode it filed: the file itself, or another verified file for that episode."""
+    from app import tv_scan
+    lib = tmp_path / 'tv'
+    monkeypatch.setattr(tv_scan, '_root_for', lambda pid: str(lib))
+    filed(lib / 'Show', 'E1.mkv', 'E2.mkv', 'E3 better.mkv')
+    with tv_store.write() as conn:
+        conn.execute("INSERT INTO series (id, tmdb_id, title, path_id, folder, added_at) VALUES (1, 1, 'Show', 'p', 'Show', ?)", (NOW,))
+        for n in (1, 2, 3, 4):
+            conn.execute('INSERT INTO episodes (id, series_id, season_number, episode_number) VALUES (?, 1, 1, ?)', (n, n))
+        # episode 3 was replaced by a better file; episode 4's row is stale: its file is gone
+        for fid, rel in ((3, 'Show/E3 better.mkv'), (4, 'Show/E4.mkv')):
+            conn.execute("INSERT INTO episode_files (id, series_id, path_id, rel_path, size, origin, added_at, state)"
+                         " VALUES (?, 1, 'p', ?, 1, 'import', ?, 'linked')", (fid, rel, NOW))
+            conn.execute('INSERT INTO episode_file_links (file_id, episode_id) VALUES (?, ?)', (fid, fid))
+        conn.execute("INSERT INTO grabs (hash, origin, grabbed_at, state, episode_ids) VALUES ('g3', 'auto', ?, 'imported', '[3]')", (NOW,))
+        conn.execute("INSERT INTO grabs (hash, origin, grabbed_at, state, episode_ids) VALUES ('g4', 'auto', ?, 'imported', '[4]')", (NOW,))
+    f = lambda n, *ids: {'path': str(lib / 'Show' / f'E{n}.mkv'), **({'episode_ids': list(ids)} if ids else {})}  # noqa: E731
+    for h, files in {'a1': [f(1, 1), f(2, 2)], 'a2': [f(1, 1), f(3, 3)], 'a3': [f(1, 1), f(4, 4)],
+                     'a4': [f(4)], 'g3': [f(3)]}.items():
+        tv_downloads._save(h, state='imported', files=files)
+    env.torrents = [tor(h, f'N{h}') for h in ('a1', 'a2', 'a3', 'a4', 'g3', 'g4')]
+    p = sc.plan_cleanup(1000 * GIB)
+    assert sorted(names(p)) == ['Na1', 'Na2', 'Ng3'] and p['held']['not imported'] == 3
 
 
 def test_movie_importer_downloads_follow_their_own_record(env, tmp_path, monkeypatch):
@@ -189,9 +242,9 @@ def test_this_installs_download_without_an_import_record_stays(env):
     assert names(sc.plan_cleanup(1000 * GIB)) == ['Theirs']
 
 
-def test_scope_only_this_installs_downloads(env):
+def test_scope_only_this_installs_downloads(env, tmp_path):
     data = fm.load()
-    data['jobs'] = {'x1': {'hash': 'x1', 'state': 'done'}}
+    data['jobs'] = {'x1': {'hash': 'x1', 'state': 'done', **filed(tmp_path / 'lib' / 'X1', 'X1.mkv')}}
     fm.save(data)
     env.torrents = [tor('x1', 'Ours', tags=qbit_owner.tag_name()), tor('x2', 'Theirs')]
     assert sorted(names(sc.plan_cleanup(1000 * GIB))) == ['Ours', 'Theirs']
