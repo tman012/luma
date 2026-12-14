@@ -6,16 +6,11 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModalHost } from '@/contexts/AppModalHost';
 import { useModalHost } from '@/contexts/ModalHostContext';
-import { exitMs } from '@/theme/motion';
+import { SHEET_MOTION } from '@/theme/motion';
 import { _resetImageLoader } from '@/loading/imageLoader';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { SHEET_READY_HOLD_MS } from '@/loading/sheetPresent';
 
-const layout = vi.hoisted(() => ({ mode: 'compact' as 'compact' | 'expanded' }));
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({
-  ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: layout.mode, isCompact: layout.mode === 'compact', isExpanded: layout.mode === 'expanded', isTablet: false, layoutMode: layout.mode }),
-}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ implicit: false, authenticated: true, loading: false, user: { id: 1, username: 't', isAdmin: true, is_admin: true }, isAdmin: true }),
 }));
@@ -49,7 +44,6 @@ const sheets = () => Array.from(document.querySelectorAll<HTMLElement>('[data-mo
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 beforeEach(() => {
-  layout.mode = 'compact';
   _resetImageLoader();
   _resetModalPrefetch();
   vi.useFakeTimers();
@@ -69,9 +63,7 @@ const host = () => render(
   <MemoryRouter><AppModalHost><Opener /></AppModalHost></MemoryRouter>,
 );
 
-describe.each(['compact', 'expanded'] as const)('modal host (%s)', (mode) => {
-  beforeEach(() => { layout.mode = mode; });
-
+describe('modal host', () => {
   it('opens the sheet in the tap\'s own commit, before any data', () => {
     host();
     fireEvent.click(screen.getByText('Open A'));
@@ -95,7 +87,7 @@ describe.each(['compact', 'expanded'] as const)('modal host (%s)', (mode) => {
     expect(sheets()).toHaveLength(2);
     expect(sheets()[0]).toBe(parent);
     fireEvent.keyDown(window, { key: 'Escape' });
-    await tick(exitMs(mode === 'compact' ? 'sheet' : 'modal') + 50);
+    await tick(SHEET_MOTION.exitMs + 50);
     expect(sheets()).toHaveLength(1);
     expect(sheets()[0]).toBe(parent);
   });
@@ -120,7 +112,7 @@ describe.each(['compact', 'expanded'] as const)('modal host (%s)', (mode) => {
     await tick(60);
     expect(sheets()[0]?.getAttribute('data-phase')).toBe('exiting');
     fireEvent.click(screen.getByText('Open A'));
-    await tick(exitMs(mode === 'compact' ? 'sheet' : 'modal') * 3);
+    await tick(SHEET_MOTION.exitMs * 3);
     expect(sheets()).toHaveLength(1);
     expect(sheets()[0]?.getAttribute('data-phase')).not.toBe('exiting');
   });
@@ -130,7 +122,7 @@ describe.each(['compact', 'expanded'] as const)('modal host (%s)', (mode) => {
     fireEvent.click(screen.getByText('Open A'));
     await tick(10);
     fireEvent.keyDown(window, { key: 'Escape' });
-    await tick(exitMs(mode === 'compact' ? 'sheet' : 'modal') + 50);
+    await tick(SHEET_MOTION.exitMs + 50);
     expect(sheets()).toHaveLength(0);
     fireEvent.click(screen.getByText('Open B'));
     await tick(50);

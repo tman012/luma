@@ -5,9 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TvSeriesDetail, airET, bytes } from '@/components/library/TvSeriesDetail';
-import { OpenShowContext, WeekGrid } from '@/components/library/TvCalendar';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
-import type { CalEpisode } from '@/components/library/tvCalendarApi';
 
 const res = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as Response;
 const TV = { id: 'p_0000aaaa', name: 'TV', path: '/media/TV', status: 'ok' };
@@ -62,9 +60,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const searches = () => calls.filter(c => /\/(search|interactive)/.test(c.url));
+/** Episode actions live in the row's menu sheet. */
+const menu = (id: number, action: 'search' | 'interactive') => {
+  fireEvent.click(within(document.querySelector(`[data-episode-id="${id}"]`) as HTMLElement).getByTestId('tv-detail-episode-menu'));
+  fireEvent.click(screen.getByTestId(`tv-sheet-${action}`));
+};
 const page = (props: Partial<Parameters<typeof TvSeriesDetail>[0]> = {}) => {
   const say = vi.fn();
-  render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={say} {...props} />);
+  render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={say} {...props} />);
   return say;
 };
 
@@ -110,8 +113,8 @@ describe('Series detail page', () => {
     await screen.findAllByTestId('tv-detail-episode');
     const rows = screen.getAllByTestId('tv-detail-episode');
     const e21 = rows.find(r => r.getAttribute('data-episode-id') === '21')!;
-    expect(within(e21).getByTestId('tv-detail-episode-title').textContent).toBe('Hello, Ms. Cobel');
-    expect(within(e21).getByTestId('tv-detail-air').textContent).toBe('Jan 16, 2025, 9:00 PM');
+    expect(within(e21).getByTestId('tv-detail-episode-title').textContent).toBe('1 \u00b7 Hello, Ms. Cobel');
+    expect(within(e21).getByTestId('tv-detail-air').textContent).toBe(' \u00b7 Jan 16, 2025, 9:00 PM');
     expect(rows.map(r => within(r).getByTestId('tv-detail-status').textContent)).toEqual(['Unaired', 'Downloading', 'In Library']);
     const edge = within(e21).getByTestId('tv-detail-edge');
     expect([edge.style.width, edge.style.background]).toEqual(['4px', 'var(--tv-state-downloaded, #22c55e)']);
@@ -144,7 +147,7 @@ describe('Series detail page', () => {
     await screen.findAllByTestId('tv-detail-episode');
     fireEvent.click(screen.getByRole('button', { name: 'Search Season 2' }));
     await waitFor(() => expect(say).toHaveBeenCalledWith('Season 2: Grabbed 1 release'));
-    fireEvent.click(screen.getByRole('button', { name: 'Search S02E02 Episode 2' }));
+    menu(22, 'search');
     await waitFor(() => expect(say).toHaveBeenCalledWith('S02E02: Grabbed 1 release'));
     expect(searches().map(c => c.body)).toEqual([{ season: 2 }, { episode_id: 22 }]);
   });
@@ -152,16 +155,18 @@ describe('Series detail page', () => {
   it('Interactive search lists releases with rejections; a rejected one cannot be grabbed; Grab sends the picked release', async () => {
     page();
     await screen.findAllByTestId('tv-detail-episode');
-    fireEvent.click(screen.getByRole('button', { name: 'Interactive search S02E02 Episode 2' }));
+    menu(22, 'interactive');
     const modal = await screen.findByTestId('tv-interactive');
     const rows = await within(modal).findAllByTestId('tv-interactive-row');
     expect(calls.find(c => c.url.endsWith('/interactive'))!.body).toEqual({ episode_id: 22 });
-    expect(within(modal).getByTestId('tv-interactive-count').textContent).toBe('2 releases');
+    expect(within(modal).getByTestId('tv-interactive-count').textContent).toBe('S02E02 \u00b7 2 releases');
     expect(within(rows[1]!).getByTestId('tv-interactive-rejections').textContent).toBe('Already has a file \u00b7 Quality not in the profile');
+    fireEvent.click(within(rows[1]!).getByTestId('tv-interactive-toggle'));
     expect((within(rows[1]!).getByTestId('tv-interactive-grab') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(rows[0]!).getByTestId('tv-interactive-toggle'));
     expect(rows[0]!.textContent).toContain('2.0 GB');
     fireEvent.click(within(rows[0]!).getByTestId('tv-interactive-grab'));
-    await waitFor(() => expect(within(rows[0]!).getByTestId('tv-interactive-grab').textContent).toBe('Grabbed'));
+    await waitFor(() => expect(screen.queryByTestId('tv-interactive')).toBeNull());       // sent: the sheet closes
     expect(calls.find(c => c.url.endsWith('/interactive/grab'))!.body).toEqual({
       download_url: '/api/trackers/release/' + 'x' * 20, title: 'Severance.S02E02.1080p.WEB-DL-B', size: 2 * 1024 ** 3, quality: '1080p-web', indexer: 'MyTracker' });
   });
@@ -173,43 +178,9 @@ describe('Series detail page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Interactive search Season 2' }));
     const rows = await screen.findAllByTestId('tv-interactive-row');
     expect(calls.find(c => c.url.endsWith('/interactive'))!.body).toEqual({ season: 2 });
+    fireEvent.click(within(rows[0]!).getByTestId('tv-interactive-toggle'));
     fireEvent.click(within(rows[0]!).getByTestId('tv-interactive-grab'));
     expect((await screen.findByTestId('tv-interactive-grab-error')).textContent).toBe('Not grabbed: already has a file');
-  });
-
-  it('v184 layout: no checkboxes or select-all; the show bookmark on the poster; season and episode bookmarks lead their rows; 1200px max width', async () => {
-    page();
-    await screen.findAllByTestId('tv-detail-episode');
-    for (const id of ['tv-detail-select-all', 'tv-detail-count', 'tv-detail-check', 'tv-detail-season-check', 'tv-detail-bar'])
-      expect(screen.queryByTestId(id)).toBeNull();
-    expect(document.querySelectorAll('[role="checkbox"], input[type="checkbox"]').length).toBe(0);
-    const show = screen.getByTestId('tv-detail-monitored');
-    expect(screen.getByTestId('tv-detail-hero').contains(show)).toBe(true);   // v321: on the banner (no poster)
-    expect([show.getAttribute('aria-label'), show.getAttribute('aria-pressed'), show.style.width]).toEqual(['Monitored', 'true', '40px']);
-    expect(screen.getAllByTestId('tv-detail-monitored')).toHaveLength(1);
-    for (const sec of screen.getAllByTestId('tv-detail-season')) {
-      const head = sec.querySelector('.tvd-season-head')!;
-      expect(head.querySelectorAll('[data-testid="tv-detail-season-monitored"]')).toHaveLength(1);
-      expect(head.firstElementChild?.getAttribute('data-testid')).toBe('tv-detail-season-monitored');
-    }
-    for (const row of screen.getAllByTestId('tv-detail-episode')) {
-      const kids = [...row.children].filter(k => k.getAttribute('data-testid') !== 'tv-detail-edge');
-      expect(kids[0]?.getAttribute('data-testid')).toBe('tv-detail-episode-monitored');
-      expect(row.querySelectorAll('[data-testid="tv-detail-episode-monitored"]')).toHaveLength(1);
-    }
-    const root = screen.getByTestId('tv-detail');
-    expect([root.style.maxWidth, root.style.margin]).toEqual(['1200px', '0px auto']);
-    fireEvent.click(show);
-    await waitFor(() => expect(calls.some(c => c.method === 'PUT' && /\/shows\/1\/monitored$/.test(c.url))).toBe(true));
-    expect(searches()).toEqual([]);
-  });
-
-  it('phone: the same page in one column (status and air date under the title)', async () => {
-    page({ wide: false });
-    const rows = await screen.findAllByTestId('tv-detail-episode');
-    expect(within(rows[2]!).getByTestId('tv-detail-status').textContent).toBe('In Library');
-    expect(within(rows[2]!).getByTestId('tv-detail-air').textContent).toBe(' \u00b7 Jan 16, 2025, 9:00 PM');
-    expect(screen.getByTestId('tv-detail-edit')).toBeTruthy();
   });
 
   it('helpers', () => {
@@ -229,24 +200,15 @@ function Where() { const l = useLocation(); loc = l.pathname + l.search; return 
 
 describe('Opening the page', () => {
   it('Settings > TV > Series ?show=<id> is the page; Series goes back', async () => {
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1']}><TvLibrarySettings wide /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1']}><TvLibrarySettings /><Where /></MemoryRouter>);
     expect((await screen.findByTestId('tv-detail-title')).textContent).toBe('Severance');
     expect(screen.getByTestId('tv-section').getAttribute('data-view')).toBe('series');
     fireEvent.click(screen.getByTestId('tv-detail-back'));
     expect(loc).toBe('/settings/tv?view=series');
   });
 
-  it('a calendar card opens its show on the page at that episode', () => {
-    const open = vi.fn();
-    const e: CalEpisode = { episode_id: 22, series_id: 1, show: 'Severance', year: 2022, poster_path: null, season: 2, episode: 2,
-      title: 'Episode 2', air_date: '2026-10-15', downloaded: false };
-    render(<OpenShowContext.Provider value={open}><WeekGrid week="2026-10-11" today="2026-10-17" eps={[e]} /></OpenShowContext.Provider>);
-    fireEvent.click(screen.getByTestId('tv-agenda-row'));
-    expect(open).toHaveBeenCalledWith(1, 22);
-  });
-
   it('v184: a top tab always opens its root, never the remembered detail page', async () => {
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1&episode=22']}><TvLibrarySettings wide /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1&episode=22']}><TvLibrarySettings /><Where /></MemoryRouter>);
     await screen.findByTestId('tv-detail-title');
     for (const [tab, want] of [['calendar', '/settings/tv'], ['series', '/settings/tv?view=series'], ['import', '/settings/tv?view=import'],
       ['libraries', '/settings/tv?view=libraries'], ['options', '/settings/tv?view=options'], ['series', '/settings/tv?view=series']] as const) {
@@ -256,25 +218,6 @@ describe('Opening the page', () => {
       expect(loc).toBe(want);
     }
     expect(screen.queryByTestId('tv-detail')).toBeNull();
-  });
-
-  it('v184: the week grid hides unmonitored episodes (episode, season or show), at once on the card bookmark', async () => {
-    const mk = (id: number, extra: Partial<CalEpisode> = {}): CalEpisode => ({ episode_id: id, series_id: 1, show: 'Severance', year: 2022, poster_path: null,
-      season: 2, episode: id, title: `Episode ${id}`, air_date: '2026-10-15', downloaded: false, monitored: true, ...extra });
-    const eps = [mk(1), mk(2), mk(3, { downloaded: true }), mk(4, { monitored: false, downloaded: true })];
-    const { rerender } = render(<WeekGrid week="2026-10-11" today="2026-10-17" eps={eps} />);
-    const ids = () => screen.queryAllByTestId('tv-agenda-row').map(r => r.getAttribute('aria-label'));
-    expect(ids()).toHaveLength(3);                                          // the unmonitored downloaded one is hidden
-    // the episode's own bookmark: gone at once, and only a PUT to its monitored route (no search)
-    fireEvent.click(within(screen.getAllByTestId('tv-agenda-row')[0]!).getByTestId('tv-card-bookmark'));
-    expect(ids()).toHaveLength(2);
-    await waitFor(() => expect(calls.filter(c => c.method === 'PUT').map(c => c.url)).toEqual(['/api/settings/tv/episodes/1/monitored']));
-    // a season or the show unmonitored elsewhere: the next quiet answer lists them unmonitored, and they go
-    rerender(<WeekGrid week="2026-10-11" today="2026-10-17" eps={[mk(1, { monitored: false }), mk(2, { monitored: false }), mk(3, { downloaded: true }), eps[3]!]} />);
-    expect(ids()).toHaveLength(1);
-    rerender(<WeekGrid week="2026-10-11" today="2026-10-17" eps={eps.map(e => ({ ...e, monitored: false }))} />);
-    expect(ids()).toHaveLength(0);
-    expect(searches()).toEqual([]);
   });
 
   it('v184: a bookmark ON that would queue more than 25 episode searches asks first, and searches only when confirmed', async () => {
@@ -314,11 +257,12 @@ describe('v185 Designer polish', () => {
     grabsAllowed = false;
     page();
     await screen.findAllByTestId('tv-detail-episode');
-    fireEvent.click(screen.getByRole('button', { name: 'Interactive search S02E02 Episode 2' }));
+    menu(22, 'interactive');
     const modal = await screen.findByTestId('tv-interactive');
     const rows = await within(modal).findAllByTestId('tv-interactive-row');
     expect(within(modal).queryByText(/Grabs are off/)).toBeNull();
     expect(within(modal).queryByTestId('tv-interactive-off')).toBeNull();
+    fireEvent.click(within(rows[0]!).getByTestId('tv-interactive-toggle'));
     expect(within(modal).queryAllByTestId('tv-interactive-grab')).toHaveLength(0);
     expect(rows[0]!.textContent).toContain('1080p WEB');
     expect(rows[0]!.textContent).not.toContain('1080p-web');
@@ -332,11 +276,10 @@ describe('v185 Designer polish', () => {
   });
 });
 
-
 describe('v187 phone detail and episode sheet', () => {
   it('phone rows read "n · Title" with a ⋯ that opens the sheet; the scrim closes it; Monitored toggles', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
-    render(<MemoryRouter><TvSeriesDetail seriesId={1} wide={false} onBack={() => {}} say={() => {}} /></MemoryRouter>);
+    render(<MemoryRouter><TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} /></MemoryRouter>);
     await screen.findByTestId('tv-detail-backrow');
     expect(screen.getByTestId('tv-detail-back').textContent).toBe('Series');     // v321: an 18px chevron icon
     expect(screen.getByTestId('tv-detail-back-chevron')).toBeTruthy();
@@ -359,7 +302,7 @@ describe('v187 phone detail and episode sheet', () => {
 describe('v196 phone interactive sheet', () => {
   it('opens full screen from the episode sheet, sorts, expands one row, and a grab closes it', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', addEventListener() {}, removeEventListener() {} }));
-    render(<MemoryRouter><TvSeriesDetail seriesId={1} wide={false} onBack={() => {}} say={() => {}} /></MemoryRouter>);
+    render(<MemoryRouter><TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} /></MemoryRouter>);
     await screen.findByTestId('tv-detail-backrow');
     fireEvent.click(screen.getAllByTestId('tv-detail-episode-menu')[0]!);
     fireEvent.click(screen.getByTestId('tv-sheet-interactive'));

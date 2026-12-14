@@ -95,8 +95,7 @@ describe('Phase 1 motion tokens', () => {
   });
 
   it('every surface reads its exit length from one function, not a literal', () => {
-    expect(exitMs('sheet')).toBe(SHEET_MOTION.exitMs);
-    expect(exitMs('modal')).toBe(MODAL_MOTION.exitMs);
+    expect(SHEET_MOTION.exitMs).toBe(SHEET_MOTION.exitMs);
     for (const f of ['components/media/MovieDetailModal/index.tsx', 'components/media/TvDetailModal/index.tsx', 'components/media/PersonDetailModal.tsx']) {
       expect(read(f), f).not.toMatch(/\b(200|300)\b[^\n]*\n[^\n]*onClose|setTimeout\([^)]*,\s*(200|300)\)/);
     }

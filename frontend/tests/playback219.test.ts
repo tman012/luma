@@ -12,7 +12,6 @@ describe('v219 playback in minimal builds', () => {
     const s = read('components/media/MovieDetailModal/index.tsx');
     expect(s).toContain('const [showPlayback, setShowPlayback] = useState(false);');
     expect(s).not.toMatch(/setShowPlaybackState|v && isMinimal\(\)/);
-    expect(read('components/media/MovieDetailModal/ExpandedLayout.tsx')).toContain('onClick={() => props.setShowPlayback(true)}');
     expect(read('components/media/MovieDetailModal/CompactLayout.tsx')).toContain('onClick={() => setShowPlayback(true)}');
   });
   it('TV popup: onPlayEpisode is prod\'s (sets the key and title, opens playback)', () => {

@@ -61,20 +61,10 @@ describe('per-tracker status instead of the empty state (PM 1)', () => {
   });
 
   it.each([
-    ['components/media/MovieDetailModal/ExpandedLayout.tsx', 1],
     ['components/media/PhoneSourcesSheet.tsx', 1],
     ['components/media/TvDetailModal/TvSourcesPanel.tsx', 1],
   ])('%s shows the status on every empty state', (p, n) => {
     expect(read(p).split('<TrackerStatusNotice').length - 1).toBe(n);
-  });
-});
-
-describe('Override pill overlap (PM 3)', () => {
-  it('desktop movie logo/title is hidden while Sources is open', () => {
-    const src = read('components/media/MovieDetailModal/ExpandedLayout.tsx');
-    const logo = src.slice(src.indexOf('data-modal-logo') - 900, src.indexOf('data-modal-logo'));
-    expect(logo).toContain("opacity: phase === 'visible' && !showSourcesShelf ? 1 : 0");
-    expect(logo).toContain("visibility: showSourcesShelf ? 'hidden' : undefined");
   });
 });
 

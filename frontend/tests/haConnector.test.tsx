@@ -9,11 +9,10 @@ let ha: View;
 let calls: { url: string; method: string; body: Record<string, unknown> | null }[] = [];
 let testAnswer: unknown = { ok: true, message: 'Connected' };
 let saveAnswer: ((b: Record<string, unknown>) => Response) | null = null;
-let wide = true;
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
+    matches: false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
     onchange: null, dispatchEvent: () => false,
   }));
@@ -61,7 +60,7 @@ const type = (id: string, v: string) => fireEvent.change(field(id), { target: { 
 
 beforeEach(() => {
   ha = { url: 'http://ha.example:8123', access_token: { set: true, last4: TOKEN.slice(-4) } };
-  calls = []; testAnswer = { ok: true, message: 'Connected' }; saveAnswer = null; wide = true;
+  calls = []; testAnswer = { ok: true, message: 'Connected' }; saveAnswer = null; 
   stubMatchMedia();
   vi.stubGlobal('fetch', server());
 });

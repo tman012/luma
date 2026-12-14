@@ -31,9 +31,6 @@ describe('v341: one reveal for the whole sheet', () => {
     const m = src('components/media/MovieDetailModal/CompactLayout.tsx');
     expect(m).toMatch(/\(trailerKey && reveal\.trailer \? 1 : 0\)/);
     expect(m).toMatch(/\{trailerKey && reveal\.trailer && \(/);
-    const e = src('components/media/MovieDetailModal/ExpandedLayout.tsx');
-    expect(e).toMatch(/const actionsTrailer = reveal\.trailer;/);
-    expect(e).toMatch(/\{trailerKey && actionsTrailer && \(/);
   });
 
   it('every header and body element sits behind the one gate and shares the one fade', () => {

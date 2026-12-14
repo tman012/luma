@@ -3,27 +3,22 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const layout = vi.hoisted(() => ({ mode: 'expanded' }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ implicit: false, authenticated: true, user: { id: 1, is_admin: true } }) }));
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), close: vi.fn() }) }));
-vi.mock('@/hooks/useLayoutMode', () => ({ useLayoutMode: () => ({ mode: layout.mode, isTablet: false, isKiosk: false }) }));
 
 import { ActivityFeed } from '@/components/activity/ActivityFeed';
 import { ConnectorsSettings } from '@/components/home/ConnectorsSettings';
 import { HaConnector } from '@/components/home/HaConnector';
-import { HeroSettingsRows } from '@/components/home/HeroSettings';
 import { QbitConnector } from '@/components/home/QbitConnector';
 import { WebPushConnector } from '@/components/home/WebPushConnector';
-import { LumaMonitorContext, MonitorNotice, SeriesMark, useLumaSeries } from '@/components/library/tvMonitor';
 import { PersonDetailModal } from '@/components/media/PersonDetailModal';
-import { PlaybackModal } from '@/components/media/PlaybackModal';
+import { MobilePlaybackSheet } from '@/components/media/MovieDetailModal/MobilePlaybackSheet';
 import { MovieNamingSettings } from '@/components/movies/MoviesSettings';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 let answer: (url: string, method: string) => Response;
 beforeEach(() => {
-  layout.mode = 'expanded';
   answer = () => json({ error: 'down' }, 502);
   vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => answer(String(u), init?.method || 'GET')));
 });
@@ -34,7 +29,6 @@ describe('settings sections that could not load', () => {
     ['Connectors', () => <ConnectorsSettings />],
     ['Home Assistant', () => <HaConnector onSaved={() => {}} />],
     ['qBittorrent', () => <QbitConnector onSaved={() => {}} />],
-    ['Home hero', () => <HeroSettingsRows />],
     ['Notifications', () => <WebPushConnector onSaved={() => {}} />],
     ['Movie naming', () => <MovieNamingSettings />],
   ])('%s', async (_name, el) => {
@@ -45,7 +39,7 @@ describe('settings sections that could not load', () => {
 
 describe('the player', () => {
   it('shows an error instead of "no rooms" when the rooms could not be read', async () => {
-    render(<PlaybackModal ratingKey={1} title="Heat" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={1} title="Heat" onClose={() => {}} />);
     await waitFor(() => expect(document.body.textContent).toContain("Couldn't load rooms"));
   });
 });
@@ -96,22 +90,6 @@ describe('Activity', () => {
   });
 });
 
-describe('TV monitoring', () => {
-  const VIEW = { id: 7, title: 'Severance', monitored: true, seasons: [], episodes: [] };
-  function Show() {
-    const m = useLumaSeries(700);
-    return <LumaMonitorContext.Provider value={m}><SeriesMark /><MonitorNotice /></LumaMonitorContext.Provider>;
-  }
-  it('a toggle that was not saved goes back and says so', async () => {
-    answer = (_u, method) => (method === 'GET' ? json(VIEW) : json({ error: 'no' }, 500));
-    render(<Show />);
-    const mark = await screen.findByTestId('tv-mon-series');
-    fireEvent.click(mark);
-    expect((await screen.findByTestId('notice-toast')).textContent).toContain("Couldn't save");
-    expect(mark.getAttribute('aria-pressed')).toBe('true');
-  });
-});
-
 describe('notifications', () => {
   it('are on only once Luma has saved them', async () => {
     const unsubscribe = vi.fn(async () => true);
@@ -125,7 +103,7 @@ describe('notifications', () => {
     let saves = false;
     answer = u => (u.includes('vapid-key') ? json({ publicKey: 'QUJD' }) : saves ? json({ ok: true }) : json({}, 500));
     try {
-      const { result } = renderHook(() => usePushSubscription({ anyLayout: true }));
+      const { result } = renderHook(() => usePushSubscription());
       await waitFor(() => expect(result.current.state).toBe('prompt'));
       await act(async () => { await result.current.subscribe(); });
       expect(result.current.state).toBe('prompt');

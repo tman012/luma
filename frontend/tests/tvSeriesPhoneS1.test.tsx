@@ -2,8 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TV_VIEWS, TvLibrarySettings } from '@/components/library/TvLibrarySettings';
-import { PhoneSeriesList, TvSeries, phoneBarColor } from '@/components/library/TvSeries';
+import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
+import { PhoneSeriesList, phoneBarColor } from '@/components/library/TvSeries';
 import type { Show } from '@/components/library/tvLibraryApi';
 
 const res = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as Response;
@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const mount = (wide: boolean) => render(
-  <MemoryRouter initialEntries={['/settings/tv?view=series']}><TvLibrarySettings wide={wide} /><Where /></MemoryRouter>);
+  <MemoryRouter initialEntries={['/settings/tv?view=series']}><TvLibrarySettings /><Where /></MemoryRouter>);
 
 describe('v226 S1 phone Series list', () => {
   it('no filter chips, no Add series, no monitored button, no colored left edge', async () => {
@@ -90,21 +90,6 @@ describe('v226 S1 phone Series list', () => {
     expect(parts[0]!.getAttribute('aria-selected')).toBe('true');
     fireEvent.click(parts[1]!);
     expect(loc).toBe('/settings/tv');
-  });
-
-  it('desktop is unchanged: text tabs, grid of posters, Add series', async () => {
-    setPhone(false);
-    mount(true);
-    await screen.findAllByTestId('tv-series-tile');
-    const tabs = screen.getByTestId('tv-tabs');
-    expect(tabs.dataset.variant).toBeUndefined();
-    expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(TV_VIEWS.map(v => v.label));
-    expect(tabs.querySelector('svg')).toBeNull();
-    expect(screen.getByTestId('tv-add-series')).toBeTruthy();
-    expect(screen.queryByTestId('tv-phone-row')).toBeNull();
-    cleanup();
-    render(<TvSeries shows={SHOWS} />);
-    expect(screen.getAllByTestId('tv-series-tile')).toHaveLength(2);
   });
 });
 

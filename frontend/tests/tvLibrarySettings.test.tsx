@@ -75,12 +75,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Settings > TV', () => {
   it('lists the paths, the shows with their files, the review rows and Upgrades', async () => {
     // v327: the library selector lives on Settings > TV (mode settings), not in the TV views
-    const s = render(<TvLibrarySettings wide mode="settings" at="/settings/tv/settings" />);
+    const s = render(<TvLibrarySettings mode="settings" at="/settings/tv/settings" />);
     await screen.findAllByTestId('lib-select-row');
     const libs = within(screen.getByTestId('tv-paths')).getAllByTestId('lib-select-row');
     expect(libs.map(r => [r.textContent, r.getAttribute('aria-checked')])).toEqual([['TV/media/TV', 'true'], ['Anime/media/Anime', 'false']]);
     s.unmount();
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     await screen.findByText('Severance (2022)');
     expect(screen.queryByTestId('tv-paths')).toBeNull();
     const rows = screen.getAllByTestId('tv-show');
@@ -95,7 +95,7 @@ describe('Settings > TV', () => {
   });
 
   it('selects Library paths as TV libraries; no add-path or folder picker', async () => {
-    render(<TvLibrarySettings wide={false} mode="settings" at="/settings/tv/settings" />);
+    render(<TvLibrarySettings mode="settings" at="/settings/tv/settings" />);
     const rows = await screen.findAllByTestId('lib-select-row');
     expect(screen.queryByTestId('tv-add-path')).toBeNull();
     expect(screen.queryByText('Add path')).toBeNull();
@@ -111,11 +111,11 @@ describe('Settings > TV', () => {
   it('Import hides when no library is selected (Choose libraries instead); Settings > TV selects one', async () => {
     selected = [];
     settings = { ...settings, paths: [] };
-    const v = render(<TvLibrarySettings wide />);
+    const v = render(<TvLibrarySettings />);
     await screen.findByTestId('tv-choose-libraries');
     expect(screen.queryByTestId('tv-import-start')).toBeNull();
     v.unmount();
-    render(<TvLibrarySettings wide mode="settings" at="/settings/tv/settings" />);
+    render(<TvLibrarySettings mode="settings" at="/settings/tv/settings" />);
     const rows = await screen.findAllByTestId('lib-select-row');
     fireEvent.click(rows[0]!);
     await waitFor(() => expect(calls.filter(c => c.method === 'PUT' && c.url === '/api/settings/tv/libraries').map(c => c.body))
@@ -123,7 +123,7 @@ describe('Settings > TV', () => {
   });
 
   it('Import starts an import, shows its progress, then the last import', async () => {
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     fireEvent.click(await screen.findByTestId('tv-import-start'));
     await waitFor(() => expect(screen.getByTestId('tv-last-import').textContent).toMatch(/^Last import /));
     expect(calls.some(c => c.url === '/api/settings/tv/import' && c.method === 'POST')).toBe(true);
@@ -132,7 +132,7 @@ describe('Settings > TV', () => {
 
   it('an import error shows Import failed with Retry', async () => {
     library = { ...library, scan: { running: false, error: 'Add a TMDB key in Connectors', last_scan: null } };
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     fireEvent.click(await screen.findByTestId('tv-import-start'));
     const err = await screen.findByTestId('tv-import-error');
     expect(err.textContent).toBe('Import failed' + 'Retry');
@@ -142,7 +142,7 @@ describe('Settings > TV', () => {
   });
 
   it('Import all imports the checked rows with their picks', async () => {
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     fireEvent.click(await screen.findByTestId('tv-import-all'));
     await waitFor(() => expect(screen.queryByTestId('tv-review')).toBeNull());
     expect(calls.find(c => c.url === '/api/settings/tv/import-all')?.body).toEqual({ items: [{ id: 7, tmdb_id: 1002 }] });
@@ -151,7 +151,7 @@ describe('Settings > TV', () => {
   });
 
   it('Wrong show? opens the picker, searches and rematches; the current show has the check', async () => {
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     fireEvent.click((await screen.findAllByTestId('tv-wrong-show'))[0]!);
     await waitFor(() => expect(screen.getAllByTestId('tv-picker-option').map(b => b.textContent)).toEqual(['The Office2005', 'Severance2022']));
     expect(calls.find(c => c.url.startsWith('/api/settings/tv/search'))?.url).toBe('/api/settings/tv/search?q=Severance');
@@ -167,7 +167,7 @@ describe('Settings > TV', () => {
   });
 
   it('Upgrades saves Replace and Keep both', async () => {
-    render(<TvLibrarySettings wide mode="settings" at="/settings/tv/settings" />);
+    render(<TvLibrarySettings mode="settings" at="/settings/tv/settings" />);
     expect((await screen.findByTestId('tv-upgrades-keep_both')).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(await screen.findByTestId('tv-upgrades-replace_verified'));
     await waitFor(() => expect(screen.getByTestId('tv-upgrades-replace_verified').getAttribute('aria-checked')).toBe('true'));
@@ -176,7 +176,7 @@ describe('Settings > TV', () => {
   });
 
   it('the review dot is 8px amber; Import, Review, Shows in that order with the section gap', async () => {
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     const dot = await screen.findByTestId('tv-review-dot');
     expect([dot.style.width, dot.style.height, dot.style.background]).toEqual(['8px', '8px', 'var(--color-warning)']);
     const view = screen.getByTestId('tv-view').firstElementChild as HTMLElement;
@@ -222,7 +222,7 @@ describe('needs review, in words (Tester tv1-8646479 M7/M8)', () => {
   });
 
   it('tapping the subtitle lists what needs review; shows with nothing to review have no toggle', async () => {
-    render(<TvLibrarySettings wide />);
+    render(<TvLibrarySettings />);
     await screen.findByText('Severance (2022)');
     const rows = screen.getAllByTestId('tv-show');
     expect(within(rows[1]!).queryByTestId('tv-review-toggle')).toBeNull();

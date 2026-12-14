@@ -6,7 +6,6 @@ import { resolve } from 'path';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIBRARY_PATHS_HREF, LibrarySelector, SIGN_IN_TO_CHOOSE } from '@/components/library/LibrarySelector';
-import { WideCtx } from '@/components/library/LibraryPathsSettings';
 import { T } from '@/theme/tokens';
 import { loadSelection, saveSelection, toggled } from '@/components/library/librarySelectionApi';
 
@@ -38,16 +37,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const mount = (onChange = vi.fn(), wide = true) => {
+const mount = (onChange = vi.fn()) => {
   render(
     <MemoryRouter initialEntries={['/settings/tv']}>
-      <WideCtx.Provider value={wide}>
         <Routes>
           <Route path="/settings/tv" element={<LibrarySelector url={URL} label="Libraries" testId="sel" onChange={onChange} />} />
           <Route path={LIBRARY_PATHS_HREF} element={<div data-testid="at-library-paths" />} />
           <Route path="/login" element={<div data-testid="at-login" />} />
         </Routes>
-      </WideCtx.Provider>
     </MemoryRouter>,
   );
   return onChange;
@@ -93,7 +90,7 @@ describe('LibrarySelector', () => {
 
   it('a 401 with sign_in shows a sign-in button; nothing changes', async () => {
     putReply = res({ error: 'Sign in first', sign_in: true }, 401);
-    mount(vi.fn(), false);
+    mount();
     fireEvent.click((await screen.findAllByTestId('lib-select-row'))[1]!);
     const btn = await screen.findByTestId('lib-select-sign-in');
     expect(btn.textContent).toBe(SIGN_IN_TO_CHOOSE);

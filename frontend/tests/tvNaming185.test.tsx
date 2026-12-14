@@ -3,8 +3,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NamingSettings, type Naming } from '@/components/library/TvNaming';
-import { SeriesList, profileName } from '@/components/library/TvBulk';
-import type { Show } from '@/components/library/tvLibraryApi';
 
 const res = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as Response;
 const N: Naming = {
@@ -72,21 +70,3 @@ describe('Episode naming', () => {
   });
 });
 
-const show = (id: number, title: string, profile_id: number | null): Show => ({
-  id, tmdb_id: id, title, year: 2020, path_id: 'p_0000aaaa', path_name: 'TV', folder: title, poster_path: null, monitored: true, files: 0,
-  episodes: 10, linked: 0, mismatch: 0, unrecognized: 0, aired: 10, have: 3, profile_id, monitor: 'all',
-});
-
-describe('Series list polish', () => {
-  it('long titles wrap to 2 lines with no ellipsis; Quality profile is the name or Default', () => {
-    const long = 'The Extraordinarily Long Title of a Documentary Series About Something Important';
-    render(<SeriesList shows={[show(1, long, null), show(2, 'Severance', 7), show(3, 'Gone', 99)]} profiles={[{ id: 7, name: 'HD-1080p' } as never]}
-      picked={new Set()} setPicked={() => {}} onOpen={() => {}} />);
-    const t = screen.getAllByTestId('tv-list-open')[0]!;
-    expect(t.style.whiteSpace).toBe('normal');
-    expect(t.style.textOverflow).toBe('');
-    expect(t.style.maxHeight).toBe('36px');
-    expect(screen.getAllByTestId('tv-list-profile').map(e => e.textContent)).toEqual(['Default', 'HD-1080p', 'Default']);
-    expect(profileName(null, new Map())).toBe('Default');
-  });
-});

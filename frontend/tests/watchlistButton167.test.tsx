@@ -40,14 +40,11 @@ describe('Add to watchlist buttons (v167)', () => {
         expect(block, f).not.toMatch(/background: '#ffffff',\s*color: '#000/);
       }
     }
-    expect(buttons).toBeGreaterThanOrEqual(5);   // movie phone + desktop + Sources, TV phone + desktop (+ the monitoring sheet)
+    expect(buttons).toBeGreaterThanOrEqual(4);   // movie, Sources, TV and the monitoring sheet
   });
 
 
-  it('TV detail on desktop and phone keep it', () => {
-    const exp = read('TvDetailModal/ExpandedLayout.tsx');
-    const pill = exp.slice(exp.indexOf('testid="tv-add-watchlist-desktop"') - 200, exp.indexOf('label="Add to watchlist"'));
-    expect(pill).toContain('tone="blue"');
+  it('TV detail keeps it', () => {
     const cmp = read('TvDetailModal/CompactLayout.tsx');
     const btn = cmp.slice(cmp.indexOf('data-testid="tv-add-watchlist"'), cmp.indexOf("'Add to watchlist'"));
     expect(btn).toContain("background: '#3b82f6'");

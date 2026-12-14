@@ -77,16 +77,13 @@ describe('owned indicators on Home rails (prod orb, prod placement)', () => {
 
 describe('v180 owned Play/Watch is display-only in minimal', () => {
   it('keeps the owned Play/Watch in every layout under the minimal action hide', () => {
-    for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/MovieDetailModal/ExpandedLayout.tsx',
-      'components/media/TvDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/ExpandedLayout.tsx']) {
+    for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       expect(read(f)).toMatch(/data-modal-keep=""\s+data-owned-watch=""/);
     }
     expect(read('index.css')).toContain(':not([data-modal-sources]):not([data-modal-keep])');
   });
-  it('labels stay prod\'s: Play on the desktop movie popup, Watch elsewhere', () => {
-    expect(read('components/media/MovieDetailModal/ExpandedLayout.tsx')).toMatch(/data-owned-watch[\s\S]{0,900}label="Play"/);
+  it('the owned button says Watch', () => {
     expect(read('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/data-owned-watch[\s\S]{0,1200}Watch\s*<\/button>/);
-    expect(read('components/media/TvDetailModal/ExpandedLayout.tsx')).toMatch(/data-owned-watch[\s\S]{0,900}label="Watch"/);
   });
   it('v219: playback is on in minimal builds (prod 1b4ea74 handlers, no minimal no-op)', () => {
     expect(read('components/media/MovieDetailModal/index.tsx')).not.toMatch(/isMinimal\(\)\) return/);

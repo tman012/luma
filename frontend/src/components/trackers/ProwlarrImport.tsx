@@ -125,7 +125,7 @@ export function ProwlarrImport({ onClose, onImported, onSignIn }: {
           })}
         </ul>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: `16px ${pad}px ${16}px`,
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: `16px ${pad}px 16px`,
         borderTop: `1px solid ${DIVIDER}`, flexDirection: 'column-reverse' }}>
         {error && <span role="alert" data-testid="tracker-import-error" style={{ fontSize: 13, color: DANGER_TEXT, marginRight: 'auto' }}>{error}</span>}
         {error && !preview && (

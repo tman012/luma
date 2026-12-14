@@ -15,13 +15,11 @@ describe('Continue Watching opens the same sheet as the other rails', () => {
 import { readFileSync } from 'node:fs';
 describe('Continue Watching uses the shared open path and the sheet with a logo', () => {
   const rails = readFileSync('src/components/home/Rails.tsx', 'utf8');
-  const tvx = readFileSync('src/components/media/TvDetailModal/ExpandedLayout.tsx', 'utf8');
   const tvc = readFileSync('src/components/media/TvDetailModal/CompactLayout.tsx', 'utf8');
   it('the CW rail gets the same onOpen as the other rails (openWhenReady via openCard)', () => {
     expect(rails).toMatch(/testId="rail-continue"[\s\S]{0,200}<WideCard key=\{c\.key\} card=\{c\} onOpen=\{onOpen\}/);
   });
-  it('the show sheet renders data-modal-logo (desktop) and the hero logo (phone)', () => {
-    expect(tvx).toMatch(/data-modal-logo=""/);
+  it('the show sheet renders the hero logo', () => {
     expect(tvc).toMatch(/data-hero-logo=""/);
   });
 });

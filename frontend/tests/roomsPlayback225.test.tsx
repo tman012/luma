@@ -1,8 +1,7 @@
-/** v225 playback wired to Rooms (Option A): prod's PlaybackModal / MobilePlaybackSheet start room first.
+/** v225 playback wired to Rooms (Option A): the playback sheet starts room first.
  * Every request is mocked; play/playqueue calls are recorded, never sent anywhere. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { PlaybackModal } from '@/components/media/PlaybackModal';
 import { MobilePlaybackSheet } from '@/components/media/MovieDetailModal/MobilePlaybackSheet';
 
 const dev = (id: string, host = '192.168.1.40') => ({ id, name: id, platform: 'android_tv', host, connectPort: 5555, services: [{ id: `${id}-p`, type: 'plex' }] });
@@ -41,7 +40,7 @@ describe('v225 room-first playback', () => {
       return inner(u, init);
     });
     const onClose = vi.fn();
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={onClose} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={onClose} />);
     await waitFor(() => expect(screen.getByTestId('play-in')).toBeTruthy());
     fireEvent.click(screen.getByTestId('play-in-go'));                                  // Living Room (default)
     await waitFor(() => expect(plays(calls)).toEqual(['POST /api/player/play']));
@@ -55,7 +54,7 @@ describe('v225 room-first playback', () => {
   });
   it('Change back to the same room stops nothing; a failed play in the new room stops nothing', async () => {
     const calls = stub([LR, BR], 'lr');
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('play-in')).toBeTruthy());
     fireEvent.click(screen.getByTestId('play-in-go'));
     await waitFor(() => expect(plays(calls)).toHaveLength(1));
@@ -76,7 +75,7 @@ describe('v225 room-first playback', () => {
   });
   it('one room: no picker, plays there at once with the Playing in toast', async () => {
     const calls = stub([LR]);
-    render(<PlaybackModal ratingKey={11} title="Dune: Part Two" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune: Part Two" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('playing-toast')).toBeTruthy());
     expect(screen.getByTestId('playing-toast').textContent).toContain('Playing in Living Room');
     expect(screen.queryByTestId('play-in')).toBeNull();
@@ -84,12 +83,12 @@ describe('v225 room-first playback', () => {
   });
   it('one usable room among rooms without a player host also plays at once', async () => {
     stub([LR, EMPTY]);
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('playing-toast').textContent).toContain('Living Room'));
   });
   it('several rooms: Play in with the default preselected; nothing plays until a pick', async () => {
     const calls = stub([LR, BR], 'br');
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Play in' })).toBeTruthy());
     await waitFor(() => expect(screen.getAllByTestId('play-in-room')[1]!.textContent).toContain('Offline'));
     expect(screen.getAllByTestId('play-in-room').map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'true']);
@@ -102,7 +101,7 @@ describe('v225 room-first playback', () => {
   it('Change on the toast opens the picker again; Cancel there keeps the popup', async () => {
     const onClose = vi.fn();
     stub([LR, BR], 'br');
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={onClose} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={onClose} />);
     await waitFor(() => expect(screen.getByTestId('play-in')).toBeTruthy());
     fireEvent.click(screen.getByTestId('play-in-go'));
     await waitFor(() => expect(screen.getByTestId('playing-toast')).toBeTruthy());
@@ -114,24 +113,23 @@ describe('v225 room-first playback', () => {
   it('Cancel on the first picker closes playback', async () => {
     const onClose = vi.fn();
     stub([LR, BR]);
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={onClose} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={onClose} />);
     await waitFor(() => expect(screen.getByTestId('play-in')).toBeTruthy());
     fireEvent.click(screen.getByTestId('play-in-cancel'));
     expect(onClose).toHaveBeenCalled();
   });
   it('no usable room: prod\'s own room step, no picker or toast', async () => {
     const calls = stub([EMPTY]);
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await act(async () => { await new Promise(r => setTimeout(r, 50)); });
     expect(screen.queryByTestId('play-in')).toBeNull();
     expect(screen.queryByTestId('playing-toast')).toBeNull();
     expect(after(calls)).toEqual([]);
   });
-  it.each(['desktop', 'phone'])('%s: a non-admin (no hosts, only available) can pick between two players in a room', async (kind) => {
+  it('a non-admin (no hosts, only available) can pick between two players in a room', async () => {
     const open = (id: string) => ({ id, name: id, platform: 'android_tv', available: true, services: [{ id: `${id}-p`, type: 'plex' }] });
     stub([{ id: 'lr', name: 'Living Room', devices: [open('shield'), open('chromecast')] }]);
-    const Popup = kind === 'desktop' ? PlaybackModal : MobilePlaybackSheet;
-    render(<Popup ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     expect(await screen.findByText('shield')).toBeTruthy();
     expect(screen.getByText('chromecast')).toBeTruthy();
   });
@@ -158,7 +156,7 @@ describe('v231 Play in for a signed-in non-owner (Reviewer: /api/rooms is id, na
       ? new Response(JSON.stringify({ rooms: [{ id: 'lr', name: 'Living Room', default: false, online: true },
         { id: 'br', name: 'Bedroom', default: true, online: false }], default_room_id: 'br' }))
       : inner(u, init)));
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getAllByTestId('play-in-room')[1]!.textContent).toContain('Offline'));
     const rows = screen.getAllByTestId('play-in-room');
     expect(rows[0]!.textContent).toContain('Living Room');
@@ -178,12 +176,11 @@ describe('v231 (Tester MED) Change to a room that fails: the toast goes back to 
     f.mockImplementation(async (u: RequestInfo | URL, init?: RequestInit) =>
       String(u).includes('/api/player/play') && fail() ? new Response(JSON.stringify({ success: false, message: 'Bedroom is offline' })) : inner(u, init));
   };
-  it.each(['desktop', 'phone'] as const)('%s: Playing in Living Room · Change again, the error still shows, nothing stopped', async (kind) => {
+  it('Playing in Living Room · Change again, the error still shows, nothing stopped', async () => {
     const calls = stub([LR, BR], 'lr');
     let fail = false;
     failPlays(() => fail);
-    if (kind === 'desktop') render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
-    else render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('play-in')).toBeTruthy());
     fireEvent.click(screen.getByTestId('play-in-go'));                                  // Living Room plays
     await waitFor(() => expect(screen.getByTestId('playing-toast').textContent).toContain('Playing in Living Room'));
@@ -205,7 +202,7 @@ describe('v231 (Tester MED) Change to a room that fails: the toast goes back to 
   it('a first play that fails hides the toast and keeps the error', async () => {
     stub([BR]);
     failPlays(() => true);
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(document.body.textContent).toContain('Bedroom is offline'));
     expect(screen.queryByTestId('playing-toast')).toBeNull();
   });
@@ -213,7 +210,7 @@ describe('v231 (Tester MED) Change to a room that fails: the toast goes back to 
 
 describe('v231e non-admin /api/settings/rooms has no hosts, only available: playback still goes by room id', () => {
   const slim = (id: string, name: string) => ({ id, name, default: false, devices: [{ id: `${id}-d`, name, platform: 'android_tv', available: true, services: [{ id: `${id}-p`, type: 'plex' }] }] });
-  it.each(['desktop', 'phone'] as const)('%s: one room plays at once; the body has the room id and no address', async (kind) => {
+  it('one room plays at once; the body has the room id and no address', async () => {
     let body: Record<string, unknown> | null = null;
     stub([slim('br', 'Bedroom')]);
     const f = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
@@ -222,15 +219,14 @@ describe('v231e non-admin /api/settings/rooms has no hosts, only available: play
       if (String(u).includes('/api/player/play')) body = JSON.parse(String(init!.body));
       return inner(u, init);
     });
-    if (kind === 'desktop') render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
-    else render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('playing-toast').textContent).toContain('Playing in Bedroom'));
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({ room_id: 'br', device_id: 'br-d', service_id: 'br-p', client_ip: '' });
   });
   it('several slim rooms open the Play in picker', async () => {
     stub([slim('lr', 'Living Room'), slim('br', 'Bedroom')], 'br');
-    render(<PlaybackModal ratingKey={11} title="Dune" onClose={() => {}} />);
+    render(<MobilePlaybackSheet ratingKey={11} title="Dune" onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Play in' })).toBeTruthy());
     expect(screen.getAllByTestId('play-in-room')).toHaveLength(2);
   });

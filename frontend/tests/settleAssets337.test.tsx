@@ -57,13 +57,6 @@ describe('ratings: the icons gate both reveal paths', () => {
     expect(sw).not.toMatch(/path\.startsWith\('\/static\/images\/'\) && url\.searchParams\.has\('v'\)/);
     for (const u of Object.values(RATING_ICONS)) expect(u).not.toMatch(/^\/static\//);
   });
-
-  it('the TV season view ratings go through the settle latch', () => {
-    const s = src('components/media/TvDetailModal/ExpandedLayout.tsx');
-    expect(s).toMatch(/useRatingsSettle\(seasonRatingsState\.ratings/);
-    expect(s).toMatch(/<RatingsSettle settle=\{seasonRatings\}/);
-    expect(s).not.toMatch(/<RatingsBar /);
-  });
 });
 
 function stubDecode(impl: () => Promise<void>) {

@@ -32,23 +32,6 @@ describe('v341e: the opening sheet\'s art owns the network', () => {
     expect(src('hooks/useOneReveal.ts')).toMatch(/if \(ready\) endSheetPriority\(\)/);
     expect(src('hooks/useSheetBackdrop.ts')).toMatch(/fetchPriority = 'high'/);
   });
-  it('desktop: the backdrop img mounts only after the hero latches the final decoded URL, at high priority', () => {
-    for (const k of ['MovieDetailModal', 'TvDetailModal']) {
-      const s = src(`components/media/${k}/ExpandedLayout.tsx`);
-      expect(s, k).toMatch(/const artEl = sheetArt;/);
-      expect(s, k).toMatch(/key=\{`\$\{String\(props\.openKey\)\}\|\$\{artEl\}`\}[\s\S]{0,400}alt="" fetchPriority="high"/);
-    }
-  });
-});
-describe('v341e: desktop reveal waits for its backdrop img element (warm opens: no buttons before the art)', () => {
-  it('movie and TV expanded', () => {
-    for (const k of ['MovieDetailModal', 'TvDetailModal']) {
-      const s = src(`components/media/${k}/ExpandedLayout.tsx`);
-      expect(s, k).toMatch(/sheetHero\.state !== 'hold' && artInFrame, /);
-      expect(s, k).toMatch(/onLoad=\{\(e\) => \{[^\n]*setArtPainted\(artEl\)\); \}\} onError=\{\(\) => setArtPainted\(artEl\)\}/);
-      expect(s, k).toMatch(/!!artPaintedAt && artPaintedAt\.key === props\.openKey && artPaintedAt\.url === sheetArt/);
-    }
-  });
 });
 describe('v341e: an open frees the connections and starts its Plex art early', () => {
   it('in-flight detail requests for other titles are aborted at the tap; the Plex art preloads when Plex names it', () => {
@@ -62,30 +45,11 @@ describe('v341e: an open frees the connections and starts its Plex art early', (
     expect(s).toMatch(/const chosen = artIn \? art! : altIn \? alt! : null;/);
   });
 });
-describe('v341f: desktop content and backdrop start their fade on one trigger', () => {
-  it('the content runs the backdrop\'s HERO_ANIM on its own layer (one start time)', () => {
-    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/export const CONTENT_WITH_HERO = \{ transition: 'none', animation: HERO_ANIM, willChange: 'opacity' \} as const;/);
-  });
-  it('the content is hidden on data ready and fades from 0 at the reveal (no full-opacity frame via loading)', () => {
-    for (const [k, v] of [['MovieDetailModal', 'liveDetail'], ['TvDetailModal', 'liveShow']]) {
-      const s = src(`components/media/${k}/ExpandedLayout.tsx`);
-      expect(s, k).toContain(`...((loading && !${v}) || error ? revealStyle('text') : reveal.revealed ? { opacity: 1, ...CONTENT_WITH_HERO } : { opacity: 0, transition: 'none' }),`);
-      expect(s, k).toMatch(/im\.decode\(\) : Promise\.resolve\(\)\)\.catch\(\(\) => \{\}\)\.then\(\(\) => setArtPainted\(artEl\)\)/);
-    }
-  });
-});
 describe('v341f: Reviewer F1/F2/F4', () => {
   it('F1: an aborted or failed request only forgets its own cache entry', () => {
     const m = src('services/modalPrefetch.ts');
     expect(m).toMatch(/const e = cache\.get\(url\); if \(e && e\.ac === ac\) cache\.delete\(url\);/);
     expect(m).toMatch(/const forget = \(\) => \{ if \(cache\.get\(url\) === entry\) cache\.delete\(url\); \};/);
-  });
-  it('F2: the desktop wait for the backdrop element is capped at the art deadline', () => {
-    for (const k of ['MovieDetailModal', 'TvDetailModal']) {
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).toMatch(/const artInFrame = !sheetArt \|\| sheetHero\.state !== 'hold' \|\| /);
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).not.toMatch(/artWaitCapped/);
-    }
-    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/capLeft\(BACKDROP_ART_DEADLINE_MS\)/);
   });
 });
 describe('v341g: Tester PREP B1/B2', () => {
@@ -97,7 +61,7 @@ describe('v341g: Tester PREP B1/B2', () => {
   });
   it('B1: a Plex-keyed movie whose TMDb missed the brief wait keeps the art deadline waiting (backdropPending)', () => {
     expect(src('hooks/useMovieDetail.ts')).toMatch(/if \(!tmdbData && parsed\.tmdbId && !parsed\.backdropUrl\) parsed\.backdropPending = true;/);
-    for (const k of ['CompactLayout', 'ExpandedLayout']) {
+    for (const k of ['CompactLayout']) {
       expect(src(`components/media/MovieDetailModal/${k}.tsx`), k).toMatch(/!!liveDetail && !liveDetail\.backdropPending, liveDetail\?\.clearLogoUrl/);
     }
   });
@@ -119,10 +83,6 @@ describe('v341h: Designer NO on 876af98b', () => {
   it('B2: an owned show has its Plex season count, so Seasons is in the one reveal', () => {
     expect(src('utils/modalParsers.ts')).toMatch(/numberOfSeasons: \(data\.childCount as number\) \|\| 0,/);
   });
-  it('B2b: the desktop bottom content has no second fade of its own (the one reveal fades it)', () => {
-    expect(src('components/media/TvDetailModal/ExpandedLayout.tsx')).toMatch(/opacity: showCastShelf \? 0 : 1, \/\/ the one reveal fades it/);
-    expect(src('components/media/MovieDetailModal/ExpandedLayout.tsx')).toMatch(/opacity: \(showSourcesShelf \|\| showCastShelf \|\| showReviewsShelf\) \? 0 : 1, \/\/ the one reveal fades it/);
-  });
 });
 
 describe('v341i: Tester PREP on 58ed7e21 (Plex art from the tap, one URL)', () => {
@@ -140,7 +100,7 @@ describe('v341i: Tester PREP on 58ed7e21 (Plex art from the tap, one URL)', () =
     expect(src('hooks/useMovieDetail.ts')).not.toMatch(/Promise\.all\(\[plexPromise, tmdbPromise\]\)/);
     expect(src('hooks/useSheetBackdrop.ts')).toMatch(/const chosen = artIn \? art! : altIn \? alt! : null;/);
     expect(src('hooks/useSheetBackdrop.ts')).not.toMatch(/altReady = cur\.capped/);
-    for (const k of ['CompactLayout', 'ExpandedLayout']) {
+    for (const k of ['CompactLayout']) {
       expect(src(`components/media/MovieDetailModal/${k}.tsx`), k).toMatch(/props\.openKey, !!liveDetail, finalBackdropUrl\(liveDetail\?\.plexArtUrl\)\);/);
     }
   });

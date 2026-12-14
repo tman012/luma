@@ -74,11 +74,11 @@ describe('ratings settle into one row', () => {
   });
 
   it('the row reserves its height and fades in once with the content-settle fade', () => {
-    const hold = render(<RatingsSettle settle={{ shown: false, ratings: null }} size="sm" reserve={32} />);
+    const hold = render(<RatingsSettle settle={{ shown: false, ratings: null }} reserve={32} />);
     const el = hold.container.firstChild as HTMLElement;
     expect([el.style.minHeight, el.style.opacity]).toEqual(['32px', '0']);
     expect(el.style.transition).toBe(`opacity ${MOTION.dur.contentFade}ms ${MOTION.ease.contentFade}`);
-    hold.rerender(<RatingsSettle settle={{ shown: true, ratings: all }} size="sm" reserve={32} />);
+    hold.rerender(<RatingsSettle settle={{ shown: true, ratings: all }} reserve={32} />);
     expect(el.style.opacity).toBe('0.9');
     expect(el.querySelectorAll('img').length).toBe(3);
   });
@@ -90,8 +90,8 @@ describe('ratings settle into one row', () => {
     expect(ratingsDone({ ratings: null, loading: false, doneFor: 'Other' }, 'Severance')).toBe(false);
   });
 
-  it('all four sheets render the settled row, not the raw ratings', () => {
-    for (const f of ['MovieDetailModal/CompactLayout', 'MovieDetailModal/ExpandedLayout', 'TvDetailModal/CompactLayout', 'TvDetailModal/ExpandedLayout']) {
+  it('both sheets render the settled row, not the raw ratings', () => {
+    for (const f of ['MovieDetailModal/CompactLayout', 'TvDetailModal/CompactLayout']) {
       const s = src(`components/media/${f}.tsx`);
       expect(s).toMatch(/useRatingsSettle\(/);
       expect(s).toMatch(/<RatingsSettle settle=\{ratingsSettle\}/);
@@ -114,7 +114,7 @@ describe('ratings settle into one row', () => {
     h.rerender({ v: all, s: true, k: 'a', a: true });
     await flush();
     expect(h.result.current).toEqual({ shown: true, ratings: all });
-    const el = render(<RatingsSettle settle={h.result.current} size="sm" reserve={32} />).container.firstChild as HTMLElement;
+    const el = render(<RatingsSettle settle={h.result.current} reserve={32} />).container.firstChild as HTMLElement;
     expect(el.style.transition).toBe(`opacity ${MOTION.dur.contentFade}ms ${MOTION.ease.contentFade}`);
     expect(el.style.minHeight).toBe('32px');                              // the reserved slot: no shift
     h.rerender({ v: imdb, s: true, k: 'a', a: true });
@@ -150,28 +150,13 @@ describe('ratings settle into one row', () => {
     expect(h.result.current).toEqual({ shown: true, ratings: imdb });
   });
 
-  it('desktop: the reserved height equals the rendered lg bar (margin + 36px line), the all-fail row too', async () => {
-    const { RATINGS_SLOT_LG } = await import('@/components/media/RatingsBar');
-    expect(RATINGS_SLOT_LG).toBe(50);
-    const r = render(<RatingsSettle settle={{ shown: true, ratings: all }} size="lg" reserve={RATINGS_SLOT_LG} />);
-    const bar = (r.container.firstChild as HTMLElement).firstChild as HTMLElement;
-    const lineH = [...bar.querySelectorAll('span')].map(sp => sp.style.lineHeight);
-    expect(lineH.every(h => h === '36px')).toBe(true);
-    expect(parseInt(bar.style.marginTop) + parseInt(bar.style.minHeight)).toBe(RATINGS_SLOT_LG);
-    [...bar.querySelectorAll('img')].forEach(i => expect(parseInt(i.style.height)).toBeLessThanOrEqual(36));
-    const empty = render(<RatingsSettle settle={{ shown: true, ratings: null }} size="lg" reserve={RATINGS_SLOT_LG} />);
-    expect((empty.container.firstChild as HTMLElement).style.minHeight).toBe('50px');
-  });
-
   it('phone: the bar margin stays inside the slot (flow-root), so the slot box is the same before and after', () => {
-    const r = render(<RatingsSettle settle={{ shown: false, ratings: null }} size="sm" reserve={32} />);
+    const r = render(<RatingsSettle settle={{ shown: false, ratings: null }} reserve={32} />);
     const el = r.container.firstChild as HTMLElement;
     expect(el.style.display).toBe('flow-root');
-    r.rerender(<RatingsSettle settle={{ shown: true, ratings: all }} size="sm" reserve={32} />);
+    r.rerender(<RatingsSettle settle={{ shown: true, ratings: all }} reserve={32} />);
     expect(el.style.display).toBe('flow-root');
     const bar = el.firstChild as HTMLElement;
     expect(parseInt(bar.style.marginTop) + parseInt(bar.style.minHeight)).toBe(32);
-    const d = render(<RatingsSettle settle={{ shown: true, ratings: all }} size="lg" reserve={50} style={{ display: 'flex' }} />);
-    expect((d.container.firstChild as HTMLElement).style.display).toBe('flex');
   });
 });

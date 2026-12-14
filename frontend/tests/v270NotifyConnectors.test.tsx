@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorsSettings } from '@/components/home/ConnectorsSettings';
 import { NotificationsSettings } from '@/components/home/NotificationsSettings';
-import { LayoutModeProvider } from '@/contexts/LayoutModeContext';
 
 const res = (body: unknown, status = 200) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
@@ -67,11 +66,7 @@ describe('v273 Connectors without Web Push / Telegram', () => {
 
 describe('v280 Settings > Notifications Web Push subscribe UX', () => {
   it('premium pass: Push notifications toggle + This browser; no Contact Email; unsupported → Unavailable', async () => {
-    render(
-      <LayoutModeProvider>
-        <NotificationsSettings />
-      </LayoutModeProvider>,
-    );
+    render(<NotificationsSettings />);
     await screen.findByTestId('connector-webpush');
     expect(screen.getByTestId('notifications-section')).toBeTruthy();
     expect(screen.getByText('Push notifications')).toBeTruthy();
@@ -92,11 +87,7 @@ describe('v280 Settings > Notifications Web Push subscribe UX', () => {
       value: { ready: new Promise(() => {}) },
       configurable: true,
     });
-    render(
-      <LayoutModeProvider>
-        <NotificationsSettings />
-      </LayoutModeProvider>,
-    );
+    render(<NotificationsSettings />);
     await screen.findByTestId('connector-webpush');
     const btn = screen.getByTestId('webpush-enable-notifications') as HTMLButtonElement;
     expect(btn.textContent).toBe('Turn on');
@@ -104,11 +95,7 @@ describe('v280 Settings > Notifications Web Push subscribe UX', () => {
   });
 
   it('the Push notifications toggle saves at once and never sends vapid_email', async () => {
-    render(
-      <LayoutModeProvider>
-        <NotificationsSettings />
-      </LayoutModeProvider>,
-    );
+    render(<NotificationsSettings />);
     await screen.findByTestId('connector-webpush');
     const sw = screen.getByTestId('webpush-enabled');
     expect(sw.getAttribute('aria-checked')).toBe('false');

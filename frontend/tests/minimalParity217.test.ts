@@ -13,12 +13,6 @@ describe('minimal builds match prod 1b4ea74 (v217)', () => {
     expect(read('hooks/useReviews.ts')).not.toMatch(/isMinimal/);
     expect(read('components/media/TopReviews.tsx')).toContain('/api/reviews/top');
   });
-  it('the wide movie popup has a Reviews pill apart from Cast (v364)', () => {
-    const s = read('components/media/MovieDetailModal/ExpandedLayout.tsx');
-    expect(s).toMatch(/label="Reviews"/);
-    expect(s).toMatch(/label="Cast"/);
-    expect(s).not.toMatch(/Cast & Reviews/);
-  });
   it('the RT fill runs; the movie sheet never asks OMDb itself', () => {
     const s = read('hooks/useMovieDetail.ts');
     expect(s).not.toMatch(/noRatings/);

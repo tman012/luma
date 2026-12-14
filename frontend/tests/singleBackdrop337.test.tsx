@@ -117,7 +117,6 @@ describe('one backdrop per sheet open', () => {
       expect(c).not.toMatch(/upgradeUrl=/);
       expect(c).toMatch(/useSheetHero\(/);
       expect(c).not.toMatch(/SeededLogo|useLogoSwap/);
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`)).not.toMatch(/BackdropSwap/);
     }
     const { container } = render(<BackdropHero backdropUrl={null} posterUrl={null} effects={fx} phase="visible" instant />);
     expect(container.querySelectorAll('img')).toHaveLength(0);
@@ -161,10 +160,6 @@ describe('one backdrop per sheet open', () => {
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
       expect(c).toMatch(/data-hero-title=\{sheetHero\.state\}[\s\S]{0,200}opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1, transition: reducedMotion\(\) \? 'none' : HERO_FADE/);
-      const e = src(`components/media/${k}/ExpandedLayout.tsx`);
-      expect(e).toMatch(/revealStyle\(reveal\.revealed \? sheetHero\.state : 'hold'\), animation: reveal\.revealed \? HERO_ANIM : 'none'/);
-      // v341m: the desktop title has no fade of its own; it rides the content layer's CONTENT_WITH_HERO flip.
-      expect(e).toMatch(/opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1,[\s\S]{0,600}transition: 'transform var\(--m-dur-modal-enter\) var\(--m-ease-modal-enter\)',[\s\S]{0,400}animation: 'none'/);
     }
     expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \? 'none' : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
   });
@@ -229,7 +224,6 @@ describe('one backdrop per sheet open', () => {
     expect(h.result.current.state).toBe('text');
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       expect(src(`components/media/${k}/CompactLayout.tsx`)).toMatch(/src=\{sheetHero\.logo\} (onLoad=\{sheetHero\.logoLoaded\} )?onError=\{sheetHero\.logoFailed\}/);
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`)).toMatch(/onError=\{sheetHero\.logoFailed\}/);
     }
   });
 });

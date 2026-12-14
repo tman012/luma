@@ -40,14 +40,11 @@ describe('v341c: the TV hero is capped while TMDb is pending', () => {
     expect(g.result.current.state).toBe('hold');
   });
 
-  it('a TMDb error reveals on every layout: Plex fallback in the hook, error state shown on desktop', () => {
+  it('a TMDb error reveals on every layout: Plex fallback in the hook', () => {
     const tv = src('hooks/useTvDetail.ts');
     expect(tv).toMatch(/A TMDb network error falls back to the Plex details/);
     expect(tv).toMatch(/if \(tmdbResp\?\.ok\)/);
-    for (const k of ['MovieDetailModal', 'TvDetailModal']) {
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).toMatch(/\.\.\.\(\(loading && !\w+\) \|\| error \? revealStyle\('text'\) : reveal\.revealed/);
-    }
-    for (const k of ['CompactLayout', 'ExpandedLayout']) {
+    for (const k of ['CompactLayout']) {
       expect(src(`components/media/TvDetailModal/${k}.tsx`), k).toMatch(/!!liveShow && !liveShow\.backdropPending, [^\n]*props\.openKey, !!liveShow\);/);
     }
   });

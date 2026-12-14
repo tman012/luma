@@ -2,17 +2,16 @@
  * Search with Add, the Calendar | Import | Libraries | Options tabs in the URL.
  * Times run in America/New_York; "today" is the viewer's local day. */
 process.env.TZ = 'America/New_York';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 import { SEARCH_DEBOUNCE_MS } from '@/components/library/TvSearch';
-import { CARD_TEXT_H, POLL_MS, WeekGrid, WeekHero, airLine, keepIfSame, _clearCalendarCache, tvCalendarCss, weekCounts } from '@/components/library/TvCalendar';
-import { ModalHostContext, type ModalHostContextValue } from '@/contexts/ModalHostContext';
+import { POLL_MS, keepIfSame, _clearCalendarCache } from '@/components/library/TvCalendar';
 import {
-  addDays, airTime, episodeState, isDay, localDay, seasonsText, weekLabel, weekStart, type CalEpisode,
+  addDays, episodeState, isDay, localDay, seasonsText, weekLabel, weekStart, type CalEpisode,
   sortDay,
 } from '@/components/library/tvCalendarApi';
 
@@ -75,101 +74,11 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 let loc = '';
 function Where() { const l = useLocation(); loc = l.pathname + l.search; return null; }
 const page = (wide: boolean, at = '/settings/tv') => render(
-  <MemoryRouter initialEntries={[at]}><TvLibrarySettings wide={wide} /><Where /></MemoryRouter>,
+  <MemoryRouter initialEntries={[at]}><TvLibrarySettings /><Where /></MemoryRouter>,
 );
 const calCalls = () => calls.filter(c => c.url.startsWith('/api/settings/tv/calendar')).map(c => c.url.replace('/api/settings/tv/calendar?', ''));
 
 // ---------------------------------------------------------------- dates
-
-describe('Designer D week cards (v321)', () => {
-  const ep = (o: Partial<CalEpisode>): CalEpisode => ({ episode_id: 1, series_id: 1, show: 'Severance', year: 2022, poster_path: '/p.jpg',
-    season: 2, episode: 1, title: 'Hello', air_date: '2026-10-12', downloaded: false, ...o });
-  it('v326: no thumbnail, 3px status stripe, show / SxxExx · title / air time, bookmark', () => {
-    render(<WeekGrid eps={[ep({ airstamp: '2026-10-12T21:00:00-04:00', runtime: 60 } as Partial<CalEpisode>)]} week={'2026-10-11' as Day} today={'2026-10-12' as Day} />);
-    const card = screen.getByTestId('tv-agenda-row');
-    expect(within(card).queryByTestId('tv-card-poster')).toBeNull();
-    expect(card.querySelector('img')).toBeNull();
-    expect(within(card).getByTestId('tv-stripe')).toBeTruthy();
-    expect(within(card).getByTestId('tv-card-show').textContent).toBe('Severance');
-    expect(within(card).getByTestId('tv-card-title').textContent).toBe('S02E01 \u00b7 Hello');
-    expect(within(card).getByTestId('tv-air').textContent).not.toBe('');
-    expect(within(card).getByTestId('tv-card-bookmark')).toBeTruthy();
-    expect(card.style.borderRadius).toBe('10px');
-  });
-  it('no poster: no initial tile either (v326); v325: no green check, no Downloaded/quality chip; the air time is centered on top', () => {
-    render(<WeekGrid eps={[ep({ poster_path: null, downloaded: true, airstamp: '2026-10-12T21:00:00-04:00' } as Partial<CalEpisode>)]} week={'2026-10-11' as Day} today={'2026-10-12' as Day} />);
-    const card = screen.getByTestId('tv-agenda-row');
-    expect(within(card).queryByTestId('tv-poster-initial')).toBeNull();
-    expect(within(card).queryByTestId('tv-check')).toBeNull();
-    expect(within(card).queryByTestId('tv-quality-chip')).toBeNull();
-    expect(card.textContent).not.toMatch(/Downloaded|In Library|1080p|WEB/);
-    const air = within(card).getByTestId('tv-air');
-    expect(air.style.textAlign).toBe('center');
-    expect(card.querySelector('[data-testid="tv-air"] ~ [data-testid="tv-card-body"]')).toBeTruthy();   // above the body
-    expect(within(card).getByTestId('tv-stripe')).toBeTruthy();
-    expect(card.getAttribute('data-state')).toBe('downloaded');
-  });
-});
-
-describe('cards collapse to their text (v179)', () => {
-  const ep = (o: Partial<CalEpisode>): CalEpisode => ({ episode_id: 1, series_id: 1, show: 'Severance', year: 2022, poster_path: '/p.jpg',
-    season: 2, episode: 1, title: 'Hello', air_date: '2026-10-12', downloaded: false, ...o });
-  const SIZING = /aspect-ratio|min-height|(^|[;\s])height\s*:|flex-grow|flex:\s*1|align-self:\s*stretch/i;
-  const week = [
-    ep({ episode_id: 1, airstamp: '2026-10-13T01:00:00Z', runtime: 60 } as Partial<CalEpisode>),     // Mon 9:00 PM EDT
-    ep({ episode_id: 2, episode: 2, show: 'The Lord of the Rings: The Rings of Power', title: 'A Very Long Episode Title That Wraps',
-      airstamp: '2026-10-13T02:00:00Z', downloaded: true } as Partial<CalEpisode>),
-    ep({ episode_id: 3, episode: 3, air_date: '2026-10-14' }),                                      // no air time
-    ep({ episode_id: 4, episode: 4, air_date: '2026-10-17', airstamp: '2026-10-17T20:00:00Z' } as Partial<CalEpisode>),
-  ];
-  it('D cards: text only (v326), content-height columns, no stretch', () => {
-    render(<WeekGrid eps={week} week={'2026-10-11' as Day} today={'2026-10-15' as Day} />);
-    const cards = screen.getAllByTestId('tv-agenda-row');
-    expect(cards).toHaveLength(4);
-    for (const card of cards) {
-      expect(within(card).getByTestId('tv-stripe')).toBeTruthy();
-      expect(within(card).queryByTestId('tv-card-poster') || within(card).queryByTestId('tv-poster-initial')).toBeNull();
-      expect(card.style.flex).toBe('0 0 auto');
-      const body = within(card).getByTestId('tv-card-body');
-      expect(body.children).toHaveLength(1);
-      expect((body.lastElementChild as HTMLElement).className).toBe('tvc-text');
-    }
-    const grid = screen.getByTestId('tv-cal-grid');
-    expect([grid.style.alignItems, grid.style.gridAutoRows, grid.style.gridTemplateRows]).toEqual(['start', '', '']);
-    for (const d of screen.getAllByTestId('tv-grid-day')) {
-      expect(d.style.justifyContent).toBe('flex-start');
-      expect(d.style.minHeight).toBe('');
-    }
-    expect(tvCalendarCss).not.toMatch(/tvc-still|skel/i);
-  });
-  it('the top line is the start time in the viewer zone for every state, never the date; no air time, no line', () => {
-    render(<WeekGrid eps={week} week={'2026-10-11' as Day} today={'2026-10-15' as Day} />);
-    const [c1, c2, c3, c4] = screen.getAllByTestId('tv-agenda-row');
-    expect([c1, c2, c3, c4].map(c => c!.getAttribute('data-state'))).toEqual(['missing', 'downloaded', 'missing', 'unaired']);
-    expect(within(c1!).getByTestId('tv-air').textContent).toBe('9:00 PM');          // a start time, no range
-    expect(within(c2!).getByTestId('tv-air').textContent).toContain('10:00 PM');
-    expect(within(c2!).queryByTestId('tv-check')).toBeNull();                       // v325: the stripe alone says got-it
-    expect(within(c3!).queryByTestId('tv-air')).toBeNull();                         // no air time: the line is gone
-    expect(within(c4!).getByTestId('tv-air').textContent).toBe('4:00 PM');
-    for (const c of [c1, c2, c4]) expect(within(c!).getByTestId('tv-air').textContent).not.toMatch(/Oct|\d+\/\d+/);
-    expect(airLine({ airstamp: '2026-10-19T01:00:00Z' }, 'America/Los_Angeles')).toBe('6:00 PM');   // the viewer's own zone
-    expect(airLine({ airstamp: null })).toBeNull();
-  });
-  it('the show name keeps 28px on both sides (right: hover bookmark; left: v319 centering balance) (1000px and up)', () => {
-    expect(tvCalendarCss).toContain('@container tvcal (min-width: 1000px){.tvc-card [data-testid=tv-card-show]{padding-left:28px;padding-right:28px}}');
-  });
-});
-
-describe('air times', () => {
-  it('the start in the viewer zone, across DST; no airstamp is no time', () => {
-    expect(airTime('2026-10-19T01:00:00Z', 'America/New_York')).toBe('9:00 PM');      // EDT
-    expect(airTime('2026-11-03T02:00:00Z', 'America/New_York')).toBe('9:00 PM');      // EST after Nov 1
-    expect(airTime('2026-10-18T20:00:00Z', 'Europe/London')).toBe('9:00 PM');         // BST, a UK network
-    expect(airTime('2026-10-19T04:05:00Z', 'America/New_York')).toBe('12:05 AM');
-    expect(airTime(null)).toBeNull();
-    expect(airTime('garbage')).toBeNull();
-  });
-});
 
 describe('week math', () => {
   it('weeks start on Sunday; labels within and across months and years', () => {
@@ -219,70 +128,7 @@ describe('week math', () => {
 
 // ---------------------------------------------------------------- calendar
 
-
-describe('Designer D WeekHero (v321)', () => {
-  const mk = (id: number, air_date: string, downloaded: boolean): CalEpisode => ({
-    episode_id: id, series_id: 1, show: 'Severance', year: 2022, poster_path: null,
-    season: 2, episode: id, title: `Episode ${id}`, air_date, downloaded,
-  });
-  it('This week strip shows count chips only; Today pill when viewing the current week', () => {
-    const eps = [mk(1, '2026-10-12', true), mk(2, '2026-10-13', false), mk(3, '2026-10-20', false)];
-    render(<WeekHero eps={eps} week={'2026-10-11' as Day} today={'2026-10-17' as Day} />);
-    const strip = screen.getByTestId('tv-cal-this-week');
-    expect(strip.textContent).toContain('This week');
-    expect(strip.textContent).not.toMatch(/Downloaded|In Library|Missing|Unaired|Upcoming/i);
-    expect([...strip.querySelectorAll('[data-testid=tv-cal-count]')].map(c => c.textContent)).toEqual(['1', '1', '1']);
-    expect(screen.getByTestId('tv-cal-today-pill').textContent).toBe('Sat 17 · Today');
-    expect(weekCounts(eps, '2026-10-17' as Day)).toEqual({ downloaded: 1, missing: 1, unaired: 1 });
-  });
-  it('hides the Today pill when the visible week is not the current week', () => {
-    render(<WeekHero eps={[]} week={'2026-10-18' as Day} today={'2026-10-17' as Day} />);
-    expect(screen.queryByTestId('tv-cal-today-pill')).toBeNull();
-    expect(screen.getByTestId('tv-cal-this-week')).toBeTruthy();
-  });
-});
-
 describe('Calendar', () => {
-  it('opens by default: this week as a 7-column grid, Sunday first, with states and air dates; no Today on this week', async () => {
-    page(true);
-    const rows = await screen.findAllByTestId('tv-agenda-row');
-    expect(screen.getByTestId('tv-tab-calendar').getAttribute('aria-selected')).toBe('true');
-    expect(calCalls()).toEqual(['start=2026-10-11&days=7']);
-    expect(screen.getByTestId('tv-cal-label').textContent).toBe('Oct 11 \u2013 17');
-    expect(screen.queryByTestId('tv-cal-today')).toBeNull();
-    expect(screen.getByTestId('tv-cal-hero')).toBeTruthy();
-    expect(screen.getByTestId('tv-cal-today-pill')).toBeTruthy();
-    expect(screen.getAllByTestId('tv-grid-day').map(d => d.firstElementChild!.textContent)).toEqual(
-      ['Sun 11', 'Mon 12', 'Tue 13', 'Wed 14', 'Thu 15', 'Fri 16', 'Sat 17']);
-    expect(rows.map(r => r.getAttribute('aria-label'))).toEqual([
-      'In Library: Severance S02E01', 'Missing: Severance S02E02', 'Unaired: Severance S02E03']);
-    // v321 Designer D: 3px status stripe on every card
-    expect(rows.every(r => within(r).queryByTestId('tv-stripe'))).toBe(true);
-    expect(rows.every(r => within(r).queryByTestId('tv-check'))).toBe(false);  // fixtures have no airstamp
-    // v325 (Taylor): no state words and no quality chip; the stripe is the only got-it indicator
-    expect(rows.some(r => /Missing|Unaired/.test(r.textContent || ''))).toBe(false);
-    expect(rows.map(r => within(r).queryByTestId('tv-quality-chip')?.textContent ?? null)).toEqual([null, null, null]);
-    expect(rows[0]!.textContent).not.toContain('In Library');
-    expect(rows[0]!.textContent).toContain('Episode 1');
-    const name = within(rows[0]!).getByTestId('tv-card-show');                     // 13/600, one line
-    expect([name.style.fontSize, name.style.fontWeight, name.style.whiteSpace]).toEqual(['13px', '600', 'nowrap']);
-    expect(name.getAttribute('title')).toBe(name.textContent);
-    const title = within(rows[0]!).getByTestId('tv-card-title');                   // SxxEyy · title, 12px, 70%
-    expect(name.nextElementSibling).toBe(title);
-    expect(title.textContent).toMatch(/^S\d\dE\d\d \u00b7 /);
-    expect([title.style.fontSize, title.style.color, title.style.whiteSpace])
-      .toEqual(['12px', 'rgba(255, 255, 255, 0.7)', 'nowrap']);
-    expect(within(rows[0]!).queryByTestId('tv-quality-chip')).toBeNull();          // v325: no chip on week cards
-    // the top row: ‹ range › together in the true center (a 1fr auto 1fr grid), no separate toolbar
-    const center = screen.getByTestId('tv-cal-center');
-    expect(center.contains(screen.getByTestId('tv-cal-prev')) && center.contains(screen.getByTestId('tv-cal-next'))).toBe(true);
-    expect(screen.getByTestId('tv-top-row').className).toBe('tvt-top');                 // v158c: minmax(200px, 320px) 1fr auto
-    expect(screen.queryByTestId('tv-cal-toolbar')).toBeNull();
-    // the only control on a card is the hover bookmark (v158a); no links
-    expect(rows.every(r => r.tagName === 'DIV' && !r.querySelector('a')
-      && [...r.querySelectorAll('button')].every(b => b.getAttribute('data-testid') === 'tv-card-bookmark'))).toBe(true);
-  });
-
   it('asks again quietly on window focus and every 60s while visible (no placeholder)', async () => {
     const ivals: [() => void, number][] = [];
     const real = window.setInterval;
@@ -302,57 +148,6 @@ describe('Calendar', () => {
     window.dispatchEvent(new Event('focus'));
     await new Promise(r => setTimeout(r, 20));
     expect(calCalls()).toHaveLength(3);                                               // hidden: no polling
-  });
-
-  it('week navigation, Today, and an empty week; the week sits in the URL', async () => {
-    page(true);
-    await screen.findAllByTestId('tv-agenda-row');
-    fireEvent.click(screen.getByTestId('tv-cal-next'));
-    await waitFor(() => expect(screen.getByTestId('tv-cal-label').textContent).toBe('Oct 18 \u2013 24'));
-    await screen.findAllByTestId('tv-agenda-row');
-    expect(loc).toBe('/settings/tv?week=2026-10-18');
-    fireEvent.click(screen.getByTestId('tv-cal-next'));
-    fireEvent.click(screen.getByTestId('tv-cal-next'));
-    expect((await screen.findByTestId('tv-cal-empty')).textContent).toBe('No episodes this week');
-    expect(screen.getByTestId('tv-cal-label').textContent).toBe('Nov 1 \u2013 7');
-    fireEvent.click(screen.getByTestId('tv-cal-prev'));
-    await waitFor(() => expect(screen.getByTestId('tv-cal-label').textContent).toBe('Oct 25 \u2013 31'));
-    await screen.findAllByTestId('tv-agenda-row');                         // Dark, Oct 29
-    fireEvent.click(screen.getByTestId('tv-cal-today'));
-    await waitFor(() => expect(screen.getByTestId('tv-cal-label').textContent).toBe('Oct 11 \u2013 17'));
-    expect(loc).toBe('/settings/tv');
-    expect(calCalls()).toEqual(['start=2026-10-11&days=7', 'start=2026-10-18&days=7', 'start=2026-10-25&days=7',
-      'start=2026-11-01&days=7', 'start=2026-10-25&days=7', 'start=2026-10-11&days=7']);
-  });
-
-  it('a week across the DST change opens on its Sunday (Nov 1)', async () => {
-    page(true, '/settings/tv?week=2026-11-04');
-    await screen.findByTestId('tv-cal-empty');
-    expect(calCalls()).toEqual(['start=2026-11-01&days=7']);
-    expect(screen.getByTestId('tv-cal-label').textContent).toBe('Nov 1 \u2013 7');
-  });
-
-  it('v325 (Taylor): no skeleton while loading, an empty invisible reserve; the week then rises in', async () => {
-    let release!: () => void;
-    const fetch0 = globalThis.fetch;
-    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) => {
-      if (String(u).startsWith('/api/settings/tv/calendar')) await new Promise<void>(r => { release = r; });
-      return fetch0(u, i);
-    }));
-    page(true);
-    const ph = await screen.findByTestId('tv-cal-loading');
-    expect(ph.children).toHaveLength(0);                                             // nothing visible: no strips, no cards
-    expect(ph.getAttribute('aria-busy')).toBe('true');
-    expect(ph.style.background).toBe('');
-    expect(parseInt(ph.style.minHeight, 10)).toBe(29 + 3 * (CARD_TEXT_H + 8));        // the height is reserved
-    expect(screen.queryAllByTestId('tv-cal-loading-day')).toHaveLength(0);
-    expect(screen.queryAllByTestId('tv-cal-loading-card')).toHaveLength(0);
-    expect(document.querySelector('.tvi-spin, .tvc-pulse, [class*="spin"]')).toBeNull();
-    expect(screen.getByTestId('tv-cal-label').textContent).toBe('Oct 11 \u2013 17');   // the toolbar stays put
-    await act(async () => release());
-    await screen.findAllByTestId('tv-agenda-row');
-    expect(screen.getByTestId('tv-cal-week').className).toBe('tvc-rise');
-    expect(tvCalendarCss).toContain('.tvc-rise{animation:tvcRise var(--m-dur-standard) var(--m-ease-standard) both}');           // first load: fade + rise (MOTION tokens)
   });
 });
 
@@ -553,7 +348,7 @@ describe('tabs', () => {
 
   it('Back walks the tabs (history)', async () => {
     function Back() { const nav = useNavigate(); return <button type="button" data-testid="back" onClick={() => nav(-1)} />; }
-    render(<MemoryRouter initialEntries={['/settings/tv']}><TvLibrarySettings wide /><Where /><Back /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv']}><TvLibrarySettings /><Where /><Back /></MemoryRouter>);
     await screen.findAllByTestId('tv-agenda-row');
     fireEvent.click(screen.getByTestId('tv-tab-series'));
     fireEvent.click(screen.getByTestId('tv-tab-import'));
@@ -588,7 +383,6 @@ describe('tabs', () => {
   });
 });
 
-
 describe('quiet re-asks', () => {
   it('keep the same object (no re-render) unless an episode changed', () => {
     const ep = { episode_id: 1, series_id: 1, show: 'S', year: 2020, poster_path: null, season: 1, episode: 1, title: 't',
@@ -617,40 +411,6 @@ describe('per-day air-time order', () => {
     ];
     expect(sortDay(list).map(e => e.episode_id)).toEqual([5, 6, 4, 3, 1, 7, 2]);
   });
-  it('the week grid renders each day in that order', () => {
-    render(<WeekGrid week="2026-10-11" today="2026-10-17" eps={[at(1, 'Late', '2026-10-18T03:30:00Z'), at(2, 'Untimed', null), at(3, 'Early', '2026-10-17T22:00:00Z')]} />);
-    const sat = screen.getAllByTestId('tv-grid-day')[6]!;
-    expect(within(sat).getAllByTestId('tv-card-show').map(n => n.textContent)).toEqual(['Early', 'Late', 'Untimed']);
-  });
-});
-
-describe('clickable cards', () => {
-  it('a click (thumbnail or text) or Enter opens the show detail at that season and episode', () => {
-    const openTv = vi.fn();
-    const host = { openTv, openMovie: vi.fn() } as unknown as ModalHostContextValue;
-    const e = { ...ep(9, '2026-10-15', true, 'Severance', 2, 7), tmdb_id: 95396 };
-    render(<ModalHostContext.Provider value={host}><WeekGrid week="2026-10-11" today="2026-10-17" eps={[e]} /></ModalHostContext.Provider>);
-    const card = screen.getByTestId('tv-agenda-row');
-    expect([card.getAttribute('role'), card.getAttribute('tabindex')]).toEqual(['button', '0']);
-    fireEvent.click(within(card).getByTestId('tv-card-show'));
-    fireEvent.keyDown(card, { key: 'Enter' });
-    expect(openTv).toHaveBeenCalledTimes(2);
-    expect(openTv.mock.calls[0]![0]).toEqual({ tmdbId: 95396, origin: 'tv_calendar', episodeContext: { seasonNumber: 2, episodeNumber: 7 } });
-  });
-  it('no TMDB id: not clickable', () => {
-    const host = { openTv: vi.fn(), openMovie: vi.fn() } as unknown as ModalHostContextValue;
-    render(<ModalHostContext.Provider value={host}><WeekGrid week="2026-10-11" today="2026-10-17" eps={[ep(9, '2026-10-15', true)]} /></ModalHostContext.Provider>);
-    expect(screen.getByTestId('tv-agenda-row').getAttribute('role')).toBeNull();
-  });
-});
-
-describe('v325 desktop week navigator (Taylor)', () => {
-  it('sits in its own centered row under the title, wider, with Today off to the side', () => {
-    const css = readFileSync(resolve(__dirname, '../src/components/library/TvLibrarySettings.tsx'), 'utf8');
-    expect(css).toContain('.tvt-top[data-cal]{grid-template-columns:1fr auto 1fr;grid-template-areas:"week week week" "search . tabs";row-gap:20px}');
-    expect(css).toContain('[data-testid="tv-cal-center"]{min-width:420px;justify-content:space-between}');
-    expect(css).toContain('.tvt-top[data-cal] .tvt-top-week [data-testid="tv-cal-today"]{position:absolute');
-  });
 });
 
 describe('v325 MOTION.md §4: skeletons retired everywhere', () => {
@@ -665,4 +425,3 @@ describe('v325 MOTION.md §4: skeletons retired everywhere', () => {
     }
   });
 });
-

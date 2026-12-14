@@ -106,7 +106,7 @@ export function TvSeriesHero({ title, meta, facts, bannerUrl, edit, flag, onArt 
       {/* v321 (Taylor via PM, 12:09 AM): with a banner the typed title is visually hidden (the banner carries the name)
           but stays the page's h1 for screen readers; the meta takes its slot */}
       <h1 data-testid="tv-detail-title" className={useBanner ? 'sr-only' : undefined} data-hidden={useBanner || undefined}
-        style={useBanner ? SR_ONLY : { margin: `${src ? GAP_TITLE : 0}px auto 0`, width: 'fit-content', maxWidth: src ? `min(${TITLE_MAX}px, 100%)` : `min(${TITLE_MAX}px, calc(100% - ${112}px))`, textAlign: 'center',
+        style={useBanner ? SR_ONLY : { margin: `${src ? GAP_TITLE : 0}px auto 0`, width: 'fit-content', maxWidth: src ? `min(${TITLE_MAX}px, 100%)` : `min(${TITLE_MAX}px, calc(100% - 112px))`, textAlign: 'center',
         fontFamily: HERO_FONT, fontSize: 28, fontWeight: 700, lineHeight: 1.05, letterSpacing: -0.4, color: '#fff',
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</h1>
       {meta.length > 0 && (

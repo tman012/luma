@@ -14,8 +14,8 @@ describe('text-free backdrop over Plex art', () => {
     expect(s).toMatch(/backdropTextlessUrl: !plexArtNow && textless && textless !== prev\.backdropUrl \? textless : null/);
   });
 
-  it('phone and desktop TV sheets pick the text-free backdrop as their one backdrop', () => {
-    for (const f of ['CompactLayout', 'ExpandedLayout']) {
+  it('the TV sheet picks the text-free backdrop as its one backdrop', () => {
+    for (const f of ['CompactLayout']) {
       expect(src(`components/media/TvDetailModal/${f}.tsx`)).toMatch(/(useSheetHero|const artCandidate = )\(?finalBackdropUrl\(liveShow\?\.backdropTextlessUrl \?\? liveShow\?\.backdropUrl\)[\s\S]{0,80}!!liveShow && !liveShow\.backdropPending/);
     }
   });

@@ -4,7 +4,7 @@ process.env.TZ = 'America/New_York';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TvSeriesHero, BANNER_RATIO, TITLE_MAX, BOTTOM_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H, HERO_MIN_H_PHONE, EDIT_INSET, EDIT_INSET_PHONE, CONTROLS_H, TYPE_DESK, PATH_MAX_DESK, BOTTOM_MAX_DESK } from '@/components/library/TvSeriesHero';
+import { TvSeriesHero, BANNER_RATIO, TITLE_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H, HERO_MIN_H_PHONE, EDIT_INSET, EDIT_INSET_PHONE, CONTROLS_H, TYPE_DESK, PATH_MAX_DESK, BOTTOM_MAX_DESK } from '@/components/library/TvSeriesHero';
 import { TvSeriesDetail } from '@/components/library/TvSeriesDetail';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 
@@ -47,7 +47,7 @@ const ratioOf = (el: HTMLElement) => Number(el.dataset.ratio);
 
 describe('v321 series header', () => {
   it('has no poster; the card takes the banner ratio (758/140 until it loads) nothing overlaid but Edit', async () => {
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     const card = await screen.findByTestId('tv-detail-header');
     expect(screen.queryByTestId('tv-detail-poster')).toBeNull();
     expect(card.querySelector('img[src*="w185"]')).toBeNull();
@@ -70,23 +70,9 @@ describe('v321 series header', () => {
     load(screen.getByTestId('tv-detail-art'), 758, 300);
     expect(ratioOf(screen.getByTestId('tv-detail-header'))).toBeCloseTo(758 / 300, 5);
   });
-  it('no banner: no art box at all, even with a backdrop; the title leads and Edit sits at the header top right', () => {
-    hero({ bannerUrl: null, edit: <button type="button" data-testid="e">Edit</button> });
-    expect(screen.queryByTestId('tv-detail-header')).toBeNull();
-    expect(screen.queryByTestId('tv-detail-art')).toBeNull();
-    expect(document.querySelector('img')).toBeNull();
-    const h = screen.getByTestId('tv-detail-hero');
-    expect(h.dataset.mode).toBe('none');
-    const corner = screen.getByTestId('tv-detail-corner');
-    expect([corner.style.position, corner.style.top, corner.style.right]).toEqual(['absolute', '0px', '0px']);
-    expect(corner.contains(screen.getByTestId('e'))).toBe(true);
-    const t = screen.getByTestId('tv-detail-title');
-    expect([t.className, t.style.margin, t.style.fontSize]).toEqual(['', '0px auto', '40px']);
-    expect([...h.children].map(c => c.getAttribute('data-testid'))).toEqual(['tv-detail-corner', 'tv-detail-title', 'tv-detail-meta', 'tv-detail-text']);
-  });
   it('the detail page: a show with a backdrop but no banner renders no art box', async () => {
     detail = { ...base(), banner_url: null, backdrop_path: '/b.jpg' };
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     expect((await screen.findByTestId('tv-detail-title')).className).toBe('');
     expect(screen.queryByTestId('tv-detail-header')).toBeNull();
     expect(screen.queryByTestId('tv-detail-art')).toBeNull();
@@ -168,7 +154,7 @@ describe('v321 series header', () => {
     expect(screen.getByTestId('tv-detail-meta').style.margin).toBe(`${TYPE_DESK.gapMeta}px auto 0px`);
   });
   it('fields row below the card (with Episodes), path ellipsis; Edit keeps its dark fill', async () => {
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     const facts = await screen.findByTestId('tv-detail-facts');
     expect(facts.style.justifyContent).toBe('center'); expect(facts.style.gap).toBe('48px');
     expect(screen.getByTestId('tv-detail-fact-episodes').textContent).toBe('Episodes6 of 6');        // in the row
@@ -185,17 +171,17 @@ describe('v321 series header', () => {
     expect(screen.getByTestId('tv-detail-edit').style.background).toMatch(/rgba\(17, 19, 24, 0\.94\)/);
   });
   it('the back link is 17px semibold, an 18px chevron, at least 44px tall', async () => {
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     const b = await screen.findByTestId('tv-detail-back');
     expect(b.style.fontSize).toBe('17px'); expect(b.style.fontWeight).toBe('600'); expect(b.style.minHeight).toBe('44px');
     expect(screen.getByTestId('tv-detail-back-chevron').getAttribute('width')).toBe('18');
   });
   it('no "Search your shows" box on the detail route; still on the Series list', async () => {
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1']}><TvLibrarySettings wide /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1']}><TvLibrarySettings /></MemoryRouter>);
     await screen.findByTestId('tv-detail-header');
     expect(screen.queryByPlaceholderText('Search your shows')).toBeNull();
     cleanup();
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series']}><TvLibrarySettings wide /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv?view=series']}><TvLibrarySettings /></MemoryRouter>);
     await waitFor(() => expect(screen.getByPlaceholderText('Search your shows')).toBeTruthy());
   });
 });
@@ -207,7 +193,7 @@ describe('r2 (Designer NO on e799265e): Edit on the banner at phone width', () =
   };
   it('at 390 with a banner, Edit sits inside the banner card (top right, beside the bookmark), not in the back row', async () => {
     phoneAt390();
-    render(<TvSeriesDetail seriesId={1} wide={false} onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     const card = await screen.findByTestId('tv-detail-header');
     await waitFor(() => expect(screen.getAllByTestId('tv-detail-edit')).toHaveLength(1));
     const edit = screen.getByTestId('tv-detail-edit');
@@ -223,7 +209,7 @@ describe('r2 (Designer NO on e799265e): Edit on the banner at phone width', () =
   it('at 390 with no banner, there is no art box and Edit stays at the header top right (outside the hero)', async () => {
     phoneAt390();
     detail = { ...base(), banner_url: null };
-    render(<TvSeriesDetail seriesId={1} wide={false} onBack={() => {}} say={() => {}} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     await screen.findByTestId('tv-detail-hero');
     expect(screen.queryByTestId('tv-detail-header')).toBeNull();
     const edits = screen.getAllByTestId('tv-detail-edit');
@@ -256,31 +242,5 @@ describe('r3 (Tester PREP FAIL on e89d15ee): exact ratio and a floor for the con
     hero();
     card = screen.getByTestId('tv-detail-header');
     expect(card.style.minHeight).toBe(`${HERO_MIN_H}px`);
-  });
-});
-
-describe('v325 TYPE-series (Designer): desktop type scale', () => {
-  it('desktop: meta 17/500/24, labels 14/500, values 16/600/22, path capped at 360 with the full path as its tooltip', async () => {
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={() => {}} />);
-    const facts = await screen.findByTestId('tv-detail-facts');
-    const meta = screen.getByTestId('tv-detail-meta');
-    expect([meta.style.fontSize, meta.style.fontWeight, meta.style.lineHeight]).toEqual(['17px', '500', '24px']);
-    for (const dt of facts.querySelectorAll('dt')) expect([(dt as HTMLElement).style.fontSize, (dt as HTMLElement).style.fontWeight]).toEqual(['14px', '500']);
-    for (const dd of facts.querySelectorAll('dd')) {
-      const s = (dd as HTMLElement).style;
-      expect([s.fontSize, s.fontWeight, s.lineHeight]).toEqual(['16px', '600', '22px']);
-      expect(dd.getAttribute('title')).toBe(dd.textContent);
-    }
-    const path = screen.getByTestId('tv-detail-fact-path');
-    expect(path.style.maxWidth).toBe(`${PATH_MAX_DESK}px`);
-    expect((path.querySelector('dd') as HTMLElement).style.textOverflow).toBe('ellipsis');
-    expect(BOTTOM_MAX_DESK).toBe(900);
-  });
-  it('phone: only the facts change (labels 14, values 16)', async () => {
-    render(<TvSeriesDetail seriesId={1} wide={false} onBack={() => {}} say={() => {}} />);
-    const facts = await screen.findByTestId('tv-detail-facts');
-    expect((facts.querySelector('dt') as HTMLElement).style.fontSize).toBe('14px');
-    expect((facts.querySelector('dd') as HTMLElement).style.fontSize).toBe('16px');
-    expect(screen.getByTestId('tv-detail-meta').style.fontSize).toBe('14px');
   });
 });

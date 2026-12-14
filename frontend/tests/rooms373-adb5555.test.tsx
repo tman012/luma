@@ -36,7 +36,7 @@ function stub(answer: Record<string, unknown>) {
 describe('v373 Connect switches a Wireless debugging TV to 5555', () => {
   it('shows the port and a Connect button, a spinner while it runs, then Port 5555', async () => {
     const s = stub({ ok: true, state: 'connected', hint: 'connected', switchedTo5555: true, connectPort: 5555 });
-    render(<RoomsSettings wide={false} />);
+    render(<RoomsSettings />);
     fireEvent.click(await screen.findByTestId('room-row'));
     expect(screen.getByTestId('room-port').textContent).toBe('Port 37225');
     expect(screen.queryByTestId('room-pair')).toBeNull();
@@ -56,7 +56,7 @@ describe('v373 Connect switches a Wireless debugging TV to 5555', () => {
 
   it('keeps the old port when the switch did not take', async () => {
     const s = stub({ ok: true, state: 'connected', hint: 'connected', switchedTo5555: false, connectPort: 37225, switchReason: 'tcpip_failed' });
-    render(<RoomsSettings wide={false} />);
+    render(<RoomsSettings />);
     fireEvent.click(await screen.findByTestId('room-row'));
     fireEvent.click(screen.getByTestId('room-connect-5555'));
     s.release();
@@ -68,7 +68,7 @@ describe('v373 Connect switches a Wireless debugging TV to 5555', () => {
 
   it('says Not connected when the switch failed and the old port is gone', async () => {
     const s = stub({ ok: true, state: 'connected', hint: 'connected', switchedTo5555: false, connectPort: 37225, switchReason: 'tcpip_failed', portLost: true });
-    render(<RoomsSettings wide={false} />);
+    render(<RoomsSettings />);
     fireEvent.click(await screen.findByTestId('room-row'));
     fireEvent.click(screen.getByTestId('room-connect-5555'));
     s.release();
@@ -80,7 +80,7 @@ describe('v373 Connect switches a Wireless debugging TV to 5555', () => {
   it('a TV on 5555 has no Connect button', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/rooms')
       ? json({ rooms: [{ ...B, player: { ...P, port: 5555 } }], default_room_id: '' }) : json({}))));
-    render(<RoomsSettings wide={false} />);
+    render(<RoomsSettings />);
     fireEvent.click(await screen.findByTestId('room-row'));
     expect(screen.getByTestId('room-port').textContent).toBe('Port 5555');
     expect(screen.queryByTestId('room-connect-5555')).toBeNull();

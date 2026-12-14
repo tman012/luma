@@ -62,7 +62,7 @@ function server() {
 
 function renderAt(wide = true) {
   return render(<MemoryRouter initialEntries={['/settings/trackers']}><Routes>
-    <Route path="/settings/trackers/*" element={<TrackersSettings wide={wide} />} />
+    <Route path="/settings/trackers/*" element={<TrackersSettings />} />
   </Routes></MemoryRouter>);
 }
 

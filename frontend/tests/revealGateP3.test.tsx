@@ -61,19 +61,15 @@ describe('P3 image loader and bundled icons', () => {
     expect(src('src/services/modalPrefetch.ts')).toMatch(/return loadImage\(url(, priority)?\)/);
   });
 
-  it('the row dim sits on the slot, so text and icons share one opacity', () => {
+  it('the dim sits on the slot alone, so text and icons share one opacity', () => {
     const s = src('src/components/media/RatingsSettle.tsx');
-    expect(s).toMatch(/dim=\{false\}/);
     expect(s).toMatch(/visible \? SLOT_OPACITY : 0/);
   });
 
-  it('Fix Match clears cached details and rekeys the row; season rows key by show and season', () => {
+  it('Fix Match clears cached details and rekeys the row', () => {
     const m = src('src/components/media/MovieDetailModal/index.tsx');
     expect(m).toMatch(/invalidateDetails\(\)/);
     expect(m).toMatch(/openKey: `\$\{ids\.ratingKey/);
-    const t = src('src/components/media/TvDetailModal/ExpandedLayout.tsx');
-    expect(t).toMatch(/seasonRatingsKey\(show, season\)/);
-    expect(t).toMatch(/reserve=\{seasonRatingsRow \? RATINGS_SLOT_LG : 0\}/);
   });
 
   it('phone movie: a ratings source still out at compose (RT reviews) keeps the row reserved', () => {

@@ -79,11 +79,6 @@ describe('TvSourcesPanel wires season into grabToLibrary', () => {
     resolve(__dirname, '../src/components/media/TvDetailModal/TvSourcesPanel.tsx'),
     'utf8',
   );
-  it('desktop: every grab carries the season and episode (the phone sheet: sourcesPhoneSheet.test.tsx)', () => {
-    expect(src.split('...grabTargetOf(target)').length - 1).toBe(2); // grabToLibrary + popupGrab
-    expect(src).toContain("mediaType: 'tv'");
-    expect(src).toContain('episode: target.type === \'episode\'');
-  });
   it('does not call /api/downloads/add from the panel source', () => {
     expect(src).not.toContain("/api/downloads/add");
   });

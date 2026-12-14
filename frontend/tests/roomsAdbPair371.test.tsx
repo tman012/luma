@@ -115,7 +115,7 @@ const connects = (calls: Call[]) => calls.filter(c => c.method === 'POST' && c.u
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function toPairStep(name = 'Family Room') {
-  render(<RoomsSettings wide={false} />);
+  render(<RoomsSettings />);
   await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
   fireEvent.click(screen.getByTestId('rooms-empty-add'));
   fireEvent.change(screen.getByTestId('room-name'), { target: { value: name } });
@@ -215,7 +215,7 @@ describe('v371 Add Room Pair submit flow', () => {
   it('the name step recovers after the same server error twice', async () => {
     const calls: Call[] = [];
     stub(calls, [], [{ name: 'A room has this name' }, { name: 'A room has this name' }]);
-    render(<RoomsSettings wide={false} />);
+    render(<RoomsSettings />);
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     fireEvent.click(screen.getByTestId('rooms-empty-add'));
     type('room-name', 'Den');

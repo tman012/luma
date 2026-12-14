@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,10 +9,9 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 import { SettingsPage } from '@/pages/LibrariesPage';
 
 const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
-let wide = true;
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
+    matches: false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
     onchange: null, dispatchEvent: () => false,
   }));
@@ -45,49 +44,8 @@ describe('Settings', () => {
   beforeEach(() => { auth.user.is_admin = true; plexOwner = true; plexConnected = false; });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('web: full page: logo back to Home, avatar, left list with Home screen active, Backdrop library only', async () => {
-    wide = true; stubMatchMedia();
-    const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
-    renderAt('/settings');
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
-    expect(screen.queryByTestId('app-sidebar')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
-    expect(screen.getByTestId('settings-logo')).toBeTruthy();
-    const nav = screen.getByTestId('settings-nav');
-    expect(nav.querySelector('h1')!.textContent).toBe('Settings');
-    expect(nav.style.width).toBe('220px');
-    const item = screen.getByRole('link', { name: 'Home screen' });
-    expect(item.getAttribute('aria-current')).toBe('page');
-    expect(item.style.height).toBe('40px');
-    expect(item.style.background).toBe('rgba(59, 130, 246, 0.14)');
-    expect(screen.getByRole('heading', { level: 2, name: 'Home screen' })).toBeTruthy();
-    await screen.findByRole('button', { name: /Backdrop library/ });
-    expect(screen.queryByTestId('libraries')).toBeNull();
-    expect(screen.queryByTestId('settings-sheet')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Account' }).style.width).toBe('48px');
-    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/'));
-  });
-
-  it('web: Kiosk > Backdrop library opens a list with a check on the selected one', async () => {
-    wide = true; stubMatchMedia();
-    const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
-    renderAt('/settings/home-screen');
-    const row = await screen.findByRole('button', { name: /Backdrop library/ });
-    expect(screen.queryByTestId('libraries')).toBeNull();
-    expect(screen.getByTestId('backdrop-value').textContent).toBe('Movies');
-    fireEvent.click(row);
-    const radios = screen.getAllByRole('radio');
-    expect(radios.map(r => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
-    fireEvent.click(radios[1]!);
-    await waitFor(() => expect(screen.getByTestId('backdrop-value').textContent).toBe('4K Movies'));
-    const put = fetchMock.mock.calls.find(c => c[1]?.method === 'PUT' && String(c[0]).includes('/api/home/kiosk'))!;
-    expect(JSON.parse(String(put[1]!.body))).toEqual({ id: '9' });
-  });
-
   it('phone: /settings is a sheet with a circular X and the section list; rows push in with a back chevron', async () => {
-    wide = false; stubMatchMedia(); plexOwner = false;
+    stubMatchMedia(); plexOwner = false;
     vi.stubGlobal('fetch', api());
     renderAt('/settings');
     const sheet = screen.getByTestId('settings-sheet');
@@ -123,32 +81,21 @@ describe('Settings', () => {
   });
 
   it('phone: owners get Connectors and no separate Plex row (premium pass)', async () => {
-    wide = false; stubMatchMedia(); vi.stubGlobal('fetch', api());
+    stubMatchMedia(); vi.stubGlobal('fetch', api());
     renderAt('/settings');
     expect(await screen.findByRole('link', { name: 'Connectors' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Plex' })).toBeNull();
   });
 
-  it('non-admins get no kiosk picker on web', async () => {
-    wide = true; stubMatchMedia(); auth.user.is_admin = false;
-    const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
-    renderAt('/settings/home-screen');
-    await screen.findByTestId('settings-nav');
-    expect(screen.queryByTestId('kiosk-library')).toBeNull();
-    expect(fetchMock.mock.calls.some(c => String(c[0]).includes('/api/home/kiosk'))).toBe(false);
-  });
-
   it('an unknown section goes to Home screen', async () => {
-    wide = true; stubMatchMedia(); vi.stubGlobal('fetch', api());
+    stubMatchMedia(); vi.stubGlobal('fetch', api());
     renderAt('/settings/nope');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
   });
 
   it('premium pass: /settings/plex opens Connectors with the Plex modal; Not connected + Connect Plex', async () => {
-    wide = true; stubMatchMedia(); vi.stubGlobal('fetch', api());
+    stubMatchMedia(); vi.stubGlobal('fetch', api());
     renderAt('/settings/plex');
-    const item = await screen.findByRole('link', { name: 'Connectors' });
-    expect(item.getAttribute('aria-current')).toBe('page');
     expect(screen.queryByRole('link', { name: 'Plex' })).toBeNull();
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/connectors'));
     expect(await screen.findByTestId('connector-modal-plex')).toBeTruthy();
@@ -158,7 +105,7 @@ describe('Settings', () => {
   });
 
   it('non-owners: no Plex or Connectors sub-item, and /settings/plex goes to Home screen', async () => {
-    wide = true; stubMatchMedia(); plexOwner = false; vi.stubGlobal('fetch', api());
+    stubMatchMedia(); plexOwner = false; vi.stubGlobal('fetch', api());
     renderAt('/settings/plex');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
     expect(screen.queryByRole('link', { name: 'Plex' })).toBeNull();
@@ -166,7 +113,7 @@ describe('Settings', () => {
   });
 
   it("Change server asks 'Change server?' with Cancel and Change first", async () => {
-    wide = true; stubMatchMedia(); plexConnected = true;
+    stubMatchMedia(); plexConnected = true;
     const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     renderAt('/settings/plex');
@@ -190,7 +137,7 @@ describe('Settings', () => {
   });
 
   it('Connect Plex (not yet connected) starts sign-in without a confirm', async () => {
-    wide = true; stubMatchMedia();
+    stubMatchMedia();
     const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     renderAt('/settings/plex');

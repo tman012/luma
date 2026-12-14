@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { _resetModalPrefetch, detailFetch, startWarmLoad, warmDetail, WARM_HEADER } from '@/services/modalPrefetch';
+import { _resetModalPrefetch, startWarmLoad, warmDetail, WARM_HEADER } from '@/services/modalPrefetch';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
@@ -37,10 +37,5 @@ describe('where ratings warm', () => {
   it('each Home load starts a new warm id', () => {
     const r = src('components/home/Rails.tsx');
     expect(r).toMatch(/useEffect\(\(\) => \{ startWarmLoad\(\); \}, \[\]\)/);
-  });
-  it('Kiosk results and phone credit rows pass the tapped element', () => {
-    const k = src('components/search/KioskSearch.tsx');
-    expect(k).not.toMatch(/handleResultClick\((item|entry\.item)\)/);
-    expect((k.match(/\}, el\)/g) ?? []).length).toBe(3);
   });
 });

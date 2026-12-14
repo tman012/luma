@@ -116,17 +116,13 @@ describe('SectionTrackersList', () => {
     expect(sw.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('desktop rows: titles 15/500, subtitles 13px muted; phone titles 16', async () => {
-    render(<SectionTrackersList section="tv" label="Trackers" wide />);
-    await waitFor(() => expect(rows()).toHaveLength(4));
-    const title = screen.getAllByTestId('section-tracker-name')[0]!;
-    expect([title.style.fontSize, title.style.fontWeight]).toEqual(['15px', '500']);
-    const sub = screen.getAllByTestId('section-tracker-meta')[0]!;
-    expect([sub.style.fontSize, sub.style.color]).toEqual(['13px', 'var(--color-text-muted)']);
-    cleanup();
+  it('titles 16/500, subtitles 13px muted', async () => {
     render(<SectionTrackersList section="tv" label="Trackers" />);
     await waitFor(() => expect(rows()).toHaveLength(4));
-    expect(screen.getAllByTestId('section-tracker-name')[0]!.style.fontSize).toBe('16px');
+    const title = screen.getAllByTestId('section-tracker-name')[0]!;
+    expect([title.style.fontSize, title.style.fontWeight]).toEqual(['16px', '500']);
+    const sub = screen.getAllByTestId('section-tracker-meta')[0]!;
+    expect([sub.style.fontSize, sub.style.color]).toEqual(['13px', 'var(--color-text-muted)']);
   });
 
   it('a switch saves the whole list in order', async () => {
@@ -186,13 +182,13 @@ describe('Settings > TV', () => {
       if (url.endsWith('/api/settings/tv')) return res({ paths: [], upgrades: { mode: 'keep_both' }, rescan_interval_h: 6 });
       return res({}, 404);
     }));
-    await act(async () => { page('/settings/tv/settings'); });   // v327: Options live on Settings > TV
+    await act(async () => { page('/settings/tv/settings'); });
     await waitFor(() => expect(screen.getByTestId('tv-upgrades')).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId('section-trackers-tv')).toBeTruthy());
     await waitFor(() => expect(rows()).toHaveLength(4));
   });
 
-  it('the owner nav lists Trackers, in order', async () => {
+  it('the Settings list has Trackers, in order', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = String(input);
       if (url.includes('/api/settings/plex')) return res({ owner: true, configured: true });
@@ -200,8 +196,8 @@ describe('Settings > TV', () => {
       if (url.includes('/api/settings/sections/tv/trackers')) return res({ section: 'tv', trackers: [] });
       return res({}, 404);
     }));
-    await act(async () => { page('/settings/tv/settings'); });   // v327: the TV views have no Settings nav; Settings > TV does
-    const nav = screen.getByTestId('settings-nav');
+    await act(async () => { page('/settings'); });
+    const nav = screen.getByTestId('settings-list');
     await waitFor(() => expect(Array.from(nav.querySelectorAll('a')).map(a => a.textContent))
       .toEqual(['Home screen', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV', 'Automation']));
   });

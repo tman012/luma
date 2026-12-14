@@ -130,9 +130,4 @@ describe('designer NO fixes on 15a4f789', () => {
     expect(seed).not.toContain('--m-placeholder');
     expect(s).toContain('export function SeedLayer');
   });
-  it('the desktop series page loads Google Sans Flex', () => {
-    const css = read('src/index.css');
-    expect(css).toContain("url('/fonts/GoogleSansFlex-latin.woff2')");
-    expect(css).toContain("html[data-luma-surface='series'] #root *");
-  });
 });

@@ -26,7 +26,8 @@ describe('grabbed: false shows Not grabbed (Tester probe, 0a292585)', () => {
       vi.spyOn(api, 'interactiveSearch').mockResolvedValue({ ok: true, data } as any);
       vi.spyOn(api, 'grabRelease').mockResolvedValue({ ok: true, data: resp } as any);
       const onGrabbed = vi.fn();
-      render(<InteractiveModal seriesId={147} target={{ episode_id: 8453 } as any} title="EY" wide={true} onClose={() => {}} onGrabbed={onGrabbed} />);
+      render(<InteractiveModal seriesId={147} target={{ episode_id: 8453 } as any} title="EY" onClose={() => {}} onGrabbed={onGrabbed} />);
+      fireEvent.click(await screen.findByTestId('tv-interactive-toggle'));
       fireEvent.click(await screen.findByRole('button', { name: /^Grab /i }));
       if (expectGrabbed) await waitFor(() => expect(onGrabbed).toHaveBeenCalled());
       else { expect((await screen.findByTestId('tv-interactive-grab-error')).textContent).toBe('Not grabbed'); expect(onGrabbed).not.toHaveBeenCalled(); }

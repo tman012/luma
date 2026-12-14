@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { useSheetHero, BACKDROP_CAP_MS, BACKDROP_ART_DEADLINE_MS } from '@/hooks/useSheetBackdrop';
+import { useSheetHero, BACKDROP_ART_DEADLINE_MS } from '@/hooks/useSheetBackdrop';
 import { openIds } from '@/services/searchApi';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
@@ -74,15 +74,8 @@ describe('v341d: late TMDb text after the reveal changes nothing visible', () =>
     expect(h.result.current?.summary).toBe('Other show');
   });
   it('every layout renders the frozen details', () => {
-    for (const [k, v] of [['TvDetailModal/CompactLayout', 'show'], ['TvDetailModal/ExpandedLayout', 'show'], ['MovieDetailModal/CompactLayout', 'detail'], ['MovieDetailModal/ExpandedLayout', 'detail']]) {
+    for (const [k, v] of [['TvDetailModal/CompactLayout', 'show'], ['MovieDetailModal/CompactLayout', 'detail'], ]) {
       expect(src(`components/media/${k}.tsx`), k).toMatch(new RegExp(`const ${v} = useRevealFreeze\\(live\\w+, reveal\\.revealed, props\\.openKey`));
-    }
-  });
-});
-describe('v341d: desktop keeps its pre-reveal surface until the one reveal (no spinner since the no-spinner fix)', () => {
-  it('movie and TV expanded', () => {
-    for (const k of ['MovieDetailModal', 'TvDetailModal']) {
-      expect(src(`components/media/${k}/ExpandedLayout.tsx`), k).toMatch(/\{\(loading \|\| \(!reveal\.revealed && !error\)\) && \(/);
     }
   });
 });

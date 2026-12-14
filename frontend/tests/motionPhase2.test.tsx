@@ -21,8 +21,7 @@ const SURFACES: Record<string, string[]> = {
   'Rooms sheet': ['components/rooms/RoomsSheet.tsx', 'components/rooms/FullScreenRemote.tsx', 'components/rooms/RoomsSettings.tsx',
     'components/rooms/PlayIn.tsx', 'components/rooms/roomIcons.tsx'],
   'Shared sheet shell': ['components/layout/SimpleSheet.tsx', 'components/motion/useStagedMount.ts', 'utils/scheduling.ts'],
-  Search: ['components/search/HomeSearchPalette.tsx', 'components/search/HomeSearchR3.tsx', 'components/search/SearchShelf.tsx',
-    'components/search/KioskSearch.tsx'],
+  Search: ['components/search/SearchShelf.tsx'],
   Rails: ['components/home/Rails.tsx'],
 };
 const ALL = Object.entries(SURFACES).flatMap(([name, files]) => files.map((f) => [name, f] as const));
@@ -93,12 +92,6 @@ describe('Phase 2 token usage per surface', () => {
 
 describe('Phase 2 scrims animate opacity only', () => {
   it('no scrim, backdrop or overlay of the surfaces blurs or animates a color or a layout property', () => {
-    const palette = read('components/search/HomeSearchPalette.tsx');
-    const scrimCss = palette.slice(palette.indexOf('.lsp-scrim{'));
-    expect(scrimCss).not.toMatch(/backdrop-filter/);
-    const r3 = read('components/search/HomeSearchR3.tsx');
-    expect(r3.slice(r3.indexOf('.r3-backdrop{'), r3.indexOf('.r3-panel{'))).not.toMatch(/backdrop-filter/);
-    expect(r3).not.toMatch(/html\[data-luma-modal\] \.r3-backdrop/);
     for (const f of ['components/layout/SimpleSheet.tsx', 'components/rooms/RoomsSheet.tsx', 'components/storage/StoragePill.tsx',
       'components/activity/ActivitySheet.tsx', 'components/calendar/TvCalendarSheet.tsx']) {
       const src = read(f);
@@ -224,12 +217,6 @@ describe('Phase 2 reduced motion in the surfaces', () => {
     expect(reduced).toMatch(/--m-press-scale: 1/);
     expect(reduced).toMatch(/--m-hover-scale: 1/);
     expect(css).toMatch(/\[style\*="infinite"\]:not\(\[style\*="spin" i\]\)\s*\{\s*animation: none !important/);
-  });
-
-  it('the search palette stops its enter and exit animations, and the R3 modal goes instant', () => {
-    const palette = read('components/search/HomeSearchPalette.tsx');
-    expect(palette).toMatch(/prefers-reduced-motion: reduce\)\{\s*\.lsp-scrim,\.lsp-panel\{animation:none\}/);
-    expect(read('components/search/HomeSearchR3.tsx')).toContain('@media (prefers-reduced-motion: reduce){[data-r3-search]{--a1-dur:0ms}}');
   });
 
   it('the Rooms pairing loops and the Vibe ambient orbits are covered by a reduced-motion rule', () => {

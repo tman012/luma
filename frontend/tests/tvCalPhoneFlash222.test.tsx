@@ -27,12 +27,6 @@ describe('TV calendar first paint (v222)', () => {
     expect(screen.queryByTestId('tv-cal-loading')).toBeNull();
     expect(screen.getByTestId('tv-cal-loading-phone')).toBeTruthy();
   });
-  it('desktop width: grid skeleton unchanged', () => {
-    mm(false); never();
-    render(<TvCalendar today="2026-10-21" week="2026-10-18" onWeek={() => {}} toolbar={false} />);
-    expect(screen.getByTestId('tv-cal-loading')).toBeTruthy();
-    expect(screen.queryByTestId('tv-cal-loading-phone')).toBeNull();
-  });
 });
 
 describe('v322 phone loading (SPEC-fade-in)', () => {

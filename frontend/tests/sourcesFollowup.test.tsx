@@ -2,15 +2,13 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { render, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sourcesCount, NO_SOURCES, srcPrimaryBtn, srcCancelBtn, srcConfirmCard, SRC_ROW_BG } from '@/components/media/sourcesTheme';
+import { sourcesCount, NO_SOURCES, SRC_ROW_BG } from '@/components/media/sourcesTheme';
 import { SegmentRow } from '@/components/media/sourcesShared';
 import { ManualMatchPicker, MATCH_PICKER_Z } from '@/components/media/ManualMatchPicker';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 const SOURCES_FILES = [
-  'components/media/MovieDetailModal/ExpandedLayout.tsx',
   'components/media/PhoneSourcesSheet.tsx',
-  'components/media/TvDetailModal/TvSourcesPanel.tsx',
   'components/media/sourcesShared.tsx',
 ];
 
@@ -31,7 +29,7 @@ describe('Sources copy', () => {
   });
   it('empty state reads "No sources"', () => expect(NO_SOURCES).toBe('No sources'));
   it('SegmentRow says "1 source" on a glass row', () => {
-    const { container } = render(<SegmentRow label="4K" count={1} releases={[]} onClick={() => {}} />);
+    const { container } = render(<SegmentRow label="4K" count={1} onClick={() => {}} />);
     const row = container.querySelector('[data-source-row]') as HTMLElement;
     expect(row.textContent).toContain('1 source');
     expect(row.textContent).not.toContain('1 sources');
@@ -39,39 +37,15 @@ describe('Sources copy', () => {
   });
 });
 
-describe('desktop Sources (Expanded) is navy', () => {
-  const src = read('components/media/MovieDetailModal/ExpandedLayout.tsx');
-  it('uses the navy panel with the Start glow, not a black dim', () => {
-    expect(src).toContain('...srcPanel');
-    expect(src).not.toContain("background: 'rgba(0,0,0,0.85)'");
-    const overlay = src.slice(src.indexOf('data-sources-backdrop'));
-    expect(overlay).not.toContain('rgba(30, 30, 30, 0.95)');
-    expect(overlay).toContain('data-source-row=""');
-  });
-  it('confirm card, blue Download and glass Cancel', () => {
-    expect(src).toContain('...srcConfirmCard');
-    expect(src).toContain('...srcPrimaryBtn');
-    expect(src).toContain('...srcCancelBtn');
-    expect(srcConfirmCard.borderRadius).toBe('20px');
-    expect(srcConfirmCard.background).toContain('#15102a');
-    expect(srcPrimaryBtn.background).toBe('var(--color-accent)');
-    expect(read('index.css')).toContain('--color-accent: #3b82f6;');
-    expect(srcCancelBtn.background).toBe('rgba(255,255,255,0.08)');
-    expect(srcCancelBtn.border).toBe('1px solid rgba(255,255,255,0.12)');
-  });
-  it('TV and phone Cancel are glass too', () => {
-    for (const p of ['components/media/PhoneSourcesSheet.tsx', 'components/media/TvDetailModal/TvSourcesPanel.tsx']) {
-      expect(read(p)).not.toContain("'1px solid #777'");
-    }
-  });
-  it('opens the match picker instead of erroring when there is no TMDb id', () => {
-    expect(src).toContain('setSrcMatchFor(srcConfirmTarget)');
-    expect(src).toContain('<ManualMatchPicker');
+describe('the Sources sheet is navy', () => {
+  const src = read('components/media/PhoneSourcesSheet.tsx');
+  it('Cancel is glass too', () => {
+    expect(src).not.toContain("'1px solid #777'");
   });
 });
 
 describe('grab is admin-only in the UI', () => {
-  it.each(['components/media/MovieDetailModal/ExpandedLayout.tsx', 'components/media/MovieDetailModal/CompactLayout.tsx'])(
+  it.each(['components/media/MovieDetailModal/CompactLayout.tsx'])(
     '%s shows Sources only to admins', (p) => {
       const src = read(p);
       const i = src.indexOf('<span data-modal-sources=""');
@@ -131,11 +105,6 @@ describe('no qBittorrent: Download is disabled up front', () => {
     setDownloadClientReady(true);
     expect(grabDisabledReason(raw)).toBeNull();
     vi.unstubAllGlobals();
-  });
-  it('desktop confirm disables Download with the reason', () => {
-    const src = read('components/media/MovieDetailModal/ExpandedLayout.tsx');
-    expect(src).toContain('disabled={srcConfirmLoading || !!grabDisabledReason(srcConfirmTarget)}');
-    expect(src).toContain('fetchIndexerConfigured()');
   });
 });
 

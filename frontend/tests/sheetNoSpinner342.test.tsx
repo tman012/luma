@@ -47,8 +47,8 @@ describe('no spinner in either detail sheet while loading', () => {
       }
     });
   }
-  it('no loading/episode spinner markup is left in the four layouts', () => {
-    for (const k of ['MovieDetailModal/CompactLayout', 'MovieDetailModal/ExpandedLayout', 'TvDetailModal/CompactLayout', 'TvDetailModal/ExpandedLayout']) {
+  it('no loading/episode spinner markup is left in either sheet', () => {
+    for (const k of ['MovieDetailModal/CompactLayout', 'TvDetailModal/CompactLayout']) {
       const s = read(`components/media/${k}.tsx`);
       expect(s, k).not.toMatch(/data-sheet-spinner/);
       expect(s, k).not.toMatch(/animation: '(webModalSpin|mobileTvModalSpin|tvExpandedSpin) 0\.8s linear infinite',?\s*\}\}\s*\/?>\s*(<\/div>\s*)?\)\}/);

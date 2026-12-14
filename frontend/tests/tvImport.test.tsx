@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TvLibrarySettings as Bare } from '@/components/library/TvLibrarySettings';
-import { COLLAPSE_MS, PICKER_MAX, initialReview, popoverLeft } from '@/components/library/TvImport';
+import { COLLAPSE_MS, PICKER_MAX, initialReview } from '@/components/library/TvImport';
 import { importedText, lastImportText, sortReview, startingPick, startsChecked, type Unmatched } from '@/components/library/tvLibraryApi';
 
 const Tv = (p: { wide: boolean }): ReactElement => <MemoryRouter initialEntries={['/?view=import']}><Bare {...p} /></MemoryRouter>;
@@ -66,7 +66,7 @@ const checks = () => screen.getAllByTestId('tv-review-check').map(b => b.getAttr
 describe('Import row', () => {
   it('Import is 40px on desktop and 44px on phone, with the last import 12px to its right in 13px white 50%', async () => {
     library = { ...library, scan: { running: false, error: null, last_scan: new Date(2026, 9, 17, 21, 2).getTime() / 1000 } };
-    const { unmount } = render(<Tv wide />);
+    const { unmount } = render(<Tv />);
     const btn = await screen.findByTestId('tv-import-start');
     expect([btn.textContent, btn.style.height]).toEqual(['Import', '40px']);
     const idle = screen.getByTestId('tv-import-idle');
@@ -74,7 +74,7 @@ describe('Import row', () => {
     const last = screen.getByTestId('tv-last-import');
     expect([last.style.fontSize, last.style.color]).toEqual(['13px', 'rgba(255, 255, 255, 0.5)']);
     unmount();
-    render(<Tv wide={false} />);
+    render(<Tv />);
     expect((await screen.findByTestId('tv-import-start')).style.height).toBe('44px');
   });
 
@@ -93,7 +93,7 @@ describe('progress', () => {
       { running: true, error: null, last_scan: null, total: 687, done: 312, matched: 290, review: 18, none: 4 },
       { running: true, error: null, last_scan: null, total: 687, done: 500, matched: 470, review: 25, none: 5 },
     ];
-    render(<Tv wide />);
+    render(<Tv />);
     fireEvent.click(await screen.findByTestId('tv-import-start'));
     const card = await screen.findByTestId('tv-import-progress');
     expect(screen.queryByTestId('tv-import-start')).toBeNull();
@@ -117,7 +117,7 @@ describe('progress', () => {
   });
 
   it('collapses with a height transition of at most 200ms', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     const wrap = await screen.findByTestId('tv-import');
     expect(wrap.style.transition).toBe(`height ${COLLAPSE_MS}ms ease`);
     expect(COLLAPSE_MS).toBeLessThanOrEqual(200);
@@ -125,7 +125,7 @@ describe('progress', () => {
 
   it('an error shows Import failed in red 13px with a Retry pill', async () => {
     progress = [{ running: false, error: "Couldn't reach TMDB", last_scan: null, total: 0, done: 0, matched: 0, review: 0, none: 0 }];
-    render(<Tv wide />);
+    render(<Tv />);
     fireEvent.click(await screen.findByTestId('tv-import-start'));
     const err = await screen.findByTestId('tv-import-error');
     const text = within(err).getByText('Import failed');
@@ -139,7 +139,7 @@ describe('progress', () => {
 
 describe('Review', () => {
   it('is sorted no match, duplicate, likely, with an amber count and nothing else', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     const sec = await review();
     expect(rowsOf().map(r => r.getAttribute('data-tier'))).toEqual(['none', 'duplicate', 'likely', 'likely']);
     expect(within(sec).getByTestId('tv-review-count').textContent).toBe('4');
@@ -149,7 +149,7 @@ describe('Review', () => {
   });
 
   it('likely rows are checked with their guess; no match and duplicate rows are not', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     expect(checks()).toEqual(['false', 'false', 'true', 'true']);
     const triggers = screen.getAllByTestId('tv-picker-trigger').map(t => t.textContent);
@@ -158,22 +158,8 @@ describe('Review', () => {
     expect(within(rowsOf()[0]!).queryByTestId('tv-duplicate')).toBeNull();
   });
 
-  it('desktop rows: 64px, a 280px folder column with ellipsis and a tooltip, a 40px picker up to 520px', async () => {
-    render(<Tv wide />);
-    await review();
-    const r = rowsOf()[2]!;
-    expect(r.style.minHeight).toBe('64px');
-    const f = within(r).getByTestId('tv-review-folder');
-    expect([f.style.width, f.style.textOverflow, f.title, f.style.fontSize]).toEqual(['280px', 'ellipsis', 'Laguna Beach - The Real Orange County', '14px']);
-    const t = within(r).getByTestId('tv-picker-trigger');
-    expect(t.style.height).toBe('40px');
-    expect(t.parentElement!.style.maxWidth).toBe('520px');
-    const img = t.querySelector('img')!;
-    expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['24', '36']);
-  });
-
   it('phone rows: folder 13px white 70% on line one, a full-width 44px picker under it', async () => {
-    render(<Tv wide={false} />);
+    render(<Tv />);
     await review();
     const r = rowsOf()[0]!;
     expect(r.style.padding).toBe('12px');
@@ -184,7 +170,7 @@ describe('Review', () => {
   });
 
   it('a no-match row is checked once a show is picked', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     expect(screen.getAllByTestId('tv-review-check')[0]!).toHaveProperty('disabled', true);
     fireEvent.click(screen.getAllByTestId('tv-picker-trigger')[0]!);
@@ -196,7 +182,7 @@ describe('Review', () => {
   });
 
   it('unchecking a likely row leaves it out of Import all', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     fireEvent.click(screen.getAllByTestId('tv-review-check')[3]!);
     expect(checks()[3]).toBe('false');
@@ -207,25 +193,8 @@ describe('Review', () => {
 });
 
 describe('picker', () => {
-  it('desktop: a 480px popover with a 40px Search field, up to 5 shows with posters and the current one checked', async () => {
-    render(<Tv wide />);
-    await review();
-    fireEvent.click(screen.getAllByTestId('tv-picker-trigger')[3]!);           // Love
-    const p = screen.getByTestId('tv-picker');
-    expect(p.style.width).toBe('480px');
-    const q = within(p).getByTestId('tv-picker-search') as HTMLInputElement;
-    expect([q.placeholder, q.style.height]).toEqual(['Search', '40px']);
-    const opts = within(p).getAllByTestId('tv-picker-option');
-    expect(opts.map(o => o.textContent)).toEqual(['Love2016', '#Love2026']);
-    expect(opts.map(o => o.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    expect(within(opts[0]!).getByTestId('tv-picker-current')).toBeTruthy();
-    const img = opts[0]!.querySelector('img')!;
-    expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['32', '48']);
-    expect(calls.some(x => x.url.startsWith('/api/settings/tv/search'))).toBe(false);   // the candidates first
-  });
-
   it('search results (name or tmdb:/tvdb:/imdb:) replace the list', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     fireEvent.click(screen.getAllByTestId('tv-picker-trigger')[3]!);
     const q = screen.getByTestId('tv-picker-search');
@@ -236,7 +205,7 @@ describe('picker', () => {
   });
 
   it('Esc and a tap outside close it', async () => {
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     fireEvent.click(screen.getAllByTestId('tv-picker-trigger')[3]!);
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -247,31 +216,24 @@ describe('picker', () => {
   });
 
   it('phone: a bottom sheet at most 70% tall', async () => {
-    render(<Tv wide={false} />);
+    render(<Tv />);
     await review();
     fireEvent.click(screen.getAllByTestId('tv-picker-trigger')[3]!);
     const p = screen.getByTestId('tv-picker');
     expect([p.style.maxHeight, p.style.bottom, p.style.position]).toEqual(['70vh', '0px', 'absolute']);
     expect(screen.getByTestId('tv-picker-sheet-backdrop').style.position).toBe('fixed');
   });
-
-  it('a popover from a trigger on the right opens leftward inside the row', () => {
-    const parent = { clientWidth: 900 } as HTMLElement;
-    expect(popoverLeft({ offsetLeft: 800, offsetParent: parent } as unknown as HTMLElement)).toBe(420);
-    expect(popoverLeft({ offsetLeft: 300, offsetParent: parent } as unknown as HTMLElement)).toBe(300);
-    expect(popoverLeft(null)).toBe(0);
-  });
 });
 
 describe('Import all', () => {
   it('desktop: right-aligned, at least 160px, 40px tall; phone: full width, 48px', async () => {
-    const { unmount } = render(<Tv wide />);
+    const { unmount } = render(<Tv />);
     await review();
     const b = screen.getByTestId('tv-import-all');
     expect([b.style.minWidth, b.style.height, b.parentElement!.style.justifyContent, b.parentElement!.style.marginTop])
       .toEqual(['160px', '40px', 'flex-end', '16px']);
     unmount();
-    render(<Tv wide={false} />);
+    render(<Tv />);
     await review();
     const p = screen.getByTestId('tv-import-all');
     expect([p.style.width, p.style.height]).toEqual(['100%', '48px']);
@@ -279,7 +241,7 @@ describe('Import all', () => {
 
   it('is 40% and does nothing when nothing is checked', async () => {
     library = { ...library, unmatched: [NONE, DUP] };
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     const b = screen.getByTestId('tv-import-all') as HTMLButtonElement;
     expect([b.style.opacity, b.disabled]).toEqual(['0.4', true]);
@@ -289,7 +251,7 @@ describe('Import all', () => {
     let open!: () => void;
     importAllGate = new Promise(r => { open = r; });
     library = { ...library, unmatched: [LOVE, LONG] };
-    render(<Tv wide />);
+    render(<Tv />);
     await review();
     fireEvent.click(screen.getByTestId('tv-import-all'));
     const b = screen.getByTestId('tv-import-all') as HTMLButtonElement;

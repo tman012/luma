@@ -35,7 +35,7 @@ const views = [...TV_VIEWS.filter(v => v.id !== 'calendar').map(v => `/settings/
 
 describe('the TV toolbar search (v182)', () => {
   it.each(views)('%s: finds only your shows, with no network search and no Add; a result opens the detail page', async at => {
-    render(<MemoryRouter initialEntries={[at]}><TvLibrarySettings wide /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[at]}><TvLibrarySettings /><Where /></MemoryRouter>);
     const field = await screen.findByTestId('tv-search') as HTMLInputElement;
     expect(field.placeholder).toBe('Search your shows');
     await waitFor(() => expect(calls).toContain('/api/settings/tv/library'));
@@ -55,23 +55,10 @@ describe('the TV toolbar search (v182)', () => {
   });
 
   it.each(['/settings/tv', '/settings/tv?view=calendar', '/settings/tv?view=series&show=1'])('%s (desktop calendar, v326; series detail, v321): no search box', async at => {
-    render(<MemoryRouter initialEntries={[at]}><TvLibrarySettings wide /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={[at]}><TvLibrarySettings /><Where /></MemoryRouter>);
     await screen.findByTestId('tv-tabs');
     await waitFor(() => expect(calls).toContain('/api/settings/tv/library'));
     expect(screen.queryByTestId('tv-search')).toBeNull();
     expect(screen.queryByTestId('tv-search-box')).toBeNull();
-  });
-
-  it('Add series lives only on the Series page, in its own dialog', async () => {
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series']}><TvLibrarySettings wide /><Where /></MemoryRouter>);
-    fireEvent.click(await screen.findByTestId('tv-add-series'));
-    expect(screen.getByTestId('tv-add-series-modal').getAttribute('aria-label')).toBe('Add series');
-    cleanup();
-    for (const v of TV_VIEWS.filter(x => x.id !== 'series')) {
-      render(<MemoryRouter initialEntries={[`/settings/tv?view=${v.id}`]}><TvLibrarySettings wide /></MemoryRouter>);
-      await screen.findByTestId(v.id === 'calendar' ? 'tv-tabs' : 'tv-search');
-      expect(screen.queryByTestId('tv-add-series')).toBeNull();
-      cleanup();
-    }
   });
 });

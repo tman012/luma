@@ -2,9 +2,6 @@
  *  to the usual TMDb path (logo OR text, one reveal unchanged). */
 import { act, render, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const layoutMode = vi.hoisted(() => ({ mode: 'compact' as 'compact' | 'expanded' }));
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: layoutMode.mode, isCompact: layoutMode.mode === 'compact', isExpanded: layoutMode.mode === 'expanded', layoutMode: layoutMode.mode }) }));
 vi.mock('@/contexts/AuthContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/AuthContext')>()), useAuth: () => ({ implicit: false, authenticated: true, user: { id: 1, username: 't', isAdmin: true }, isAdmin: true }) }));
 vi.mock('@/contexts/ModalHostContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/ModalHostContext')>()), useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), registerBackHandler: vi.fn(() => () => {}), closeAll: vi.fn() }) }));
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
@@ -66,32 +63,27 @@ describe('wl-images: Watchlist sheet opens on the local images', () => {
     expect(parseWlImages({ backdrop: 'https://evil/x.jpg' })).toBeNull();
     expect(parseWlImages(undefined)).toBeNull();
   });
-  for (const mode of ['compact', 'expanded'] as const) {
-    it(`${mode}: present -> the local backdrop and logo`, async () => {
-      layoutMode.mode = mode;
-      await openWl(LOCAL);
-      const s = srcs();
-      expect(s.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
-      expect(s.some((u) => u.includes('/api/wl-image/movie/603/logo'))).toBe(true);
-      expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(false);
-    });
-    it(`${mode}: local images fail to load -> the TMDb backdrop and logo`, async () => {
-      layoutMode.mode = mode;
-      broken.add(LOCAL.backdrop); broken.add(LOCAL.logo);
-      await openWl(LOCAL);
-      const s = srcs();
-      expect(s.some((u) => u.includes('/api/wl-image/'))).toBe(false);
-      expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(true);
-      expect(s.some((u) => u.includes('tmdb-logo.png'))).toBe(true);
-    });
-    it(`${mode}: not stored (miss) -> the usual path`, async () => {
-      layoutMode.mode = mode;
-      await openWl(null);
-      const s = srcs();
-      expect(s.some((u) => u.includes('/api/wl-image/'))).toBe(false);
-      expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(true);
-    });
-  }
+  it('present -> the local backdrop and logo', async () => {
+    await openWl(LOCAL);
+    const s = srcs();
+    expect(s.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
+    expect(s.some((u) => u.includes('/api/wl-image/movie/603/logo'))).toBe(true);
+    expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(false);
+  });
+  it('local images fail to load -> the TMDb backdrop and logo', async () => {
+    broken.add(LOCAL.backdrop); broken.add(LOCAL.logo);
+    await openWl(LOCAL);
+    const s = srcs();
+    expect(s.some((u) => u.includes('/api/wl-image/'))).toBe(false);
+    expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(true);
+    expect(s.some((u) => u.includes('tmdb-logo.png'))).toBe(true);
+  });
+  it('not stored (miss) -> the usual path', async () => {
+    await openWl(null);
+    const s = srcs();
+    expect(s.some((u) => u.includes('/api/wl-image/'))).toBe(false);
+    expect(s.some((u) => u.includes('tmdb-bd.jpg'))).toBe(true);
+  });
 });
 
 import { withLocalArt, localArt } from '@/services/localArt';
@@ -117,7 +109,6 @@ describe('v348 (Designer): local art rules', () => {
       setLocalArt('movie', 777, LOCAL);
       expect(localArt('movie', 777)).toMatchObject({ backdrop: expect.stringMatching(/\/api\/wl-image\/movie\/603\/backdrop\?r=2&w=1280$/),
         logo: expect.stringMatching(/\/logo\?r=2&w=300$/) });
-      layoutMode.mode = 'compact';
       await openWl(LOCAL);
       expect(srcs().some((u) => u.includes('/api/wl-image/movie/603/backdrop?r=2&w=1280'))).toBe(true);
       expect(srcs().some((u) => u.includes('tmdb-bd.jpg'))).toBe(false);
@@ -125,48 +116,43 @@ describe('v348 (Designer): local art rules', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
     }
   });
-  for (const mode of ['compact', 'expanded'] as const) {
-    it(`v350 ${mode}: stored art present -> no TMDb backdrop (or logo) is ever requested`, async () => {
-      layoutMode.mode = mode;
-      await openWl(LOCAL);
-      expect(requested.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
-      expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
-      expect(requested.filter((u) => u.includes('tmdb-logo'))).toEqual([]);
-    });
-    it(`v350 ${mode}: the stored backdrop decodes late -> dropped before the reveal; TMDb's is there at the reveal, no late swap`, async () => {
-      layoutMode.mode = mode;
-      slow.set('/api/wl-image/movie/603/backdrop', 2500);
-      await openWl(LOCAL);
-      expect(atReveal, 'revealed').not.toBeNull();
-      expect(atReveal!.some((u) => u.includes('tmdb-bd'))).toBe(true);
-      expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(false);
-      const end = srcs();
-      expect(end.some((u) => u.includes('tmdb-bd'))).toBe(true);
-      expect(end.some((u) => u.includes('/api/wl-image/movie/603/backdrop')), 'never swapped in after').toBe(false);
-    });
-    it(`v350 ${mode}: the stored backdrop within the wait -> held for it, on screen at the reveal`, async () => {
-      layoutMode.mode = mode;
-      slow.set('/api/wl-image/movie/603/backdrop', 500);
-      await openWl(LOCAL);
-      expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
-      expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
-    });
-  }
+  it(`v350 ${mode}: stored art present -> no TMDb backdrop (or logo) is ever requested`, async () => {
+    await openWl(LOCAL);
+    expect(requested.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
+    expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
+    expect(requested.filter((u) => u.includes('tmdb-logo'))).toEqual([]);
+  });
+  it(`v350 ${mode}: the stored backdrop decodes late -> dropped before the reveal; TMDb's is there at the reveal, no late swap`, async () => {
+    slow.set('/api/wl-image/movie/603/backdrop', 2500);
+    await openWl(LOCAL);
+    expect(atReveal, 'revealed').not.toBeNull();
+    expect(atReveal!.some((u) => u.includes('tmdb-bd'))).toBe(true);
+    expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(false);
+    const end = srcs();
+    expect(end.some((u) => u.includes('tmdb-bd'))).toBe(true);
+    expect(end.some((u) => u.includes('/api/wl-image/movie/603/backdrop')), 'never swapped in after').toBe(false);
+  });
+  it(`v350 ${mode}: the stored backdrop within the wait -> held for it, on screen at the reveal`, async () => {
+    slow.set('/api/wl-image/movie/603/backdrop', 500);
+    await openWl(LOCAL);
+    expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
+    expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
+  });
   it('v350 the Home payload notes stored art: a warm-up before any tap preloads it, not TMDb\'s', async () => {
     const { noteLocalArt, localBackdropFor } = await import('@/services/localArt');
     noteLocalArt('movie', 603, LOCAL);
-    expect(localBackdropFor('movie', 603)).toMatch(/\/api\/wl-image\/movie\/603\/backdrop\?r=2$/);
+    expect(localBackdropFor('movie', 603)).toMatch(/\/api\/wl-image\/movie\/603\/backdrop\?r=2&w=1280$/);
     const { warmDetail } = await import('@/services/modalPrefetch');
     void warmDetail('movie', undefined, 603);
     for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     expect(requested.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
     expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
   });
-  it('v349 minimal Home Watchlist rail payload: wl_images parses for the open; a desktop-width minimal open stays full size', () => {
+  it('v349 minimal Home Watchlist rail payload: wl_images parses for the open; the phone copy is used', () => {
     const card = { key: 'watchlist-603', type: 'movie', tmdb_id: 603,
       wl_images: { backdrop: '/api/wl-image/movie/603/backdrop', logo: null, backdrop_textless: true } };
     setLocalArt('movie', 603, parseWlImages(card.wl_images));
-    expect(localArt('movie', 603)).toMatchObject({ backdrop: expect.stringMatching(/backdrop\?r=2$/), logo: null, backdropTextless: true });
+    expect(localArt('movie', 603)).toMatchObject({ backdrop: expect.stringMatching(/backdrop\?r=2&w=1280$/), logo: null, backdropTextless: true });
   });
   it('deadlines stay 1.0s text and 1.6s art, and the local backdrop wait stays inside the art deadline', () => {
     expect(SURFACE_DEADLINE_MS).toBe(1000);
@@ -199,23 +185,7 @@ describe('v348 (Designer): local art rules', () => {
       setWidth(w, dpr);
     }
   });
-  it('desktop, including high-DPI, requests the stored original with no width cap', () => {
-    const w = window.innerWidth;
-    const dpr = window.devicePixelRatio;
-    try {
-      setWidth(1440, 2);
-      setLocalArt('movie', 1440, LOCAL);
-      expect(localArt('movie', 1440)).toMatchObject({
-        backdrop: expect.stringMatching(/\/api\/wl-image\/movie\/603\/backdrop\?r=2$/),
-        logo: expect.stringMatching(/\/api\/wl-image\/movie\/603\/logo\?r=2$/),
-      });
-      expect(localArt('movie', 1440)?.backdrop).not.toContain('w=1920');
-      expect(localArt('movie', 1440)?.backdrop).not.toContain('w=1280');
-    } finally {
-      setWidth(w, dpr);
-    }
-  });
-  it('versioned URLs replace the immutable v348–v350 ones, on desktop and on a phone, including a warm-up', async () => {
+  it('versioned URLs replace the immutable v348–v350 ones, including a warm-up', async () => {
     const legacy = {
       backdrop: '/api/wl-image/movie/603/backdrop',
       phone: '/api/wl-image/movie/603/backdrop?w=1280',
@@ -223,37 +193,23 @@ describe('v348 (Designer): local art rules', () => {
       logoPhone: '/api/wl-image/movie/603/logo?w=300',
     };
     expect(WL_IMAGE_REV).toBe('2');
-    const w0 = window.innerWidth;
-    const dpr = window.devicePixelRatio;
-    try {
-      setWidth(1440, 2);
-      setLocalArt('movie', 603, LOCAL);   // payload is the old unversioned path
-      const desk = localArt('movie', 603)!;
-      expect(desk.backdrop).toBe(`${legacy.backdrop}?r=${WL_IMAGE_REV}`);
-      expect(desk.logo).toBe(`${legacy.logo}?r=${WL_IMAGE_REV}`);
-      expect(desk.backdrop).not.toBe(legacy.backdrop);
-      expect(desk.logo).not.toBe(legacy.logo);
-      expect(desk.backdrop).not.toContain('w=');
-      const { noteLocalArt, localBackdropFor, localLogoFor } = await import('@/services/localArt');
-      noteLocalArt('tv', 9, { backdrop: '/api/wl-image/tv/9/backdrop', logo: '/api/wl-image/tv/9/logo?r=1' });
-      expect(localBackdropFor('tv', 9)).toBe('/api/wl-image/tv/9/backdrop?r=2');
-      expect(localLogoFor('tv', 9)).toBe('/api/wl-image/tv/9/logo?r=2');
-      expect(localBackdropFor('tv', 9)).not.toBe('/api/wl-image/tv/9/backdrop');
-      setWidth(390, 3);
-      setLocalArt('movie', 391, LOCAL);
-      const phone = localArt('movie', 391)!;
-      expect(phone.backdrop).toBe(`${legacy.backdrop}?r=${WL_IMAGE_REV}&w=1280`);
-      expect(phone.logo).toBe(`${legacy.logo}?r=${WL_IMAGE_REV}&w=300`);
-      expect(phone.backdrop).not.toBe(legacy.phone);
-      expect(phone.logo).not.toBe(legacy.logoPhone);
-      for (const u of requested) {
-        if (!u.includes('/api/wl-image/')) continue;
-        const path = u.replace(/^https?:\/\/[^/]+/, '');
-        expect([legacy.backdrop, legacy.phone, legacy.logo, legacy.logoPhone]).not.toContain(path);
-        expect(path).toContain(`r=${WL_IMAGE_REV}`);
-      }
-    } finally {
-      setWidth(w0, dpr);
+    setLocalArt('movie', 603, LOCAL);   // payload is the old unversioned path
+    const art = localArt('movie', 603)!;
+    expect(art.backdrop).toBe(`${legacy.backdrop}?r=${WL_IMAGE_REV}&w=1280`);
+    expect(art.logo).toBe(`${legacy.logo}?r=${WL_IMAGE_REV}&w=300`);
+    const { noteLocalArt, localBackdropFor, localLogoFor } = await import('@/services/localArt');
+    noteLocalArt('tv', 9, { backdrop: '/api/wl-image/tv/9/backdrop', logo: '/api/wl-image/tv/9/logo?r=1' });
+    expect(localBackdropFor('tv', 9)).toBe('/api/wl-image/tv/9/backdrop?r=2&w=1280');
+    expect(localLogoFor('tv', 9)).toBe('/api/wl-image/tv/9/logo?r=2&w=300');
+    const { warmDetail } = await import('@/services/modalPrefetch');
+    void warmDetail('movie', undefined, 603);
+    for (let i = 0; i < 20; i++) await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    const asked = requested.filter((u) => u.includes('/api/wl-image/'));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const u of asked) {
+      const path = u.replace(/^https?:\/\/[^/]+/, '');
+      expect([legacy.backdrop, legacy.phone, legacy.logo, legacy.logoPhone]).not.toContain(path);
+      expect(path).toContain(`r=${WL_IMAGE_REV}`);
     }
   });
   it('the same title from another entry point after the Watchlist sheet closed: its usual art', async () => {

@@ -12,10 +12,6 @@ import { _resetImageLoader } from '@/loading/imageLoader';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { SHEET_READY_HOLD_MS } from '@/loading/sheetPresent';
 
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({
-  ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: 'expanded', isCompact: false, isExpanded: true, isTablet: false, layoutMode: 'expanded' }),
-}));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ implicit: false, authenticated: true, loading: false, user: { id: 1, username: 't', isAdmin: true, is_admin: true }, isAdmin: true }),
 }));
@@ -30,12 +26,15 @@ function Opener() {
   </>);
 }
 const sheets = () => Array.from(document.querySelectorAll<HTMLElement>('[data-modal="MovieDetailModal"]'));
+const card = () => sheets()[0]!.querySelector<HTMLElement>('[data-sheet-card]')!;
+const animate = vi.fn(() => ({ cancel() {}, finish() {}, finished: Promise.resolve(), addEventListener() {}, removeEventListener() {} }));
 const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 beforeEach(() => {
+  animate.mockClear(); Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });   // jsdom has no WAAPI
   _resetImageLoader(); _resetModalPrefetch(); vi.useFakeTimers(); vi.stubGlobal('Image', FakeImage);
   vi.stubGlobal('fetch', vi.fn(async () => new Promise<Response>(() => {})));   // details never land: the hold cap decides
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); delete (HTMLElement.prototype as { animate?: unknown }).animate; vi.useRealTimers(); vi.unstubAllGlobals(); });
 const host = () => render(<MemoryRouter><AppModalHost><Opener /></AppModalHost></MemoryRouter>);
 
 describe('sheet-ready open (SW 369)', () => {
@@ -44,15 +43,17 @@ describe('sheet-ready open (SW 369)', () => {
     fireEvent.click(screen.getByText('Open A'));
     expect(sheets()).toHaveLength(1);
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(true);
-    expect(sheets()[0]!.style.visibility).toBe('hidden');
+    expect(card().style.visibility).toBe('hidden');
     expect(sheets()[0]!.style.pointerEvents).toBe('none');
-    expect(sheets()[0]!.style.opacity).toBe('0');
+    expect(card().style.opacity).toBe('0');
     await tick(SHEET_READY_HOLD_MS - 100);
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(true);
+    expect(animate).not.toHaveBeenCalled();
     await tick(150);
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(false);
-    expect(sheets()[0]!.style.visibility).toBe('');
-    expect(sheets()[0]!.style.opacity).toBe('');
+    expect(card().style.visibility).toBe('');
+    expect(card().style.opacity).toBe('');
+    expect(animate).toHaveBeenCalled();
   });
   it('a second title opened while the first is held replaces it (no stacked, never-shown sheet)', async () => {
     host();
@@ -68,9 +69,10 @@ describe('sheet-ready open (SW 369)', () => {
     await tick(100);
     fireEvent.keyDown(window, { key: 'Escape' });
     await tick(30);
-    expect(sheets()[0]?.style.visibility ?? 'hidden').toBe('hidden');
+    if (sheets().length) expect(card().style.visibility).toBe('hidden');
     await tick(SHEET_READY_HOLD_MS * 2);
     expect(sheets()).toHaveLength(0);
+    expect(animate).not.toHaveBeenCalled();
   });
   it('the phone frame holds the slide too, and a held phone sheet lets taps through', () => {
     const f = readFileSync(resolve(__dirname, '../src/components/layout/SheetFrame.tsx'), 'utf8');

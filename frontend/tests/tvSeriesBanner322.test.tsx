@@ -27,7 +27,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('series banner end to end', () => {
   it('banner_url from the API renders the hero banner', async () => {
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={vi.fn()} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={vi.fn()} />);
     const img = await screen.findByTestId('tv-detail-art');
     expect(img.getAttribute('src')).toContain('host=tvdb');
     expect(decodeURIComponent(img.getAttribute('src') || '')).toContain('95396-g1.jpg');
@@ -36,7 +36,7 @@ describe('series banner end to end', () => {
 
   it('no banner_url: no art', async () => {
     banner = null;
-    render(<TvSeriesDetail seriesId={1} wide onBack={() => {}} say={vi.fn()} />);
+    render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={vi.fn()} />);
     await screen.findByText('Severance', { selector: 'h1, [data-testid="tv-detail-title"]' });
     expect(screen.queryByTestId('tv-detail-art')).toBeNull();
   });

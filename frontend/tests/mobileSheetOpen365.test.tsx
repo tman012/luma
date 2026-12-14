@@ -19,7 +19,6 @@ import { useModalColors } from '@/hooks/useModalColors';
 
 const SRC = path.resolve(__dirname, '../src');
 const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
-const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(path.join(SRC, f))).digest('hex');
 
 const FINAL = { topLeft: '#3d7a1f', topRight: '#8cc22b', bottomRight: '#1f5a7a', bottomLeft: '#6b1f7a' };
 const SEED = { topLeft: '#808080', topRight: '#909090', bottomRight: '#707070', bottomLeft: '#606060' };
@@ -91,23 +90,9 @@ describe('v365: the phone blur costs no filter raster', () => {
     expect(el.outerHTML).not.toMatch(/blur\(/);
     expect(el.children.length).toBe(0);
   });
-
-  it('the web, tablet and lite blurs still use the filter', () => {
-    for (const props of [{ variant: 'web' as const }, { variant: 'tablet' as const }, { variant: 'mobile' as const, lite: true }]) {
-      const { container, unmount } = render(<UltraBlurOverlay colors={FINAL} {...props} />);
-      expect(container.querySelector('[data-blur-flat]')).toBeNull();
-      unmount();
-    }
-    const { container } = render(<UltraBlurOverlay colors={FINAL} variant="web" />);
-    expect(container.innerHTML).toMatch(/filter: blur\(/);
-  });
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('the presence hook keeps its SW 364 bytes', () => {
-    expect(sha('components/motion/useSurfacePresence.ts')).toBe('ecd5dad4728445b4652fe6dc5774acaa118f29c488a972befa3c203f8dcab2cd');
-  });
-
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));

@@ -25,7 +25,7 @@ function Where() { const l = useLocation(); loc = l.pathname + l.search; return 
 
 function setup(wide: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
+    matches: false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false,
   }));
 }

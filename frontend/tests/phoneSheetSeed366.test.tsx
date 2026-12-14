@@ -13,7 +13,6 @@ import { SHEET_MOUNT_WAIT_MS, tapShell } from '@/services/modalPrefetch';
 
 const SRC = path.resolve(__dirname, '../src');
 const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
-const sha = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(path.join(SRC, f))).digest('hex');
 const LAYOUTS = ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx'];
 
 describe('v366: the seed is the tapped poster and title, carried by the sliding card', () => {
@@ -95,10 +94,6 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
 });
 
 describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes', () => {
-  it('the presence hook is unchanged', () => {
-    expect(sha('components/motion/useSurfacePresence.ts')).toBe('ecd5dad4728445b4652fe6dc5774acaa118f29c488a972befa3c203f8dcab2cd');
-  });
-
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (frame, scrim, card)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const body = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card')).replace('export { SHEET_NEUTRAL };\n\n', '');

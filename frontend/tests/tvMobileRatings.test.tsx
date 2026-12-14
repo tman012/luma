@@ -7,11 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useImdbRatingsState } from '@/hooks/useImdbRatings';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
-const OMDB = { imdb: { score: 8.7, votes: 1000 }, rotten_tomatoes_critic: { score: 97 }, rotten_tomatoes_audience: null, metacritic: { score: 88 } };
 
 describe('shared TV ratings hook', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
-
 
   it('no scores or an error is no ratings', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ imdb: null }), { status: 200 })));
@@ -19,19 +17,13 @@ describe('shared TV ratings hook', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.ratings).toBeNull();
   });
-
 });
 
-describe('both TV layouts use it; the phone sheet renders the bar', () => {
-  it('ExpandedLayout imports the shared hook (no private copy)', () => {
-    const s = read('components/media/TvDetailModal/ExpandedLayout.tsx');
-    expect(s).toContain("import { useImdbRatingsState, ratingsDone } from '@/hooks/useImdbRatings';");
-    expect(s).not.toMatch(/function useImdbRatings\(/);
-  });
-  it('CompactLayout: RatingsBar sm in the reserved slot, after the meta line and before the actions (as the movie sheet)', () => {
+describe('the TV sheet renders the bar', () => {
+  it('RatingsBar in the reserved slot, after the meta line and before the actions (as the movie sheet)', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');
     expect(s).toContain("useImdbRatingsState(liveShow?.title, liveShow?.ratings)");
-    const slot = s.indexOf('<RatingsSettle settle={ratingsSettle} size="sm" reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />');   // v336: the settled row
+    const slot = s.indexOf('<RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />');   // v336: the settled row
     expect(slot).toBeGreaterThan(0);
     expect(s).toContain('useRatingsSettle(ratingsState.ratings');
     expect(s.lastIndexOf('metaItems.map', slot)).toBeGreaterThan(0);

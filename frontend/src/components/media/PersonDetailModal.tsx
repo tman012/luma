@@ -342,7 +342,7 @@ export function PersonDetailModal({
             {/* Top section: centered name + date + collapsible bio */}
             <div style={{
               flexShrink: 0,
-              padding: `${'16px'} ${pad} 0`,
+              padding: `16px ${pad} 0`,
               textAlign: 'center',
             }}>
               {/* Name + bio toggle */}
@@ -417,7 +417,7 @@ export function PersonDetailModal({
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
-              padding: `${'12px'} ${pad} ${'10px'}`,
+              padding: `12px ${pad} 10px`,
               flexWrap: 'nowrap',
             }}>
               {availableTabs.length > 1 && availableTabs.map((tab) => {
@@ -539,7 +539,7 @@ export function PersonDetailModal({
               minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
-              padding: `0 ${pad} ${'10px'}`,
+              padding: `0 ${pad} 10px`,
               overflowY: 'visible',
               overflowX: 'hidden',
               WebkitOverflowScrolling: 'touch',
@@ -674,7 +674,7 @@ export function PersonDetailModal({
                   flexDirection: 'column',
                   alignItems: 'center',
                   gap: '4px',
-                  padding: `6px 0 ${'14px'}`,
+                  padding: `6px 0 14px`,
                   background: 'none',
                   border: 'none',
                   color: 'rgba(255,255,255,0.7)',

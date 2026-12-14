@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TvCalendarSheet } from '@/components/calendar/TvCalendarSheet';
-import { OpenShowContext, WeekGrid, _clearCalendarCache } from '@/components/library/TvCalendar';
+import { OpenShowContext, _clearCalendarCache } from '@/components/library/TvCalendar';
 import { PhoneDay, TvCalendar } from '@/components/library/TvCalendar';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 import { addDays, localDay, type CalEpisode, type Day } from '@/components/library/tvCalendarApi';
@@ -129,23 +129,6 @@ describe('phone calendar opens the series', () => {
   });
 });
 
-describe('desktop calendar is unchanged', () => {
-  it('a week card still opens that episode, and the bookmark does not', () => {
-    const open = vi.fn();
-    const e = ep({ air_date: '2026-10-15' });
-    render(<OpenShowContext.Provider value={open}><WeekGrid week="2026-10-11" today="2026-10-17" eps={[e]} /></OpenShowContext.Provider>);
-    const card = screen.getByTestId('tv-agenda-row');
-    expect(card.tagName).toBe('DIV');
-    expect(card.getAttribute('href')).toBeNull();
-    fireEvent.click(card);
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(open).toHaveBeenCalledWith(1, 22);
-    open.mockClear();
-    fireEvent.click(within(card).getByTestId('tv-card-bookmark'));
-    expect(open).not.toHaveBeenCalled();
-  });
-});
-
 describe('phone sheet', () => {
   it('opens the series page, keeps row actions there, and Back returns the day and scroll', async () => {
     render(<TvCalendarSheet open onClose={() => {}} />);
@@ -189,7 +172,7 @@ describe('phone settings calendar', () => {
     phoneMedia();
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 240 });
-    render(<MemoryRouter initialEntries={['/settings/tv']}><TvLibrarySettings wide={false} /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv']}><TvLibrarySettings /><Where /></MemoryRouter>);
     expect(await screen.findByText('Severance')).toBeTruthy();
     fireEvent.click(screen.getByTestId('tv-day-next'));
     await waitFor(() => expect(loc).toMatch(/day=\d{4}-\d{2}-\d{2}/));
@@ -214,19 +197,6 @@ describe('phone settings calendar', () => {
     expect(loc).not.toMatch(/view=series/);
     expect(scrollTo).toHaveBeenCalledWith(0, 240);
     expect(screen.getByText('Dark')).toBeTruthy();
-  });
-
-  it('desktop still opens the series at that episode', async () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
-    }));
-    render(<MemoryRouter initialEntries={['/settings/tv']}><TvLibrarySettings wide /><Where /></MemoryRouter>);
-    const card = await screen.findByText('Severance');
-    const row = card.closest('[data-testid="tv-agenda-row"]') as HTMLElement;
-    expect(row.tagName).toBe('DIV');
-    fireEvent.click(row);
-    await waitFor(() => expect(loc).toMatch(/view=series&show=1&episode=22/));
-    expect(screen.queryByTestId('tv-episode-page')).toBeNull();
   });
 });
 

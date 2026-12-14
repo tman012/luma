@@ -16,8 +16,8 @@ describe('v341n priority window: an errored sheet ends it; skipped warms are req
     _resetSheetPriority();
   });
   it('every layout ends it only when the sheet has no data to reveal', () => {
-    for (const [f, v] of [['components/media/MovieDetailModal/ExpandedLayout.tsx', 'liveDetail'], ['components/media/MovieDetailModal/CompactLayout.tsx', 'liveDetail'],
-      ['components/media/TvDetailModal/ExpandedLayout.tsx', 'liveShow'], ['components/media/TvDetailModal/CompactLayout.tsx', 'liveShow']]) {
+    for (const [f, v] of [['components/media/MovieDetailModal/CompactLayout.tsx', 'liveDetail'],
+      ['components/media/TvDetailModal/CompactLayout.tsx', 'liveShow']]) {
       expect(src(f)).toContain(`useEndPriorityOnError(!loading && !!error && !${v});`);
     }
   });

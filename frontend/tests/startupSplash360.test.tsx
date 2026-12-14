@@ -18,7 +18,7 @@ vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
 import { MinimalHomePage } from '@/pages/MinimalHomePage';
 import { runHomeGate } from '@/startup/homeGate';
-import { artRect, createSplash, flipTransform, releaseSplash, resetSplash, splashActive, splashRemainingMs, type Splash } from '@/startup/splash';
+import { artRect, createSplash, flipTransform, releaseSplash, resetSplash, splashActive, type Splash } from '@/startup/splash';
 import { firstScreenImages } from '@/startup/decode';
 import { SPLASH_MOTION } from '@/theme/motion';
 import { _resetSheetPriority } from '@/loading/sheetPriority';
@@ -378,7 +378,6 @@ describe('Home with the startup splash', () => {
     t = 2000;                                                  // the app booted 2 s into the page load
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     mount();
-    expect(splashRemainingMs()).toBe(5000);
     await act(async () => { t = 7000; await vi.advanceTimersByTimeAsync(7600); });   // past the splash cap, inside the first try
     expect(screen.queryByTestId('home-down')).toBeNull();
     await act(async () => { t = 20000; await vi.advanceTimersByTimeAsync(18000); });  // 25.6 s in: the third try is still running
