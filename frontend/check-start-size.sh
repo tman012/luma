@@ -14,7 +14,7 @@ check() {          # name, limit in KB, files
   echo "$1: $((total / 1000)) KB (limit $2 KB)"
   [ "$total" -gt 0 ] && [ "$total" -le $(($2 * 1000)) ] || bad=1
 }
-check 'Scripts loaded at the start' 330 "$start"
-check 'Styles' 11 "$(ls assets/*.css)"
+check 'Scripts loaded at the start' 250 "$start"
+check 'Styles' 9 "$(ls assets/*.css)"
 check 'Settings, loaded later' 92 "$later"
 exit $bad

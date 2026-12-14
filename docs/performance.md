@@ -6,9 +6,9 @@ The limits fail the build. The speeds are for comparing by hand: GitHub's machin
 
 | | December 2026 | Limit |
 |---|---|---|
-| Scripts at the start | 305 KB | 330 KB |
-| Styles | 10 KB | 11 KB |
-| Settings, loaded later | 85 KB | 92 KB |
+| Scripts at the start | 230 KB | 250 KB |
+| Styles | 7 KB | 9 KB |
+| Settings, loaded later | 84 KB | 92 KB |
 
 Raise one only on purpose, in its own commit that says what the extra weight buys.
 

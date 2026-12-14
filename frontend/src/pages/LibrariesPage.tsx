@@ -113,7 +113,7 @@ export function SettingsPage() {
             ? (owner ? <RoomsSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
           : slug === 'tv'
             ? (owner ? <TvLibrarySettings wide={wide} mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" wide={wide} />} /> : null)
-            : <LibrariesEditor />;
+            : wide ? <div style={deskCard}><LibrariesEditor /></div> : <LibrariesEditor />;
   // Trackers and Rooms draw their own title row (desktop) and header (phone: Plus, pushed pages).
   const ownChrome = known?.slug === 'trackers' || known?.slug === 'rooms';
 
@@ -344,8 +344,12 @@ export const LOGO_LEFT = 44;
 export const HEADING_GAP = 16;
 export const NAV_W = 220;
 export const NAV_GAP = 40;
+/** Home screen's list in a card, as the other sections. */
+const deskCard: React.CSSProperties = {
+  borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden',
+};
 /** The setup card, with room under it only while it is there. */
-const setup: React.CSSProperties = { display: 'grid', marginBottom: 8 };
+const setup: React.CSSProperties = { display: 'grid', marginBottom: 24 };
 const deskHeader: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `20px 60px 0 ${LOGO_LEFT}px`,
   position: 'relative', zIndex: 40,
