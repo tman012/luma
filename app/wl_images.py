@@ -26,6 +26,7 @@ import stat
 import queue
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, Iterable, Optional, Set, Tuple
 
@@ -121,19 +122,25 @@ def bytes_servable(body: bytes, max_w: int) -> bool:
         return False
 
 
-def variant_servable(path: Path, max_w: int) -> bool:
-    """True when `path` decodes and is at most max_w wide. A phone response must not be the raw original."""
-    try:
-        return bytes_servable(path.read_bytes(), max_w)
-    except OSError:
-        return False
-
-
 def _file_sig(path: Path):
     """Identity of the bytes at `path` now. A refresh replaces the file; a resize started earlier must not
     publish over the copy made from the new bytes."""
     st = path.stat()
     return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+
+
+@lru_cache(maxsize=2048)
+def _checked(path: Path, max_w: int, _sig) -> bool:
+    return bytes_servable(path.read_bytes(), max_w)
+
+
+def variant_servable(path: Path, max_w: int) -> bool:
+    """True when `path` decodes and is at most max_w wide. A phone response must not be the raw original.
+    A file is decoded once, then again only when it changed: every Home load asks about the whole watchlist."""
+    try:
+        return _checked(path, max_w, _file_sig(path))
+    except OSError:
+        return False
 
 
 # Patched in tests so overlapping replaces can be forced without replacing os.replace process-wide.

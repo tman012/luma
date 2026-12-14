@@ -916,3 +916,21 @@ def test_a_title_without_a_logo_is_not_asked_about_at_every_sync(tmp_path):
     logo['url'] = None
     s.sync('movie', [5, 6]); s.drain(); s.remove(('movie', 6))
     assert not (tmp_path / 'wl' / 'movie' / '6').exists()
+
+
+def test_an_unchanged_phone_copy_is_decoded_once(tmp_path, monkeypatch):
+    s, _, key, backdrop, _ = _stored_pair(tmp_path)
+    for kind in w.VARIANTS:
+        assert s.ensure_variant(key, kind)
+    decoded = []
+    real = w.bytes_servable
+    monkeypatch.setattr(w, 'bytes_servable', lambda body, max_w: decoded.append(1) or real(body, max_w))
+    w._checked.cache_clear()
+    for _ in range(3):
+        s.sync('movie', [key[1]])
+    assert len(decoded) == len(w.VARIANTS)
+    slot = s.path(key, 'backdrop', w.VARIANTS['backdrop'])
+    slot.write_bytes(backdrop)                                    # the raw original lands in the phone slot
+    assert s._good_variant(key, 'backdrop') is None and len(decoded) == len(w.VARIANTS) + 1
+    slot.unlink()
+    assert not w.variant_servable(slot, w.VARIANTS['backdrop'])
