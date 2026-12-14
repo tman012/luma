@@ -62,7 +62,7 @@ export function normAn(v: unknown): AnView | null {
 const apply = (s: AnSettings, patch: AnPatch): AnSettings =>
   ({ ...s, ...patch, shows: { ...s.shows, ...patch.shows }, movies: { ...s.movies, ...patch.movies } });
 
-export function AnticipatedSettings({ wide = true }: { wide?: boolean } = {}) {
+export function AnticipatedSettings() {
   const { d, failed, error, put, run } = useTraktAdder({ load: loadAn, loadLive: loadAnLive, save: saveAn, start: runAn, norm: normAn, apply });
   const [open, setOpen] = useState(false);
 
@@ -73,7 +73,7 @@ export function AnticipatedSettings({ wide = true }: { wide?: boolean } = {}) {
   const sub = d.status.next_run && d.status.enabled ? `Next run ${when(new Date(d.status.next_run * 1000))}` : '';
 
   return (
-    <div data-testid="anticipated" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
+    <div data-testid="anticipated" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}{css}</style>
       <section className="gr-head" aria-label="Anticipated" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <FoldTitle id="an-fold" controls="an-details" open={open} onToggle={() => setOpen(v => !v)}>

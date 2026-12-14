@@ -340,7 +340,7 @@ const normHistory = (h: GrRun[] | null | undefined): GrRun[] =>
     skips: isObj(r.skips) ? r.skips as GrRun['skips'] : {},
   }));
 
-export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) {
+export function GenreRouletteSettings() {
   const [d, setD] = useState<GrView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -398,7 +398,7 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
   const running = d.status.running;
 
   return (
-    <div data-testid="genre-roulette" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
+    <div data-testid="genre-roulette" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}</style>
       <section className="gr-head" aria-label="Genre roulette" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <Toggle id="gr-enabled" on={s.enabled} onChange={v => put({ enabled: v })} label="Genre roulette" />

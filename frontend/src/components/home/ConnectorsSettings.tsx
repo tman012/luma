@@ -11,7 +11,6 @@ import { requestJson, sendJson } from '@/services/requestJson';
 import { FONT } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { NoticeToast } from '@/components/start/SetupToast';
-import { useKioskWidth } from '@/components/home/KioskHome';
 import { QbitConnector } from '@/components/home/QbitConnector';
 import { HaConnector } from '@/components/home/HaConnector';
 import { PlexSettings } from '@/components/home/PlexSettings';
@@ -70,7 +69,6 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const [ha, setHa] = useState<Status>({ on: false, sub: '' });
   const [open, setOpen] = useState<ConnectorId | null>(initial || null);
   const [toast, setToast] = useState('');
-  const wide = useKioskWidth();
 
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -99,7 +97,7 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const current = open ? CONNECTORS.find(c => c.id === open)! : null;
 
   return (
-    <section data-testid="connectors-section" style={{ padding: wide ? 0 : '0 20px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <section data-testid="connectors-section" style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: 24 }}>
       {toast && <NoticeToast key={toast} text={toast} onDone={() => setToast('')} />}
       {CONNECTOR_GROUPS.map(g => (
         <div key={g} data-testid="connector-group">

@@ -1,11 +1,9 @@
 import { Suspense, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
-import { LayoutModeProvider } from '@/contexts/LayoutModeContext';
 import { AppModalHost } from '@/contexts/AppModalHost';
 import { MinimalSearchHost } from '@/components/search/MinimalSearchHost';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
-import { VoiceProvider } from '@/contexts/VoiceContext';
 import { LoginPage } from '@/pages/LoginPage';
 import { StartPage } from '@/pages/StartPage';
 import { UnlockPage } from '@/pages/UnlockPage';
@@ -42,12 +40,8 @@ function LumaApp() {
     <BrowserRouter basename={routerBasename()}>
       <AuthProvider>
         {/* Main's movie/TV popup, display-only here (html.luma-minimal hides its actions). */}
-        <LayoutModeProvider>
         <AppModalHost>
         <MinimalSearchHost />
-        {/* Local voice (the orb, expanded mode): shown only when the server
-            reports the on-server voice service; otherwise renders nothing. */}
-        <VoiceProvider>
         {/* Settings arrives in its own file. The gate waits inside: opened straight at Settings, the splash stays
             until the page is there. */}
         <Suspense fallback={null}>
@@ -65,9 +59,7 @@ function LumaApp() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
-        </VoiceProvider>
         </AppModalHost>
-        </LayoutModeProvider>
         <SetupToast />
       </AuthProvider>
     </BrowserRouter>

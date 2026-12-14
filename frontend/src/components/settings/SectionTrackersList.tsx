@@ -14,7 +14,7 @@ import {
 
 const ROW_H = 64;
 
-export function SectionTrackersList({ section, label, wide = false }: { section: Section; label: string; wide?: boolean }) {
+export function SectionTrackersList({ section, label }: { section: Section; label: string }) {
   const [list, setList] = useState<SectionTracker[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [toast, setToast] = useState('');
@@ -113,7 +113,7 @@ export function SectionTrackersList({ section, label, wide = false }: { section:
                   <GripIcon />
                 </button>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span data-testid="section-tracker-name" style={{ ...name, ...(wide ? nameWide : null), color: dim ? T.text3 : T.text }}>{t.name}</span>
+                  <span data-testid="section-tracker-name" style={{ ...name, color: dim ? T.text3 : T.text }}>{t.name}</span>
                   {sub && <span id={`st-${section}-${t.id}-meta`} style={meta} data-testid="section-tracker-meta">{sub}</span>}
                 </div>
                 {/* Unusable: shown off and locked; its saved switch is kept and sent back as is. */}
@@ -155,7 +155,6 @@ const handle: React.CSSProperties = {
 const name: React.CSSProperties = {
   fontSize: 16, fontWeight: 500, fontFamily: FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
 };
-const nameWide: React.CSSProperties = { fontSize: 15, fontWeight: 500 };
 const meta: React.CSSProperties = {
   fontSize: 13, color: T.text3, fontFamily: FONT, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
 };

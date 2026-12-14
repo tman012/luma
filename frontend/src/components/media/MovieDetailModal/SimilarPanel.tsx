@@ -17,7 +17,6 @@
 
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useState, useEffect, useCallback } from 'react';
-import { useUiDensity } from '@/hooks/useUiDensity';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSimilarMovies } from '@/hooks/useSimilarMovies';
 import { openModalForItem } from '@/utils/modalNavigation';
@@ -185,8 +184,6 @@ function SimilarSection({
 // ---------------------------------------------------------------------------
 
 export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanelProps) {
-  const d = useUiDensity();
-  const isMobile = d.mode === 'compact';
   const modalHost = useModalHost();
   const { owned, unowned, loading, error } = useSimilarMovies(tmdbId, ratingKey);
 
@@ -194,8 +191,8 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    if (isMobile) requestAnimationFrame(() => setEntered(true));
-  }, [isMobile]);
+    requestAnimationFrame(() => setEntered(true));
+  }, []);
 
   const handleDismiss = useCallback(() => {
     setDismissing(true);
@@ -209,12 +206,11 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
     function handleKey(e: KeyboardEvent) {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      if (isMobile) handleDismiss();
-      else onClose();
+      handleDismiss();
     }
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [onClose, isMobile, handleDismiss]);
+  }, [handleDismiss]);
 
   // Opening the picked movie replaces this modal with its own (the host stacks
   // the current one), so the panel tears down with its parent — no need to
@@ -223,7 +219,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
     openModalForItem(modalHost, item, 'similar_movies');
   }, [modalHost]);
 
-  const tileWidth = isMobile ? 116 : 150;
+  const tileWidth = 116;
   const hasAny = owned.length > 0 || unowned.length > 0;
 
   const body = (
@@ -299,7 +295,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
   // =========================================================================
   // MOBILE: bottom sheet
   // =========================================================================
-  if (isMobile) {
+  {
     const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
 
     return (
@@ -388,9 +384,9 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
           position: 'absolute', top: 20, left: 20, zIndex: 10,
           width: 72, height: 72, borderRadius: '50%',
           border: '1px solid rgba(255,255,255,0.15)',
-          background: d.isTablet ? 'rgba(21,16,42,0.85)' : 'rgba(21,16,42,0.7)',
-          backdropFilter: d.isTablet ? 'none' : 'blur(20px) saturate(1.8)',
-          WebkitBackdropFilter: d.isTablet ? 'none' : 'blur(20px) saturate(1.8)',
+          background: 'rgba(21,16,42,0.7)',
+          backdropFilter: 'blur(20px) saturate(1.8)',
+          WebkitBackdropFilter: 'blur(20px) saturate(1.8)',
           color: 'rgba(255,255,255,0.9)', cursor: 'pointer',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           boxShadow: '0 4px 12px rgba(0,0,0,0.4)',

@@ -3,18 +3,14 @@
  * search button (`open-search`) or '/' on desktop. Results open the
  * existing movie/TV popup. */
 import { useCallback, useEffect, useState } from 'react';
-import { GlobalSearchHost } from './GlobalSearchHost';
-import { HomeSearchPalette } from './HomeSearchPalette';
 import { SearchShelf } from './SearchShelf';
 import { useModalHost } from '@/contexts/ModalHostContext';
-import { useKioskWidth } from '@/components/home/KioskHome';
 
 export function openSearch() {
   window.dispatchEvent(new Event('open-search'));
 }
 
 export function MinimalSearchHost() {
-  const wide = useKioskWidth();
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [searchSeed, setSearchSeed] = useState<string | undefined>(undefined);
   const modalHost = useModalHost();
@@ -45,14 +41,12 @@ export function MinimalSearchHost() {
   }, []);
 
   useEffect(() => {
-    if (wide) return;
     const onOpen = () => setPhoneOpen(true);
     window.addEventListener('open-search', onOpen);
     return () => window.removeEventListener('open-search', onOpen);
-  }, [wide]);
+  }, []);
 
   // v215 C2: on desktop '/' and `open-search` open the centered palette; the kiosk overlay stays for person views.
-  if (wide) return <><GlobalSearchHost palette /><HomeSearchPalette /></>;
   return phoneOpen ? (
     <SearchShelf
       onClose={() => { setPhoneOpen(false); setSearchSeed(undefined); }}

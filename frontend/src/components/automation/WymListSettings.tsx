@@ -20,7 +20,7 @@ export function listSub(v: WymListView): string {
     .filter(Boolean).join(' · ');
 }
 
-export function WymListSettings({ wide = true }: { wide?: boolean } = {}) {
+export function WymListSettings() {
   const [d, setD] = useState<WymListView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -67,7 +67,7 @@ export function WymListSettings({ wide = true }: { wide?: boolean } = {}) {
   const sub = listSub(d);
 
   return (
-    <div data-testid="wym-list" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
+    <div data-testid="wym-list" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}</style>
       <section className="gr-head" aria-label="Missing movies list" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <FoldTitle id="wyml-fold" controls="wyml-details" open={open} onToggle={() => setOpen(v => !v)}>

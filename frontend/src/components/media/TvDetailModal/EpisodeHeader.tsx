@@ -108,8 +108,6 @@ export function EpisodeHeader({
   const sidePadding =
     size === 'lg' ? '40px' : size === 'md' ? '64px' : '16px';
   const pillIconSize = size === 'lg' ? 20 : size === 'md' ? 22 : 16;
-  const pillFontSize = size === 'lg' ? '18px' : size === 'md' ? '20px' : '16px';
-  const pillPadding = size === 'lg' ? '16px 32px' : size === 'md' ? '16px 34px' : '14px 20px';
   const overviewLineClamp = size === 'sm' ? 3 : size === 'lg' ? 5 : 4;
 
   const metaItems: string[] = [];
@@ -127,10 +125,8 @@ export function EpisodeHeader({
   const hasProgress = isOwned && viewOffset != null && viewOffset > 0 && duration != null && duration > 0;
   const minutesLeft = hasProgress ? Math.max(1, Math.ceil((duration! - viewOffset!) / 60000)) : 0;
 
-  const isCompact = size === 'sm';
 
-  const pillBase = isCompact
-    ? {
+  const pillBase = {
         display: 'flex' as const,
         alignItems: 'center' as const,
         justifyContent: 'center' as const,
@@ -143,18 +139,6 @@ export function EpisodeHeader({
         cursor: 'pointer' as const,
         border: 'none' as const,
         transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
-      }
-    : {
-        display: 'inline-flex' as const,
-        alignItems: 'center' as const,
-        gap: '8px',
-        padding: pillPadding,
-        borderRadius: '28px',
-        fontSize: pillFontSize,
-        fontWeight: 600 as const,
-        cursor: 'pointer' as const,
-        border: 'none' as const,
-        transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
       };
 
   const primaryPill = {
@@ -163,14 +147,6 @@ export function EpisodeHeader({
     color: '#111',
   };
 
-  const secondaryPill = {
-    ...pillBase,
-    background: 'rgba(255,255,255,0.08)',
-    color: '#fff',
-    border: '1px solid rgba(255,255,255,0.15)',
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
-  };
 
   const identityInteractive = !!onOpenSources;
   const [plotExpanded, setPlotExpanded] = useState(false);
@@ -300,14 +276,13 @@ export function EpisodeHeader({
         marginTop: size === 'md' ? '32px' : '16px',
         padding: `0 ${sidePadding}`,
         display: 'flex',
-        flexDirection: isCompact ? 'column' : 'row',
-        alignItems: isCompact ? 'stretch' : 'center',
+        flexDirection: 'column',
+        alignItems: 'stretch',
         justifyContent: 'center',
-        gap: isCompact ? '10px' : size === 'md' ? '16px' : size === 'lg' ? '14px' : '10px',
+        gap: '10px',
         flexWrap: 'wrap',
       }}>
-        {isCompact ? (
-          <>
+        <>
             {isOwned && onPlay && (
               <button type="button" onClick={onPlay} style={primaryPill}>
                 <svg width={pillIconSize} height={pillIconSize} viewBox="0 0 24 24" fill="currentColor">
@@ -481,39 +456,6 @@ export function EpisodeHeader({
               </div>
             )}
           </>
-        ) : (
-          <>
-            {isOwned && onPlay && (
-              <button type="button" onClick={onPlay} style={primaryPill}>
-                <svg width={pillIconSize} height={pillIconSize} viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="6,3 20,12 6,21" />
-                </svg>
-                {hasProgress ? `Resume \u00B7 ${minutesLeft}m left` : 'Watch'}
-              </button>
-            )}
-
-            {onViewShow && (
-              <button type="button" onClick={onViewShow} style={secondaryPill}>
-                <svg width={pillIconSize} height={pillIconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-                  <line x1="8" y1="21" x2="16" y2="21" />
-                  <line x1="12" y1="17" x2="12" y2="21" />
-                </svg>
-                All Seasons &amp; Episodes
-              </button>
-            )}
-            {onOpenSources && (
-              <button type="button" data-testid="episode-sources" onClick={openSources} style={secondaryPill}>
-                <svg width={pillIconSize} height={pillIconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                Sources
-              </button>
-            )}
-          </>
-        )}
       </div>
 
 

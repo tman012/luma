@@ -8,10 +8,9 @@
  * field only. The room page is a centered column: TV hero, Name + Default room, Power chips,
  * pickers for the system (no raw entity/activity text), Advanced (Port, Navigation, Wake-on-LAN). */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { FONT } from '@/components/start/StartUI';
 import { assetUrl } from '@/urlHelpers';
-import { Modal, glassBtn, primaryBtn, field, tvEditCss } from '@/components/library/TvEdit';
+import { glassBtn, primaryBtn, field, tvEditCss } from '@/components/library/TvEdit';
 import {
   badge, createRoom, detectMac, loadHaConnector, loadHaEntities, loadHarmonyOptions, loadPlayers, loadRooms, pairFailLabel,
   pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel, SWITCH_FAILED_LABEL, NOT_CONNECTED_LABEL, switchOutcome, type SwitchOutcome,
@@ -19,7 +18,7 @@ import {
 } from './roomsApi';
 import { parsePairForm, withPastedHost, type PairFieldErrors, type PairFields } from './adbPairForm';
 import { Badge, StatusDot } from './PlayIn';
-import { Bubble, Glyph, IconPicker, roomIconOf } from './roomIcons';
+import { Bubble, Glyph, roomIconOf } from './roomIcons';
 import { W50, W70 } from '@/theme/tokens';
 
 const W95 = 'rgba(255,255,255,0.95)';
@@ -60,12 +59,11 @@ export function playerLine(r: Room, long = false): string {
   return p.online && w ? `${state} · ${w}` : state;
 }
 
-export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?: () => void }) {
+export function RoomsSettings({ onExit }: { onExit?: () => void }) {
   const [data, setData] = useState<RoomsView | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<View>({ k: 'list' });
   const [error, setError] = useState('');
-  const [iconFor, setIconFor] = useState<string | null>(null);
   const [editSave, setEditSave] = useState<{ dirty: boolean; save: () => void }>({ dirty: false, save: () => {} });
   const onSaveState = useCallback((dirty: boolean, save: () => void) => setEditSave({ dirty, save }), []);
   const reload = useCallback(() => loadRooms().then(r => { if (r.ok) { setData(r.data); setFailed(false); } else setFailed(true); }), []);
@@ -181,7 +179,7 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
 
   const editing = view.k === 'edit' ? room(view.id) : undefined;
   const detail = editing ? (
-    <EditRoom key={editing.id} room={editing} error={error} wide={wide} onSaveState={onSaveState} onPaired={load}
+    <EditRoom key={editing.id} room={editing} error={error} onSaveState={onSaveState} onPaired={load}
       onBack={toList} saveDirty={editSave.dirty} onSaveClick={editSave.save}
       onChangePlayer={() => setView({ k: 'add', id: editing.id })}
       onSave={patch => void updateRoom(editing.id, patch).then(x => take(x, toList))}
@@ -189,22 +187,8 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
   ) : null;
 
   const startWizard = () => { setError(''); setView({ k: 'wiz-name' }); };
-  const closeFlow = () => {
-    if (view.k === 'wiz-adb' || view.k === 'wiz-player') {
-      const id = 'id' in view ? view.id : '';
-      const r = id ? room(id) : undefined;
-      if (r && !r.player) { abandonEmpty(id); return; }
-    }
-    toList();
-  };
-  const iconRoom = iconFor ? room(iconFor) : undefined;
-  const picker = iconRoom ? (
-    <IconPicker name={iconRoom.name} value={roomIconOf(iconRoom.icon)} onCancel={() => setIconFor(null)}
-      onDone={icon => { setIconFor(null); if (icon !== roomIconOf(iconRoom.icon)) void updateRoom(iconRoom.id, { icon }).then(x => take(x)); }} />
-  ) : null;
 
-  if (!wide) {
-    if (detail) {
+  if (detail) {
       return (
         <div data-testid="rooms-settings" data-view="edit" style={{ fontFamily: FONT }}>
           <style>{tvEditCss}{roomsCss}</style>
@@ -245,38 +229,6 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
         </div>
       </div>
     );
-  }
-
-  if (detail) {
-    return (
-      <div data-testid="rooms-settings" data-view="edit" style={{ fontFamily: FONT, display: 'flex', justifyContent: 'center' }}>
-        <style>{tvEditCss}{roomsCss}</style>
-        {detail}
-      </div>
-    );
-  }
-
-  return (
-    <div data-testid="rooms-settings" data-view="list" style={{ fontFamily: FONT, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <style>{tvEditCss}{roomsCss}</style>
-      <h2 style={{ margin: '0 0 40px', fontSize: 30, fontWeight: 650, letterSpacing: -0.4, color: W95, textAlign: 'center' }}>Rooms</h2>
-      {error && view.k === 'list' && <div role="alert" style={{ color: '#fca5a5', fontSize: 13, marginBottom: 12 }}>{error}</div>}
-      <div data-testid="rooms-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 236px)', gap: 20, justifyContent: 'center', width: '100%', maxWidth: 748 }}>
-        {rooms.map(r => (
-          <RoomTile key={r.id} room={r} onOpen={() => { setError(''); setView({ k: 'edit', id: r.id }); }} onIcon={() => setIconFor(r.id)} />
-        ))}
-        <button type="button" data-testid="rooms-add" className="lp-focus rooms-add" onClick={startWizard} style={addTile}>
-          <Bubble size={46} style={{ background: 'rgba(59,130,246,0.16)' }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#adc7ff" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          </Bubble>
-          <span style={{ fontSize: 16, fontWeight: 600, color: '#adc7ff' }}>Add room</span>
-        </button>
-      </div>
-      {flow && view.k === 'add' && <Modal title={flow.title} testid="room-flow" onClose={() => setView({ k: 'edit', id: view.id })} footer={null}>{flow.body}</Modal>}
-      {flow && view.k !== 'add' && <WizardCard step={flow.step ?? 0} onBack={flow.step ? flow.back : undefined} onClose={closeFlow} title={flow.title}>{flow.body}</WizardCard>}
-      {picker}
-    </div>
-  );
 }
 
 const roomsCss = `
@@ -288,82 +240,9 @@ const roomsCss = `
 @media (prefers-reduced-motion: reduce){.room-loop{animation:none!important}}
 `;
 
-const addTile: CSSProperties = {
-  height: 216, borderRadius: 26, background: 'none', border: '2px dashed rgba(173,199,255,0.28)', display: 'flex', flexDirection: 'column',
-  alignItems: 'center', justifyContent: 'center', gap: 14, cursor: 'pointer', fontFamily: FONT, boxSizing: 'border-box',
-};
 
-function RoomTile({ room: r, onOpen, onIcon }: { room: Room; onOpen: () => void; onIcon: () => void }) {
-  const icon = roomIconOf(r.icon);
-  return (
-    <div data-testid="room-card" data-icon={icon} className="room-tile"
-      style={{ position: 'relative', height: 216, borderRadius: 26, border: '1px solid rgba(255,255,255,0.09)', boxSizing: 'border-box',
-        background: 'linear-gradient(160deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04))', boxShadow: '0 10px 30px rgba(0,0,0,0.25)' }}>
-      <button type="button" aria-label={r.name} data-testid="room-open" className="room-tile-open" onClick={onOpen}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none', background: 'none', borderRadius: 26, cursor: 'pointer',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, fontFamily: FONT, color: W95, padding: 12, boxSizing: 'border-box' }}>
-        <Bubble size={96}><Glyph id={icon} size={46} /></Bubble>
-        <span style={{ fontSize: 18, fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
-        <span data-testid="room-tv-chip" style={{ height: 28, padding: '0 12px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', fontSize: 13, display: 'inline-flex',
-          alignItems: 'center', gap: 7, color: r.player ? 'rgba(255,255,255,0.75)' : W50, maxWidth: '100%' }}>
-          {r.player && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: r.player.online ? '#22c55e' : 'rgba(255,255,255,0.35)', flex: 'none' }} />}
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.player ? r.player.name : 'No TV'}</span>
-        </span>
-      </button>
-      <button type="button" aria-label={`Change icon for ${r.name}`} data-testid="room-icon-edit" onClick={onIcon} className="room-pick"
-        style={{ position: 'absolute', top: 84, left: 'calc(50% + 14px)', width: 30, height: 30, borderRadius: 15, padding: 0,
-          border: '3px solid #2a2450', background: ACCENT, display: 'grid', placeItems: 'center', cursor: 'pointer', boxSizing: 'content-box' }}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" />
-        </svg>
-      </button>
-    </div>
-  );
-}
 
-/** Centered 620px wizard card: round Back (hidden on step 1) · pill-dot progress · round close. */
-function WizardCard({ step, onBack, onClose, title, children }: { step: number; onBack?: () => void; onClose: () => void; title: string; children: ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    document.addEventListener('keydown', k, true);
-    return () => document.removeEventListener('keydown', k, true);
-  }, [onClose]);
-  return createPortal(
-    <div className="luma-fullscreen luma-bleed" data-testid="room-flow-scrim" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(10,8,24,.8)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: FONT }}>
-      <style>{tvEditCss}{roomsCss}</style>
-      <div role="dialog" aria-modal="true" aria-label={title} data-testid="room-flow" data-step={step + 1}
-        style={{ width: 620, maxWidth: '100%', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', boxSizing: 'border-box', padding: '28px 40px 36px',
-          borderRadius: 28, background: 'linear-gradient(180deg, rgba(34,28,70,.98), rgba(24,19,50,.98))', border: '1px solid rgba(255,255,255,0.1)',
-          boxShadow: '0 40px 100px rgba(0,0,0,.6)', color: W95, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 22 }}>
-          {onBack
-            ? <button type="button" aria-label="Back" data-testid="wiz-back" onClick={onBack} style={circleBtn}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-              </button>
-            : <span style={{ width: 36 }} />}
-          <span aria-hidden="true" data-testid="wiz-dots" style={{ display: 'flex', gap: 8 }}>
-            {[0, 1, 2, 3, 4].map(i => (
-              <i key={i} data-on={i === step ? 'true' : undefined}
-                style={{ width: i === step ? 24 : 8, height: 8, borderRadius: 4, background: i === step ? ACCENT : i < step ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.18)', transition: 'width var(--m-dur-standard) var(--m-ease-standard)' }} />
-            ))}
-          </span>
-          <button type="button" aria-label="Close" data-testid="room-flow-close" onClick={onClose} style={circleBtn}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </div>
-        <div style={{ width: '100%' }}>{children}</div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
 
-const circleBtn: CSSProperties = {
-  width: 36, height: 36, borderRadius: 18, border: 'none', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.8)',
-  display: 'grid', placeItems: 'center', cursor: 'pointer', padding: 0, flex: 'none',
-};
 /** One big centered 52px primary pill (min 240px), as in rooms-v2. */
 const bigBtn = (on: boolean): CSSProperties => ({
   height: 52, minWidth: 240, padding: '0 32px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff',
@@ -915,8 +794,8 @@ function Switch({ id, on, onChange, label: l }: { id: string; on: boolean; onCha
 
 /** Room page (premium pass): centered 600px column — TV hero, Name + Default room, Power chips,
  * the system's pickers, Advanced (Port, Navigation, Wake-on-LAN with the MAC auto-detected), Remove room. */
-function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSaveState, onPaired, onBack, saveDirty, onSaveClick }: {
-  room: Room; error: string; wide: boolean; onSave: (p: RoomPatch) => void; onRemove: () => void; onChangePlayer: () => void; onPaired?: () => void;
+function EditRoom({ room: r, error, onSave, onRemove, onChangePlayer, onSaveState, onPaired }: {
+  room: Room; error: string; onSave: (p: RoomPatch) => void; onRemove: () => void; onChangePlayer: () => void; onPaired?: () => void;
   onSaveState: (dirty: boolean, save: () => void) => void; onBack: () => void; saveDirty: boolean; onSaveClick: () => void;
 }) {
   const p = r.player;
@@ -988,20 +867,6 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
 
   return (
     <div data-testid="room-edit" style={{ width: '100%', maxWidth: 600, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, fontFamily: FONT }}>
-      {wide && (
-        <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-          <button type="button" aria-label="Back" data-testid="room-back" onClick={onBack} style={circleBtn}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-          </button>
-          <h2 style={{ flex: 1, margin: 0, textAlign: 'center', fontSize: 24, fontWeight: 650, color: W95, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</h2>
-          <span style={{ minWidth: 80, display: 'flex', justifyContent: 'flex-end' }}>
-            {saveDirty && (
-              <button type="button" data-testid="room-save" onClick={onSaveClick} className="lp-focus"
-                style={{ height: 36, padding: '0 18px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff', fontSize: 14, fontWeight: 600, fontFamily: FONT, cursor: 'pointer' }}>Save</button>
-            )}
-          </span>
-        </div>
-      )}
       <div data-testid="room-hero" style={{ width: '100%', boxSizing: 'border-box', borderRadius: 28, padding: '24px 20px', textAlign: 'center',
         background: 'linear-gradient(160deg, rgba(59,130,246,0.22), rgba(255,255,255,0.05))', border: '1px solid rgba(173,199,255,0.18)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>

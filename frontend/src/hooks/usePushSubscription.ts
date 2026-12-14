@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { apiFetch } from '../apiClient';
 
 type PushState = 'unsupported' | 'prompt' | 'subscribed' | 'denied' | 'loading';
@@ -54,15 +53,10 @@ function initialPushState(): PushState {
     // private mode / blocked storage
   }
   // Capable: start as prompt so Enable is tappable on first paint (Settings).
-  // Home banner still gates on compact via the effect + showPrompt.
   return 'prompt';
 }
 
-/** Mobile home banner stays compact-only (prod). Settings > Notifications passes
- * anyLayout so Enable Notifications works on kiosk / desktop PWAs too. */
-export function usePushSubscription(opts?: { anyLayout?: boolean }) {
-  const anyLayout = !!opts?.anyLayout;
-  const { mode } = useLayoutMode();
+export function usePushSubscription() {
   const [state, setState] = useState<PushState>(initialPushState);
   const [dismissed, setDismissed] = useState(() =>
     localStorage.getItem(DISMISS_KEY) === '1'
@@ -70,14 +64,10 @@ export function usePushSubscription(opts?: { anyLayout?: boolean }) {
 
   useEffect(() => {
     // Guards against the async VAPID check resolving after this effect run is
-    // superseded (e.g. layout mode flips on rotate/resize) or the hook unmounts.
+    // superseded or the hook unmounts.
     let cancelled = false;
 
     // Home banner: mobile only. Settings subscribe: any layout.
-    if (!anyLayout && mode !== 'compact') {
-      setState('unsupported');
-      return;
-    }
 
     const cap = readPushCapability();
     if (cap === 'unsupported') {
@@ -146,7 +136,7 @@ export function usePushSubscription(opts?: { anyLayout?: boolean }) {
     })();
 
     return () => { cancelled = true; };
-  }, [mode, anyLayout]);
+  }, []);
 
   const subscribe = useCallback(async () => {
     setState('loading');

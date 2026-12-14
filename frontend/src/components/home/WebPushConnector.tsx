@@ -37,7 +37,7 @@ function WebPushForm({ view, onSaved }: { view: View; onSaved: (v: View) => void
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const alive = useRef(true);
-  const { state, subscribe } = usePushSubscription({ anyLayout: true });
+  const { state, subscribe } = usePushSubscription();
   useEffect(() => () => { alive.current = false; }, []);
   useEffect(() => {
     if (!result) return;

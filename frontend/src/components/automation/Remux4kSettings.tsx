@@ -103,7 +103,7 @@ function PreviewList({ preview }: { preview: FkPreview | null }) {
   );
 }
 
-export function Remux4kSettings({ wide = true }: { wide?: boolean } = {}) {
+export function Remux4kSettings() {
   const [d, setD] = useState<FkView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -164,7 +164,7 @@ export function Remux4kSettings({ wide = true }: { wide?: boolean } = {}) {
   };
 
   return (
-    <div data-testid="remux-4k" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
+    <div data-testid="remux-4k" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}</style>
       <section className="gr-head" aria-label="4K Remux auto-grab" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>

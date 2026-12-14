@@ -20,11 +20,8 @@ import type { Card } from '@/components/home/homeApi';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { dismissMissing, fetchHome, type HomeData } from '@/components/home/homeApi';
 import { DismissMissingSheet } from '@/features/home/DismissMissingSheet';
-import { KioskHome, useKioskWidth } from '@/components/home/KioskHome';
 import { UserMenu } from '@/components/nav/UserMenu';
 import { openSearch } from '@/components/search/MinimalSearchHost';
-import { HomeSearchR3 } from '@/components/search/HomeSearchR3';
-import { HomeLogo } from '@/components/home/HomeLogo';
 import { HomePills } from '@/components/home/HomePills';
 import { MobilePushBanner } from '@/components/mobile/MobilePushBanner';
 import { SetupChecklist } from '@/components/home/SetupChecklist';
@@ -32,17 +29,12 @@ import { SetupChecklist } from '@/components/home/SetupChecklist';
 export function MinimalHomePage() {
   const { authenticated, loading, needsStart, startInProgress, pinUnlock, user, implicit, logout } = useAuth();
   const navigate = useNavigate();
-  // >=1024px: the web kiosk (one full-screen slideshow, no scroll). Phones
-  // and small tablets keep the rails, which scroll the page: index.css locks
-  // html/body scrolling, so unlock it there.
-  const kiosk = useKioskWidth();
-  useBodyScroll(!kiosk);
+  useBodyScroll(true);
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [slow, setSlow] = useState(false);
-  const [kioskReady, setKioskReady] = useState(false);
   const shown = useRef(false);
   // Startup: every rail's art decodes before the splash hands off; a rail not ready by then stays collapsed (startup/railGate).
   const railGate = useRef<RailGate | null>(null);
@@ -67,12 +59,12 @@ export function MinimalHomePage() {
     // Visual feedback first; soft refetch isn't on fetchHome.
     window.setTimeout(() => window.location.reload(), 420);
   }, []);
-  const { pullPx, refreshing: ptrRefreshing, progress: ptrProgress } = usePullToRefresh(handleHomeRefresh, !kiosk && ready);
+  const { pullPx, refreshing: ptrRefreshing, progress: ptrProgress } = usePullToRefresh(handleHomeRefresh, ready);
   useEffect(() => {
-    if (!ready || kiosk) return;                // v235: KioskHome loads its own hero and rails (as before v228)
+    if (!ready) return;               
     let alive = true;
     const keep = shown.current;
-    // A first load starts empty. A later run (resize back from the kiosk, a retry that already had rows)
+    // A first load starts empty. A later run (a retry that already had rows)
     // keeps what is on screen. It does not blank the page for a background refetch.
     if (!keep) {
       setFailed(false);
@@ -104,9 +96,9 @@ export function MinimalHomePage() {
       else { shown.current = true; if (!keep) setFailed(true); }
     });
     return () => { alive = false; gate.cancel(); };
-  }, [ready, attempt, kiosk]);
+  }, [ready, attempt]);
 
-  const bootSettled = !!data || failed || slow || kioskReady || (!loading && !authenticated);
+  const bootSettled = !!data || failed || slow || (!loading && !authenticated);
   // The first screen is on the page (rows, a truthful error, a sign-in redirect): the splash hands off into Home's logo.
   useLayoutEffect(() => {
     if (bootSettled) {
@@ -149,24 +141,6 @@ export function MinimalHomePage() {
       prodTrigger={prodTrigger} />
   ) : <span style={{ width: size, flexShrink: 0 }} />;
 
-  if (kiosk) {
-    return (
-      <div data-step="home" data-layout="kiosk">
-        {!kioskReady && <StartupLoading />}
-        <div style={kioskReady ? undefined : { visibility: 'hidden' }} aria-hidden={kioskReady ? undefined : true}>
-        <KioskHome onReady={() => setKioskReady(true)} />
-        {/* v235: logo and avatar. v358: HomeSearchR3 draws the top nav bar between them and owns the search modal. */}
-        <header style={kioskBar} data-testid="kiosk-header">
-          <HomeLogo />
-          {menu(48)}
-        </header>
-        <HomeSearchR3 />
-        {/* v385: a new install's "Finish setting up" card, centered over the (empty) kiosk */}
-        <div style={kioskSetup}><SetupChecklist owner={!!user?.is_admin && !implicit} /></div>
-        </div>
-      </div>
-    );
-  }
 
   // Startup and a full document refresh have no rows yet: the navy loading screen, not skeletons.
   if (!data && !failed && !slow) return <StartupLoading />;
@@ -386,12 +360,6 @@ const phoneLogo: React.CSSProperties = { height: 100, aspectRatio: '1520 / 1024'
 const phoneContent: React.CSSProperties = {
   position: 'relative', zIndex: 1, paddingTop: 'calc(56px + env(safe-area-inset-top, 0px) + 16px)',
 };
-/** Web kiosk header: overlays the slideshow, top gradient, no glass. */
-export const kioskBar: React.CSSProperties = {
-  position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, display: 'flex', alignItems: 'center',
-  justifyContent: 'space-between', padding: '20px 60px 20px 44px',
-  // v245: no top scrim or shadow (closed or open)
-};
 /** Prod's search button (:411-421): a bare 46 px button, 28 px icon, 85 % white, 10 px before the avatar. */
 const searchBtn: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center', width: 46, height: 46, marginRight: 10,
@@ -412,8 +380,3 @@ export const iconBtn: React.CSSProperties = {
   background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer',
 };
 
-/** v385: the setup checklist on the kiosk: centered under the top bar, above the slideshow. */
-const kioskSetup: React.CSSProperties = {
-  position: 'fixed', top: 120, left: 0, right: 0, zIndex: 40, display: 'flex', justifyContent: 'center', padding: '0 24px',
-  pointerEvents: 'none',
-};

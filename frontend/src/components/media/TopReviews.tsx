@@ -351,8 +351,7 @@ export function TopReviewsRow({
 // Full review sheet (Luma theme: kiosk-black sheet)
 // ---------------------------------------------------------------------------
 
-export function ReviewSheet({ review, variant, onClose }: { review: TopReview; variant: Variant; onClose: () => void }) {
-  const isCompact = variant === 'compact';
+export function ReviewSheet({ review, onClose }: { review: TopReview; variant: Variant; onClose: () => void }) {
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [revealed, setRevealed] = useState(!review.has_spoilers);
@@ -383,18 +382,18 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
   const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss, threshold: 90 });
 
   const visible = entered && !dismissing;
-  const zoom = isCompact ? 1 : 1.25;
+  const zoom = 1;
 
   const inner = (
     <>
-      <div style={{ position: 'relative', flexShrink: 0, padding: isCompact ? '0 60px 14px 16px' : '22px 64px 16px 24px', zoom }}>
+      <div style={{ position: 'relative', flexShrink: 0, padding: '0 60px 14px 16px', zoom }}>
         <ReviewHeader review={review} avatar={42} nameSize={16} />
         <button
           type="button"
           onClick={handleDismiss}
           aria-label="Close review"
           style={{
-            position: 'absolute', right: isCompact ? 14 : 18, top: isCompact ? 4 : 24,
+            position: 'absolute', right: 14, top: 4,
             width: 32, height: 32, borderRadius: '50%', border: 'none',
             background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.7)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
@@ -410,7 +409,7 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
         className="luma-scroll-y"
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehavior: 'contain', touchAction: 'pan-y', WebkitOverflowScrolling: 'touch' }}
       >
-        <div style={{ padding: isCompact ? '0 16px' : '0 24px', zoom }}>
+        <div style={{ padding: '0 16px', zoom }}>
           <div style={{ marginBottom: 14 }}>
             <RatingLine review={review} starSize={20} fontSize={13} showScoreText />
           </div>
@@ -447,13 +446,13 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
           <div style={{ marginTop: 18, fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>
             Review from Rotten Tomatoes · {review.kind === 'critic' ? (review.top_critic ? 'Top critic' : 'Critic') : review.verified ? 'Verified audience' : 'Audience'}
           </div>
-          <div style={{ height: isCompact ? 'calc(env(safe-area-inset-bottom, 0px) + 20px)' : 26 }} />
+          <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }} />
         </div>
       </div>
     </>
   );
 
-  const content = isCompact ? (
+  const content = (
     <div className="luma-fullscreen luma-bleed"
       data-review-sheet
       role="dialog"
@@ -479,29 +478,6 @@ export function ReviewSheet({ review, variant, onClose }: { review: TopReview; v
         <div data-sheet-handle style={{ flexShrink: 0, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'none', cursor: 'grab' }}>
           <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
         </div>
-        {inner}
-      </div>
-    </div>
-  ) : (
-    <div className="luma-fullscreen luma-bleed"
-      data-review-sheet
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Review by ${displayName(review)}`}
-      onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 10060, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
-        background: visible ? 'rgba(0,0,0,0.6)' : 'transparent', transition: 'background 0.2s ease',
-      }}
-    >
-      <div
-        style={{
-          width: '100%', maxWidth: 700, maxHeight: 'min(80vh, 860px)', display: 'flex', flexDirection: 'column',
-          background: 'var(--color-kiosk-black, #111318)', borderRadius: 20, border: '1px solid rgba(255,255,255,0.08)',
-          boxShadow: '0 24px 80px rgba(0,0,0,0.6)', overflow: 'hidden',
-          opacity: visible ? 1 : 0, transform: visible ? 'scale(1)' : 'scale(0.97)', transition: 'opacity 0.2s ease, transform 0.2s ease',
-        }}
-      >
         {inner}
       </div>
     </div>

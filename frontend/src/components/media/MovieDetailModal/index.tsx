@@ -5,9 +5,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { FixMatchResult } from './FixMatchSheet';
 import { useMovieDetail } from '@/hooks/useMovieDetail';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import type { MovieDetailModalProps } from './types';
-import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
 import { NATIVE_WATCHLIST_URL, notifyWatchlistChanged } from '@/services/watchlistApi';
 import { apiFetch } from '../../../apiClient';
@@ -75,10 +73,9 @@ export function MovieDetailModal({
 
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
   // mounted sheet, and Escape / Back only while this sheet is the top one.
-  const { mode } = useLayoutMode();
   const nestedOpen = showSources || showUpgrade || showFullPlot || showTrailer || showReviews || showPlayback || showSimilar;
   const { phase, requestClose: handleClose } = useSurfacePresence({
-    kind: mode === 'compact' ? 'sheet' : 'modal', onExited: onClose, active, escapeBlocked: nestedOpen,
+    kind: 'sheet', onExited: onClose, active, escapeBlocked: nestedOpen,
     onClosing: () => { setShowSources(false); onLeave?.(); },
   });
 
@@ -197,9 +194,7 @@ export function MovieDetailModal({
 
   return (
     <>
-      {mode === 'compact'
-        ? <CompactLayout {...extendedProps} />
-        : <ExpandedLayout {...extendedProps} />}
+      <CompactLayout {...extendedProps} />
       {matchToastEl}
     </>
   );

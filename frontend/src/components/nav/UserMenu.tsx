@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { FONT, NAVY_BG } from '@/components/start/StartUI';
-import { useKioskWidth } from '@/components/home/KioskHome';
 import { GearIcon, LogOutIcon, PersonIcon } from '@/components/nav/AppNav';
 
 interface Props {
@@ -16,8 +15,7 @@ interface Props {
 }
 
 export function UserMenu(props: Props) {
-  const wide = useKioskWidth();
-  return wide ? <Dropdown {...props} /> : <AccountPanel {...props} />;
+  return <AccountPanel {...props} />;
 }
 
 function Avatar({ name, size, ...rest }: { name: string; size: number } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -48,44 +46,6 @@ function ProdUserButton({ open, ...rest }: { open: boolean } & React.ButtonHTMLA
   );
 }
 
-function Dropdown({ name, admin, busy, onSignOut, size = 48 }: Props) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
-  }, [open]);
-  return (
-    <div ref={ref} style={{ position: 'relative' }} data-dock-avoid="">
-      <style>{css}</style>
-      <Avatar name={name} size={size} aria-label="Account" aria-haspopup="menu" aria-expanded={open}
-        onClick={() => setOpen(o => !o)} />
-      {open && (
-        <div role="menu" data-testid="user-menu" className="luma-user-menu" style={{ ...dropdown, top: size + 8 }}>
-          {admin && (
-            <>
-              <button role="menuitem" type="button" className="luma-menu-item" style={dropItem}
-                onClick={() => { setOpen(false); navigate('/settings'); }}>
-                <span style={dropIcon}><GearIcon size={18} /></span>Settings
-              </button>
-              <div role="separator" style={{ height: 1, margin: '6px 0', background: 'rgba(255,255,255,0.08)' }} />
-            </>
-          )}
-          <button role="menuitem" type="button" className="luma-menu-item" style={dropItem} disabled={busy}
-            onClick={() => { setOpen(false); onSignOut(); }}>
-            <span style={dropIcon}><LogOutIcon size={18} /></span>Sign out
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function AccountPanel({ name, admin, busy, onSignOut, size = 40, prodTrigger }: Props) {
   const [open, setOpen] = useState(false);
@@ -169,17 +129,6 @@ const avatarStyle: React.CSSProperties = {
   background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer',
   fontFamily: FONT, boxSizing: 'border-box',
 };
-const dropdown: React.CSSProperties = {
-  position: 'absolute', right: 0, minWidth: 200, padding: 6, borderRadius: 14, zIndex: 100, boxSizing: 'border-box',
-  background: 'rgba(21,16,42,0.96)', border: '1px solid rgba(255,255,255,0.10)',
-  boxShadow: '0 12px 32px rgba(0,0,0,0.45)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)',
-};
-const dropItem: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 12, width: '100%', height: 44, padding: '0 12px', borderRadius: 10,
-  background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.9)', fontFamily: FONT, fontSize: 15,
-  fontWeight: 500, cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box',
-};
-const dropIcon: React.CSSProperties = { display: 'inline-flex', color: 'rgba(255,255,255,0.7)' };
 const panel: React.CSSProperties = {
   position: 'absolute', top: 0, right: 0, width: '82vw', maxWidth: 340, boxSizing: 'border-box',
   display: 'flex', flexDirection: 'column', fontFamily: FONT, color: '#fff',

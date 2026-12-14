@@ -1,4 +1,3 @@
-import { useKioskWidth } from '@/components/home/KioskHome';
 /** Settings > Plex (owner only): connect a Plex server after setup (or
  * switch to another one). Same Plex sign-in as Get Started: a pop-up when
  * possible, else this tab, which Plex returns to /settings/plex (now redirected to
@@ -32,7 +31,6 @@ type Phase = 'idle' | 'waiting' | 'servers' | 'connecting';
 
 /** bare: inside Settings > Connectors' Plex modal (premium pass; no separate Plex section). */
 export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
-  const wide = useKioskWidth();
   const [status, setStatus] = useState<Status | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [servers, setServers] = useState<Server[]>([]);
@@ -106,7 +104,7 @@ export function PlexSettings({ bare = false }: { bare?: boolean } = {}) {
   const cancel = () => { stop(); closePopup(); setPhase('idle'); setError(''); };
 
   return (
-    <section data-testid="plex-settings" style={{ padding: wide || bare ? 0 : '0 20px' }}>
+    <section data-testid="plex-settings" style={{ padding: bare ? 0 : '0 20px' }}>
       <h2 style={bare ? { ...sectionTitle, marginTop: 0 } : sectionTitle}>Server</h2>
       {error && <p role="alert" style={{ color: '#ff8a8a', fontSize: 14, margin: '0 0 12px' }}>{error}</p>}
       {status === null ? (

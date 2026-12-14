@@ -57,8 +57,8 @@ function Collapse({ children, testId }: { children: React.ReactNode; testId: str
   );
 }
 
-export function ImportSection({ wide, running, error, lastImport, onStart, onFinish }: {
-  wide: boolean; running: boolean; error: string | null; lastImport: number | null;
+export function ImportSection({ running, error, lastImport, onStart, onFinish }: {
+  running: boolean; error: string | null; lastImport: number | null;
   onStart: () => void; onFinish: (p: ImportProgress) => void;
 }) {
   return (
@@ -68,7 +68,7 @@ export function ImportSection({ wide, running, error, lastImport, onStart, onFin
           : (
             <div data-testid="tv-import-idle" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <button type="button" className="lp-focus" data-testid="tv-import-start" onClick={onStart}
-                style={{ ...primaryBtn, height: wide ? 40 : 44 }}>Import</button>
+                style={{ ...primaryBtn, height: 44 }}>Import</button>
               {lastImport ? (
                 <span data-testid="tv-last-import" style={{ fontSize: 13, color: W50, fontFamily: FONT }}>
                   {lastImportText(lastImport)}
@@ -171,8 +171,8 @@ export function initialReview(rows: Unmatched[], prev?: ReviewState): ReviewStat
   return { checked, picks, tiers };
 }
 
-export function ReviewSection({ wide, rows, state, setState, busy, fading, onImportAll }: {
-  wide: boolean; rows: Unmatched[]; state: ReviewState; setState: (f: (s: ReviewState) => ReviewState) => void;
+export function ReviewSection({ rows, state, setState, busy, fading, onImportAll }: {
+  rows: Unmatched[]; state: ReviewState; setState: (f: (s: ReviewState) => ReviewState) => void;
   busy: boolean; fading: Set<number>; onImportAll: () => void;
 }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -190,7 +190,7 @@ export function ReviewSection({ wide, rows, state, setState, busy, fading, onImp
       </h3>
       <div style={{ borderRadius: 16, background: T.glass, border: `1px solid ${T.glass8}` }}>
         {sorted.map((u, i) => (
-          <ReviewRow key={u.id} u={u} wide={wide} first={i === 0} checked={!!state.checked[u.id]} pick={state.picks[u.id] || null}
+          <ReviewRow key={u.id} u={u} first={i === 0} checked={!!state.checked[u.id]} pick={state.picks[u.id] || null}
             fading={fading.has(u.id)} disabled={busy} open={open === u.id}
             onOpen={() => setOpen(open === u.id ? null : u.id)} onClose={() => setOpen(null)}
             onCheck={on => setState(s => ({ ...s, checked: { ...s.checked, [u.id]: on } }))}
@@ -201,7 +201,7 @@ export function ReviewSection({ wide, rows, state, setState, busy, fading, onImp
         <button type="button" className="lp-focus" data-testid="tv-import-all" disabled={off} aria-busy={busy}
           onClick={onImportAll}
           style={{
-            ...primaryBtn, height: wide ? 40 : 48, minWidth: wide ? 160 : undefined, width: wide ? undefined : '100%',
+            ...primaryBtn, height: 48, width: '100%',
             opacity: nChecked === 0 ? 0.4 : 1, cursor: off ? 'default' : 'pointer',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           }}>
@@ -213,40 +213,26 @@ export function ReviewSection({ wide, rows, state, setState, busy, fading, onImp
   );
 }
 
-function ReviewRow({ u, wide, first, checked, pick, fading, disabled, open, onOpen, onClose, onCheck, onPick }: {
-  u: Unmatched; wide: boolean; first: boolean; checked: boolean; pick: Candidate | null; fading: boolean; disabled: boolean;
+function ReviewRow({ u, first, checked, pick, fading, disabled, open, onOpen, onClose, onCheck, onPick }: {
+  u: Unmatched; first: boolean; checked: boolean; pick: Candidate | null; fading: boolean; disabled: boolean;
   open: boolean; onOpen: () => void; onClose: () => void; onCheck: (on: boolean) => void; onPick: (c: Candidate) => void;
 }) {
   const dup = reviewTier(u) === 'duplicate';
   const anchor = useRef<HTMLButtonElement>(null);
   const box = (
-    <Checkbox on={checked} label={u.folder} disabled={disabled || !pick} onChange={onCheck} big={!wide} />
+    <Checkbox on={checked} label={u.folder} disabled={disabled || !pick} onChange={onCheck} big={true} />
   );
   const trigger = (
-    <PickerTrigger ref={anchor} pick={pick} wide={wide} open={open} disabled={disabled} onClick={onOpen} />
+    <PickerTrigger ref={anchor} pick={pick} open={open} disabled={disabled} onClick={onOpen} />
   );
   const rowStyle: React.CSSProperties = {
     position: 'relative', ...(first ? null : { borderTop: '1px solid rgba(255,255,255,0.06)' }),
     opacity: fading ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`,
   };
   const picker = open && (
-    <ShowPicker wide={wide} anchor={anchor} initial={u.guess_title || u.folder} year={u.guess_year}
+    <ShowPicker anchor={anchor} initial={u.guess_title || u.folder} year={u.guess_year}
       suggestions={u.candidates} current={pick?.tmdb_id ?? null} onPick={onPick} onClose={onClose} />
   );
-  if (wide) {
-    return (
-      <div data-testid="tv-review-row" data-tier={reviewTier(u)} style={{ ...rowStyle, display: 'flex', alignItems: 'center', gap: 16, minHeight: 64, padding: '12px 16px', boxSizing: 'border-box' }}>
-        {box}
-        <span data-testid="tv-review-folder" title={u.folder} style={{
-          width: 280, flex: 'none', fontSize: 14, fontWeight: 500, color: W95, fontFamily: FONT,
-          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-        }}>{u.folder}</span>
-        <span style={{ flex: 1, minWidth: 0, maxWidth: 520 }}>{trigger}</span>
-        {dup && <span data-testid="tv-duplicate" style={{ fontSize: 12, color: AMBER, fontFamily: FONT, flex: 'none', marginLeft: 'auto' }}>Duplicate</span>}
-        {picker}
-      </div>
-    );
-  }
   return (
     <div data-testid="tv-review-row" data-tier={reviewTier(u)} style={{ ...rowStyle, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
@@ -298,13 +284,13 @@ export function Poster({ path, w, h, tmdbLogo }: { path?: string | null; w: numb
   );
 }
 
-const PickerTrigger = ({ ref, pick, wide, open, disabled, onClick }: {
-  ref: React.Ref<HTMLButtonElement>; pick: Candidate | null; wide: boolean; open: boolean; disabled: boolean; onClick: () => void;
+const PickerTrigger = ({ ref, pick, open, disabled, onClick }: {
+  ref: React.Ref<HTMLButtonElement>; pick: Candidate | null; open: boolean; disabled: boolean; onClick: () => void;
 }) => (
   <button ref={ref} type="button" className="tvi-trigger lp-focus" data-testid="tv-picker-trigger" aria-haspopup="dialog" aria-expanded={open}
     disabled={disabled} onClick={onClick}
     style={{
-      display: 'flex', alignItems: 'center', gap: 10, width: '100%', height: wide ? 40 : 44, padding: '0 10px 0 8px',
+      display: 'flex', alignItems: 'center', gap: 10, width: '100%', height: 44, padding: '0 10px 0 8px',
       borderRadius: 10, background: T.glass, border: `1px solid ${T.glass12}`, color: W95, fontFamily: FONT,
       cursor: disabled ? 'default' : 'pointer', boxSizing: 'border-box', textAlign: 'left', overflow: 'hidden',
     }}>
@@ -319,11 +305,11 @@ const PickerTrigger = ({ ref, pick, wide, open, disabled, onClick }: {
 
 // ---------------------------------------------------------------- picker
 
-/** Desktop: a 480px popover under its trigger. Phone: a bottom sheet (≤70% tall).
+/** A bottom sheet (≤70% tall).
  * Up to 5 shows; a search (name or tmdb:/tvdb:/imdb:) replaces them. Esc or a
  * tap outside closes it. */
-export function ShowPicker({ wide, anchor, initial, year, suggestions, current, onPick, onClose }: {
-  wide: boolean; anchor: React.RefObject<HTMLElement | null>; initial: string; year: number | null;
+export function ShowPicker({ anchor, initial, year, suggestions, current, onPick, onClose }: {
+  anchor: React.RefObject<HTMLElement | null>; initial: string; year: number | null;
   suggestions: Candidate[]; current: number | null; onPick: (c: Candidate) => void; onClose: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -364,13 +350,6 @@ export function ShowPicker({ wide, anchor, initial, year, suggestions, current, 
     return () => window.clearTimeout(t);
   }, [q, search]);
 
-  const [up, setUp] = useState(false);     // desktop: opens upward when there's no room below
-  useLayoutEffect(() => {
-    if (!wide || !panel.current) return;
-    const b = panel.current.getBoundingClientRect();
-    const a = anchor.current?.getBoundingClientRect();
-    if (b.bottom > window.innerHeight && a && a.top - b.height - 8 > 0) setUp(true);
-  }, [wide, anchor, results]);
   const list = results.slice(0, PICKER_MAX);
   const body = (
     <>
@@ -410,8 +389,7 @@ export function ShowPicker({ wide, anchor, initial, year, suggestions, current, 
       </div>
     </>
   );
-  if (!wide) {
-    return createPortal(
+  return createPortal(
       <div className="luma-fullscreen luma-bleed" data-testid="tv-picker-sheet-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.45)' }}>
         <div className="luma-bleed-panel" ref={panel} role="dialog" aria-label="Choose show" data-testid="tv-picker"
           style={{
@@ -425,28 +403,7 @@ export function ShowPicker({ wide, anchor, initial, year, suggestions, current, 
       </div>,
       document.body,
     );
-  }
-  return (
-    <div ref={panel} role="dialog" aria-label="Choose show" data-testid="tv-picker"
-      style={{
-        position: 'absolute', zIndex: 50, left: popoverLeft(anchor.current),
-        ...(up ? { bottom: '100%', marginBottom: -6 } : { top: '100%', marginTop: -6 }),
-        width: POPOVER_W, maxWidth: 'calc(100vw - 32px)', display: 'flex', flexDirection: 'column', gap: 8, padding: 12, boxSizing: 'border-box',
-        borderRadius: 14, background: NAVY_GLASS_POPOVER, border: NAVY_GLASS_BORDER, boxShadow: '0 16px 48px rgba(0,0,0,0.5)',
-        backdropFilter: 'blur(24px) saturate(160%)', WebkitBackdropFilter: 'blur(24px) saturate(160%)',
-      }}>
-      {body}
-    </div>
-  );
 }
-
-/** Under its trigger, kept inside the row (a trigger on the right opens leftward). */
-export function popoverLeft(a: HTMLElement | null): number {
-  if (!a) return 0;
-  const room = (a.offsetParent as HTMLElement | null)?.clientWidth ?? 0;
-  return Math.max(0, room ? Math.min(a.offsetLeft, room - POPOVER_W) : a.offsetLeft);
-}
-export const POPOVER_W = 480;
 
 // ---------------------------------------------------------------- styles
 

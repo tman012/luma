@@ -3,11 +3,9 @@ import { useSurfacePresence } from '@/components/motion/useSurfacePresence';
 import { useDetailMounted } from '@/loading/sheetOpenGate';
 import { useTvDetail } from '@/hooks/useTvDetail';
 import { useEpisodeData } from '@/hooks/useEpisodeData';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { lumaTvStatus, type TvStatus } from '@/services/tvApi';
 import { fetchPlexSeasons, type PlexSeason } from '@/services/playbackApi';
 import type { TvDetailModalProps, SourcesTarget } from './types';
-import { ExpandedLayout } from './ExpandedLayout';
 import { CompactLayout } from './CompactLayout';
 
 export function TvDetailModal({
@@ -115,10 +113,9 @@ export function TvDetailModal({
 
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
   // mounted sheet, and Escape / Back only while this sheet is the top one.
-  const { mode } = useLayoutMode();
   const nestedOpen = !!showSources || showAddShow || showFullPlot || showPlayback;
   const { phase, requestClose: handleClose } = useSurfacePresence({
-    kind: mode === 'compact' ? 'sheet' : 'modal', onExited: onClose, active, escapeBlocked: nestedOpen,
+    kind: 'sheet', onExited: onClose, active, escapeBlocked: nestedOpen,
     onClosing: () => { setShowSources(null); setShowAddShow(false); setShowFullPlot(false); onLeave?.(); },
   });
 
@@ -223,7 +220,5 @@ export function TvDetailModal({
 
   if (phase === 'gone') return null;
 
-  return mode === 'compact'
-    ? <CompactLayout {...extendedProps} />
-    : <ExpandedLayout {...extendedProps} />;
+  return <CompactLayout {...extendedProps} />;
 }

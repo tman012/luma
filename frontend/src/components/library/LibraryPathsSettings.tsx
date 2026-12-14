@@ -2,7 +2,7 @@
  * movie downloads are copied. Paths, ordered rules (first match wins, drag or
  * arrow keys to reorder, switch on/off, instant save), the fallback, Copy or
  * Hardlink, and an optional qBittorrent-to-Luma path map. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { T } from '@/theme/tokens';
 import { FONT } from '@/components/start/StartUI';
 import { NoticeToast } from '@/components/start/SetupToast';
@@ -20,7 +20,7 @@ const ROW_H = 64;
 export const WideCtx = createContext(true);
 type Editing = { kind: 'path'; id: string | null } | { kind: 'rule'; index: number | null } | { kind: 'map' } | null;
 
-export function LibraryPathsSettings({ wide }: { wide: boolean }) {
+export function LibraryPathsSettings() {
   const [view, setView] = useState<LibraryView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [toast, setToast] = useState('');
@@ -56,7 +56,7 @@ export function LibraryPathsSettings({ wide }: { wide: boolean }) {
 
   if (!view) {
     return loadFailed
-      ? <div role="alert" style={{ ...pad(wide), ...muted }}>{"Couldn't load library paths"}</div>
+      ? <div role="alert" style={{ ...pad, ...muted }}>{"Couldn't load library paths"}</div>
       : null;
   }
   const done = (r: Result, msg = 'Saved') => {
@@ -68,8 +68,7 @@ export function LibraryPathsSettings({ wide }: { wide: boolean }) {
   const movies = moviePaths(view.paths);
 
   return (
-    <WideCtx.Provider value={wide}>
-    <section data-testid="library-paths-section" style={{ ...pad(wide), display: 'flex', flexDirection: 'column', gap: 28, fontFamily: FONT }}>
+    <section data-testid="library-paths-section" style={{ ...pad, display: 'flex', flexDirection: 'column', gap: 28, fontFamily: FONT }}>
       <style>{libraryPathsCss}</style>
       <style>{trackersCss}</style>
       {toast && <NoticeToast key={toast + seq.current} text={toast} onDone={() => setToast('')} />}
@@ -150,7 +149,6 @@ export function LibraryPathsSettings({ wide }: { wide: boolean }) {
         </div>
       </div>
     </section>
-    </WideCtx.Provider>
   );
 }
 
@@ -263,14 +261,13 @@ const STATUS: Record<LibPath['status'], { color: string; text: string }> = {
 
 export function PathRow({ path, first, onOpen }: { path: LibPath; first: boolean; onOpen: () => void }) {
   const s = STATUS[path.status] || STATUS.missing;
-  const wide = useContext(WideCtx);
   return (
     <button type="button" className="lp-row" data-testid="lp-path" data-status={path.status} onClick={onOpen}
       aria-label={`Edit ${path.name}`} style={{ ...rowBtn, ...(first ? null : topBorder) }}>
       <span aria-hidden="true" data-testid="lp-status-dot" style={{ width: 8, height: 8, borderRadius: 4, background: s.color, flex: 'none' }} />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-        <span style={titleText(wide)}>{path.name}</span>
-        <span style={subText(wide)} title={path.path}>{path.path}</span>
+        <span style={titleText}>{path.name}</span>
+        <span style={subText} title={path.path}>{path.path}</span>
       </span>
       {s.text && (
         <span data-testid="lp-status" style={{ fontSize: 13, fontWeight: 500, color: s.color, flex: 'none', textAlign: 'right' }}>{s.text}</span>
@@ -326,7 +323,6 @@ function RulesList({ view, paths, byId, editing, setEditing, commit, onSaveRule,
   onSaveRule: (index: number | null, rule: Rule) => Promise<Result>; onDeleteRule: (index: number) => Promise<Result>;
 }) {
   const rules = view.rules;
-  const wide = useContext(WideCtx);
   const [drag, setDrag] = useState<{ key: string; from: number; startY: number; dy: number } | null>(null);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -394,8 +390,8 @@ function RulesList({ view, paths, byId, editing, setEditing, commit, onSaveRule,
               <button type="button" className="lp-row" aria-label={`Edit rule ${i + 1}`} onClick={() => setEditing({ kind: 'rule', index: i })}
                 style={{ ...rowBtnBare, opacity: r.enabled ? 1 : 0.5 }}>
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-                  <span style={titleText(wide)} data-testid="lp-rule-summary">{ruleSummary(r)}</span>
-                  <span style={subText(wide)} data-testid="lp-rule-dest">{dest}</span>
+                  <span style={titleText} data-testid="lp-rule-summary">{ruleSummary(r)}</span>
+                  <span style={subText} data-testid="lp-rule-dest">{dest}</span>
                 </span>
               </button>
               <Switch on={r.enabled} label={`Rule ${i + 1}`}
@@ -473,13 +469,12 @@ function RuleForm({ index, rule, paths, first, onSave, onCancel, onDelete }: {
 function Chips({ label, options, value, onToggle }: {
   label: string; options: { id: string; label: string }[]; value: string[]; onToggle: (id: string) => void;
 }) {
-  const wide = useContext(WideCtx);
   return (
     <div role="group" aria-label={label}>
       <span style={labelStyle}>{label}</span>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {options.map(o => (
-          <CategoryChip key={o.id} on={value.includes(o.id)} label={o.label} wide={wide}
+          <CategoryChip key={o.id} on={value.includes(o.id)} label={o.label}
             testId={`lp-chip-${o.id}`} onToggle={() => onToggle(o.id)} />
         ))}
       </div>
@@ -532,12 +527,11 @@ function Picker({ label, options, value, error, onChoose }: {
 }) {
   const [open, setOpen] = useState(false);
   const current = options.find(o => o.id === value);
-  const wide = useContext(WideCtx);
   return (
     <>
       <div style={{ ...card, ...(error ? invalid : null) }}>
         <button type="button" className="lp-row" style={rowBtn} aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="lp-fallback-toggle">
-          <span style={{ ...titleText(wide), flex: 1 }}>{label}</span>
+          <span style={{ ...titleText, flex: 1 }}>{label}</span>
           <span style={{ color: T.text2, fontSize: 15 }} data-testid="lp-fallback-value">{current?.label || ''}</span>
           <span style={{ display: 'inline-flex', color: T.text3, transition: 'transform 150ms', transform: open ? 'rotate(90deg)' : 'none' }}>
             <ChevronIcon />
@@ -551,7 +545,7 @@ function Picker({ label, options, value, error, onChoose }: {
                 <button key={o.id} type="button" role="radio" aria-checked={on} className="lp-row"
                   onClick={() => { setOpen(false); if (!on) onChoose(o.id); }}
                   style={{ ...rowBtn, ...topBorder, paddingLeft: 28 }}>
-                  <span style={{ ...titleText(wide), flex: 1 }}>{o.label}</span>
+                  <span style={{ ...titleText, flex: 1 }}>{o.label}</span>
                   <span style={{ display: 'inline-flex', color: T.accent, width: 20 }}>{on && <CheckIcon />}</span>
                 </button>
               );
@@ -672,7 +666,7 @@ export const libraryPathsCss = `
 `;
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-export const pad = (wide: boolean): React.CSSProperties => ({ padding: wide ? 0 : '8px 20px 0' });
+export const pad: React.CSSProperties = { padding: '8px 20px 0' };
 export const muted: React.CSSProperties = { color: T.text3, fontSize: 17, fontFamily: FONT };
 export const sectionLabel: React.CSSProperties = {
   margin: '0 4px 8px', fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.5)', fontFamily: FONT,
@@ -686,24 +680,24 @@ export const rowBtn: React.CSSProperties = {
   background: 'none', cursor: 'pointer', fontFamily: FONT, boxSizing: 'border-box', color: T.text, textAlign: 'left',
 };
 const rowBtnBare: React.CSSProperties = { ...rowBtn, flex: 1, minWidth: 0, width: 'auto', padding: '10px 4px', borderTop: 'none' };
-export const titleText = (wide: boolean): React.CSSProperties => ({
-  ...primaryText, fontSize: wide ? 15 : 16, fontWeight: 500,
-});
-export const subText = (wide: boolean): React.CSSProperties => ({
-  ...secondaryText, fontSize: wide ? 13 : 14, color: wide ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.55)',
-});
+const primaryText: React.CSSProperties = {
+  fontSize: 16, fontWeight: 500, color: 'rgba(255,255,255,0.95)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+};
+const secondaryText: React.CSSProperties = {
+  fontSize: 14, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+};
+export const titleText: React.CSSProperties = {
+  ...primaryText, fontSize: 16, fontWeight: 500,
+};
+export const subText: React.CSSProperties = {
+  ...secondaryText, fontSize: 14, color: 'rgba(255,255,255,0.55)',
+};
 const selectBox: React.CSSProperties = {
   borderRadius: 12, background: 'rgba(255,255,255,0.06)', border: `1px solid ${T.glass12}`, overflow: 'hidden',
 };
 const selectRow: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 12, width: '100%', height: 44, padding: '0 14px', border: 'none',
   background: 'none', cursor: 'pointer', fontFamily: FONT, fontSize: 16, color: T.white, boxSizing: 'border-box',
-};
-const primaryText: React.CSSProperties = {
-  fontSize: 16, fontWeight: 500, color: 'rgba(255,255,255,0.95)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-};
-const secondaryText: React.CSSProperties = {
-  fontSize: 14, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
 };
 const ruleRow: React.CSSProperties = {
   position: 'relative', display: 'flex', alignItems: 'center', height: ROW_H, padding: '0 12px 0 4px',

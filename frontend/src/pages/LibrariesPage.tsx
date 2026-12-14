@@ -1,27 +1,20 @@
 /** Settings (/settings/<section>), docs/design/settings-page-spec.md and
  * docs/design/mobile-settings-spec.md (row behavior).
- * Desktop (>=1024px): a full page with no top bar (the logo back to Home and the
- * avatar sit over the background): a left section list and the section on the right. Home screen
- * shows only Kiosk > Backdrop library, Hero source and count (owner/admin).
- * Phone: a full-screen sheet (X close, section list); a section pushes in
+ * A full-screen sheet (X close, section list); a section pushes in
  * with a back chevron. Home screen shows only Libraries (drag to reorder,
  * switch on/off, instant save). */
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
-import { FONT, GlowLayer, LOGO_SRC, NAVY_BG, glowPage } from '@/components/start/StartUI';
-import { assetUrl } from '@/urlHelpers';
+import { FONT, NAVY_BG, glowPage } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import {
-  fetchKioskLibrary, fetchLibraries, move, saveKioskLibrary, saveLibraries,
-  type KioskLibraries, type Library,
+  fetchLibraries, move, saveLibraries,
+  type Library,
 } from '@/components/home/homeApi';
 import { homePage } from '@/pages/MinimalHomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
-import { useKioskWidth } from '@/components/home/KioskHome';
-import { CheckIcon, ChevronIcon, ChevronLeftIcon, GripIcon, XIcon } from '@/components/nav/AppNav';
-import { UserMenu } from '@/components/nav/UserMenu';
-import { HomeLogo } from '@/components/home/HomeLogo';
+import { ChevronIcon, ChevronLeftIcon, GripIcon, XIcon } from '@/components/nav/AppNav';
 import { NoticeToast } from '@/components/start/SetupToast';
 import { usePlexOwner } from '@/components/home/PlexSettings';
 import { ConnectorsSettings, type ConnectorId } from '@/components/home/ConnectorsSettings';
@@ -40,7 +33,6 @@ import { DownloadsGuardSettings } from '@/components/automation/DownloadsGuardSe
 import { TrendingTvSettings } from '@/components/automation/TrendingTvSettings';
 import { Remux4kSettings } from '@/components/automation/Remux4kSettings';
 import { RoomsSettings } from '@/components/rooms/RoomsSettings';
-import { HeroSettingsRows } from '@/components/home/HeroSettings';
 import { SAVE_FAILED } from '@/utils/messages';
 
 export const SETTINGS_SECTIONS = [
@@ -70,13 +62,11 @@ export function connectorFromHash(hash: string): ConnectorId | undefined {
 }
 
 export function SettingsPage() {
-  const { authenticated, loading, user, implicit, logout } = useAuth();
+  const { authenticated, loading, user, implicit } = useAuth();
   const { section, '*': sub } = useParams();
-  const wide = useKioskWidth();
   const navigate = useNavigate();
   const { hash } = useLocation();
   const [query] = useSearchParams();
-  const [busy, setBusy] = useState(false);
   const owner = usePlexOwner(!!user?.is_admin);
   // Trackers: the API serves only the owner signed in with a session (never the implicit LAN owner).
   const trackersOk = useTrackersAccess(!!user?.is_admin && !implicit && authenticated);
@@ -100,85 +90,28 @@ export function SettingsPage() {
   const ownerOnly = (slug: string) => slug === 'connectors' || slug === 'notifications' || slug === 'library-paths' || slug === 'tv' || slug === 'movies' || slug === 'rooms' || slug === 'automation';
   if (known && ownerOnly(known.slug) && owner === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
-  const admin = !!user?.is_admin;
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
       ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
       : slug === 'notifications'
         ? (owner ? <NotificationsSettings /> : null)
       : slug === 'trackers'
-        ? (trackersOk ? <TrackersSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
+        ? (trackersOk ? <TrackersSettings onExit={() => navigate('/settings')} /> : null)
         : slug === 'library-paths'
-          ? (owner ? <LibraryPathsSettings wide={wide} /> : null)
+          ? (owner ? <LibraryPathsSettings /> : null)
           : slug === 'movies'
-            ? (owner ? <MoviesSettings wide={wide} /> : null)
+            ? (owner ? <MoviesSettings /> : null)
           : slug === 'automation'
-            ? (owner ? <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}><GenreRouletteSettings wide={wide} /><AnticipatedSettings wide={wide} /><TrendingTvSettings wide={wide} /><WhatsMissingSettings wide={wide} /><WymListSettings wide={wide} /><DownloadsGuardSettings wide={wide} /><section aria-labelledby="auto-4k-group" data-testid="auto-4k-group" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}><h2 id="auto-4k-group" style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' }}>4K &amp; upgrades</h2><Remux4kSettings wide={wide} /></section></div> : null)
+            ? (owner ? <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}><GenreRouletteSettings /><AnticipatedSettings /><TrendingTvSettings /><WhatsMissingSettings /><WymListSettings /><DownloadsGuardSettings /><section aria-labelledby="auto-4k-group" data-testid="auto-4k-group" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}><h2 id="auto-4k-group" style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' }}>4K &amp; upgrades</h2><Remux4kSettings /></section></div> : null)
           : slug === 'rooms'
-            ? (owner ? <RoomsSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
+            ? (owner ? <RoomsSettings onExit={() => navigate('/settings')} /> : null)
           : slug === 'tv'
-            ? (owner ? <TvLibrarySettings wide={wide} mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" wide={wide} />} /> : null)
-            : <HomeScreenSection admin={admin} wide={wide} />;
-  // Trackers draws its own title row (desktop) and header (phone: Plus, pushed pages); TV its title row (desktop).
-  const ownChrome = known?.slug === 'trackers' || known?.slug === 'rooms' || (wide && tvViews);
+            ? (owner ? <TvLibrarySettings mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" />} /> : null)
+            : <LibrariesEditor />;
+  // Trackers and Rooms draw their own header (Plus, pushed pages).
+  const ownChrome = known?.slug === 'trackers' || known?.slug === 'rooms';
 
-  if (wide) {
-    if (!known) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
-    const signOut = async () => { setBusy(true); await logout(); navigate('/login', { replace: true }); };
-    // v325 (Taylor): TV Calendar is its own full-width view, no Settings nav; the up arrow (top-left, in the
-    // logo's place) closes it to Home. Another TV tab (?view=...) or a show page is the normal Settings layout.
-    // v327 (Taylor 10:42): no TV view (Series, Calendar, Import) shows the Settings nav; v319: Home's logo (HomeLogo) closes each to Home.
-    const calendar = tvViews;
-    const tvView = query.get('view') || 'calendar';
-    const tvTitleText = tvView === 'calendar' && !query.get('show') ? 'TV Calendar' : null;
-    return (
-      <div style={settingsPage} data-step="settings" data-layout="desktop">
-        <GlowLayer />
-        <style>{css}</style>
-        <header style={deskHeader}>
-          {calendar ? (
-            // v319: Home's logo goes Home. The page title sits under the header. v358: no Settings route draws the top nav bar.
-            <Link to="/" aria-label="Home" data-testid="tv-home-link" style={{ display: 'inline-flex', borderRadius: 12 }} className="luma-focus">
-              <HomeLogo data-testid="tv-logo" />
-            </Link>
-          ) : (
-            <Link to="/" aria-label="Home" style={{ display: 'inline-flex', borderRadius: 12 }} className="luma-focus">
-              <img src={assetUrl(LOGO_SRC)} alt="Luma" data-testid="settings-logo" style={{ height: 64, width: 'auto' }} draggable={false} />
-            </Link>
-          )}
-          {!implicit
-            ? <UserMenu name={user?.name || ''} admin={admin} busy={busy} onSignOut={signOut} size={48} />
-            : <span style={{ width: 48 }} />}
-        </header>
-        {calendar && tvTitleText && <h1 data-testid="tv-page-title" style={tvTitle}>{tvTitleText}</h1>}
-        <div style={deskPage} data-view={calendar ? 'tv-calendar' : undefined}>
-          {!calendar && <nav aria-label="Settings" data-testid="settings-nav" style={{ width: NAV_W, flex: 'none' }}>
-            <h1 style={navHeading}>Settings</h1>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {sections.map(s => {
-                const on = s.slug === known.slug;
-                return (
-                  <li key={s.slug}>
-                    <Link to={sectionHref(s.slug)} className="luma-section-item" aria-current={on ? 'page' : undefined}
-                      style={{ ...navItem, ...(on ? navItemOn : null) }}>
-                      {on && <span style={bar} aria-hidden="true" />}
-                      {s.label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>}
-          <main data-testid="settings-main" style={{ flex: 1, minWidth: 0, maxWidth: tvViews || known.slug === 'rooms' ? undefined : known.slug === 'automation' ? 1120 : 720 }}>
-            {!ownChrome && <h2 style={deskTitle}>{known.label}</h2>}
-            {content(known.slug)}
-          </main>
-        </div>
-      </div>
-    );
-  }
-
-  // Phone: the Settings sheet; /settings lists the sections, a section pushes in.
+  // The Settings sheet; /settings lists the sections, a section pushes in.
   // v276 (Taylor): match Home's full-bleed bottom — in-flow minHeight 100dvh + document
   // scroll (useBodyScroll). Fixed overflow-y:auto sheets clip at the iOS home indicator
   // (see useBodyScroll.ts); v266 luma-fullscreen height mocks passed, real phone did not.
@@ -225,64 +158,6 @@ function SheetHeader({ title, onBack, onClose }: { title: string; onBack?: () =>
       </button>
       <h1 style={sheetTitle}>{title}</h1>
     </header>
-  );
-}
-
-/** Desktop (>=1024px): only the kiosk's Backdrop library (owner/admin).
- * Phone: only the Libraries list. */
-function HomeScreenSection({ admin, wide }: { admin: boolean; wide: boolean }) {
-  if (wide) return admin ? <KioskLibraryPicker /> : null;
-  return <LibrariesEditor />;
-}
-
-/** Desktop, owner/admin: Kiosk > Backdrop library (the web slideshow's movie library). */
-export function KioskLibraryPicker() {
-  const [data, setData] = useState<KioskLibraries | null>(null);
-  const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState(0);
-  const seq = useRef(0);
-  useEffect(() => { fetchKioskLibrary().then(setData).catch(() => setData(null)); }, []);
-  if (!data || data.libraries.length === 0) return null;
-  const current = data.libraries.find(l => l.id === data.id);
-  const choose = (id: string) => {
-    setOpen(false);
-    if (id === data.id) return;
-    const before = data;
-    setData({ ...data, id });
-    const n = ++seq.current;
-    saveKioskLibrary(id)
-      .then(d => { if (n === seq.current) setData(d); })
-      .catch(() => { if (n === seq.current) { setData(before); setToast(t => t + 1); } });
-  };
-  return (
-    <section data-testid="kiosk-library">
-      {toast > 0 && <NoticeToast key={toast} text={SAVE_FAILED} onDone={() => setToast(0)} />}
-      <h2 style={sectionTitle}>Kiosk</h2>
-      <div style={card}>
-        <button type="button" style={pickerRow} aria-expanded={open} onClick={() => setOpen(o => !o)}>
-          <span style={{ ...nameStyle, flex: 1 }}>Backdrop library</span>
-          <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15 }} data-testid="backdrop-value">{current?.title || ''}</span>
-          <span style={{ display: 'inline-flex', color: 'rgba(255,255,255,0.5)', transition: 'transform 150ms', transform: open ? 'rotate(90deg)' : 'none' }}>
-            <ChevronIcon />
-          </span>
-        </button>
-        {open && (
-          <div role="radiogroup" aria-label="Backdrop library">
-            {data.libraries.map(l => {
-              const on = l.id === data.id;
-              return (
-                <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => choose(l.id)}
-                  style={{ ...pickerRow, borderTop: '1px solid rgba(255,255,255,0.06)', paddingLeft: 28 }}>
-                  <span style={{ ...nameStyle, flex: 1 }}>{l.title}</span>
-                  <span style={{ display: 'inline-flex', color: LUMA_BLUE, width: 20 }}>{on && <CheckIcon />}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}><HeroSettingsRows /></div>
-      </div>
-    </section>
   );
 }
 
@@ -401,10 +276,8 @@ export function LibrariesEditor() {
 }
 
 const css = `
-.luma-section-item:hover{background:rgba(255,255,255,.06)}
-.luma-section-item[aria-current="page"]:hover{background:rgba(59,130,246,.14)}
 .luma-sheet-row:active{background:rgba(255,255,255,.06)}
-.luma-section-item:focus-visible,.luma-sheet-row:focus-visible,.luma-focus:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.luma-sheet-row:focus-visible,.luma-focus:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
 .luma-sheet{animation:luma-sheet-up 300ms cubic-bezier(.2,.8,.2,1)}
 .luma-push{animation:luma-push-in 260ms cubic-bezier(.2,.8,.2,1)}
 @keyframes luma-sheet-up{from{transform:translateY(100%)}to{transform:none}}
@@ -412,39 +285,6 @@ const css = `
 @keyframes luma-fade-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.luma-sheet,.luma-push{animation:luma-fade-in 200ms}}
 `;
-/** Desktop Settings (Designer): the 'Settings' heading and the nav column sit
- * directly under the Luma logo, on its left edge and HEADING_GAP below its
- * bottom; the content column follows at the same nav-to-content gap and takes
- * the freed width (TV uses all of it). */
-export const LOGO_LEFT = 44;
-export const HEADING_GAP = 16;
-export const NAV_W = 220;
-export const NAV_GAP = 40;
-const tvTitle: React.CSSProperties = {
-  margin: '16px 0 0', textAlign: 'center', fontFamily: FONT, fontSize: 24, fontWeight: 600,
-  color: 'rgba(255,255,255,0.95)', lineHeight: '32px',
-};
-const deskHeader: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `20px 60px 0 ${LOGO_LEFT}px`,
-  position: 'relative', zIndex: 40,
-};
-const deskPage: React.CSSProperties = {
-  display: 'flex', gap: NAV_GAP, padding: `${HEADING_GAP}px 60px 32px ${LOGO_LEFT}px`, boxSizing: 'border-box',
-};
-const navHeading: React.CSSProperties = {
-  margin: '0 0 20px', fontSize: 24, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
-};
-const navItem: React.CSSProperties = {
-  position: 'relative', display: 'flex', alignItems: 'center', height: 40, padding: '0 12px', borderRadius: 10,
-  fontSize: 15, fontWeight: 500, fontFamily: FONT, color: 'rgba(255,255,255,0.7)', textDecoration: 'none',
-};
-const navItemOn: React.CSSProperties = { background: 'rgba(59,130,246,0.14)', color: 'rgba(255,255,255,0.95)' };
-const bar: React.CSSProperties = {
-  position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, background: LUMA_BLUE,
-};
-const deskTitle: React.CSSProperties = {
-  margin: '0 0 8px', fontSize: 20, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)', lineHeight: '40px',
-};
 /** v276 (Taylor): copy Home's phone shell (MinimalHomePage `page`) — in-flow minHeight
  * 100dvh, flat kiosk-black, document scroll. Do not use position:fixed or overflowY:auto
  * on the page/sheet (iOS clips fixed overflow at the home indicator → dark band).
@@ -499,13 +339,6 @@ const libName: React.CSSProperties = {
   flex: 1, minWidth: 0, fontSize: 17, fontWeight: 400, fontFamily: FONT,
   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left',
 };
-const sectionTitle: React.CSSProperties = {
-  margin: '24px 4px 8px', fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.5)', fontFamily: FONT,
-};
-const card: React.CSSProperties = {
-  borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',
-  overflow: 'hidden',
-};
 const emptyRow: React.CSSProperties = { height: ROW_H, display: 'flex', alignItems: 'center', padding: '0 20px' };
 const muted: React.CSSProperties = { color: 'rgba(255,255,255,0.5)', fontSize: 17, fontFamily: FONT };
 const row: React.CSSProperties = {
@@ -517,10 +350,6 @@ const liftedRow: React.CSSProperties = {
 };
 const rowBody: React.CSSProperties = {
   flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'center', gap: 12,
-};
-const nameStyle: React.CSSProperties = {
-  flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
-  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left',
 };
 const handle: React.CSSProperties = {
   width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
@@ -537,10 +366,6 @@ const track: React.CSSProperties = {
 const knob: React.CSSProperties = {
   position: 'absolute', top: 2, left: 2, width: 27, height: 27, borderRadius: 14, background: '#fff',
   transition: 'transform .2s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
-};
-const pickerRow: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: 12, width: '100%', height: ROW_H, padding: '0 16px', border: 'none',
-  background: 'none', cursor: 'pointer', fontFamily: FONT, boxSizing: 'border-box',
 };
 
 /** Desktop settings: flat navy under one fixed glow layer (no seam on long

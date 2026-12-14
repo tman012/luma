@@ -13,17 +13,17 @@ import { NoticeToast } from '@/components/start/SetupToast';
 import { ChevronIcon, XIcon } from '@/components/nav/AppNav';
 import { trackersCss } from '@/components/trackers/trackersUi';
 import {
-  WideCtx, card, libraryPathsCss, muted, pad, primary, rowBtn, sectionLabel, segBtn, segOn, segment, subText, titleText, topBorder,
+  card, libraryPathsCss, muted, pad, primary, rowBtn, sectionLabel, segBtn, segOn, segment, subText, titleText, topBorder,
 } from './LibraryPathsSettings';
 import { ImportSection, ReviewSection, ShowPicker, FADE_MS, importCss, initialReview, type ReviewState } from './TvImport';
-import { TodayButton, TvCalendar, WeekCenter, tvCalendarCss } from './TvCalendar';
+import { TvCalendar, tvCalendarCss } from './TvCalendar';
 import { TvSeries } from './TvSeries';
 import { QualityProfiles } from './TvEdit';
 import { SEARCH_LIST_ID, SEARCH_MIN, TV_POPOVER_SURFACE, TvOwnedSearch, searchRowId, tvSearchCss, type SearchKeys } from './TvSearch';
 import { TvSeriesDetail } from './TvSeriesDetail';
 import { NamingSettings } from './TvNaming';
 import { AddSeriesButton } from './TvAddSeries';
-import { OpenShowContext, clearCalendarScroll, pageScroll, readCalendarScroll, saveCalendarScroll, usePhone } from './TvCalendar';
+import { OpenShowContext, clearCalendarScroll, pageScroll, readCalendarScroll, saveCalendarScroll } from './TvCalendar';
 import { TvEpisodePage } from './TvEpisodePage';
 import { LibrarySelector } from './LibrarySelector';
 import type { SelectableLibrary } from './librarySelectionApi';
@@ -48,7 +48,7 @@ export type TvView = typeof TV_VIEWS[number]['id'];
 export const tvView = (v: string | null): TvView => (TV_VIEWS.find(x => x.id === v)?.id ?? 'calendar');
 
 /** mode 'views': Series | Calendar | Import (Home > Calendar). mode 'settings': Settings > TV, Library options then Options. */
-export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boolean; options?: ReactNode; mode?: 'views' | 'settings' }) {
+export function TvLibrarySettings({ options, mode = 'views' }: { options?: ReactNode; mode?: 'views' | 'settings' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const settingsMode = mode === 'settings';
@@ -63,7 +63,6 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
   const [importingAll, setImportingAll] = useState(false);
   const [fading, setFading] = useState<Set<number>>(new Set());
   const [q, setQ] = useState('');
-  const [heroEl, setHeroEl] = useState<HTMLDivElement | null>(null);
   const [reload, setReload] = useState(0);                          // the Calendar reloads after an import or an Add
   const seq = useRef(0);
   const [params, setParams] = useSearchParams();
@@ -101,17 +100,16 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
     void refreshLib().then(() => setImporting(false));
   }, [refreshLib]);
 
-  const phone = usePhone();   // v201: before the early return (hooks order)
   useLayoutEffect(() => {
-    if (mode !== 'views' || !phone || view !== 'calendar') return;
+    if (mode !== 'views' || view !== 'calendar') return;
     const y = readCalendarScroll();
     if (y == null) return;
     window.scrollTo(0, y);
     const id = window.setTimeout(() => clearCalendarScroll(), 0);
     return () => window.clearTimeout(id);
-  }, [mode, phone, view]);
+  }, [mode, view]);
   if (!settingsView) {
-    return loadFailed ? <div role="alert" style={{ ...pad(wide), ...muted }}>{"Couldn't load TV settings"}</div> : null;
+    return loadFailed ? <div role="alert" style={{ ...pad, ...muted }}>{"Couldn't load TV settings"}</div> : null;
   }
   const say = (msg: string) => { seq.current += 1; setToast(msg); };
   const go = (patch: Record<string, string | null>, push = true) => {
@@ -147,11 +145,8 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
   const reviewRows = lib?.unmatched || [];
   const noLibraries = settingsView.paths.length === 0;
   const searching = q.trim().length >= SEARCH_MIN;
-  const calendarTop = wide && view === 'calendar' && !noLibraries;    // the week controls sit in the top row
-  // v326 (Taylor): the desktop calendar has no search; its This week strip takes the search's place in the top row.
-  const deskCalendar = wide && view === 'calendar';
   const control = (
-    phone ? <PhoneSegmented value={view} onPick={pickView} /> : <Segmented value={view} wide={wide} onPick={pickView} />
+    <PhoneSegmented value={view} onPick={pickView} />
   );
   const noLibs = (
     <div data-testid="tv-no-libraries" style={{ minHeight: 240, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
@@ -192,7 +187,7 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
   const search = (
     // v182 (Taylor): on every TV view the toolbar finds only your own shows (tv.db, already loaded): no network
     // search and no Add; a result opens the detail page. Adding is the Series page's own Add series flow.
-    <SearchBox wide={wide} value={q} onChange={setQ} placeholder="Search your shows"
+    <SearchBox value={q} onChange={setQ} placeholder="Search your shows"
       results={noLibraries ? noLibs : (keys, active) => (
         <TvOwnedSearch q={q} shows={lib ? lib.shows : null} onOpen={openShow} keys={keys} active={active} />
       )} />
@@ -228,8 +223,7 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
   );
   if (settingsMode) {
     return (
-      <WideCtx.Provider value={wide}>
-      <section data-testid="tv-settings" style={{ ...pad(wide), display: 'flex', flexDirection: 'column', gap: SECTION_GAP, fontFamily: FONT }}>
+      <section data-testid="tv-settings" style={{ ...pad, display: 'flex', flexDirection: 'column', gap: SECTION_GAP, fontFamily: FONT }}>
         <style>{libraryPathsCss}</style>
         <style>{trackersCss}</style>
         {toast && <NoticeToast key={toast + seq.current} text={toast} onDone={() => setToast('')} />}
@@ -238,26 +232,25 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
         </div>
         <div data-testid="tv-options">{optionsBody}</div>
       </section>
-      </WideCtx.Provider>
     );
   }
 
   let body: ReactNode;
   if (view === 'calendar') {
     body = noLibraries ? noLibs : (
-      <OpenShowContext.Provider value={phone ? openPhoneSeries : openDetail}>
-        <TvCalendar today={today} week={week} reload={reload} toolbar={!calendarTop} onWeek={onWeek} heroIn={calendarTop ? heroEl : null}
-          pickedDay={phone ? phoneDay : undefined} onDay={phone ? onPhoneDay : undefined} />
+      <OpenShowContext.Provider value={openPhoneSeries}>
+        <TvCalendar today={today} week={week} reload={reload} onWeek={onWeek}
+          pickedDay={phoneDay} onDay={onPhoneDay} />
       </OpenShowContext.Provider>
     );
   } else if (view === 'series') {
     const epId = Number(params.get('episode')) || 0;
-    body = noLibraries ? noLibs : showId && epId && phone ? (
+    body = noLibraries ? noLibs : showId && epId ? (
       // v201 (Taylor's pick E2): on a phone an episode opens its own page
       <TvEpisodePage key={`${showId}/${epId}`} seriesId={showId} episodeId={epId} onChanged={changed}
         onBack={() => { if (window.history.length > 1) window.history.back(); else go({ episode: null }); }} />
     ) : showId ? (
-      <TvSeriesDetail key={showId} seriesId={showId} episodeId={Number(params.get('episode')) || null} wide={wide}
+      <TvSeriesDetail key={showId} seriesId={showId} episodeId={Number(params.get('episode')) || null}
         onBack={() => { if (fromCalendar) { navigate(-1); return; } go({ show: null, episode: null }); }} onChanged={changed} say={say} />
     ) : <TvSeries shows={lib ? lib.shows : null} onChanged={changed} onOpen={s => openDetail(s.id)}
       add={<AddSeriesButton paths={settingsView.paths} onAdded={changed} />} />;
@@ -265,11 +258,11 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
     body = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: SECTION_GAP }}>
         {noLibraries ? noLibs : (
-          <ImportSection wide={wide} running={importing} error={importError} lastImport={lib?.scan.last_scan ?? null}
+          <ImportSection running={importing} error={importError} lastImport={lib?.scan.last_scan ?? null}
             onStart={start} onFinish={onFinish} />
         )}
         {!importing && reviewRows.length > 0 && (
-          <ReviewSection wide={wide} rows={reviewRows} state={review} setState={setReview} busy={importingAll}
+          <ReviewSection rows={reviewRows} state={review} setState={setReview} busy={importingAll}
             fading={fading} onImportAll={() => void runImportAll()} />
         )}
         {lib && lib.shows.length > 0 && (
@@ -277,7 +270,7 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
             <h3 style={sectionLabel}>Shows</h3>
             <div style={{ ...card, overflow: 'visible' }}>
               {lib.shows.map((s, i) => (
-                <ShowRow key={s.id} s={s} first={i === 0} wide={wide} open={editing === s.id}
+                <ShowRow key={s.id} s={s} first={i === 0} open={editing === s.id}
                   onOpen={() => setEditing(editing === s.id ? null : s.id)} onClose={() => setEditing(null)}
                   onPick={c => {
                     if (c.tmdb_id === s.tmdb_id) { setEditing(null); return; }
@@ -296,36 +289,20 @@ export function TvLibrarySettings({ wide, options, mode = 'views' }: { wide: boo
   }
 
   return (
-    <WideCtx.Provider value={wide}>
     <section data-testid="tv-section" data-view={view} data-searching={searching || undefined}
-      style={{ ...pad(wide), display: 'flex', flexDirection: 'column', fontFamily: FONT, containerType: 'inline-size', containerName: 'tvtop' }}>
+      style={{ ...pad, display: 'flex', flexDirection: 'column', fontFamily: FONT, containerType: 'inline-size', containerName: 'tvtop' }}>
       <style>{libraryPathsCss}</style>
       <style>{trackersCss}</style>
       <style>{importCss}</style>
       <style>{tvCalendarCss + tvSearchCss + tabsCss}</style>
       {toast && <NoticeToast key={toast + seq.current} text={toast} onDone={() => setToast('')} />}
 
-      {wide ? (
-        // v158c (Designer): a 3-column grid, minmax(200px, 320px) 1fr auto: search left, the week controls
-        // centered in the middle column, the tabs right. Under 1000px of content (container query): the tabs
-        // on their own row above, right-aligned, 12px gap; search and the week controls on the row below.
-        <div data-testid="tv-top-row" className="tvt-top" data-cal={deskCalendar || undefined}>
-          <div data-testid="tv-top-left" className="tvt-top-search" ref={calendarTop ? setHeroEl : undefined}>{deskCalendar || detailRoute ? null : search}</div>
-          <div data-testid="tv-top-center" className="tvt-top-week">
-            {calendarTop && <WeekCenter week={week} onWeek={onWeek} />}
-            {calendarTop && <TodayButton today={today} week={week} onWeek={onWeek} />}
-          </div>
-          <div data-testid="tv-top-right" className="tvt-top-tabs">{control}</div>
-        </div>
-      ) : (
-        <>
+      <>
           {!detailRoute && search}
           <div style={{ marginTop: detailRoute ? 0 : 12 }}>{control}</div>
         </>
-      )}
       {body && <div data-testid="tv-view" style={{ marginTop: 20 }}>{body}</div>}
     </section>
-    </WideCtx.Provider>
   );
 }
 
@@ -364,34 +341,14 @@ function PhoneSegmented({ value, onPick }: { value: TvView; onPick: (v: TvView) 
   );
 }
 
-function Segmented({ value, wide, onPick }: { value: TvView; wide: boolean; onPick: (v: TvView) => void }) {
-  return (
-    <div className="tvt-scroll" style={{ overflowX: wide ? 'visible' : 'auto' }}>
-      <div role="tablist" aria-label="TV" data-testid="tv-tabs"
-        style={{ ...segment, maxWidth: 'none', width: wide ? 'auto' : '100%', minWidth: wide ? undefined : 'max-content', boxSizing: 'border-box' }}>
-        {TV_VIEWS.map(t => {
-          const on = t.id === value;
-          return (
-            <button key={t.id} type="button" role="tab" aria-selected={on} className="lp-focus" data-testid={`tv-tab-${t.id}`}
-              onClick={() => onPick(t.id)}
-              style={{ ...segBtn, ...(on ? segOn : null), height: wide ? 32 : 38, padding: '0 14px', flex: wide ? 'none' : 1,
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 export const SEARCH_W = 320;
 export const SEARCH_DROP_W = 480;
 
 /** The compact search (320px, right of the tabs) with its results in a 480px glass dropdown anchored to the
  * field's right edge. ↑/↓ move through the rows, Enter adds the highlighted show, Esc or a click outside closes. */
-function SearchBox({ wide, value, onChange, results, placeholder = 'Search shows' }: {
-  wide: boolean; value: string; onChange: (v: string) => void; placeholder?: string;
+function SearchBox({ value, onChange, results, placeholder = 'Search shows' }: {
+  value: string; onChange: (v: string) => void; placeholder?: string;
   results: ReactNode | ((keys: React.MutableRefObject<SearchKeys | null>, active: number) => ReactNode);
 }) {
   const [open, setOpen] = useState(false);
@@ -424,7 +381,7 @@ function SearchBox({ wide, value, onChange, results, placeholder = 'Search shows
   }, [active]);
   return (
     <div ref={box} data-testid="tv-search-box"
-      style={{ position: 'relative', width: '100%', maxWidth: wide ? SEARCH_W : undefined, minWidth: 0 }}>
+      style={{ position: 'relative', width: '100%', minWidth: 0 }}>
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" style={{ position: 'absolute', left: 12, top: 10, pointerEvents: 'none' }}>
         <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
@@ -489,8 +446,8 @@ const tabsCss = topRowCss + `
 
 // ---------------------------------------------------------------- rows
 
-function ShowRow({ s, first, wide, open, onOpen, onClose, onPick }: {
-  s: Show; first: boolean; wide: boolean; open: boolean; onOpen: () => void; onClose: () => void; onPick: (c: Candidate) => void;
+function ShowRow({ s, first, open, onOpen, onClose, onPick }: {
+  s: Show; first: boolean; open: boolean; onOpen: () => void; onClose: () => void; onPick: (c: Candidate) => void;
 }) {
   const [details, setDetails] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -514,14 +471,14 @@ function ShowRow({ s, first, wide, open, onOpen, onClose, onPick }: {
   );
   // Wraps at 390 instead of clipping (Tester M23); the dot and chevron stay beside it.
   const subStyle: React.CSSProperties = {
-    ...subText(true), display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
+    ...subText, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
     whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip',
   };
   return (
     <div style={{ position: 'relative', ...(first ? null : topBorder) }}>
       <div data-testid="tv-show" style={{ ...rowBtn, cursor: 'default' }}>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={titleText(true)}>{showLabel(s)}</span>
+          <span style={titleText}>{showLabel(s)}</span>
           {review && lines.length > 0 ? (
             <button type="button" className="lp-focus" data-testid="tv-review-toggle" aria-expanded={details}
               onClick={() => setDetails(d => !d)} title={`${s.path_name} · ${s.folder}`}
@@ -536,7 +493,7 @@ function ShowRow({ s, first, wide, open, onOpen, onClose, onPick }: {
           onClick={onOpen} style={linkBtn}>Wrong show?</button>
       </div>
       {open && (
-        <ShowPicker wide={wide} anchor={anchor} initial={s.title} year={null} current={s.tmdb_id}
+        <ShowPicker anchor={anchor} initial={s.title} year={null} current={s.tmdb_id}
           suggestions={[]} onPick={onPick} onClose={onClose} />
       )}
       {details && lines.length > 0 && (

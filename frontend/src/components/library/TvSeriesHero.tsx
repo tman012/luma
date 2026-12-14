@@ -63,12 +63,10 @@ export const EDIT_INSET_PHONE = 9;
  * than the floor allows is center-cropped (object-fit: cover), never stretched; above the floor the box is the natural ratio. */
 export const CONTROLS_H = 40;
 export const HERO_MIN_H_PHONE = 64;
-export const HERO_MIN_H = 2 * EDIT_INSET + CONTROLS_H;
-export function heroMinH(phone: boolean): number { return phone ? HERO_MIN_H_PHONE : HERO_MIN_H; }
 
-export function TvSeriesHero({ title, meta, facts, bannerUrl, phone, edit, flag, onArt }: {
+export function TvSeriesHero({ title, meta, facts, bannerUrl, edit, flag, onArt }: {
   title: string; meta: string[]; facts: [string, string, string][]; bannerUrl?: string | null;
-  phone: boolean; edit: ReactNode; flag: ReactNode;
+  edit: ReactNode; flag: ReactNode;
   /** r2: tells the page whether the banner is on screen, so the narrow layouts drop their own Edit when it's on the art */
   onArt?: (banner: boolean) => void;
 }) {
@@ -93,15 +91,12 @@ export function TvSeriesHero({ title, meta, facts, bannerUrl, phone, edit, flag,
     setShown(true);
   };
   const fade = animate ? 'opacity var(--motion-fade-dur, 240ms) var(--motion-fade-ease, cubic-bezier(0.2,0,0,1))' : 'none';
-  const D = TYPE_DESK;
-  const lab = { color: '#aeb0b8', marginBottom: phone ? 3 : 4, whiteSpace: 'nowrap' as const, ...(phone ? TYPE_PHONE_FACTS.label : D.label) };
-  const val = { color: '#fff', whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', ...(phone ? TYPE_PHONE_FACTS.value : D.value) };
+  const lab = { color: '#aeb0b8', marginBottom: 3, whiteSpace: 'nowrap' as const, ...TYPE_PHONE_FACTS.label };
+  const val = { color: '#fff', whiteSpace: 'nowrap' as const, overflow: 'hidden', textOverflow: 'ellipsis', ...TYPE_PHONE_FACTS.value };
   const fields = (
-    <dl data-testid="tv-detail-facts" style={phone
-      ? { margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 24, rowGap: TYPE_PHONE_FACTS.rowGap, width: '100%' }
-      : { margin: 0, display: 'flex', justifyContent: 'center', gap: D.factsGap, textAlign: 'center', maxWidth: '100%' }}>
+    <dl data-testid="tv-detail-facts" style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 24, rowGap: TYPE_PHONE_FACTS.rowGap, width: '100%' }}>
       {facts.map(([k, v, id]) => (
-        <div key={k} data-testid={`tv-detail-fact-${id}`} style={{ minWidth: 0, flex: 'none', textAlign: 'center', maxWidth: id === 'path' && !phone ? PATH_MAX_DESK : undefined }}>
+        <div key={k} data-testid={`tv-detail-fact-${id}`} style={{ minWidth: 0, flex: 'none', textAlign: 'center' }}>
           <dt style={lab}>{k}</dt>
           <dd style={{ ...val, margin: 0, fontVariantNumeric: 'tabular-nums' }} title={v}>{v}</dd>
         </div>
@@ -121,8 +116,8 @@ export function TvSeriesHero({ title, meta, facts, bannerUrl, phone, edit, flag,
     <div data-testid="tv-detail-hero" data-mode={mode} data-banner={useBanner || undefined} data-seasons-gap={GAP_SEASONS} style={{ position: 'relative', display: 'flex', flexDirection: 'column', minWidth: 0, marginBottom: GAP_SEASONS - PAGE_GAP }}>
       {src ? (
         <section data-testid="tv-detail-header" aria-label={title} data-art={mode} data-ratio={ratio}
-        data-min-h={heroMinH(phone)}
-        style={{ position: 'relative', width: '100%', aspectRatio: String(ratio), minHeight: heroMinH(phone), borderRadius: phone ? 16 : 20, overflow: 'hidden',
+        data-min-h={HERO_MIN_H_PHONE}
+        style={{ position: 'relative', width: '100%', aspectRatio: String(ratio), minHeight: HERO_MIN_H_PHONE, borderRadius: 16, overflow: 'hidden',
           background: HERO_BG, border: 0, padding: 0, boxSizing: 'border-box', fontFamily: FONT }}>
         {src && (
           <img ref={img} src={src} alt="" data-testid="tv-detail-art" data-shown={shown || undefined} decoding="async"
@@ -134,22 +129,22 @@ export function TvSeriesHero({ title, meta, facts, bannerUrl, phone, edit, flag,
         {/* r3 D1: the hairline is drawn on top, so the card's box (and the art) keeps the exact natural ratio */}
         <div aria-hidden data-testid="tv-detail-hairline" style={{ position: 'absolute', inset: 0, borderRadius: 'inherit',
           border: '1px solid rgba(255,255,255,.08)', boxSizing: 'border-box', pointerEvents: 'none', zIndex: 1 }} />
-        {corner(phone ? EDIT_INSET_PHONE : EDIT_INSET, true)}
+        {corner(EDIT_INSET_PHONE, true)}
         </section>
-      ) : corner(0, !phone)}
+      ) : corner(0, false)}
       {/* below the card, centered: the title, the meta line, then the fields row, then the seasons */}
       {/* v321 (Taylor via PM, 12:09 AM): with a banner the typed title is visually hidden (the banner carries the name)
           but stays the page's h1 for screen readers; the meta takes its slot */}
       <h1 data-testid="tv-detail-title" className={useBanner ? 'sr-only' : undefined} data-hidden={useBanner || undefined}
-        style={useBanner ? SR_ONLY : { margin: `${src ? (phone ? GAP_TITLE : D.gapTitle) : 0}px auto 0`, width: 'fit-content', maxWidth: src ? `min(${TITLE_MAX}px, 100%)` : `min(${TITLE_MAX}px, calc(100% - ${phone ? 112 : 240}px))`, textAlign: 'center',
-        fontFamily: HERO_FONT, ...(phone ? { fontSize: 28, fontWeight: 700, lineHeight: 1.05, letterSpacing: -0.4 } : D.title), color: '#fff',
+        style={useBanner ? SR_ONLY : { margin: `${src ? GAP_TITLE : 0}px auto 0`, width: 'fit-content', maxWidth: src ? `min(${TITLE_MAX}px, 100%)` : `min(${TITLE_MAX}px, calc(100% - ${112}px))`, textAlign: 'center',
+        fontFamily: HERO_FONT, fontSize: 28, fontWeight: 700, lineHeight: 1.05, letterSpacing: -0.4, color: '#fff',
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</h1>
       {meta.length > 0 && (
-        <div data-testid="tv-detail-meta" style={{ margin: `${phone ? (useBanner ? GAP_TITLE : GAP_META) : (useBanner ? D.gapTitle : D.gapMeta)}px auto 0`, color: '#c9cad2', ...(phone ? { fontSize: 14, lineHeight: '18px' } : D.meta), textAlign: 'center',
+        <div data-testid="tv-detail-meta" style={{ margin: `${(useBanner ? GAP_TITLE : GAP_META)}px auto 0`, color: '#c9cad2', fontSize: 14, lineHeight: '18px', textAlign: 'center',
           width: 'fit-content', maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{meta.join(' \u00b7 ')}</div>
       )}
-      <div data-testid="tv-detail-text" style={{ margin: `${phone ? GAP_FIELDS : D.gapFields}px auto 0`, display: 'flex', flexDirection: 'column', alignItems: 'center',
-        width: phone ? '100%' : undefined, maxWidth: `min(${phone ? BOTTOM_MAX : BOTTOM_MAX_DESK}px, 100%)`, minWidth: 0 }}>
+      <div data-testid="tv-detail-text" style={{ margin: `${GAP_FIELDS}px auto 0`, display: 'flex', flexDirection: 'column', alignItems: 'center',
+        width: '100%', maxWidth: `min(${BOTTOM_MAX}px, 100%)`, minWidth: 0 }}>
         {fields}
       </div>
     </div>

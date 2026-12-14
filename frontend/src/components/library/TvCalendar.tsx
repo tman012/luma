@@ -2,7 +2,6 @@
  * date as an agenda (day headers, 72px rows), capped at 720px and centered.
  * A card opens the show's detail at that episode. The week toolbar: ‹ › (and Today) on the left, the range centered. */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ContentReveal } from '@/components/motion/ContentReveal';
 import { MOTION, SURFACE_FADE } from '@/theme/motion';
 import { ModalHostContext } from '@/contexts/ModalHostContext';
@@ -59,14 +58,8 @@ const W95 = 'rgba(255,255,255,0.95)';
 const calCache = new Map<string, CalendarData>();
 export function _clearCalendarCache() { calCache.clear(); }
 
-export function TvCalendar({ today, week, onWeek, reload = 0, toolbar = true, phone: forcePhone = false, heroIn = null, reveal, pickedDay, onDay }: {
+export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay, onDay }: {
   today: Day; week: Day; onWeek: (start: Day) => void; reload?: number;
-  /** v204: the home screen's TV calendar sheet is always the phone layout */
-  phone?: boolean;
-  /** false: the page shows WeekControls in its top row instead */
-  toolbar?: boolean;
-  /** v326 (Taylor): desktop, the This week strip renders here (the page's top row, where the search was) */
-  heroIn?: HTMLElement | null;
   /** In a sheet: the first load settles in one ContentReveal (no per-row rise or stagger). */
   reveal?: { id: string; landMs: number };
   /** Phone settings calendar: the selected day lives in the URL so Back can return to it. */
@@ -113,8 +106,6 @@ export function TvCalendar({ today, week, onWeek, reload = 0, toolbar = true, ph
       window.removeEventListener('focus', quiet); document.removeEventListener('visibilitychange', onVis);
     };
   }, [week, key]);
-  const isPhone = usePhone();
-  const phone = forcePhone || isPhone;
   const [dayPick, setDayPick] = useState<Day>(today);
   const inWeek = (d: Day) => d >= week && d < addDays(week, 7);
   const chosen = onDay ? (pickedDay && inWeek(pickedDay) ? pickedDay : null) : dayPick;
@@ -138,26 +129,17 @@ export function TvCalendar({ today, week, onWeek, reload = 0, toolbar = true, ph
   return (
     <div data-testid="tv-calendar" style={{ fontFamily: FONT, width: '100%', containerType: 'inline-size', containerName: 'tvcal' }}>
       {/* v322 (TOKENS-C motion): phone keeps the day nav while loading; no placeholder cards (v301 skeletons retired) */}
-      {phone ? <DayHeader day={day} today={today} onStep={step} /> : toolbar && <WeekControls today={today} week={week} onWeek={onWeek} />}
-      <MaybeReveal reveal={phone ? reveal : undefined} ready={settled.current}>
-      <div style={{ marginTop: phone ? 18 : toolbar ? 16 : 0 }}>
+      <DayHeader day={day} today={today} onStep={step} />
+      <MaybeReveal reveal={reveal} ready={settled.current}>
+      <div style={{ marginTop: 18 }}>
         {failed === key ? (
           <div role="alert" style={emptyCard}>{"Couldn't load calendar"}</div>
         ) : loading ? (
           // v325 (Taylor): no skeletons on phone or desktop. An empty, invisible reserve keeps the page's height
           // until the week arrives; the content then fades and rises in (MOTION.md §4 tokens), first load only.
-          <div data-testid={phone ? 'tv-cal-loading-phone' : 'tv-cal-loading'} aria-busy="true" style={{ minHeight: phone ? GLASS_CARD_MIN_H : DESK_RESERVE_H }} />
-        ) : phone ? (
-          <PhoneDay key={`${day}/${key}`} eps={eps} day={day} today={today} motion={motion} />
+          <div data-testid={'tv-cal-loading-phone'} aria-busy="true" style={{ minHeight: GLASS_CARD_MIN_H }} />
         ) : (
-          <WeekIn key={key} motion={motion}>
-            {heroIn ? createPortal(<WeekHero eps={eps} week={week} today={today} inRow />, heroIn) : <WeekHero eps={eps} week={week} today={today} />}
-            {!eps.length ? (
-              <div data-testid="tv-cal-empty" style={emptyCard}>No episodes this week</div>
-            ) : (
-              <WeekGrid eps={eps} week={week} today={today} />
-            )}
-          </WeekIn>
+          <PhoneDay key={`${day}/${key}`} eps={eps} day={day} today={today} motion={motion} />
         )}
       </div>
       </MaybeReveal>
@@ -451,13 +433,6 @@ const gridCol: React.CSSProperties = { display: 'flex', flexDirection: 'column',
 const gridHead: React.CSSProperties = { margin: 0, padding: '0 8px', borderRadius: 8, fontSize: 12, fontWeight: 600, lineHeight: '16px' };
 /** v321 Designer D: poster row ~8+42+8; loading skeletons match card height. */
 export const CARD_TEXT_H = 74;
-const DESK_RESERVE_H = 29 + 3 * (CARD_TEXT_H + 8);
-/** One week's desktop content: it rises in on the view's first load, crossfades when paged or refetched
- *  (the choice is fixed at mount, so a re-render never restarts the animation). */
-function WeekIn({ motion, children }: { motion: GlassMotion; children: React.ReactNode }) {
-  const [m] = useState(motion);
-  return <div className={m === 'rise' ? 'tvc-rise' : 'tvc-fade'} data-testid="tv-cal-week">{children}</div>;
-}
 const one: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 export const glassCard: React.CSSProperties = {
   borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden',

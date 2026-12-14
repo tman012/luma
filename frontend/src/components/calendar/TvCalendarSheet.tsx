@@ -76,12 +76,12 @@ function TvCalendarSheetBody({ onClose }: { onClose: () => void }) {
           {toast && <NoticeToast key={toast} text={toast} onDone={() => setToast('')} />}
           <div style={{ display: seriesId ? 'none' : undefined }} hidden={seriesId != null}>
             <OpenShowContext.Provider value={openSeries}>
-              <TvCalendar today={today} week={week} onWeek={setWeek} toolbar={false} phone reveal={{ id: 'tv-calendar-sheet', landMs: MOTION.dur.sheetEnter }} />
+              <TvCalendar today={today} week={week} onWeek={setWeek} reveal={{ id: 'tv-calendar-sheet', landMs: MOTION.dur.sheetEnter }} />
             </OpenShowContext.Provider>
           </div>
           {seriesId != null && (
             <div data-testid="tv-cal-series" style={{ minWidth: 0, width: '100%', maxWidth: '100%', overflowX: 'hidden' }}>
-              <TvSeriesDetail key={seriesId} seriesId={seriesId} episodeId={null} wide={false} phone
+              <TvSeriesDetail key={seriesId} seriesId={seriesId} episodeId={null}
                 onBack={() => setSeriesId(null)} say={setToast} />
             </div>
           )}

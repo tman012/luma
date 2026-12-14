@@ -12,7 +12,6 @@
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { apiFetch } from '../../../apiClient';
 
 export interface FixMatchResult {
@@ -76,10 +75,8 @@ function Poster({ src, w }: { src: string | null; w: number }) {
   );
 }
 
-export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatched }: FixMatchSheetProps) {
-  const isCompact = variant === 'compact';
-  const { isTablet } = useLayoutMode();
-  const zoom = isCompact ? 1 : isTablet ? 1.25 : 1.1;
+export function FixMatchSheet({ ratingKey, title, year, onClose, onMatched }: FixMatchSheetProps) {
+  const zoom = 1;
 
   const [qTitle, setQTitle] = useState(title);
   const [qYear, setQYear] = useState(year ? String(year) : '');
@@ -206,7 +203,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
   };
 
   const header = (
-    <div data-sheet-handle style={{ flexShrink: 0, padding: isCompact ? '0 16px 12px' : '20px 24px 14px', zoom, touchAction: 'none' }}>
+    <div data-sheet-handle style={{ flexShrink: 0, padding: '0 16px 12px', zoom, touchAction: 'none' }}>
       <div style={{ textAlign: 'center', fontSize: 17, fontWeight: 700, color: '#fff', marginBottom: 14 }}>Fix match</div>
       <form
         onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); runSearch(qTitle, qYear); }}
@@ -237,7 +234,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
   );
 
   const list = (
-    <div style={{ padding: isCompact ? '0 8px' : '0 12px', zoom }}>
+    <div style={{ padding: '0 8px', zoom }}>
       {error && (
         <div style={{ padding: '10px 8px 4px', textAlign: 'center', fontSize: 14, color: RED }}>{error}</div>
       )}
@@ -275,7 +272,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
                   marginBottom: 2,
                 }}
               >
-                <Poster src={c.thumb} w={isCompact ? 48 : 52} />
+                <Poster src={c.thumb} w={48} />
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
                   <span style={{ display: 'block', fontSize: 14, color: 'rgba(255,255,255,0.55)', marginTop: 2 }}>
@@ -329,7 +326,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
           </>
         )}
       </div>
-      <div style={{ height: isCompact ? 'calc(env(safe-area-inset-bottom, 0px) + 16px)' : 18 }} />
+      <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }} />
     </div>
   );
 
@@ -346,7 +343,7 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
   const scrimVisible = entered && !dismissing;
   const keyframes = <style>{`@keyframes fixMatchSpin { to { transform: rotate(360deg); } }`}</style>;
 
-  const content = isCompact ? (
+  const content = (
     <div className="luma-fullscreen luma-bleed"
       data-fix-match-sheet
       role="dialog"
@@ -372,33 +369,6 @@ export function FixMatchSheet({ ratingKey, title, year, variant, onClose, onMatc
         <div data-sheet-handle style={{ flexShrink: 0, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'grab', touchAction: 'none' }}>
           <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
         </div>
-        {header}
-        {scroller}
-      </div>
-      {keyframes}
-    </div>
-  ) : (
-    <div className="luma-fullscreen luma-bleed"
-      data-fix-match-sheet
-      role="dialog"
-      aria-modal="true"
-      aria-label="Fix match"
-      onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 10070, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
-        background: scrimVisible ? 'rgba(0,0,0,0.6)' : 'transparent', transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
-      }}
-    >
-      <div
-        {...dragHandlers}
-        style={{
-          width: '100%', maxWidth: Math.round(540 * zoom), height: 'min(82vh, 860px)', display: 'flex', flexDirection: 'column',
-          background: BG, borderRadius: 20, border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 24px 80px rgba(0,0,0,0.6)', overflow: 'hidden',
-          opacity: scrimVisible ? 1 : 0,
-          transform: scrimVisible ? `translateY(${dragOffset}px) scale(1)` : 'scale(0.97)',
-          transition: dragOffset > 0 ? 'none' : 'opacity var(--m-dur-hover) var(--m-ease-standard), transform var(--m-dur-hover) var(--m-ease-standard)',
-        }}
-      >
         {header}
         {scroller}
       </div>

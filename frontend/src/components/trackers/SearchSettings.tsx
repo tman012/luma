@@ -34,7 +34,7 @@ export function searchFieldError(raw: string, known: number[] = KNOWN_CATEGORIES
 
 type Values = Record<SearchKey, string>;
 
-export function SearchSettings({ wide, onSaved }: { wide: boolean; onSaved: (text: string) => void }) {
+export function SearchSettings({ onSaved }: { onSaved: (text: string) => void }) {
   const [saved, setSaved] = useState<Values | null>(null);
   const [values, setValues] = useState<Values | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SearchKey, string>>>({});
@@ -93,10 +93,10 @@ export function SearchSettings({ wide, onSaved }: { wide: boolean; onSaved: (tex
   });
 
   return (
-    <div data-testid="tracker-search-settings" style={{ marginTop: wide ? 32 : 24, padding: wide ? 0 : '0 20px' }}>
-      <h2 style={{ margin: '0 0 12px', fontSize: wide ? 17 : 15, fontWeight: 600, color: TEXT, fontFamily: FONT }}>{SEARCH_TITLE}</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: wide ? 'minmax(0, 360px)' : '1fr', gap: 16,
-        padding: wide ? 20 : 16, borderRadius: 16, background: GLASS, border: GLASS_BORDER }}>
+    <div data-testid="tracker-search-settings" style={{ marginTop: 24, padding: '0 20px' }}>
+      <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 600, color: TEXT, fontFamily: FONT }}>{SEARCH_TITLE}</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16,
+        padding: 16, borderRadius: 16, background: GLASS, border: GLASS_BORDER }}>
         {fields}
       </div>
     </div>

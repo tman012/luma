@@ -8,8 +8,8 @@
  * has a file is still refused, and monitor switches never search. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FONT } from '@/components/start/StartUI';
-import { TYPE_DESK, TvSeriesHero, heroEditBtn } from './TvSeriesHero';
-import { EditSeriesModal, Modal, glassBtn, primaryBtn } from './TvEdit';
+import { TvSeriesHero, heroEditBtn } from './TvSeriesHero';
+import { EditSeriesModal, glassBtn, primaryBtn } from './TvEdit';
 import { MonitorFlag, monitorFlagCss } from './TvMonitorFlag';
 
 /** v185 (Designer): the poster's bookmark chip and glyph */
@@ -17,7 +17,6 @@ export const POSTER_FLAG = 40;
 export const POSTER_GLYPH = 22;
 import { useMonitorSearch } from './TvMonitorSearch';
 import { seasonName } from './TvBulk';
-import { usePhone } from './TvCalendar';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import {
   getDetail, grabRelease, interactiveSearch, searchOutcome, searchShow, setEpisodeMonitored,
@@ -81,17 +80,16 @@ export const code = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${
 /** v184 (Taylor): the page's content width, centered */
 export const DETAIL_MAX = 1200;
 
-export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, say, phone: forcePhone = false }: {
-  seriesId: number; episodeId?: number | null; wide: boolean; onBack: () => void; onChanged?: () => void; say: (msg: string) => void;
+export function TvSeriesDetail({ seriesId, episodeId, onBack, onChanged, say }: {
+  seriesId: number; episodeId?: number | null; onBack: () => void; onChanged?: () => void; say: (msg: string) => void;
   /** Phone calendar sheet: the phone series layout even before the viewport query updates. */
-  phone?: boolean;
+ 
 }) {
   const [view, setView] = useState<DetailView | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState(false);
-  const phoneQ = usePhone();
   // r2: Edit lives on the banner when one is shown; the narrow layouts keep their own Edit only without art
   const [onArt, setOnArt] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
@@ -99,11 +97,6 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
   // TYPE-series T9: the desktop series page sits on #111318, not the app navy (#15102a, html/body token).
-  useEffect(() => {
-    if (!wide) return;
-    const h = document.documentElement; h.dataset.lumaSurface = 'series';
-    return () => { if (h.dataset.lumaSurface === 'series') delete h.dataset.lumaSurface; };
-  }, [wide]);
   const [onSearch, searchAsk] = useMonitorSearch(say);
 
   const load = useCallback(() => getDetail(seriesId).then(r => {
@@ -164,7 +157,6 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
   if (failed) return <div role="alert" data-testid="tv-detail-failed" style={{ fontSize: 15, color: W70, fontFamily: FONT }}>{"Couldn't load"}</div>;
   if (!view) return <div data-testid="tv-detail-loading" aria-busy="true" style={{ height: 320, borderRadius: 16, background: GLASS }} />;
 
-  const phone = !wide && (forcePhone || phoneQ);
   const eps = view.episodes;
   // v321 (Designer v8): the status keeps TMDB's casing ('Returning Series')
   const meta = [view.year ? String(view.year) : '', view.network || '', view.status || ''].filter(Boolean);
@@ -178,30 +170,22 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
     <div data-testid="tv-detail" data-series-id={view.id}
       style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, width: '100%', maxWidth: DETAIL_MAX, minWidth: 0, margin: '0 auto', boxSizing: 'border-box' }}>
       <style>{detailCss + monitorFlagCss}</style>
-      {phone ? (
-        <div data-testid="tv-detail-backrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div data-testid="tv-detail-backrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <button type="button" className="lp-focus" data-testid="tv-detail-back" onClick={onBack}
             style={{ ...BACK, color: '#3b82f6' }}>
             <BackChevron />Series
           </button>
           {!onArt && <button type="button" className="lp-focus tve-glass" data-testid="tv-detail-edit" onClick={() => setEditing(true)} style={{ ...glassBtn, height: 44 }}>Edit</button>}
         </div>
-      ) : (
-      <button type="button" className="lp-focus tvd-back" data-testid="tv-detail-back" onClick={onBack}
-          style={{ ...BACK, alignSelf: 'flex-start', color: W70 }}>
-          <BackChevron />Series
-        </button>
-      )}
 
-      <TvSeriesHero title={view.title} meta={meta} facts={facts} bannerUrl={view.banner_url} phone={!wide} onArt={setOnArt}
-        edit={<button type="button" className="lp-focus" data-testid="tv-detail-edit" onClick={() => setEditing(true)} style={wide ? { ...heroEditBtn, ...TYPE_DESK.edit } : heroEditBtn}>Edit</button>}
+      <TvSeriesHero title={view.title} meta={meta} facts={facts} bannerUrl={view.banner_url} onArt={setOnArt}
+        edit={<button type="button" className="lp-focus" data-testid="tv-detail-edit" onClick={() => setEditing(true)} style={heroEditBtn}>Edit</button>}
         flag={(
           <MonitorFlag on={view.monitored} title={view.title} testid="tv-detail-monitored" size={POSTER_FLAG} glyph={POSTER_GLYPH}
             onChange={on => void monitorShow(on)}
             style={{ borderRadius: 10, background: 'rgba(17,19,24,.72)', backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)', color: view.monitored ? '#fff' : 'rgba(255,255,255,0.85)', boxShadow: '0 2px 8px rgba(0,0,0,0.45)' }} />
         )} />
-      {!wide && !phone && !onArt && <HeaderActions onEdit={() => setEditing(true)} />}
 
       {view.seasons.map(s => {
         const list = eps.filter(e => e.season === s.season).sort((a, b) => b.episode - a.episode);
@@ -210,19 +194,18 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
         return (
           <section key={s.season} data-testid="tv-detail-season" data-season={s.season} data-open={isOpen || undefined}
             style={{ borderRadius: 16, border: '1px solid rgba(255,255,255,0.08)', background: GLASS, overflow: 'hidden' }}>
-            <div className="tvd-season-head" style={{ display: 'flex', alignItems: 'center', gap: wide ? 12 : 8, minHeight: wide ? TYPE_DESK.seasonHeadH : 56, padding: wide ? '0 12px 0 16px' : '0 8px 0 12px' }}>
+            <div className="tvd-season-head" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 56, padding: '0 8px 0 12px' }}>
               <MonitorFlag on={s.monitored} title={label} testid="tv-detail-season-monitored" onChange={v => void monitorSeason(s.season, v)} />
               <button type="button" className="lp-focus" data-testid="tv-detail-season-toggle" aria-expanded={isOpen}
                 onClick={() => setOpen(o => { const n = new Set(o || opened || []); if (n.has(s.season)) n.delete(s.season); else n.add(s.season); return n; })}
-                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: wide ? TYPE_DESK.seasonBtnGap : 10, height: 44, padding: 0, border: 'none', background: 'none',
+                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, height: 44, padding: 0, border: 'none', background: 'none',
                   cursor: 'pointer', fontFamily: FONT, textAlign: 'left', color: W95 }}>
-                <svg width={wide ? TYPE_DESK.chevron : 16} height={wide ? TYPE_DESK.chevron : 16} viewBox="0 0 24 24" fill="none" stroke={W50} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={W50} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
                   style={{ flex: 'none', transform: isOpen ? 'rotate(90deg)' : undefined, transition: 'transform 150ms' }}><path d="M9 6l6 6-6 6" /></svg>
-                <span style={{ ...(wide ? TYPE_DESK.seasonName : { fontSize: 16, fontWeight: 600 }), whiteSpace: 'nowrap' }}>{label}</span>
-                <span data-testid="tv-detail-season-count" style={{ ...(wide ? TYPE_DESK.seasonCount : { fontSize: 13 }), color: s.total && s.have >= s.total ? W70 : W50, whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</span>
+                <span data-testid="tv-detail-season-count" style={{ fontSize: 13, color: s.total && s.have >= s.total ? W70 : W50, whiteSpace: 'nowrap' }}>
                   {`${s.have} of ${s.total}`}
                 </span>
-                {wide && s.size > 0 && <span style={{ ...TYPE_DESK.seasonSize, color: W50, whiteSpace: 'nowrap' }}>{bytes(s.size)}</span>}
               </button>
               <IconBtn kind="search" label={`Search ${label}`} busy={busy.has(`s${s.season}`)} testid="tv-detail-season-search"
                 onClick={() => void search({ season: s.season }, label)} />
@@ -232,13 +215,13 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
             {isOpen && (
               <div role="list" aria-label={label}>
                 {list.map(e => (
-                  <EpisodeRow key={e.id} e={e} wide={wide} phone={phone} onMenu={() => setMenu(e.id)} focus={e.id === episodeId}
+                  <EpisodeRow key={e.id} e={e} onMenu={() => setMenu(e.id)} focus={e.id === episodeId}
                     busy={busy.has(`e${e.id}`)}
                     onMonitor={v => void monitorEpisode(e.id, v)}
                     onSearch={() => void search({ episode_id: e.id }, code(e.season, e.episode))}
                     onInteractive={() => setInteractive({ target: { episode_id: e.id }, label: `${view.title} \u00b7 ${code(e.season, e.episode)}` })} />
                 ))}
-                {!list.length && <div style={{ padding: '12px 16px', ...(wide ? TYPE_DESK.empty : { fontSize: 14 }), color: W50, borderTop: LINE }}>No episodes</div>}
+                {!list.length && <div style={{ padding: '12px 16px', fontSize: 14, color: W50, borderTop: LINE }}>No episodes</div>}
               </div>
             )}
           </section>
@@ -264,7 +247,7 @@ export function TvSeriesDetail({ seriesId, episodeId, wide, onBack, onChanged, s
           onSaved={() => changed()} onDeleted={() => { onChanged?.(); onBack(); }} />
       )}
       {interactive && (
-        <InteractiveModal seriesId={view.id} target={interactive.target} title={interactive.label} wide={wide} phone={phone} epTitle={interactive.epTitle}
+        <InteractiveModal seriesId={view.id} target={interactive.target} title={interactive.label} epTitle={interactive.epTitle}
           onClose={() => setInteractive(null)} onGrabbed={changed} />
       )}
     </div>
@@ -279,13 +262,6 @@ const BackChevron = () => (
     data-testid="tv-detail-back-chevron"><path d="M15 18l-6-6 6-6" /></svg>
 );
 
-function HeaderActions({ onEdit }: { onEdit: () => void }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 'none' }}>
-      <button type="button" className="lp-focus tve-glass" data-testid="tv-detail-edit" onClick={onEdit} style={{ ...glassBtn, height: 36 }}>Edit</button>
-    </div>
-  );
-}
 
 function IconBtn({ kind, label, onClick, busy = false, testid }: {
   kind: 'search' | 'interactive'; label: string; onClick: () => void; busy?: boolean; testid: string;
@@ -308,8 +284,8 @@ function IconBtn({ kind, label, onClick, busy = false, testid }: {
   );
 }
 
-function EpisodeRow({ e, wide, phone = false, onMenu, focus, busy, onMonitor, onSearch, onInteractive }: {
-  e: DetailEpisode; wide: boolean; phone?: boolean; onMenu?: () => void; focus: boolean; busy: boolean;
+function EpisodeRow({ e, onMenu, focus, onMonitor }: {
+  e: DetailEpisode; onMenu?: () => void; focus: boolean; busy: boolean;
   onMonitor: (on: boolean) => void; onSearch: () => void; onInteractive: () => void;
 }) {
   const air = airET(e);
@@ -318,7 +294,7 @@ function EpisodeRow({ e, wide, phone = false, onMenu, focus, busy, onMonitor, on
   const dim = e.monitored ? 1 : 0.5;
   const name = e.title || `Episode ${e.episode}`;
   const tag = `${code(e.season, e.episode)} ${name}`;
-  if (phone) return (
+  return (
     <div role="listitem" className="tvd-row" data-testid="tv-detail-episode" data-episode-id={e.id} data-state={e.state}
       data-monitored={e.monitored ? 'true' : 'false'} data-focus={focus || undefined}
       style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 44px', alignItems: 'center', columnGap: 4, minHeight: 60, padding: '8px 4px 8px 8px',
@@ -339,38 +315,12 @@ function EpisodeRow({ e, wide, phone = false, onMenu, focus, busy, onMonitor, on
       </button>
     </div>
   );
-  return (
-    <div role="listitem" className="tvd-row" data-testid="tv-detail-episode" data-episode-id={e.id} data-state={e.state}
-      data-monitored={e.monitored ? 'true' : 'false'} data-focus={focus || undefined}
-      style={{ position: 'relative', display: 'grid', alignItems: 'center', columnGap: wide ? 12 : 8, minHeight: wide ? TYPE_DESK.rowH : 64, borderTop: LINE,
-        padding: wide ? '0 12px 0 16px' : '8px 8px 8px 12px', boxSizing: 'border-box',
-        gridTemplateColumns: wide ? TYPE_DESK.rowColumns : '28px 24px minmax(0, 1fr) 36px 36px',
-        background: focus ? 'rgba(255,255,255,0.05)' : undefined }}>
-      <span data-testid="tv-detail-edge" aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: EDGE_W, background: color }} />
-      <MonitorFlag on={e.monitored} title={tag} testid="tv-detail-episode-monitored" onChange={onMonitor} />
-      <span style={{ ...(wide ? TYPE_DESK.epNumber : { fontSize: 13 }), color: W50, fontVariantNumeric: 'tabular-nums', opacity: dim }}>{e.episode}</span>
-      <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: wide ? TYPE_DESK.subGap : 2, opacity: dim }}>
-        <span data-testid="tv-detail-episode-title" style={{ ...(wide ? TYPE_DESK.epTitle : { fontSize: 14, fontWeight: 500 }), color: W95, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
-        {!wide && (
-          <span style={{ fontSize: 12, color: W50, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            <span data-testid="tv-detail-status" style={{ color, fontWeight: 600 }}>{word}</span>
-            {air && <span data-testid="tv-detail-air">{` \u00b7 ${air}`}</span>}
-          </span>
-        )}
-        {wide && e.quality && <span style={{ ...TYPE_DESK.epSub, color: W50 }}>{e.quality}{e.size ? ` \u00b7 ${bytes(e.size)}` : ''}</span>}
-      </span>
-      {wide && <span data-testid="tv-detail-air" style={{ ...TYPE_DESK.air, color: W70, opacity: dim, whiteSpace: 'nowrap' }}>{air}</span>}
-      {wide && <span data-testid="tv-detail-status" style={{ ...TYPE_DESK.status, color, opacity: dim, whiteSpace: 'nowrap' }}>{word}</span>}
-      <IconBtn kind="search" label={`Search ${tag}`} busy={busy} onClick={onSearch} testid="tv-detail-episode-search" />
-      <IconBtn kind="interactive" label={`Interactive search ${tag}`} onClick={onInteractive} testid="tv-detail-episode-interactive" />
-    </div>
-  );
 }
 
 type GrabState = { busy?: boolean; done?: boolean; error?: string };
 
-export function InteractiveModal({ seriesId, target, title, wide, phone = false, epTitle, onClose, onGrabbed }: {
-  seriesId: number; target: SearchTarget; title: string; wide: boolean; phone?: boolean; epTitle?: string; onClose: () => void; onGrabbed: () => void;
+export function InteractiveModal({ seriesId, target, title, epTitle, onClose, onGrabbed }: {
+  seriesId: number; target: SearchTarget; title: string; epTitle?: string; onClose: () => void; onGrabbed: () => void;
 }) {
   const [res, setRes] = useState<InteractiveResult | null>(null);
   const [error, setError] = useState('');
@@ -388,93 +338,18 @@ export function InteractiveModal({ seriesId, target, title, wide, phone = false,
   const grab = async (r: Release, k: string) => {
     setGrabs(g => ({ ...g, [k]: { busy: true } }));
     const out = await grabRelease(seriesId, r);
-    if (out.ok && out.data.ok && out.data.grabbed !== false) { setGrabs(g => ({ ...g, [k]: { done: true } })); onGrabbed(); if (phone) onClose(); return; }
+    if (out.ok && out.data.ok && out.data.grabbed !== false) { setGrabs(g => ({ ...g, [k]: { done: true } })); onGrabbed(); onClose(); return; }
     setGrabs(g => ({ ...g, [k]: { error: out.ok ? out.data.error || 'Not grabbed' : out.error } }));
   };
   const list = res?.releases ?? [];
   const off = res ? !res.grabs_allowed : false;
-  if (phone) {
-    return (
+  return (
       <PhoneInteractive heading={res ? `${title} \u00b7 ${list.length} ${list.length === 1 ? 'release' : 'releases'}` : title} title={epTitle || title}
         res={res} error={error} off={off} grabs={grabs} onClose={onClose}
         onGrab={(r, k) => void grab(r, k).then(() => undefined)} />
     );
-  }
-  return (
-    <Modal title={title} testid="tv-interactive" width={wide ? 1000 : 560} onClose={onClose} footer={(
-      <>
-        <span data-testid="tv-interactive-count" style={{ flex: 1, fontSize: 13, color: W50 }}>
-          {res ? `${list.length} ${list.length === 1 ? 'release' : 'releases'}` : ''}
-        </span>
-        <button type="button" className="lp-focus tve-glass" data-testid="tv-interactive-done" onClick={onClose} style={glassBtn}>Close</button>
-      </>
-    )}>
-      {error && !list.length ? (
-        <div role="alert" data-testid="tv-interactive-error" style={{ minHeight: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W70 }}>{error}</div>
-      ) : !res ? (
-        <div data-testid="tv-interactive-loading" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          {[0, 1, 2, 3].map(i => <div key={i} style={{ height: 52, background: GLASS, borderRadius: i === 0 ? '10px 10px 0 0' : i === 3 ? '0 0 10px 10px' : 0 }} />)}
-        </div>
-      ) : !list.length ? (
-        <div data-testid="tv-interactive-empty" style={{ minHeight: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W70 }}>No results</div>
-      ) : (
-        <div role="table" aria-label="Releases" data-testid="tv-interactive-list" style={{ borderRadius: 12, border: LINE, overflow: 'hidden' }}>
-          {wide && (
-            <div role="row" style={{ ...relGrid, minHeight: 36, background: GLASS }}>
-              {['Release', 'Tracker', 'Size', 'Seeders', 'Quality', ''].map((h, i) => (
-                <span key={i} role="columnheader" style={{ fontSize: 12, fontWeight: 600, color: W50, textAlign: i >= 2 && i <= 3 ? 'right' : 'left' }}>{h}</span>
-              ))}
-            </div>
-          )}
-          {list.map((r, i) => {
-            const k = `${r.tracker}|${r.title}|${r.size}`;
-            const g = grabs[k] || {};
-            const can = r.grabbable && !g.done;
-            // v185 (Designer): grabs off: no Grab button, like the search chips; no notice line
-            const btn = off ? null : (
-              <button type="button" className="lp-focus tve-primary" data-testid="tv-interactive-grab" disabled={!can || g.busy}
-                aria-label={`Grab ${r.title}`} onClick={() => void grab(r, k)}
-                style={{ ...primaryBtn(can && !g.busy), height: 32, padding: '0 14px', fontSize: 13 }}>
-                {g.done ? 'Grabbed' : 'Grab'}
-              </button>
-            );
-            const rej = r.rejections.length > 0 && (
-              <span data-testid="tv-interactive-rejections" style={{ fontSize: 12, color: r.grabbable ? '#f59e0b' : RED }}>{r.rejections.join(' \u00b7 ')}</span>
-            );
-            const err = g.error && <span role="alert" data-testid="tv-interactive-grab-error" style={{ fontSize: 12, color: RED }}>{g.error}</span>;
-            return wide ? (
-              <div key={k} role="row" data-testid="tv-interactive-row" data-grabbable={r.grabbable || undefined}
-                style={{ ...relGrid, minHeight: 52, borderTop: i || wide ? LINE : 'none', padding: '8px 12px' }}>
-                <span role="cell" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: 13, color: W95, overflowWrap: 'anywhere' }}>{r.title}</span>
-                  {rej}{err}
-                </span>
-                <span role="cell" style={cellText}>{r.tracker || ''}</span>
-                <span role="cell" style={{ ...cellText, textAlign: 'right' }}>{bytes(r.size)}</span>
-                <span role="cell" style={{ ...cellText, textAlign: 'right' }}>{r.seeders}</span>
-                <span role="cell" style={cellText}>{r.quality_label || r.quality || ''}</span>
-                <span role="cell" style={{ display: 'flex', justifyContent: 'flex-end' }}>{btn}</span>
-              </div>
-            ) : (
-              <div key={k} role="row" data-testid="tv-interactive-row" data-grabbable={r.grabbable || undefined}
-                style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12, borderTop: i ? LINE : 'none' }}>
-                <span style={{ fontSize: 13, color: W95, overflowWrap: 'anywhere' }}>{r.title}</span>
-                <span style={{ fontSize: 12, color: W50 }}>{[r.tracker, bytes(r.size), `${r.seeders} seeders`, r.quality_label || r.quality].filter(Boolean).join(' \u00b7 ')}</span>
-                {rej}{err}
-                {btn && <span style={{ display: 'flex', justifyContent: 'flex-end' }}>{btn}</span>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </Modal>
-  );
 }
 
-const relGrid: React.CSSProperties = {
-  display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 110px 80px 64px 96px 84px', alignItems: 'center', columnGap: 12, padding: '0 12px', boxSizing: 'border-box',
-};
-const cellText: React.CSSProperties = { fontSize: 13, color: W70, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 
 /** v187 phone: the episode row menu as a bottom sheet (scrim tap, swipe down or Escape closes). */
 export function EpisodeSheet({ heading, title, sub, monitored, onClose, onSearch, onInteractive, onMonitor }: {

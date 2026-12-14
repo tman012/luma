@@ -10,7 +10,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalMotion } from '@/components/layout/SheetFrame';
 import { useSurfacePresence } from '@/components/motion/useSurfacePresence';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import { batchCheckOwnership } from '@/services/searchApi';
@@ -96,23 +95,21 @@ export function PersonDetailModal({
   const [showAll, setShowAll] = useState(false);
   const [ownedKeys, setOwnedKeys] = useState<Set<string>>(new Set());
   const [ownershipLoaded, setOwnershipLoaded] = useState(false);
-  const { mode, isTablet } = useLayoutMode();
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const isCompact = mode === 'compact';
   // MOTION.md §1: compact = phone bottom sheet, else desktop modal; the exit plays before unmount.
   const { phase, requestClose: onClose } = useSurfacePresence({
-    kind: isCompact ? 'sheet' : 'modal', onExited: onCloseNow, active, onClosing: onLeave,
+    kind: 'sheet', onExited: onCloseNow, active, onClosing: onLeave,
   });
   const scrimMotionRef = useRef<HTMLDivElement>(null);
   const cardMotionRef = useRef<HTMLDivElement>(null);
-  useModalMotion(phase, scrimMotionRef, cardMotionRef, isCompact ? 'bottom' : 'modal');
+  useModalMotion(phase, scrimMotionRef, cardMotionRef, 'bottom');
 
   // Swipe-to-dismiss for compact mode
   const { handlers: swipeHandlers } = useSwipeToDismiss({
     scrollRef,
     onDismiss: onClose,
-    enabled: isCompact && active && !bioOpen,
+    enabled: active && !bioOpen,
   });
 
   useEffect(() => {
@@ -222,10 +219,10 @@ export function PersonDetailModal({
   // Expanded shows the full grid and scrolls.
   const initialItemLimit = 10;
   const renderableCredits = unownedPending ? [] : filteredCredits;
-  const displayCredits = !isCompact || showAll
+  const displayCredits = showAll
     ? renderableCredits
     : renderableCredits.slice(0, initialItemLimit);
-  const hasMore = isCompact && renderableCredits.length > initialItemLimit;
+  const hasMore = renderableCredits.length > initialItemLimit;
 
   useEffect(() => { setShowAll(false); }, [activeTab]);
 
@@ -253,24 +250,15 @@ export function PersonDetailModal({
     director: 'Director',
   };
 
-  const cardStyle: React.CSSProperties = isCompact
-    ? {
+  const cardStyle: React.CSSProperties = {
         position: 'absolute',
         top: 'max(env(safe-area-inset-top, 0px), 6px)',
         left: 0, right: 0, bottom: 0,
         borderTopLeftRadius: '14px',
         borderTopRightRadius: '14px',
-      }
-    : {
-        position: 'relative',
-        maxWidth: '1500px',
-        width: '100%',
-        height: isTablet ? '100%' : '90vh',
-        borderRadius: isTablet ? 0 : '20px',
-        boxShadow: isTablet ? 'none' : '0 32px 100px rgba(0,0,0,0.8)',
       };
 
-  const pad = isCompact ? '16px' : '48px';
+  const pad = '16px';
 
   return createPortal(
     <div className="luma-fullscreen luma-bleed"
@@ -281,13 +269,13 @@ export function PersonDetailModal({
         inset: 0,
         zIndex: 10000,
         display: 'flex',
-        alignItems: isCompact ? 'stretch' : isTablet ? 'stretch' : 'center',
+        alignItems: 'stretch',
         justifyContent: 'center',
-        padding: isCompact ? 0 : isTablet ? 0 : '20px',
+        padding: 0,
       }}
     >
       <div ref={scrimMotionRef} data-sheet-scrim="" aria-hidden="true" onClick={onClose}
-        style={{ position: 'absolute', inset: 0, backgroundColor: isCompact ? 'rgba(0,0,0,0.6)' : isTablet ? 'transparent' : 'var(--color-kiosk-black)' }} />
+        style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)' }} />
       <div ref={cardMotionRef}
         style={{
           ...cardStyle,
@@ -298,8 +286,7 @@ export function PersonDetailModal({
         }}
       >
         {/* Slide indicator — compact only, signals swipe-to-dismiss affordance */}
-        {isCompact && (
-          <div
+        <div
             style={{
               flexShrink: 0,
               display: 'flex',
@@ -317,7 +304,6 @@ export function PersonDetailModal({
               }}
             />
           </div>
-        )}
 
         {/* Loading */}
         {loading && (
@@ -335,34 +321,34 @@ export function PersonDetailModal({
         {!loading && (
           <div
             ref={scrollRef}
-            onTouchStart={isCompact ? swipeHandlers.onTouchStart : undefined}
-            onTouchMove={isCompact ? swipeHandlers.onTouchMove : undefined}
-            onTouchEnd={isCompact ? swipeHandlers.onTouchEnd : undefined}
-            onTouchCancel={isCompact ? swipeHandlers.onTouchCancel : undefined}
-            data-scroll-container={isCompact ? true : undefined}
-            className={isCompact ? 'luma-scroll-y' : undefined}
+            onTouchStart={swipeHandlers.onTouchStart}
+            onTouchMove={swipeHandlers.onTouchMove}
+            onTouchEnd={swipeHandlers.onTouchEnd}
+            onTouchCancel={swipeHandlers.onTouchCancel}
+            data-scroll-container={true}
+            className={'luma-scroll-y'}
             style={{
               flex: 1,
               minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
-              overflowY: isCompact ? 'auto' : 'hidden',
+              overflowY: 'auto',
               overflowX: 'hidden',
               WebkitOverflowScrolling: 'touch',
-              overscrollBehavior: isCompact ? 'contain' : undefined,
-              touchAction: isCompact ? 'pan-y' : undefined,
+              overscrollBehavior: 'contain',
+              touchAction: 'pan-y',
             }}
           >
             {/* Top section: centered name + date + collapsible bio */}
             <div style={{
               flexShrink: 0,
-              padding: `${isCompact ? '16px' : '24px'} ${pad} 0`,
+              padding: `${'16px'} ${pad} 0`,
               textAlign: 'center',
             }}>
               {/* Name + bio toggle */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
                 <h1 style={{
-                  fontSize: isCompact ? '24px' : '32px',
+                  fontSize: '24px',
                   fontWeight: 700,
                   color: '#fff',
                   margin: 0,
@@ -405,7 +391,7 @@ export function PersonDetailModal({
                   flexWrap: 'wrap',
                   gap: '8px',
                   marginTop: '6px',
-                  fontSize: isCompact ? '14px' : '16px',
+                  fontSize: '14px',
                   color: 'rgba(255,255,255,0.6)',
                   justifyContent: 'center',
                 }}>
@@ -430,8 +416,8 @@ export function PersonDetailModal({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: isCompact ? '6px' : '8px',
-              padding: `${isCompact ? '12px' : '16px'} ${pad} ${isCompact ? '10px' : '14px'}`,
+              gap: '6px',
+              padding: `${'12px'} ${pad} ${'10px'}`,
               flexWrap: 'nowrap',
             }}>
               {availableTabs.length > 1 && availableTabs.map((tab) => {
@@ -443,14 +429,14 @@ export function PersonDetailModal({
                     type="button"
                     onClick={() => setActiveTab(tab)}
                     style={{
-                      flex: isCompact ? '1 1 0' : '0 1 auto',
+                      flex: '1 1 0',
                       minWidth: 0,
-                      padding: isCompact ? '10px 12px' : '11px 24px',
+                      padding: '10px 12px',
                       borderRadius: '50px',
                       border: isActive ? '1px solid rgba(59,130,246,0.4)' : '1px solid rgba(255,255,255,0.12)',
                       background: isActive ? 'rgba(59,130,246,0.2)' : 'rgba(255,255,255,0.06)',
                       color: isActive ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.6)',
-                      fontSize: isCompact ? '14px' : '16px',
+                      fontSize: '14px',
                       fontWeight: isActive ? 600 : 500,
                       cursor: 'pointer',
                       transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
@@ -478,19 +464,19 @@ export function PersonDetailModal({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '8px',
-                  padding: isCompact ? `4px ${pad} 6px` : `4px ${pad} 10px`,
+                  padding: `4px ${pad} 6px`,
                 }}
               >
                 <span
                   style={{
-                    fontSize: isCompact ? '11px' : '12px',
+                    fontSize: '11px',
                     fontWeight: 500,
                     color: 'rgba(255,255,255,0.35)',
                   }}
                 >
                   Sort
                 </span>
-                <div style={{ display: 'flex', gap: isCompact ? '2px' : '4px', flexWrap: 'nowrap', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '2px', flexWrap: 'nowrap', alignItems: 'center' }}>
                   {(Object.keys(SORT_LABELS) as SortBy[]).map((opt) => {
                     const isActive = sortBy === opt;
                     return (
@@ -499,12 +485,12 @@ export function PersonDetailModal({
                         type="button"
                         onClick={() => setSortBy(opt)}
                         style={{
-                          padding: isCompact ? '4px 8px' : '6px 14px',
-                          borderRadius: isCompact ? '6px' : '999px',
+                          padding: '4px 8px',
+                          borderRadius: '6px',
                           border: 'none',
                           background: isActive ? 'rgba(255,255,255,0.08)' : 'transparent',
                           color: isActive ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.5)',
-                          fontSize: isCompact ? '12px' : '14px',
+                          fontSize: '12px',
                           fontWeight: isActive ? 600 : 500,
                           cursor: 'pointer',
                           transition: 'color var(--m-dur-hover) var(--m-ease-standard), background var(--m-dur-hover) var(--m-ease-standard)',
@@ -519,8 +505,8 @@ export function PersonDetailModal({
                     aria-hidden
                     style={{
                       width: '1px',
-                      height: isCompact ? '12px' : '14px',
-                      margin: isCompact ? '0 4px' : '0 6px',
+                      height: '12px',
+                      margin: '0 4px',
                       background: 'rgba(255,255,255,0.12)',
                     }}
                   />
@@ -529,12 +515,12 @@ export function PersonDetailModal({
                     onClick={() => setUnownedOnly(v => !v)}
                     aria-pressed={unownedOnly}
                     style={{
-                      padding: isCompact ? '4px 8px' : '6px 14px',
-                      borderRadius: isCompact ? '6px' : '999px',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
                       border: unownedOnly ? '1px solid rgba(59,130,246,0.4)' : '1px solid transparent',
                       background: unownedOnly ? 'rgba(59,130,246,0.2)' : 'transparent',
                       color: unownedOnly ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)',
-                      fontSize: isCompact ? '12px' : '14px',
+                      fontSize: '12px',
                       fontWeight: unownedOnly ? 600 : 500,
                       cursor: 'pointer',
                       transition: 'color var(--m-dur-hover) var(--m-ease-standard), background var(--m-dur-hover) var(--m-ease-standard), border-color var(--m-dur-hover) var(--m-ease-standard)',
@@ -549,18 +535,15 @@ export function PersonDetailModal({
             {/* Filmography grid + show more — fills remaining space (non-compact)
                 Expanded always scrolls; compact relies on the outer wrapper. */}
             <div style={{
-              flex: isCompact ? 'none' : 1,
+              flex: 'none',
               minHeight: 0,
               display: 'flex',
               flexDirection: 'column',
-              padding: `0 ${pad} ${isCompact ? '10px' : '24px'}`,
-              overflowY: isCompact ? 'visible' : 'auto',
+              padding: `0 ${pad} ${'10px'}`,
+              overflowY: 'visible',
               overflowX: 'hidden',
               WebkitOverflowScrolling: 'touch',
               overscrollBehavior: 'contain',
-              transform: isCompact ? undefined : 'translateZ(0)',
-              willChange: isCompact ? undefined : 'scroll-position',
-              contain: isCompact ? undefined : 'layout style paint',
             }}>
               {unownedPending ? (
                 <div style={{
@@ -581,7 +564,7 @@ export function PersonDetailModal({
                 <p style={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', fontSize: '15px', marginTop: '24px' }}>
                   {failed ? "Couldn't load credits" : unownedOnly ? 'Nothing unowned in this category.' : 'No credits found for this filter.'}
                 </p>
-              ) : isCompact ? (
+              ) : (
                 /* Compact: list view \u2014 small poster thumbnail + title/year */
                 <div style={{
                   display: 'flex',
@@ -676,74 +659,6 @@ export function PersonDetailModal({
                     </div>
                   ))}
                 </div>
-              ) : (
-                /* Expanded: poster grid. Rows size naturally — gridAutoRows: 1fr
-                   was forcing equal-height rows which thrashed layout on scroll. */
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-                  gap: '16px',
-                  alignItems: 'start',
-                }}>
-                  {displayCredits.map((credit) => (
-                    <div
-                      key={`${credit.media_type}-${credit.tmdb_id}`}
-                      onClick={() => handleCreditClick(credit.tmdb_id, credit.media_type)}
-                      style={{
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        contain: 'layout style paint',
-                      }}
-                    >
-                      <div style={{
-                        width: '100%',
-                        aspectRatio: '2 / 3',
-                        position: 'relative',
-                        borderRadius: '8px',
-                        overflow: 'hidden',
-                        background: 'rgba(255,255,255,0.06)',
-                        marginBottom: '6px',
-                      }}>
-                        {credit.poster_url ? (
-                          <img
-                            src={credit.poster_url}
-                            alt={credit.title}
-                            loading="lazy"
-                            decoding="async"
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                              display: 'block',
-                            }}
-                          />
-                        ) : (
-                          <div style={{
-                            position: 'absolute',
-                            top: 0, left: 0,
-                            width: '100%', height: '100%',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            color: 'rgba(255,255,255,0.3)', fontSize: '11px', padding: '6px',
-                            wordBreak: 'break-word',
-                          }}>
-                            {credit.title}
-                          </div>
-                        )}
-                      </div>
-                      <p style={{
-                        fontSize: '15px', fontWeight: 500,
-                        color: 'rgba(255,255,255,0.9)',
-                        margin: '0 0 2px', lineHeight: 1.3,
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      }}>
-                        {credit.title}
-                      </p>
-                      <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)', margin: 0 }}>
-                        {credit.year ?? '\u00A0'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
               )}
 
             </div>
@@ -759,11 +674,11 @@ export function PersonDetailModal({
                   flexDirection: 'column',
                   alignItems: 'center',
                   gap: '4px',
-                  padding: `6px 0 ${isCompact ? '14px' : '18px'}`,
+                  padding: `6px 0 ${'14px'}`,
                   background: 'none',
                   border: 'none',
                   color: 'rgba(255,255,255,0.7)',
-                  fontSize: isCompact ? '16px' : '18px',
+                  fontSize: '16px',
                   fontWeight: 500,
                   cursor: 'pointer',
                   width: '100%',
@@ -803,7 +718,7 @@ export function PersonDetailModal({
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: 'rgba(0,0,0,0.8)',
-            padding: isCompact ? '20px' : '40px',
+            padding: '20px',
           }}
         >
           <div
@@ -820,12 +735,12 @@ export function PersonDetailModal({
               touchAction: 'pan-y',
               backgroundColor: 'var(--color-kiosk-black)',
               borderRadius: '20px',
-              padding: isCompact ? '28px 24px' : '40px 44px',
+              padding: '28px 24px',
               boxShadow: '0 32px 100px rgba(0,0,0,0.6)',
             }}
           >
             <h2 style={{
-              fontSize: isCompact ? '22px' : '26px',
+              fontSize: '22px',
               fontWeight: 700,
               color: '#fff',
               margin: '0 0 20px',
@@ -833,7 +748,7 @@ export function PersonDetailModal({
               {displayName}
             </h2>
             <p style={{
-              fontSize: isCompact ? '18px' : '20px',
+              fontSize: '18px',
               lineHeight: 1.7,
               color: 'rgba(255,255,255,0.8)',
               margin: 0,

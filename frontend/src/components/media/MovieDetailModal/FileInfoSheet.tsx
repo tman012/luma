@@ -12,7 +12,6 @@
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLayoutMode } from '@/contexts/LayoutModeContext';
 import { apiFetch } from '../../../apiClient';
 
 interface FileInfoStream {
@@ -308,12 +307,10 @@ function StreamSection({ heading, streams, checkSelected, fallbackDefault }: { h
 // Sheet
 // ---------------------------------------------------------------------------
 
-export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFixMatch }: FileInfoSheetProps) {
-  const isCompact = variant === 'compact';
-  const { isTablet } = useLayoutMode();
+export function FileInfoSheet({ title, ratingKey, copies, onClose, onFixMatch }: FileInfoSheetProps) {
   // Expanded layouts use much larger type (26px meta line), so scale the
   // sheet's content up to match instead of maintaining a second size table.
-  const zoom = isCompact ? 1 : isTablet ? 1.3 : 1.12;
+  const zoom = 1;
   // Library switcher only when this title lives in >1 library and the open
   // item is one of them (e.g. 300 → Movies | Full Rips).
   const copyList: FileInfoCopy[] =
@@ -376,39 +373,12 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
   const multiPart = parts.length > 1;
 
   const header = (
-    <div style={{ position: 'relative', flexShrink: 0, padding: isCompact ? '0 24px 14px' : '22px 64px 18px', textAlign: 'center', zoom }}>
-      <div style={{ fontSize: isCompact ? 18 : 20, fontWeight: 700, color: '#fff', lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    <div style={{ position: 'relative', flexShrink: 0, padding: '0 24px 14px', textAlign: 'center', zoom }}>
+      <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {data?.title || title}
       </div>
       <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>File info</div>
       {/* Phone closes by swipe/scrim tap — no ✕ there. */}
-      {!isCompact && (
-      <button
-        type="button"
-        onClick={handleDismiss}
-        aria-label="Close file info"
-        style={{
-          position: 'absolute',
-          right: isCompact ? 14 : 18,
-          top: isCompact ? 2 : 22,
-          width: 32,
-          height: 32,
-          borderRadius: '50%',
-          border: 'none',
-          background: 'rgba(255,255,255,0.06)',
-          color: 'rgba(255,255,255,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-        }}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-      )}
     </div>
   );
 
@@ -447,7 +417,7 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
   ) : null;
 
   const body = (
-    <div style={{ padding: isCompact ? '0 16px' : '0 28px', zoom }}>
+    <div style={{ padding: '0 16px', zoom }}>
       {copyList.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           {copyList.map((c) => (
@@ -532,7 +502,7 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
           ))}
         </>
       )}
-      <div style={{ height: isCompact ? 'calc(env(safe-area-inset-bottom, 0px) + 20px)' : 28 }} />
+      <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }} />
     </div>
   );
 
@@ -556,7 +526,7 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
 
   const scrimVisible = entered && !dismissing;
 
-  const content = isCompact ? (
+  const content = (
     <div className="luma-fullscreen luma-bleed"
       data-file-info-sheet
       role="dialog"
@@ -595,47 +565,6 @@ export function FileInfoSheet({ title, ratingKey, copies, variant, onClose, onFi
         >
           <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
         </div>
-        {header}
-        {scroller}
-      </div>
-      <style>{`@keyframes fileInfoSpin { to { transform: rotate(360deg); } }`}</style>
-    </div>
-  ) : (
-    <div className="luma-fullscreen luma-bleed"
-      data-file-info-sheet
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${title} file info`}
-      onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10060,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 24,
-        background: scrimVisible ? 'rgba(0,0,0,0.6)' : 'transparent',
-        transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: Math.round(560 * zoom),
-          maxHeight: 'min(86vh, 900px)',
-          display: 'flex',
-          flexDirection: 'column',
-          background: '#111318',
-          borderRadius: 20,
-          border: '1px solid rgba(255,255,255,0.08)',
-          boxShadow: '0 24px 80px rgba(0,0,0,0.6)',
-          overflow: 'hidden',
-          opacity: scrimVisible ? 1 : 0,
-          transform: scrimVisible ? 'scale(1)' : 'scale(0.97)',
-          transition: 'opacity var(--m-dur-hover) var(--m-ease-standard), transform var(--m-dur-hover) var(--m-ease-standard)',
-        }}
-      >
         {header}
         {scroller}
       </div>
