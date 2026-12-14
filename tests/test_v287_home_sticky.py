@@ -21,11 +21,12 @@ def test_phone_header_is_fixed_outside_ptr_shell():
     # Header must not carry data-shift-root (filter/transform transition on the
     # fixed bar). Content shift-root stays for the account panel.
     assert 'data-testid="phone-header"' in src
+    assert 'onClick={openSearch}' in src and 'data-testid="search-button"' in src
     header_line = [ln for ln in src.splitlines() if 'data-testid="phone-header"' in ln][0]
     assert 'data-shift-root' not in header_line
     assert 'data-shift-root' in src  # content still shifts
-    assert 'useBodyScroll(!kiosk)' in src
-    assert 'usePullToRefresh(handleHomeRefresh, !kiosk && ready)' in src
+    assert 'useBodyScroll(true)' in src
+    assert 'usePullToRefresh(handleHomeRefresh, ready)' in src
     assert "transform: pullPx > 0 ? `translateY(${pullPx}px)` : undefined" in src
 
 

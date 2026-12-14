@@ -7,3 +7,5 @@ export const LUMA_BLUE = '#3b82f6';
 export const PLEX_AMBER = '#e5a00d';
 
 export const primaryButtonColors = { background: LUMA_BLUE, color: '#fff' } as const;
+
+export const PRIMARY_BUTTON_CLASS = 'bg-accent text-white hover:bg-accent-hover';

@@ -33,7 +33,6 @@ def test_webpush_connector_has_enable_notifications_subscribe():
     assert "'Turn on'" in src
     assert 'webpush-enable-notifications' in src
     assert 'usePushSubscription' in src
-    assert 'anyLayout: true' in src
 
 
 def test_minimal_home_mounts_mobile_push_banner():

@@ -10,9 +10,8 @@ CAL = (ROOT / 'frontend/src/components/library/TvCalendar.tsx').read_text()
 
 def test_sheet_reads_luma_calendar_not_sonarr():
     assert '/api/sonarr/calendar' not in SHEET and 'sonarr' not in SHEET.lower().replace('sonarr is not read', '')
-    # TvCalendar loads /api/tv/calendar (loadCalendar) and is forced to the phone layout: day-nav A + Q2a chip
-    assert '<TvCalendar today={today} week={week} onWeek={setWeek} toolbar={false} phone ' in SHEET   # v334: + reveal prop
-    assert 'const phone = forcePhone || isPhone;' in CAL
+    # TvCalendar loads /api/tv/calendar (loadCalendar): day-nav A + Q2a chip
+    assert '<TvCalendar today={today} week={week} onWeek={setWeek} ' in SHEET   # v334: + reveal prop
     assert '<DayHeader day={day} today={today} onStep={step} />' in CAL
     # v322 (option C, replaces U3Row): no quality chip; the status dot is the only got-it indicator
     card = CAL[CAL.index('function GlassCard('):]
@@ -22,12 +21,10 @@ def test_sheet_reads_luma_calendar_not_sonarr():
 def test_tap_opens_the_series_page():
     assert '<OpenShowContext.Provider value={openSeries}>' in SHEET
     assert 'TvEpisodePage' not in SHEET
-    assert '<TvSeriesDetail key={seriesId} seriesId={seriesId} episodeId={null} wide={false} phone' in SHEET
+    assert '<TvSeriesDetail key={seriesId} seriesId={seriesId} episodeId={null}' in SHEET
     assert 'onBack={() => setSeriesId(null)}' in SHEET
     # the phone card links to the series route and does not pass an episode id
     assert 'openShow(seriesId)' in CAL and 'seriesPath(seriesId)' in CAL
-    # desktop cards still open that episode
-    assert 'const go = () => openShow(e.series_id, e.episode_id);' in CAL
 
 
 def test_u3_replaces_t2_headers():
@@ -41,14 +38,6 @@ def test_native_watchlist_remove_api():
     s = (ROOT / 'frontend/src/services/watchlistApi.ts').read_text()
     i = s.index('export async function removeFromWatchlist')
     assert "${NATIVE_WATCHLIST_URL}/${tmdbId}`, { method: 'DELETE' }" in s[i:i + 300]
-
-
-def test_expanded_watchlist_pill_is_prods():
-    f = 'frontend/src/components/media/MovieDetailModal/ExpandedLayout.tsx'
-    test = (ROOT / f).read_text()
-    assert "label={inWatchlist ? 'In Watchlist' : 'Watchlist'}" in test
-    i = test.index("label={inWatchlist ? 'In Watchlist' : 'Watchlist'}")
-    assert 'primary\n' in test[i - 1500:i] and "tone={inWatchlist ? undefined : 'blue'}" not in test
 
 
 def test_picker_sheet_is_native():

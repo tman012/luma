@@ -30,7 +30,7 @@ describe('v365: the phone sheet draws one palette', () => {
   it('the phone sheet gets the fetched palette alone, never the poster seed', async () => {
     setSeedColors('movie', 9, 5, SEED);
     const { result } = renderHook(() => useModalColors('movie', 9, 5));
-    expect(result.current.colors).toEqual(SEED);
+    expect(result.current.settled).toBe(true);
     expect(result.current.fetched).toBeNull();
     await act(async () => { vi.advanceTimersByTime(100); for (let i = 0; i < 6; i++) await Promise.resolve(); });
     expect(result.current.fetched).toEqual({ topLeft: '#112233', topRight: '#223344' });

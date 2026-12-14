@@ -369,6 +369,7 @@ interface RoomsSheetProps {
 
 /** The last device config (this session): a reopened sheet renders its rooms on frame 0. */
 let deviceCache: { map: Record<string, DeviceData[]>; hubs: Record<string, string> } | null = null;
+export function _clearRoomsCache() { deviceCache = null; }
 /** The most the sheet waits for rooms and devices before it reveals what it has (an empty list included). */
 export const ROOMS_WAIT_MS = 4000;
 

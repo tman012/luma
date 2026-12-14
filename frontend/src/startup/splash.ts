@@ -208,6 +208,8 @@ export function splash(): Splash {
   }
   return instance;
 }
+/** Tests only: a fresh splash for the next page. */
+export function resetSplash(next: Splash | null = null): void { instance = next; }
 
 /** Starts the hard cap. Called once, before the app renders. */
 export function armSplash(): void { splash().arm(); }

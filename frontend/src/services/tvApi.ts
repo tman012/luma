@@ -25,6 +25,11 @@ export interface TvStatus {
   };
 }
 
+export interface QualityProfile {
+  id: number;
+  name: string;
+}
+
 export interface TvSeason {
   season_number: number;
   name: string;

@@ -25,6 +25,9 @@ const CardRef = createContext<React.RefObject<HTMLDivElement | null> | null>(nul
 /** True while the enter or the exit animation runs (MOTION.md §6: no detail render on the animating frames). */
 const Entering = createContext(false);
 export const useSheetEntering = () => useContext(Entering);
+
+/** Duration the owner should wait after phase 'exiting' before unmounting. */
+export const SHEET_EXIT_MS = MOTION.dur.sheetExit;
 /** Enter fallback: the sheet counts as entered this long after the enter duration even without `finished`. */
 export const ENTER_FALLBACK_SLACK_MS = MOTION.dur.settleSlack;
 export { useCloseOnce };

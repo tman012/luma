@@ -47,6 +47,7 @@ export const POLL_MS = 60_000;
 
 /** The last answer per week (this session): a sheet reopened on a week it has seen renders it on frame 0. */
 const calCache = new Map<string, CalendarData>();
+export function _clearCalendarCache() { calCache.clear(); }
 
 export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay, onDay }: {
   today: Day; week: Day; onWeek: (start: Day) => void; reload?: number;

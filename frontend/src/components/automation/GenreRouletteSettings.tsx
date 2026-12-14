@@ -71,6 +71,8 @@ export function when(d: Date, now = new Date()): string {
 export const stamp = (d: Date) => `${etWeekday(d)} ${new Intl.DateTimeFormat('en-US', { timeZone: ET, month: 'short', day: 'numeric' }).format(d)}, ${etTime(d)}`;
 export const result = (r: { dry?: boolean; grabbed?: number; wanted?: number; error?: string | null; status?: string }) =>
   r.status === 'running' ? 'Running' : r.error ? r.error : `${r.dry ? 'Would add' : 'Added'} ${r.grabbed ?? 0} of ${r.wanted ?? 0}`;
+export const dot = (r: Pick<GrRun, 'grabbed' | 'wanted' | 'status' | 'error'>) =>
+  r.status === 'running' ? '#60a5fa' : r.error || !r.grabbed ? '#f87171' : r.grabbed < r.wanted ? '#fbbf24' : '#4ade80';
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // ---------------------------------------------------------------- controls

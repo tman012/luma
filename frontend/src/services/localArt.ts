@@ -121,6 +121,8 @@ export function clearLocalArt(kind: Kind, id: number | null | undefined): void {
   if (id) reg.delete(k(kind, id));
 }
 
+export function _resetLocalArt(): void { reg.clear(); known.clear(); }
+
 /** A sheet's details with its local art in place. v348 (Designer): an owned title keeps its Plex art (only the logo
  *  is local); a textless local backdrop fills the textless field where the sheet has one (TV), else the backdrop; a
  *  backdrop with text never replaces textless art. */

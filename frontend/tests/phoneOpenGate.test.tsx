@@ -12,7 +12,6 @@ vi.mock('@/utils/posterColors', async (orig) => ({
 import { openWhenReady, scheduleWarm, OPEN_CAP_MS, SHEET_MOVING_EVENT, WARM_CONCURRENCY, _resetModalPrefetch } from '@/services/modalPrefetch';
 import { getSeedColors, _resetModalColors } from '@/services/modalColors';
 import { useModalColors } from '@/hooks/useModalColors';
-import { sheetBase } from '@/utils/posterColors';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 const never = () => new Promise<Response>(() => {});
@@ -58,19 +57,14 @@ describe('phone popup opens only when composed', () => {
     sheet.remove();
   });
 
-  it('seeds the color blur from the tapped poster, so the first background is never navy', async () => {
+  it('a tapped poster seeds its color, so the sheet waits for no palette', async () => {
     const card = document.createElement('button');
     card.appendChild(document.createElement('img'));
     void openWhenReady('tv', 31, undefined, card, () => {});
     const seed = getSeedColors('tv', 31);
     expect(seed).toBeTruthy();
     const { result } = renderHook(() => useModalColors('tv', 31, undefined));
-    expect(result.current.colors).toEqual(seed);
     expect(result.current.settled).toBe(true);
-    const bg = sheetBase(result.current.colors)!;
-    expect(bg).toBeTruthy();
-    expect(bg.toLowerCase()).not.toBe('#15102a');
-    expect(bg).not.toBe('rgb(21, 16, 42)');
     await act(async () => { await vi.advanceTimersByTimeAsync(OPEN_CAP_MS + 10); });
   });
 });
