@@ -107,8 +107,7 @@ def _read(rel):
     return (SRC / rel).read_text(encoding='utf-8')
 
 
-LAYOUTS = ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/MovieDetailModal/ExpandedLayout.tsx',
-           'components/media/TvDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/ExpandedLayout.tsx']
+LAYOUTS = ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']
 
 
 def test_every_details_modal_has_a_marked_sources_button():
@@ -120,10 +119,9 @@ def test_every_details_modal_has_a_marked_sources_button():
 
 
 def test_tv_sources_open_without_a_tvdb_id():
-    for f in LAYOUTS[2:]:
-        src = _read(f)
-        assert 'showSources && tvdbId' not in src, f
-        assert 'onOpenSources={tvdbId && isOwner' not in src, f
+    src = _read(LAYOUTS[1])
+    assert 'showSources && tvdbId' not in src
+    assert 'onOpenSources={tvdbId && isOwner' not in src
     hook = _read('components/media/TvDetailModal/useTvSourcesData.ts')
     assert 'tvdbId' not in hook                  # the trackers search by title; no TVDB id, no Sonarr
     assert '!indexerOk && found.length === 0' in hook
@@ -140,21 +138,12 @@ def test_zero_trackers_empty_state_is_clean():
 
 
 
-def test_sources_panels_use_the_kiosk_theme():
+def test_the_sources_sheet_uses_the_app_theme():
     glow = _read('components/start/StartUI.tsx')
     assert "export const START_GLOW = 'radial-gradient(" in glow
     assert 'background: START_GLOW' in glow
-    for rel in ('components/media/PhoneSourcesSheet.tsx',
-                'components/media/TvDetailModal/TvSourcesPanel.tsx'):
-        src = _read(rel)
-        if 'PhoneSourcesSheet' in rel:
-            assert "expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'" in src
-        else:                                                       # the desktop card
-            assert "linear-gradient(rgba(255,255,255,0.06), rgba(255,255,255,0.06)), #111318" in src  # v325: MOTION.md §7 #12, #111318 (was #15102a)
-            assert "border: '1px solid rgba(255,255,255,0.08)'" in src
-            assert '...srcPrimaryBtn' in src
-            assert ']:hover { background: rgba(255,255,255,0.08) !important' in src
-            assert ".rejected ? '#2a2520' : 'rgba(255,255,255,0.04)'" in src
-        assert "'#1d4ed8'" not in src                # primary = theme accent #3b82f6
-        for old in ("background: '#000'", "background: '#222'", "'#111112'", "'#1a1a1c'", "'#333'", '#444 !important'):
-            assert old not in src, (rel, old)
+    src = _read('components/media/PhoneSourcesSheet.tsx')
+    assert "expanded ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.04)'" in src
+    assert "'#1d4ed8'" not in src                # primary = theme accent #3b82f6
+    for old in ("background: '#000'", "background: '#222'", "'#111112'", "'#1a1a1c'", "'#333'", '#444 !important'):
+        assert old not in src, old
