@@ -1,8 +1,6 @@
 /** Settings premium pass: room icons (Designer rooms-v2 24-grid line glyphs), the icon bubble,
  * and the icon picker (Cancel / Done). The room's `icon` is stored on the room (rooms_setup.ROOM_ICONS). */
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { FONT } from '@/components/start/StartUI';
+import { type CSSProperties, type ReactNode } from 'react';
 
 export const ROOM_ICONS = ['sofa', 'bed', 'kitchen', 'dining', 'office', 'theater', 'game', 'kids', 'bath', 'gym',
   'music', 'library', 'patio', 'garage', 'home'] as const;
@@ -46,51 +44,3 @@ export function Bubble({ size, children, style }: { size: number; children: Reac
       boxShadow: 'inset 0 0 0 1px rgba(173,199,255,.18)', ...style }}>{children}</span>
   );
 }
-
-/** Centered 540px sheet: current icon + room name, 5×3 icon grid, Cancel / Done. */
-export function IconPicker({ name, value, onCancel, onDone }: {
-  name: string; value: RoomIconId; onCancel: () => void; onDone: (icon: RoomIconId) => void;
-}) {
-  const [sel, setSel] = useState<RoomIconId>(value);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } };
-    document.addEventListener('keydown', k, true);
-    return () => document.removeEventListener('keydown', k, true);
-  }, [onCancel]);
-  return createPortal(
-    <div className="luma-fullscreen luma-bleed" data-testid="icon-picker-scrim" onPointerDown={e => { if (e.target === e.currentTarget) onCancel(); }}
-      style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(10,8,24,.8)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: FONT }}>
-      <div role="dialog" aria-modal="true" aria-label={name} data-testid="icon-picker"
-        style={{ width: 540, maxWidth: '100%', boxSizing: 'border-box', padding: '36px 40px 30px', borderRadius: 28, textAlign: 'center',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', color: 'rgba(255,255,255,0.95)',
-          background: 'linear-gradient(180deg, rgba(34,28,70,.98), rgba(24,19,50,.98))', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 40px 100px rgba(0,0,0,.6)' }}>
-        <Bubble size={104}><Glyph id={sel} size={52} /></Bubble>
-        <div style={{ fontSize: 22, fontWeight: 650, margin: '16px 0 26px' }}>{name}</div>
-        <div role="radiogroup" aria-label="Icon" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 64px)', gap: 18, justifyContent: 'center' }}>
-          {ROOM_ICONS.map(k => {
-            const on = k === sel;
-            return (
-              <button key={k} type="button" role="radio" aria-checked={on} aria-label={k[0]!.toUpperCase() + k.slice(1)} data-testid={`icon-${k}`} onClick={() => setSel(k)}
-                style={{ width: 64, height: 64, borderRadius: '50%', border: 'none', padding: 0, cursor: 'pointer', display: 'grid', placeItems: 'center',
-                  background: on ? 'radial-gradient(circle at 35% 30%, rgba(173,199,255,.32), rgba(59,130,246,.14) 70%)' : 'rgba(255,255,255,0.07)',
-                  boxShadow: on ? '0 0 0 3px #3b82f6, 0 0 20px rgba(59,130,246,.5)' : 'none' }}>
-                <Glyph id={k} size={28} color={on ? '#fff' : 'rgba(255,255,255,0.75)'} />
-              </button>
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginTop: 30 }}>
-          <button type="button" data-testid="icon-picker-cancel" onClick={onCancel} style={{ ...pill, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>Cancel</button>
-          <button type="button" data-testid="icon-picker-done" onClick={() => onDone(sel)} style={{ ...pill, background: '#3b82f6', boxShadow: '0 8px 24px rgba(59,130,246,.35)' }}>Done</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-const pill: CSSProperties = {
-  height: 52, minWidth: 140, padding: '0 28px', borderRadius: 999, border: 'none', color: '#fff', fontSize: 16, fontWeight: 600,
-  fontFamily: FONT, cursor: 'pointer',
-};

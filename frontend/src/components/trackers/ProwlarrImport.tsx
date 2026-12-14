@@ -83,7 +83,7 @@ export function ProwlarrImport({ onClose, onImported, onSignIn }: {
   const n = picked.size;
   const pad = 20;
   return (
-    <Modal width={560} label={IMPORT_TITLE} onClose={onClose} testId="tracker-import">
+    <Modal label={IMPORT_TITLE} onClose={onClose} testId="tracker-import">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `16px 12px 8px ${pad}px` }}>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: TEXT }}>{IMPORT_TITLE}</h2>
         <button type="button" aria-label="Close" onClick={onClose} style={circleHit} className="lt-focus">

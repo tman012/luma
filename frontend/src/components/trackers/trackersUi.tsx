@@ -97,8 +97,7 @@ export function Spinner() {
 
 // ---------------------------------------------------------------- switch
 
-/** iOS-style switch: 51x31 on phone, 44x26 on desktop; on = Luma blue. */
-/** `lockOn`: it can't be switched on (switching off still works). It stays
+/** iOS-style switch: 51x31, or 44x26 when `small`; on = Luma blue. `lockOn`: it can't be switched on (switching off still works). It stays
  * focusable, so keyboard and screen-reader users reach it and its
  * description (`describedBy`), and shows at 40%. */
 export function Switch({ on, label, onChange, small, disabled, lockOn, describedBy }: {
@@ -162,10 +161,9 @@ function useEscape(onEscape: () => void) {
   }, []);
 }
 
-/** A modal surface: centered at `width` on desktop, a bottom sheet on phone.
- * Esc and a scrim tap close it. */
+/** A modal surface: a bottom sheet. Esc and a scrim tap close it. */
 export function Modal({ label, onClose, children, testId }: {
-  width: number; label: string; onClose: () => void; children: React.ReactNode; testId?: string;
+  label: string; onClose: () => void; children: React.ReactNode; testId?: string;
 }) {
   useEscape(onClose);
   return (
@@ -173,7 +171,7 @@ export function Modal({ label, onClose, children, testId }: {
       alignItems: 'flex-end', justifyContent: 'center', padding: 0 }}
       onClick={onClose} data-testid={testId ? `${testId}-scrim` : undefined}>
       <div role="dialog" aria-modal="true" aria-label={label} data-testid={testId}
-        className={'lt-up luma-bleed-panel'} onClick={e => e.stopPropagation()}
+        className="lt-up luma-bleed-panel" onClick={e => e.stopPropagation()}
         style={{ width: '100%', maxWidth: 'none', boxSizing: 'border-box', fontFamily: FONT, color: TEXT,
           backgroundColor: NAVY, backgroundImage: `linear-gradient(${GLASS}, ${GLASS})`, border: GLASS_BORDER,
           borderRadius: '20px 20px 0 0', boxShadow: '0 24px 64px rgba(0,0,0,0.5), var(--luma-bleed-shadow)', ['--luma-panel-bg' as string]: NAVY,
@@ -192,7 +190,7 @@ export function ConfirmDialog({ title, confirm, cancel, onConfirm, onCancel, bus
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { cancelRef.current?.focus(); }, []);
   return (
-    <Modal width={400} label={title} onClose={onCancel} testId="tracker-confirm">
+    <Modal label={title} onClose={onCancel} testId="tracker-confirm">
       <div style={{ padding: 24 }}>
         <p style={{ margin: '0 0 20px', fontSize: 17, fontWeight: 600, color: TEXT, overflowWrap: 'anywhere' }}>{title}</p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', flexDirection: 'column-reverse' }}>
@@ -233,8 +231,8 @@ export const srOnly: React.CSSProperties = {
 
 // ---------------------------------------------------------------- category chip
 
-/** A toggle chip (Trackers categories, Library paths conditions): 44px on
- * phones, 36px on desktop, fully rounded, 14px/500. */
+/** A toggle chip (Trackers categories, Library paths conditions): 44px,
+ * fully rounded, 14px/500. */
 export function CategoryChip({ on, label, onToggle, testId }: {
   on: boolean; label: string; onToggle: () => void; testId?: string;
 }) {

@@ -129,12 +129,6 @@ export interface Ratings {
   tmdb: { score: string | number | null } | null;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-export const CARD_BG = 'var(--color-kiosk-black)';
-
 /** Person silhouette SVG fallback for cast/crew with no photo */
 export const PERSON_FALLBACK_SVG = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" fill="none">
@@ -143,69 +137,6 @@ export const PERSON_FALLBACK_SVG = `data:image/svg+xml,${encodeURIComponent(
     <ellipse cx="55" cy="90" rx="28" ry="22" fill="#555"/>
   </svg>`,
 )}`;
-
-// ---------------------------------------------------------------------------
-// Cast / crew dedup — merges directors/creators who also appear as cast
-// ---------------------------------------------------------------------------
-
-/**
- * Merges crew (directors/creators) with cast, deduplicating by name.
- * If a person appears in both lists, they get a single entry with a combined
- * subtitle like "Director / Tony Stark" or "Creator / Jon Snow".
- *
- * @param crew Array of Director entries (creators or directors)
- * @param cast Array of CastMember entries
- * @param crewLabel Label for crew role (e.g. "Director" or "Creator")
- * @returns Deduplicated CastMember[] with crew-first ordering
- */
-export function deduplicateCastAndCrew(
-  crew: Director[],
-  cast: CastMember[],
-  crewLabel: string = 'Director',
-): CastMember[] {
-  const crewByName = new Map<string, Director>();
-  for (const c of crew) {
-    const key = c.name.toLowerCase().trim();
-    if (!crewByName.has(key)) crewByName.set(key, c);
-  }
-
-  // Track which crew members were found in cast
-  const mergedCrewNames = new Set<string>();
-
-  // Process cast — merge if they're also crew
-  const dedupedCast: CastMember[] = cast.map((member) => {
-    const key = member.name.toLowerCase().trim();
-    const crewMatch = crewByName.get(key);
-    if (crewMatch) {
-      mergedCrewNames.add(key);
-      const character = member.character || member.role || '';
-      return {
-        ...member,
-        character: character ? `${crewLabel} / ${character}` : crewLabel,
-        role: character ? `${crewLabel} / ${character}` : crewLabel,
-        // Prefer crew's image if cast has none
-        thumb: member.thumb || crewMatch.thumb,
-        profilePath: member.profilePath || crewMatch.profilePath,
-        tmdbPersonId: member.tmdbPersonId || crewMatch.tmdbPersonId,
-      };
-    }
-    return member;
-  });
-
-  // Add crew members who were NOT in cast (pure crew) at the front
-  const pureCrew: CastMember[] = crew
-    .filter((c) => !mergedCrewNames.has(c.name.toLowerCase().trim()))
-    .map((c) => ({
-      name: c.name,
-      character: crewLabel,
-      role: crewLabel,
-      thumb: c.thumb ?? undefined,
-      profilePath: c.profilePath ?? undefined,
-      tmdbPersonId: c.tmdbPersonId,
-    }));
-
-  return [...pureCrew, ...dedupedCast];
-}
 
 // ---------------------------------------------------------------------------
 // Movie parsers

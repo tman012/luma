@@ -1,6 +1,5 @@
 /** User menu on the avatar (docs/design/settings-page-spec.md).
- * >=1024px: a dropdown (Settings for admins, divider, Sign out).
- * Phone: a right-side account panel (Plex iOS pattern): 72px avatar,
+ * A right-side account panel (Plex iOS pattern): 72px avatar,
  * username, Settings (admins) and Sign out; Home shifts left 24px and dims. */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,10 +11,6 @@ interface Props {
   name: string; admin: boolean; busy: boolean; onSignOut: () => void; size?: number;
   /** v259: the phone Home header's trigger is prod 1b4ea74's user button (components/UserMenu.tsx). */
   prodTrigger?: boolean;
-}
-
-export function UserMenu(props: Props) {
-  return <AccountPanel {...props} />;
 }
 
 function Avatar({ name, size, ...rest }: { name: string; size: number } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -46,8 +41,7 @@ function ProdUserButton({ open, ...rest }: { open: boolean } & React.ButtonHTMLA
   );
 }
 
-
-function AccountPanel({ name, admin, busy, onSignOut, size = 40, prodTrigger }: Props) {
+export function UserMenu({ name, admin, busy, onSignOut, size = 40, prodTrigger }: Props) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [shown, setShown] = useState(false);
@@ -118,11 +112,9 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const css = `
 .luma-menu-item:hover,.luma-menu-item:active{background:rgba(255,255,255,.06)}
 .luma-menu-item:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
-.luma-user-menu{animation:luma-menu-in 120ms ease-out;transform-origin:top right}
-@keyframes luma-menu-in{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
 [data-shift-root]{transition:transform ${MS}ms ${EASE},filter ${MS}ms}
 html[data-account-panel] [data-shift-root]{transform:translateX(-24px);filter:brightness(.7)}
-@media (prefers-reduced-motion: reduce){.luma-user-menu{animation:none}[data-shift-root],[data-testid="account-panel"]{transition:none!important}}
+@media (prefers-reduced-motion: reduce){[data-shift-root],[data-testid="account-panel"]{transition:none!important}}
 `;
 const avatarStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', padding: 0,

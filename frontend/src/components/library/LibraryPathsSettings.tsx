@@ -2,7 +2,7 @@
  * movie downloads are copied. Paths, ordered rules (first match wins, drag or
  * arrow keys to reorder, switch on/off, instant save), the fallback, Copy or
  * Hardlink, and an optional qBittorrent-to-Luma path map. */
-import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { T } from '@/theme/tokens';
 import { FONT } from '@/components/start/StartUI';
 import { NoticeToast } from '@/components/start/SetupToast';
@@ -16,8 +16,6 @@ import {
 } from './libraryPathsApi';
 
 const ROW_H = 64;
-/** Desktop (>=1024px) or phone, for type sizes and chip heights. */
-export const WideCtx = createContext(true);
 type Editing = { kind: 'path'; id: string | null } | { kind: 'rule'; index: number | null } | { kind: 'map' } | null;
 
 export function LibraryPathsSettings() {

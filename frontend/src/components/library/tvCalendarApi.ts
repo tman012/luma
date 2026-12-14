@@ -22,16 +22,6 @@ export interface CalEpisode {
   /** v322: the newest grab of an episode without a file: open ('downloading') or 'failed' (failed / needs a manual import). */
   grab?: 'downloading' | 'failed' | null;
 }
-
-/** '9:00 PM': the start time in the viewer's zone (*timeZone* for tests); null without an airstamp. */
-export function airTime(airstamp: string | null | undefined, timeZone?: string): string | null {
-  if (!airstamp) return null;
-  const start = new Date(airstamp);
-  if (Number.isNaN(start.getTime())) return null;
-  const p = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(start);
-  const get = (t: string) => p.find(x => x.type === t)?.value ?? '';
-  return `${get('hour')}:${get('minute')} ${get('dayPeriod').toUpperCase()}`;
-}
 export interface CalendarData { start: string; days: number; episodes: CalEpisode[]; libraries: number; refreshed_at: number | null;
   /** a background refresh (air times, stale shows) started: ask again shortly */
   refreshing?: boolean }
@@ -70,19 +60,6 @@ export interface SearchResult { ok: boolean; wanted: number; searched: number; r
   grabs_allowed: boolean; error: string | null }
 export const searchShow = (seriesId: number, target: { season: number } | { episode_id: number }) =>
   call<SearchResult>(`${TV_URL}/shows/${seriesId}/search`, jsonInit('POST', target), d => Array.isArray(d.picks));
-/** v158c: whether grabs can go out on this instance (the search chips show only then). One ask per page load. */
-let grabsAsk: Promise<boolean> | null = null;
-export const grabsAllowed = (): Promise<boolean> => {
-  if (!grabsAsk) {
-    grabsAsk = call<{ grabs_allowed: boolean }>(`${TV_URL}/search/status`, undefined, d => typeof d.grabs_allowed === 'boolean')
-      .then(r => { if (!r.ok) grabsAsk = null; return r.ok && r.data.grabs_allowed; });   // a failed ask is asked again
-  }
-  return grabsAsk;
-};
-export const resetGrabsAllowed = () => { grabsAsk = null; };
-
-/** v158c: a TV download job that failed (the mover: failed/refused; a grab that never reached
- * qBittorrent: grab_failed). retry: a no-space failure, offered the Retry button. */
 /** One short line for a search's outcome (status, not helper text). */
 export function searchOutcome(r: { ok: true; data: SearchResult } | { ok: false; status: number; error: string }): string {
   if (!r.ok) return r.error;
@@ -146,22 +123,6 @@ export const getSeriesByTmdb = (tmdbId: number) =>
 export const saveSeries = (id: number, body: SeriesEdit) => call<SeriesView>(`${TV_URL}/shows/${id}`, jsonInit('PUT', body), d => typeof d.id === 'number');
 export const deleteSeries = (id: number, deleteFiles: boolean) =>
   call<{ ok: true }>(`${TV_URL}/shows/${id}${deleteFiles ? '?delete_files=1' : ''}`, { method: 'DELETE' }, d => d.ok === true);
-export const monitorMissing = (ids: number[]) =>
-  call<{ ok: true; updated: number }>(`${TV_URL}/shows/monitor-missing`, jsonInit('POST', { ids }), d => d.ok === true);
-
-/** v181: every Monitor option, in Sonarr's order (the bulk editor). */
-export const MONITOR_OPTIONS: { id: MonitorOption; label: string }[] = [
-  { id: 'all', label: 'All episodes' }, { id: 'future', label: 'Future episodes' }, { id: 'missing', label: 'Missing episodes' },
-  { id: 'existing', label: 'Existing episodes' }, { id: 'recent', label: 'Recent episodes' }, { id: 'pilot', label: 'Pilot episode' },
-  { id: 'first_season', label: 'First season' }, { id: 'last_season', label: 'Last season' }, { id: 'none', label: 'None' },
-];
-/** v181: what the bulk action bar can change (no root folder or path, no delete). */
-export interface BulkChanges {
-  monitored?: boolean; monitor?: MonitorOption; monitor_new_seasons?: 'all' | 'none';
-  profile_id?: number; series_type?: SeriesType; season_folder?: boolean;
-}
-export const bulkEditShows = (ids: number[], changes: BulkChanges) =>
-  call<{ ok: true; updated: number; not_found: number[] }>(`${TV_URL}/shows/bulk`, jsonInit('PUT', { ids, changes }), d => d.ok === true);
 /** v181: monitor or unmonitor the selected episodes of one show (never a search). */
 export const setEpisodesMonitored = (seriesId: number, episodeIds: number[], monitored: boolean) =>
   call<SeriesView & { updated: number }>(`${TV_URL}/shows/${seriesId}/episodes/monitored`, jsonInit('PUT', { episode_ids: episodeIds, monitored }),
@@ -201,30 +162,11 @@ export const weekday = (d: Day) => asDate(d).getUTCDay();
 /** The Sunday that starts d's week. */
 export const weekStart = (d: Day): Day => addDays(d, -weekday(d));
 export const isDay = (s: string | null | undefined): s is Day => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && fromDate(asDate(s)) === s;
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const parts = (d: Day) => { const t = asDate(d); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate() }; };
-
-/** "Oct 12 – 18", or "Dec 28 – Jan 3" across months. */
-export function weekLabel(start: Day): string {
-  const a = parts(start); const b = parts(addDays(start, 6));
-  return a.m === b.m ? `${MON[a.m]} ${a.d} \u2013 ${b.d}` : `${MON[a.m]} ${a.d} \u2013 ${MON[b.m]} ${b.d}`;
-}
 /** In Library (v325; was Downloaded): a file is linked. Missing: aired before today, no file. Upcoming: today or later. */
 export function episodeState(e: { downloaded: boolean; air_date: string | null }, today: Day): EpisodeState {
   if (e.downloaded) return 'downloaded';
   return e.air_date && e.air_date < today ? 'missing' : 'unaired';
 }
-export const STATE_WORD: Record<EpisodeState, string> = { downloaded: 'In Library', missing: 'Missing', unaired: 'Unaired' };
-/** The card edge colors, as CSS vars (Designer tunes them in one place; tvCalendarCss sets the defaults). */
-export const STATE_VAR: Record<EpisodeState, string> = {
-  downloaded: '--tv-state-downloaded', missing: '--tv-state-missing', unaired: '--tv-state-unaired',
-};
-export const STATE_HEX: Record<EpisodeState, string> = { downloaded: '#22c55e', missing: '#ef4444', unaired: '#3b82f6' };
-export const STATE_COLOR: Record<EpisodeState, string> = {
-  downloaded: `var(${STATE_VAR.downloaded}, ${STATE_HEX.downloaded})`,
-  missing: `var(${STATE_VAR.missing}, ${STATE_HEX.missing})`,
-  unaired: `var(${STATE_VAR.unaired}, ${STATE_HEX.unaired})`,
-};
 
 /** "S02E05". */
 export const code = (s: number, e: number) => `S${pad2(s)}E${pad2(e)}`;
@@ -252,18 +194,6 @@ export const sortDay = <E extends Sortable>(list: E[]): E[] => [...list].sort(by
 
 /** "5 seasons", "1 season", '' when unknown. */
 export const seasonsText = (n: number | null) => (n == null ? '' : `${n} ${n === 1 ? 'season' : 'seasons'}`);
-
-/** v158c (PM): the TV Sources popup grabs through Luma's own path (the TV category and tag). */
-export interface PopupGrab { tmdb_id: number; season: number; episode?: number | null; download_url: string; title: string;
-  indexer?: string; quality?: string; size?: number }
-export type PopupGrabResult = { ok: true } | { ok: false; error: string };
-export async function popupGrab(body: PopupGrab): Promise<PopupGrabResult> {
-  const r = await call<{ ok: boolean; error?: string }>(`${TV_URL}/grab`,
-    jsonInit('POST', body), d => typeof d.ok === 'boolean');
-  if (!r.ok) return { ok: false, error: r.error };
-  if (r.data.ok) return { ok: true };
-  return { ok: false, error: r.data.error || 'Failed to grab release' };
-}
 
 // ---------------------------------------------------------------- v182: the series detail page
 

@@ -12,7 +12,7 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { APP_BG, MODAL_MOTION, MOTION, REVEAL_TRANSITION, SHEET_NEUTRAL, reducedMotion } from '@/theme/motion';
+import { APP_BG, MOTION, REVEAL_TRANSITION, SHEET_NEUTRAL, reducedMotion } from '@/theme/motion';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
 import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
@@ -351,33 +351,27 @@ export const SEED_HERO_FADE_OUT = 'm-crossfade var(--m-dur-reveal) var(--m-ease-
 /** Content that replaces a seed shell crossfades in (--m-dur-crossfade); content there from the first frame doesn't. */
 export const SHELL_CROSSFADE = 'm-crossfade var(--m-dur-crossfade) var(--m-ease-standard) both';
 
-/** Desktop modal / side-sheet motion (MOTION.md §1 table, right column), shared by the ExpandedLayouts,
- *  PersonDetail, PageModal and KioskSearch. Enter on mount: scrim 0 -> 1 over --m-dur-standard, card
- *  scale(0.96)+opacity 0 -> rest over 320ms --m-ease-decel (side: translateX(24px)+fade). Exit when `phase`
- *  becomes 'exiting': from the current state to scale(0.98)+opacity 0 over 200ms --m-ease-accel; the scrim
- *  fades over 200ms. Reduced motion: opacity only, --m-dur-fast. WAAPI, transform/opacity only. */
-export const MODAL_ENTER_MS = MODAL_MOTION.enterMs;
-export const MODAL_EXIT_MS = MODAL_MOTION.exitMs;
+/** The bottom sheets' motion (PersonDetail, SimpleSheet), the phone sheet rule: an opaque card slides up from
+ *  translateY(100%) and the scrim fades; once `phase` is 'exiting' both play back from where they are. Reduced
+ *  motion: opacity only, --m-dur-fast. WAAPI, transform/opacity only. */
 export function useModalMotion(phase: string, scrimRef: React.RefObject<HTMLElement | null>,
-  cardRef: React.RefObject<HTMLElement | null>, kind: 'modal' | 'side' | 'bottom' = 'modal', armed = true, held = false) {
+  cardRef: React.RefObject<HTMLElement | null>) {
   const anims = useRef<Animation[]>([]);
   const entered = useRef(false);
   const [entering, setEntering] = useState(true);
   // html[data-luma-modal] while a modal is up: surfaces under it drop their backdrop blur (index.css /
   // the palette css), so the enter/exit stay compositor-only instead of re-blurring every frame.
   useLayoutEffect(() => {
-    if (!armed || held) return;
     const h = document.documentElement;
     h.dataset.lumaModal = String(Number(h.dataset.lumaModal || 0) + 1);
     return () => { const n = Number(h.dataset.lumaModal || 1) - 1; if (n > 0) h.dataset.lumaModal = String(n); else delete h.dataset.lumaModal; };
-  }, [armed, held]);
+  }, []);
   useLayoutEffect(() => {
-    if (!armed) return;
     const card = cardRef.current; const scrim = scrimRef.current;
     const ok = (el: HTMLElement | null): el is HTMLElement => !!el && typeof el.animate === 'function';
-    card?.setAttribute('data-modal-card', kind);
-    // Held (useSheetPresent): mounted and loading but hidden, taps pass through; a close before it shows plays nothing.
-    if (!entered.current && (held || phase === 'exiting')) {
+    card?.setAttribute('data-modal-card', 'bottom');
+    // A close before it shows plays nothing.
+    if (!entered.current && phase === 'exiting') {
       if (scrim) { scrim.style.visibility = 'hidden'; scrim.style.opacity = '0'; scrim.style.pointerEvents = 'none'; scrim.setAttribute(SHEET_HELD_ATTR, ''); }
       return;
     }
@@ -387,22 +381,17 @@ export function useModalMotion(phase: string, scrimRef: React.RefObject<HTMLElem
     }
     const rm = reducedMotion();
     const stop = () => { anims.current.forEach((a) => a.cancel()); anims.current = []; };
-    // 'bottom': the phone sheet rule (opaque card slides from translateY(100%); --m-dur-sheet-enter/exit).
-    const bottom = kind === 'bottom';
-    const shift = `translate3d(${MODAL_MOTION.sideShift}px, 0, 0)`;
-    const from = kind === 'side' ? shift : bottom ? 'translate3d(0, 100%, 0)' : `scale(${MODAL_MOTION.enterScale})`;
-    const out = kind === 'side' ? shift : bottom ? 'translate3d(0, 100%, 0)' : `scale(${MODAL_MOTION.exitScale})`;
-    const o0 = bottom ? 1 : 0;
+    const down = 'translate3d(0, 100%, 0)';
     if (phase === 'exiting') {
       const cs = ok(card) ? getComputedStyle(card) : null;
       const curT = cs && cs.transform !== 'none' ? cs.transform : 'none';
       const curO = cs ? cs.opacity : '1';
       const so = ok(scrim) ? getComputedStyle(scrim).opacity : '1';
       stop();
-      const d = rm ? MOTION.dur.fast : bottom ? MOTION.dur.sheetExit : MODAL_EXIT_MS;
+      const d = rm ? MOTION.dur.fast : MOTION.dur.sheetExit;
       if (ok(card)) anims.current.push(card.animate(rm ? [{ opacity: curO }, { opacity: 0 }]
-        : [{ transform: curT, opacity: curO }, { transform: out, opacity: o0 }], { duration: d, easing: bottom ? MOTION.ease.sheetExit : MOTION.ease.modalExit, fill: 'forwards' }));
-      if (ok(scrim) && scrim !== card) anims.current.push(scrim.animate([{ opacity: so }, { opacity: 0 }], { duration: rm || !bottom ? d : MOTION.dur.sheetScrimExit, easing: bottom ? MOTION.ease.sheetScrimExit : MOTION.ease.modalExit, fill: 'forwards' }));
+        : [{ transform: curT, opacity: curO }, { transform: down, opacity: 1 }], { duration: d, easing: MOTION.ease.sheetExit, fill: 'forwards' }));
+      if (ok(scrim) && scrim !== card) anims.current.push(scrim.animate([{ opacity: so }, { opacity: 0 }], { duration: rm ? d : MOTION.dur.sheetScrimExit, easing: MOTION.ease.sheetScrimExit, fill: 'forwards' }));
       return;
     }
     if (entered.current) {
@@ -411,10 +400,10 @@ export function useModalMotion(phase: string, scrimRef: React.RefObject<HTMLElem
     }
     entered.current = true;
     if (ok(scrim) && scrim !== card) anims.current.push(scrim.animate([{ opacity: 0 }, { opacity: 1 }],
-      { duration: rm ? MOTION.dur.fast : bottom ? MOTION.dur.sheetScrimEnter : MOTION.dur.standard, easing: bottom && !rm ? MOTION.ease.sheetScrimEnter : MOTION.ease.standard }));
+      { duration: rm ? MOTION.dur.fast : MOTION.dur.sheetScrimEnter, easing: rm ? MOTION.ease.standard : MOTION.ease.sheetScrimEnter }));
     if (ok(card)) anims.current.push(card.animate(rm ? [{ opacity: 0 }, { opacity: 1 }]
-      : [{ transform: from, opacity: o0 }, { transform: 'none', opacity: 1 }],
-      { duration: rm ? MOTION.dur.fast : bottom ? MOTION.dur.sheetEnter : MODAL_ENTER_MS, easing: bottom ? MOTION.ease.sheet : MOTION.ease.modalEnter }));
+      : [{ transform: down, opacity: 1 }, { transform: 'none', opacity: 1 }],
+      { duration: rm ? MOTION.dur.fast : MOTION.dur.sheetEnter, easing: MOTION.ease.sheet }));
     const enter = anims.current[anims.current.length - 1];
     window.dispatchEvent(new Event(SHEET_MOVING_EVENT));   // releases the tapped card's press, as the phone sheet does
     if (!enter) { setEntering(false); return; }
@@ -425,17 +414,9 @@ export function useModalMotion(phase: string, scrimRef: React.RefObject<HTMLElem
       anims.current = anims.current.filter((x) => x !== enter);
       card?.dispatchEvent(new CustomEvent('luma:sheet-entered', { bubbles: true }));
     };
-    const fallback = window.setTimeout(finish, (rm ? MOTION.dur.fast : bottom ? MOTION.dur.sheetEnter : MODAL_ENTER_MS) + ENTER_FALLBACK_SLACK_MS);
+    const fallback = window.setTimeout(finish, (rm ? MOTION.dur.fast : MOTION.dur.sheetEnter) + ENTER_FALLBACK_SLACK_MS);
     enter.finished.then(finish, () => { window.clearTimeout(fallback); setEntering(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase === 'exiting', armed, held]);
+  }, [phase === 'exiting']);
   return entering;
-}
-
-/** Holds the first committed children while `hold` is true (same element identity, so React skips the
- *  subtree): late detail/ratings/images commit once the enter animation ends, never on its frames. */
-export function Hold({ hold, children }: { hold: boolean; children: ReactNode }) {
-  const snap = useRef<ReactNode>(children);
-  if (!hold) snap.current = children;
-  return <>{snap.current}</>;
 }

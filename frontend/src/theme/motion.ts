@@ -3,7 +3,7 @@
 const SPRING = 'linear(0, 0.25 7%, 0.6 16%, 0.86 27%, 0.97 38%, 1.005 50%, 1.002 65%, 1)';
 
 /** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
- *  sheet (SheetFrame, useModalMotion 'bottom', useSwipeToDismiss, AppModalHost's Back wait) reads these through
+ *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
  *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET. */
 export const SHEET_MOTION = {
   enterMs: 560, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
@@ -12,18 +12,16 @@ export const SHEET_MOTION = {
   scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.4,0,1,1)',           // scrim exit
   dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this
 } as const;
-/** Desktop and tablet modal / side-panel motion (the ExpandedLayouts, PersonDetail, PageModal, KioskSearch): scale 0.96 and
- *  opacity in with a decelerate, a lighter accelerate out. Transform and opacity only, no overshoot. */
+/** The overlays with their own transitions (Similar, search, the remote): a decelerate in, a lighter accelerate out. */
 export const MODAL_MOTION = {
   enterMs: 320, enterEase: 'cubic-bezier(0.05,0.7,0.1,1)',
   exitMs: 200, exitEase: 'cubic-bezier(0.3,0,0.8,0.15)',
-  enterScale: 0.96, exitScale: 0.98, sideShift: 24,
 } as const;
 /** Content and artwork that arrive after a surface is already open fade in over this (one reveal, opacity only). */
 export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' } as const;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
-const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs, MODAL_EXIT_DESK = 300;
+const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
 export const MOTION = {
   dur: { instant: 0, spin: 800, fast: 120, standard: 240, emphasized: 360, sheetEnter: SHEET_ENTER, sheetExit: SHEET_EXIT, sheetDragMin: SHEET_MOTION.dragMinMs,
     sheetScrimEnter: SHEET_MOTION.scrimEnterMs, sheetScrimExit: SHEET_MOTION.scrimExitMs,
@@ -38,8 +36,8 @@ export const MOTION = {
     settleSlack: 200,
     /** Sheet content (TV Calendar, Activity, Rooms): one fade of the whole block once its data is ready; row images fade on their own. */
     contentFade: 240, rowImage: 200, backdropSwap: 200,
-    /** Back (popstate) waits for the longest exit: the phone sheet's, or the desktop expanded modal's owner timer. */
-    dismissExit: Math.max(SHEET_EXIT, MODAL_EXIT_DESK) },
+    /** Back (popstate) waits for the sheet's exit. */
+    dismissExit: SHEET_EXIT },
   ease: {
     standard: 'cubic-bezier(0.2,0,0,1)',
     decel: 'cubic-bezier(0.05,0.7,0.1,1)',
@@ -99,11 +97,6 @@ export const REVEAL_TRANSITION = 'opacity var(--m-dur-reveal) var(--m-ease-revea
 
 /** `transition` for opacity that follows a state change on an open surface (content hidden behind a shelf, a toast). */
 export const SURFACE_FADE = 'opacity var(--m-dur-standard) var(--m-ease-standard)';
-
-/** How long a surface plays its exit before its owner unmounts it: the phone sheet (SHEET_MOTION), or the desktop and
- *  tablet modal (MODAL_MOTION). One place, so an owner's timer always equals the animation it waits for. */
-export type SurfaceKind = 'sheet' | 'modal';
-export const exitMs = (kind: SurfaceKind): number => (kind === 'sheet' ? MOTION.dur.sheetExit : MOTION.dur.modalExit);
 
 /** The CSS twins of the motion tokens above (--m-sheet-enter, --m-ease-sheet, --m-dur-reveal, ...), written from the
  *  tokens so the values live in one place. Reduced motion shortens every move to a quick opacity change. */

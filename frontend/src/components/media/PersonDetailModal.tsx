@@ -97,13 +97,13 @@ export function PersonDetailModal({
   const [ownershipLoaded, setOwnershipLoaded] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // MOTION.md §1: compact = phone bottom sheet, else desktop modal; the exit plays before unmount.
+  // MOTION.md §1: a bottom sheet; the exit plays before unmount.
   const { phase, requestClose: onClose } = useSurfacePresence({
-    kind: 'sheet', onExited: onCloseNow, active, onClosing: onLeave,
+    onExited: onCloseNow, active, onClosing: onLeave,
   });
   const scrimMotionRef = useRef<HTMLDivElement>(null);
   const cardMotionRef = useRef<HTMLDivElement>(null);
-  useModalMotion(phase, scrimMotionRef, cardMotionRef, 'bottom');
+  useModalMotion(phase, scrimMotionRef, cardMotionRef);
 
   // Swipe-to-dismiss for compact mode
   const { handlers: swipeHandlers } = useSwipeToDismiss({
@@ -326,7 +326,7 @@ export function PersonDetailModal({
             onTouchEnd={swipeHandlers.onTouchEnd}
             onTouchCancel={swipeHandlers.onTouchCancel}
             data-scroll-container={true}
-            className={'luma-scroll-y'}
+            className="luma-scroll-y"
             style={{
               flex: 1,
               minHeight: 0,

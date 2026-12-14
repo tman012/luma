@@ -28,17 +28,6 @@ export const letterOf = (title: string) => {
 export const sortShows = (shows: Show[]) =>
   [...shows].sort((a, b) => cmp(sortKey(a.title), sortKey(b.title)) || (a.year ?? 0) - (b.year ?? 0));
 
-/** Bar color: red when aired episodes are missing, blue when it continues with none missing, green when complete. */
-export function progress(s: Show): { fill: number; color: string; state: 'missing' | 'continuing' | 'complete' } {
-  const aired = s.aired ?? 0;
-  const have = Math.min(s.have ?? 0, aired);
-  const fill = aired > 0 ? have / aired : 0;
-  if (have < aired) return { fill, color: '#ef4444', state: 'missing' };
-  if (s.continuing) return { fill, color: ACCENT, state: 'continuing' };
-  return { fill, color: '#22c55e', state: 'complete' };
-}
-export const episodesText = (s: Show) => `${Math.min(s.have ?? 0, s.aired ?? 0)} of ${s.aired ?? 0} episodes`;
-
 export function TvSeries({ shows, onChanged, onOpen, add }: {
   shows: Show[] | null; onChanged?: () => void;
   /** v182: the Add series button (its own flow), at the end of the bar row */
@@ -76,40 +65,6 @@ export function TvSeries({ shows, onChanged, onOpen, add }: {
         {sheetEl}
       </div>
     );
-}
-
-
-
-/** Caption type: 13/600, normal tracking, 17px lines; the count sits right under the name.
- * Steps: a name that would need a 3rd line at 13 is set 12/16 on 2 lines; still over, it is set 12/16 on
- * as many lines as it needs (v168: PM defers to Designer: no line cap, no ellipsis, never below 12px). The
- * full name is also the card's title and accessible name. The grid row stretches every tile to the row's
- * height and the caption block fills it, so all captions in a row share one height. */
-export const CAPTION_TYPE = { size: 13, line: 17 };
-export const CAPTION_FIT = { size: 12, line: 16 };
-const over = (n: HTMLElement) => n.scrollHeight > n.clientHeight + 1;
-const setType = (n: HTMLElement, t: { size: number; line: number }, lines: number) => {
-  n.style.display = '-webkit-box'; n.style.overflow = 'hidden';
-  n.style.fontSize = `${t.size}px`; n.style.lineHeight = `${t.line}px`;
-  n.style.setProperty('-webkit-line-clamp', String(lines)); n.style.maxHeight = `${t.line * lines}px`;
-};
-/** No clamp at all: 12/16 on every line the name needs (nothing hidden, so nothing to ellipsize). */
-const setFull = (n: HTMLElement) => {
-  n.style.display = 'block'; n.style.overflow = 'visible';
-  n.style.fontSize = `${CAPTION_FIT.size}px`; n.style.lineHeight = `${CAPTION_FIT.line}px`;
-  n.style.removeProperty('-webkit-line-clamp'); n.style.maxHeight = 'none';
-};
-/** Batched (reset and read all, then write the next step to those still over); returns how many are
- * still cut (0: every name is shown in full). */
-export function fitCaptions(root: HTMLElement | null): number {
-  const names = [...(root?.querySelectorAll<HTMLElement>('[data-testid=tv-series-name]') || [])];
-  for (const n of names) { setType(n, CAPTION_TYPE, 2); delete n.dataset.fit; delete n.dataset.lines; }
-  let left = names.filter(over);
-  for (const n of left) { setType(n, CAPTION_FIT, 2); n.dataset.fit = String(CAPTION_FIT.size); n.dataset.lines = '2'; }
-  left = left.filter(over);
-  for (const n of left) setFull(n);
-  for (const n of left) n.dataset.lines = String(Math.max(3, Math.round(n.scrollHeight / CAPTION_FIT.line)));
-  return names.filter(n => n.style.display !== 'block' && over(n)).length;
 }
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: 16 };
 const emptyCard: React.CSSProperties = {

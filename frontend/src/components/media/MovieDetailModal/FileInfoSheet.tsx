@@ -69,7 +69,6 @@ interface FileInfoSheetProps {
   ratingKey: number;
   /** Other copies of this title (library → ratingKey); shows a switcher when >1. */
   copies?: FileInfoCopy[];
-  variant: 'compact' | 'expanded';
   onClose: () => void;
   /** Owner only — opens the Fix Match sheet for the item shown. */
   onFixMatch?: (ratingKey: number) => void;
@@ -573,29 +572,4 @@ export function FileInfoSheet({ title, ratingKey, copies, onClose, onFixMatch }:
   );
 
   return createPortal(content, document.body);
-}
-
-// ---------------------------------------------------------------------------
-// Circled-i trigger — same stroke style as the modal's other icons
-// ---------------------------------------------------------------------------
-
-export function FileInfoIcon({ size = 20, strokeWidth = 2, light = false }: { size?: number; strokeWidth?: number; light?: boolean }) {
-  if (light) {
-    // Thin variant for the modal's top-right corner: hairline circle, slim
-    // stem and a small filled dot (a round-cap dot would vanish at this stroke).
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="10.75" x2="12" y2="16.75" />
-        <circle cx="12" cy="7.6" r="0.95" fill="currentColor" stroke="none" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" />
-      <line x1="12" y1="16" x2="12" y2="11" />
-      <line x1="12" y1="7.5" x2="12.01" y2="7.5" />
-    </svg>
-  );
 }

@@ -216,4 +216,3 @@ export function armSplash(): void { splash().arm(); }
 /** The first screen is ready (or there is nothing to wait for): hand the splash off. */
 export function releaseSplash(opts?: ReleaseOptions): Promise<void> { return splash().release(opts); }
 export function splashActive(): boolean { return splash().active(); }
-export function splashRemainingMs(): number { return splash().remainingMs(); }

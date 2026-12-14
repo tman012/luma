@@ -97,17 +97,3 @@ export function logoInput(d: { clearLogoUrl?: string | null; logoSettled?: boole
   if (d.clearLogoUrl) return d.clearLogoUrl;
   return d.logoSettled ? null : undefined;
 }
-
-/** Opacity + fade for the backdrop and color blur, in step with the title. */
-export function revealStyle(state: TitleState): React.CSSProperties {
-  return { opacity: state === 'hold' ? 0 : 1, transition: 'opacity 0.45s ease-out' };
-}
-
-/** Styles for the text title per state: hidden (space kept) while holding,
- * gone when the logo shows, faded in as the fallback. */
-export function titleTextStyle(state: TitleState): React.CSSProperties {
-  if (state === 'logo') return { display: 'none' };
-  if (state === 'hold') return { display: 'block', visibility: 'hidden' };
-  // No fade of its own: the whole popup fades in as one (revealStyle).
-  return { display: 'block' };
-}

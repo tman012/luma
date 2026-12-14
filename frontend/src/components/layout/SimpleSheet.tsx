@@ -44,8 +44,8 @@ export function SimpleSheet({
   const guardRef = useRef(guard);
   guardRef.current = guard;
   // active: false, so Back (luma:modal-dismiss) and the hook's own Escape stay with the detail sheet that may sit above.
-  const { phase, requestClose } = useSurfacePresence({ kind: 'sheet', onExited: onClosed, active: false });
-  useModalMotion(phase, scrimRef, panelRef, 'bottom');
+  const { phase, requestClose } = useSurfacePresence({ onExited: onClosed, active: false });
+  useModalMotion(phase, scrimRef, panelRef);
 
   useLayoutEffect(() => {
     const prev = document.body.style.overflow;

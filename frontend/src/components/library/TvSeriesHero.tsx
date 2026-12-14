@@ -9,13 +9,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { tvdbImg } from '@/utils/image';
 import { reducedMotion } from '@/theme/motion';
-
-/** TYPE-series (v325): a long path ends in an ellipsis at this width on desktop */
-export const PATH_MAX_DESK = 360;
 export const HERO_BG = '#111318';
 /** the fields stack's cap (v9) */
 export const BOTTOM_MAX = 760;
-export const BOTTOM_MAX_DESK = 900;
 /** the title's cap (v9) */
 export const TITLE_MAX = 900;
 /** Designer v10 spacing below the card: card to title, title to meta, meta to the fields, fields to the seasons */
@@ -23,26 +19,6 @@ export const GAP_TITLE = 20;
 export const GAP_META = 12;
 export const GAP_FIELDS = 16;
 export const GAP_SEASONS = 28;
-/** TYPE-series (Designer, v325, Taylor: "make all of the text larger"): the desktop (wide) type scale and spacing,
- * shared by TvSeriesHero and TvSeriesDetail. Colors unchanged; phone keeps its sizes except the fact dt/dd. */
-export const TYPE_DESK = {
-  title: { fontSize: 40, fontWeight: 700, lineHeight: '44px', letterSpacing: -0.5 },
-  meta: { fontSize: 17, fontWeight: 500, lineHeight: '24px' },
-  label: { fontSize: 14, fontWeight: 500, lineHeight: '18px', marginBottom: 4 },
-  value: { fontSize: 16, fontWeight: 600, lineHeight: '22px' },
-  seasonName: { fontSize: 20, fontWeight: 700, lineHeight: '26px' },
-  seasonCount: { fontSize: 15, fontWeight: 500, lineHeight: '20px' },
-  seasonSize: { fontSize: 15, fontWeight: 400, lineHeight: '20px' },
-  epNumber: { fontSize: 16, fontWeight: 500, lineHeight: '22px' },
-  epTitle: { fontSize: 17, fontWeight: 600, lineHeight: '24px' },
-  epSub: { fontSize: 14, fontWeight: 400, lineHeight: '18px' },
-  air: { fontSize: 16, fontWeight: 400, lineHeight: '22px' },
-  status: { fontSize: 16, fontWeight: 600, lineHeight: '22px' },
-  empty: { fontSize: 16, fontWeight: 400, lineHeight: '22px' },
-  edit: { fontSize: 15, fontWeight: 600, padding: '10px 20px', minHeight: 40 },
-  gapTitle: 24, gapMeta: 14, gapFields: 20, factsGap: 48, seasonHeadH: 64, seasonBtnGap: 12, chevron: 18, rowH: 60,
-  rowColumns: '28px 40px minmax(0, 1fr) 210px 112px 36px 36px', subGap: 4,
-} as const;
 /** TYPE-series: the phone fact sizes (labels 14, values 16); the 2x2 grid's rowGap 14 */
 export const TYPE_PHONE_FACTS = { label: { fontSize: 14, lineHeight: '18px' }, value: { fontSize: 16, lineHeight: '22px' }, rowGap: 14 } as const;
 /** TvSeriesDetail's column gap (the hero adds the rest of GAP_SEASONS) */
@@ -55,13 +31,7 @@ export const SR_ONLY = {
 /** TheTVDB's banner size (v9), the box until the image tells its own ratio */
 export const BANNER_RATIO = 758 / 140;
 export const HERO_FONT = "'Google Sans Flex', " + FONT;
-
-/** r2 (Designer NO on e799265e): Edit's inset on the banner at phone width (Designer: 9px phone inset) */
-export const EDIT_INSET = 20;
 export const EDIT_INSET_PHONE = 9;
-/** r3 (Tester D2): the card's floor so Edit and the bookmark (40px tall) plus their inset always fit. A banner wider
- * than the floor allows is center-cropped (object-fit: cover), never stretched; above the floor the box is the natural ratio. */
-export const CONTROLS_H = 40;
 export const HERO_MIN_H_PHONE = 64;
 
 export function TvSeriesHero({ title, meta, facts, bannerUrl, edit, flag, onArt }: {

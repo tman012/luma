@@ -67,13 +67,6 @@ export function classifySourceType(text: string): string {
   return 'Other';
 }
 
-/** v173 (Designer): the bucket as shown, in sentence case ('Remux', 'Blu-ray'); WEB-DL is an acronym. */
-export function sourceTypeLabel(type: string | null | undefined): string {
-  if (type === 'REMUX') return 'Remux';
-  if (type === 'BLURAY') return 'Blu-ray';
-  return type || '';
-}
-
 /** Order the source types present, best→worst, appending anything unmapped. */
 export function orderSourceTypes(present: Iterable<string>): string[] {
   const set = new Set(present);
@@ -91,64 +84,6 @@ export function orderResolutions(present: Iterable<string>): string[] {
     return m ? parseInt(m[1]!, 10) : -1;
   };
   return [...new Set(present)].sort((a, b) => val(b) - val(a));
-}
-
-/**
- * Reorder a release list so each tracker's single top-seeded release comes
- * first (those "tracker tops" sorted by seeders desc), then every remaining
- * release after (also seeders desc). Lets the user see the best from every
- * tracker up front instead of one tracker dominating the head of the list.
- */
-export function sortTrackerTopsFirst<T extends SeedRow>(releases: T[]): T[] {
-  const best = new Map<string, T>();
-  for (const r of releases) {
-    const cur = best.get(r.indexer);
-    if (!cur || r.seeders > cur.seeders) best.set(r.indexer, r);
-  }
-  const tops = new Set(best.values());
-  const topList = [...tops].sort((a, b) => b.seeders - a.seeders);
-  const rest = releases.filter((r) => !tops.has(r)).sort((a, b) => b.seeders - a.seeders);
-  return [...topList, ...rest];
-}
-
-export interface SourceTypeGroup<R> {
-  type: string;
-  items: R[];
-}
-
-export interface QualitySegment<R> {
-  quality: string;
-  totalCount: number;
-  sourceTypes: SourceTypeGroup<R>[];
-}
-
-/** Releases by resolution (highest first), then source type, seeders first within each. */
-export function buildQualityGroups<R extends { resolution: string; sourceType: string; seeders: number }>(releases: R[]): QualitySegment<R>[] {
-  const grouped: Record<string, Record<string, R[]>> = {};
-  for (const r of releases) {
-    if (!grouped[r.resolution]) grouped[r.resolution] = {};
-    if (!grouped[r.resolution]![r.sourceType]) grouped[r.resolution]![r.sourceType] = [];
-    grouped[r.resolution]![r.sourceType]!.push(r);
-  }
-  const sourceTypeOrder = SOURCE_TYPE_SEGMENT_ORDER;
-  const sortedQualities = orderResolutions(Object.keys(grouped));
-  return sortedQualities.map((quality) => {
-    const sourceTypes = grouped[quality]!;
-    const sortedTypes = Object.keys(sourceTypes).sort((a, b) => {
-      const aIdx = sourceTypeOrder.indexOf(a);
-      const bIdx = sourceTypeOrder.indexOf(b);
-      return (aIdx === -1 ? 999 : aIdx) - (bIdx === -1 ? 999 : bIdx);
-    });
-    const totalCount = Object.values(sourceTypes).reduce((sum, arr) => sum + arr.length, 0);
-    return {
-      quality,
-      totalCount,
-      sourceTypes: sortedTypes.map((type) => ({
-        type,
-        items: sourceTypes[type]!.sort((a, b) => b.seeders - a.seeders),
-      })),
-    };
-  });
 }
 
 /** Minimal shape the shared helpers read off a release row. */

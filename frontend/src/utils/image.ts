@@ -59,12 +59,12 @@ export function backdropUrl(
   path: string | undefined | null,
   size: BackdropSize = 'original',
 ): string | null {
-  // Phones: w780 instead of the multi-MB original, so the popup's
+  // w780 instead of the multi-MB original, so the popup's
   // backdrop decodes fast enough to reveal with everything else.
-  return resolveImageUrl(path, phoneWidth() && size === 'original' ? 'w780' : size);
+  return resolveImageUrl(path, size === 'original' ? 'w780' : size);
 }
 
-/** The sharp version of a popup backdrop that phones first load small (w780 / a 780px Plex transcode):
+/** The sharp version of a popup backdrop, which first loads small (w780 / a 780px Plex transcode):
  *  TMDb w1280 (a 390pt phone at 3x is ~1170px wide), Plex 1280x720. Null when the URL is already the sharp one.
  *  The sheet shows the small or seeded art first and crossfades to this once it has decoded. */
 export function backdropHiRes(url: string | null | undefined): string | null {
@@ -76,43 +76,13 @@ export function backdropHiRes(url: string | null | undefined): string | null {
   return up === url ? null : up;
 }
 
-/** The one backdrop a movie/TV sheet shows: the sharp size on phones (backdropHiRes), the URL as is elsewhere. */
+/** The one backdrop a movie/TV sheet shows: the sharp size (backdropHiRes). */
 export function finalBackdropUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  return phoneWidth() ? backdropHiRes(url) ?? url : url;
+  return backdropHiRes(url) ?? url;
 }
-
-/** A phone-width screen (the desktop popup keeps its sizes). */
-export function phoneWidth(): boolean {
-  return viewportWidth() < 1024;
-}
-
-/** innerWidth flushes pending layout; a sheet's first render asks several times while its frame is still dirty. Read
- *  once and again only after a resize. */
-let vw: number | null = null;
-let vwBound = false;
-function viewportWidth(): number {
-  if (typeof window === 'undefined') return Infinity;
-  if (!vwBound) {
-    vwBound = true;
-    window.addEventListener('resize', () => { vw = null; });
-  }
-  if (vw === null) vw = window.innerWidth;
-  return vw;
-}
-
-/** Plex art for the popup backdrop: a 780x439 transcode on phones; on desktop 1920x1080, or 2560x1440 at
- *  devicePixelRatio >= 2 (v341s, Designer D-SHARP: 1280x720 was soft on a full-width sheet). Never the unsized
- *  original (~1.1 MB for Escape from L.A., v341o). The size is decided here only, so the row prewarm, the tap
- *  preload and the hero all name this one URL. */
-export const PLEX_ART_W = 1920;
-export const PLEX_ART_H = 1080;
-export const PLEX_ART_W_2X = 2560;
-export const PLEX_ART_H_2X = 1440;
 export function plexArtSize(): [number, number] {
-  if (phoneWidth()) return [780, 439];
-  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  return dpr >= 2 ? [PLEX_ART_W_2X, PLEX_ART_H_2X] : [PLEX_ART_W, PLEX_ART_H];
+  return [780, 439];
 }
 export function plexBackdrop(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -131,8 +101,7 @@ export function plexSheetArt(url: string | null | undefined): string | null {
  *  through the TMDb proxy. */
 export function logoImg(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (!phoneWidth()) return tmdbImg(url);
-  // Phones: TMDb w300, or a 300px-wide Plex transcode (a logo is ~240 CSS px).
+  // TMDb w300, or a 300px-wide Plex transcode (a logo is ~240 CSS px).
   return sizedPlexImg(tmdbImg(url.replace('/t/p/original/', '/t/p/w300/')), 300);
 }
 

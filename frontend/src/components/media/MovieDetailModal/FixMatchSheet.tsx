@@ -39,7 +39,6 @@ interface FixMatchSheetProps {
   ratingKey: number;
   title: string;
   year?: number | null;
-  variant: 'compact' | 'expanded';
   onClose: () => void;
   onMatched: (r: FixMatchResult) => void;
 }

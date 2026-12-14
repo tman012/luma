@@ -6,13 +6,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
-import { FONT, NAVY_BG, glowPage } from '@/components/start/StartUI';
+import { FONT, NAVY_BG } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import {
   fetchLibraries, move, saveLibraries,
   type Library,
 } from '@/components/home/homeApi';
-import { homePage } from '@/pages/MinimalHomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
 import { ChevronIcon, ChevronLeftIcon, GripIcon, XIcon } from '@/components/nav/AppNav';
 import { NoticeToast } from '@/components/start/SetupToast';
@@ -367,7 +366,3 @@ const knob: React.CSSProperties = {
   position: 'absolute', top: 2, left: 2, width: 27, height: 27, borderRadius: 14, background: '#fff',
   transition: 'transform .2s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
 };
-
-/** Desktop settings: flat navy under one fixed glow layer (no seam on long
- * sections such as Library paths and TV). */
-export const settingsPage: React.CSSProperties = { ...homePage, backgroundAttachment: undefined, ...glowPage };

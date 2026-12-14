@@ -144,10 +144,3 @@ export function useSheetHero(art: string | null | undefined, artSettled: boolean
   return { state: cur.title ?? 'hold', art: cur.art, logo: cur.logo, deadline: cur.capped, artDeadline: !!cur.artCapped, logoFailed,
     logoShown: !!latched && unpainted !== latched, logoRef, logoLoaded };
 }
-/** The same fade for an element that mounts at the latch (the desktop backdrop img). */
-export const HERO_ANIM = 'm-crossfade var(--m-dur-reveal) var(--m-ease-reveal) both';
-
-/** Desktop: one trigger for the content and the backdrop layer. The content runs the backdrop's own HERO_ANIM, in
- *  the same commit, on its own compositor layer (will-change), so Chrome gives both pending animations one start
- *  time: a warm open's large art that takes frames to raster no longer leaves the content fading in alone. */
-export const CONTENT_WITH_HERO = { transition: 'none', animation: HERO_ANIM, willChange: 'opacity' } as const;

@@ -55,8 +55,6 @@ function formatRuntime(minutes: number | null): string | null {
 
 interface EpisodeHeaderProps {
   episodeData: EpisodeData;
-  /** Controls font sizing: 'sm' for mobile, 'md' for web, 'lg' for tablet */
-  size: 'sm' | 'md' | 'lg';
   /** Called when Play/Resume is clicked for an owned episode */
   onPlay?: () => void;
   /** Called when "View Show" is tapped — navigates to full show view */
@@ -78,7 +76,6 @@ interface EpisodeHeaderProps {
 
 export function EpisodeHeader({
   episodeData,
-  size,
   onPlay,
   onViewShow,
   onOpenSeasons,
@@ -97,18 +94,6 @@ export function EpisodeHeader({
     viewOffset,
     duration,
   } = episodeData;
-
-  // --- Font sizing by viewport ---
-  const titleFontSize =
-    size === 'lg' ? '28px' : size === 'md' ? '34px' : '20px';
-  const metaFontSize =
-    size === 'lg' ? '22px' : size === 'md' ? '22px' : '14px';
-  const overviewFontSize =
-    size === 'lg' ? '18px' : size === 'md' ? '20px' : '15px';
-  const sidePadding =
-    size === 'lg' ? '40px' : size === 'md' ? '64px' : '16px';
-  const pillIconSize = size === 'lg' ? 20 : size === 'md' ? 22 : 16;
-  const overviewLineClamp = size === 'sm' ? 3 : size === 'lg' ? 5 : 4;
 
   const metaItems: string[] = [];
   if (seasonNumber != null && episodeNumber != null) {
@@ -214,20 +199,19 @@ export function EpisodeHeader({
           }
         } : undefined}
         style={{
-          marginBottom: size === 'md' ? '100px' : size === 'lg' ? '80px' : '16px',
+          marginBottom: '16px',
           cursor: identityInteractive ? 'pointer' : undefined,
           touchAction: 'pan-y',
         }}
       >
         <h2
           style={{
-            fontSize: titleFontSize,
+            fontSize: '20px',
             fontWeight: 700,
             color: '#fff',
-            margin: `${size === 'sm' ? '14px' : '0'} 0 0`,
-            padding: `0 ${sidePadding}`,
+            margin: '14px 0 0',
+            padding: '0 16px',
             lineHeight: 1.2,
-            textShadow: size === 'md' ? '0 2px 12px rgba(0,0,0,0.6)' : undefined,
             letterSpacing: '-0.01em',
           }}
         >
@@ -240,14 +224,13 @@ export function EpisodeHeader({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: size === 'md' ? '16px' : size === 'lg' ? '14px' : '8px',
-              marginTop: size === 'md' ? '14px' : '10px',
+              gap: '8px',
+              marginTop: '10px',
               flexWrap: 'wrap',
-              fontSize: metaFontSize,
+              fontSize: '14px',
               fontWeight: 500,
               color: 'rgba(255, 255, 255, 0.85)',
-              padding: `0 ${sidePadding}`,
-              textShadow: size === 'md' ? '0 1px 4px rgba(0,0,0,0.5)' : undefined,
+              padding: '0 16px',
             }}
           >
             {metaItems.map((item, i) => (
@@ -256,7 +239,7 @@ export function EpisodeHeader({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: size === 'md' ? '16px' : size === 'lg' ? '14px' : '8px',
+                  gap: '8px',
                 }}
               >
                 {i > 0 && (
@@ -273,8 +256,8 @@ export function EpisodeHeader({
 
       {/* Action pills — Watch + Series/Episodes/Seasons/Sources. */}
       <div style={{
-        marginTop: size === 'md' ? '32px' : '16px',
-        padding: `0 ${sidePadding}`,
+        marginTop: '16px',
+        padding: '0 16px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'stretch',
@@ -285,7 +268,7 @@ export function EpisodeHeader({
         <>
             {isOwned && onPlay && (
               <button type="button" onClick={onPlay} style={primaryPill}>
-                <svg width={pillIconSize} height={pillIconSize} viewBox="0 0 24 24" fill="currentColor">
+                <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="6,3 20,12 6,21" />
                 </svg>
                 {hasProgress ? `Resume \u00B7 ${minutesLeft}m left` : 'Watch'}
@@ -463,24 +446,22 @@ export function EpisodeHeader({
       {overview && (
         <div
           style={{
-            padding: `${size === 'md' ? '24px' : '16px'} ${sidePadding} 0`,
-            textAlign: size === 'md' ? 'center' : 'left',
+            padding: '16px 16px 0',
+            textAlign: 'left',
           }}
         >
           <p
             onClick={() => setPlotExpanded((v) => !v)}
             style={{
-              fontSize: overviewFontSize,
+              fontSize: '15px',
               lineHeight: 1.6,
               color: 'rgba(255, 255, 255, 0.88)',
-              margin: size === 'md' ? '0 auto' : '0',
-              maxWidth: size === 'md' ? '1100px' : undefined,
-              textShadow: size === 'md' ? '0 1px 4px rgba(0,0,0,0.5)' : undefined,
+              margin: '0',
               cursor: 'pointer',
               ...(!plotExpanded
                 ? {
                     display: '-webkit-box',
-                    WebkitLineClamp: overviewLineClamp,
+                    WebkitLineClamp: 3,
                     WebkitBoxOrient: 'vertical' as const,
                     overflow: 'hidden',
                   }
@@ -497,7 +478,7 @@ export function EpisodeHeader({
                 background: 'none',
                 border: 'none',
                 color: '#2196F3',
-                fontSize: size === 'sm' ? '14px' : '16px',
+                fontSize: '14px',
                 fontWeight: 600,
                 cursor: 'pointer',
                 padding: '8px 0',
@@ -515,7 +496,7 @@ export function EpisodeHeader({
                 background: 'none',
                 border: 'none',
                 color: '#2196F3',
-                fontSize: size === 'sm' ? '14px' : '16px',
+                fontSize: '14px',
                 fontWeight: 600,
                 cursor: 'pointer',
                 padding: '8px 0',

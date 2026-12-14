@@ -12,14 +12,11 @@ const reg = new Map<string, LocalArt>();
 const listeners = new Set<() => void>();
 const k = (kind: Kind, id: number) => `${kind}:${id}`;
 const MAX = 200;
-/** The server's phone copies (app/wl_images.py VARIANTS). At and above the 1024px kiosk/desktop breakpoint the sheet
- *  requests the stored original (no width query, no 1920 ceiling), including high-DPI displays. */
+/** The server's phone copies (app/wl_images.py VARIANTS): the sheet never asks for the stored original. */
 export const PHONE_W = { backdrop: 1280, logo: 300 } as const;
 /** Same value as app/wl_images.py URL_REV. Every request URL carries it, so a browser entry for the unversioned
  *  v348–v350 path (public, immutable, a week) is a different URL and is not reused. */
 export const WL_IMAGE_REV = '2';
-/** Same width cutoff as phone art elsewhere (phoneWidth / KIOSK_MIN_WIDTH): below it, never the raw original. */
-const PHONE_COPY_MAX_W = 1024;
 
 /** The payload's `wl_images` ({backdrop, logo}: URLs or null) as LocalArt, or null. */
 export function parseWlImages(v: unknown, kind?: Kind, id?: number | null): LocalArt | null {
@@ -42,30 +39,19 @@ function drop(kind: Kind, id: number, which: keyof LocalArt, url: string): void 
   for (const l of Array.from(listeners)) l();
 }
 
-/** Below 1024px (phone, and minimal's phone width): the server's phone copies. A desktop gets the stored original. */
-function phoneCopy(): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.innerWidth < PHONE_COPY_MAX_W;
-}
-
-/** Absolute request URL: `r` is always the current revision (replacing any older one). `width` sets `w` for a phone
- *  copy; a desktop URL has no `w`. */
-function requestUrl(u: string | null, width: number | null): string | null {
+/** Absolute request URL: `r` is always the current revision (replacing any older one), `w` the phone copy's width. */
+function requestUrl(u: string | null, width: number): string | null {
   if (!u) return null;
   const abs = u.startsWith('/api/') ? withBase(u) : u;
   const q = abs.indexOf('?');
-  const path = q < 0 ? abs : abs.slice(0, q);
-  return width != null ? `${path}?r=${WL_IMAGE_REV}&w=${width}` : `${path}?r=${WL_IMAGE_REV}`;
+  return `${q < 0 ? abs : abs.slice(0, q)}?r=${WL_IMAGE_REV}&w=${width}`;
 }
 
-/** The URLs a sheet names for stored art: absolute and revisioned. Phones get the server's phone copies
- *  (1280 backdrop, 300 logo), never the raw original. Desktop, including high-DPI, gets the stored original
- *  with no width query. Neither form is the unversioned v348–v350 URL. */
+/** The URLs a sheet names for stored art: absolute, revisioned, the server's phone copies (1280 backdrop, 300 logo). */
 function sizedArt(art: LocalArt): LocalArt {
-  const phone = phoneCopy();
   return {
-    backdrop: requestUrl(art.backdrop, phone ? PHONE_W.backdrop : null),
-    logo: requestUrl(art.logo, phone ? PHONE_W.logo : null),
+    backdrop: requestUrl(art.backdrop, PHONE_W.backdrop),
+    logo: requestUrl(art.logo, PHONE_W.logo),
     backdropTextless: !!art.backdropTextless,
   };
 }

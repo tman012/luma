@@ -3,23 +3,16 @@
  * A card opens the show's detail at that episode. The week toolbar: ‹ › (and Today) on the left, the range centered. */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ContentReveal } from '@/components/motion/ContentReveal';
-import { MOTION, SURFACE_FADE } from '@/theme/motion';
-import { ModalHostContext } from '@/contexts/ModalHostContext';
+import { MOTION } from '@/theme/motion';
 import { FONT } from '@/components/start/StartUI';
 import { ChevronIcon, ChevronLeftIcon } from '@/components/nav/AppNav';
 import { backdropUrl, posterUrl, tvdbImg } from '@/utils/image';
 import { getUrlBase } from '@/urlHelpers';
 import {
-  STATE_COLOR, STATE_HEX, STATE_WORD, addDays, airTime, code, sortDay, episodeState, loadCalendar, setEpisodeMonitored, weekLabel, weekStart,
-  type CalEpisode, type CalendarData, type Day, type EpisodeState,
+  addDays, code, sortDay, episodeState, loadCalendar, weekStart,
+  type CalEpisode, type CalendarData, type Day,
 } from './tvCalendarApi';
-import { W50, W70 } from '@/theme/tokens';
-
-/** v182: Settings > TV opens a card's show on its own series detail page (series id, episode id); without it,
- * the app's TV detail modal (ModalHostContext) as before. */
-/** v184 (PM): the week grid hides unmonitored episodes (the episode, its season or its show). A card's own
- * bookmark hides it at once; a change made elsewhere arrives with the quiet poll, like a downloaded flip. */
-const HideContext = createContext<((id: number, hidden: boolean) => void) | null>(null);
+import { W70 } from '@/theme/tokens';
 export const shown = (e: CalEpisode) => e.monitored !== false;
 
 export const OpenShowContext = createContext<((seriesId: number, episodeId?: number | null) => void) | null>(null);
@@ -52,7 +45,6 @@ export function plainClick(e: { button: number; metaKey: boolean; ctrlKey: boole
 }
 export const REFRESH_RELOAD_MS = 6000;
 export const POLL_MS = 60_000;
-const W95 = 'rgba(255,255,255,0.95)';
 
 /** The last answer per week (this session): a sheet reopened on a week it has seen renders it on frame 0. */
 const calCache = new Map<string, CalendarData>();
@@ -137,7 +129,7 @@ export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay,
         ) : loading ? (
           // v325 (Taylor): no skeletons on phone or desktop. An empty, invisible reserve keeps the page's height
           // until the week arrives; the content then fades and rises in (MOTION.md §4 tokens), first load only.
-          <div data-testid={'tv-cal-loading-phone'} aria-busy="true" style={{ minHeight: GLASS_CARD_MIN_H }} />
+          <div data-testid="tv-cal-loading-phone" aria-busy="true" style={{ minHeight: GLASS_CARD_MIN_H }} />
         ) : (
           <PhoneDay key={`${day}/${key}`} eps={eps} day={day} today={today} motion={motion} />
         )}
@@ -152,263 +144,13 @@ function MaybeReveal({ reveal, ready, children }: { reveal?: { id: string; landM
   return <ContentReveal id={reveal.id} landMs={reveal.landMs} ready={ready} testId="tv-cal-reveal">{children}</ContentReveal>;
 }
 
-/** The page's top row center: ‹ range › (prev, the week, next). */
-export function WeekCenter({ week, onWeek }: { week: Day; onWeek: (start: Day) => void }) {
-  return (
-    // Taylor (v325): a wider navigator, centered under the page title (own row on desktop Calendar).
-    <div data-testid="tv-cal-center" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-      <button type="button" aria-label="Previous week" data-testid="tv-cal-prev" className="lp-focus tvc-glass" onClick={() => onWeek(addDays(week, -7))} style={navBtn}>
-        <ChevronLeftIcon size={18} />
-      </button>
-      <span data-testid="tv-cal-label" aria-live="polite" style={{ textAlign: 'center', fontSize: 16, fontWeight: 600, lineHeight: '22px', color: W95, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-        {weekLabel(week)}
-      </span>
-      <button type="button" aria-label="Next week" data-testid="tv-cal-next" className="lp-focus tvc-glass" onClick={() => onWeek(addDays(week, 7))} style={navBtn}>
-        <ChevronIcon size={18} />
-      </button>
-    </div>
-  );
-}
-
-/** Today, when another week is shown (the top row's right side). */
-export function TodayButton({ today, week, onWeek }: { today: Day; week: Day; onWeek: (start: Day) => void }) {
-  if (week === weekStart(today)) return null;
-  return <button type="button" data-testid="tv-cal-today" className="lp-focus tvc-glass" onClick={() => onWeek(weekStart(today))} style={pill}>Today</button>;
-}
-
 /** A quiet re-ask changes nothing on screen unless an episode changed (no idle re-render). */
 export function keepIfSame<T extends { key: string; cal: CalendarData }>(prev: T | null, key: string, cal: CalendarData): T | { key: string; cal: CalendarData } {
   if (prev && prev.key === key && JSON.stringify(prev.cal.episodes) === JSON.stringify(cal.episodes)) return prev;
   return { key, cal };
 }
 
-/** ‹ › (and Today) on the left, the week range centered. */
-export function WeekControls({ today, week, onWeek }: { today: Day; week: Day; onWeek: (start: Day) => void }) {
-  return (
-    <Toolbar label={weekLabel(week)} showToday={week !== weekStart(today)}
-      onPrev={() => onWeek(addDays(week, -7))} onNext={() => onWeek(addDays(week, 7))} onToday={() => onWeek(weekStart(today))} />
-  );
-}
-
-function Toolbar({ label, showToday, onPrev, onNext, onToday }: {
-  label: string; showToday: boolean; onPrev: () => void; onNext: () => void; onToday: () => void;
-}) {
-  return (
-    <div data-testid="tv-cal-toolbar" style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 8 }}>
-      <div data-testid="tv-cal-nav" style={{ display: 'flex', alignItems: 'center', gap: 8, justifySelf: 'start' }}>
-        <button type="button" aria-label="Previous week" data-testid="tv-cal-prev" className="lp-focus tvc-glass" onClick={onPrev} style={iconBtn}>
-          <ChevronLeftIcon size={18} />
-        </button>
-        <button type="button" aria-label="Next week" data-testid="tv-cal-next" className="lp-focus tvc-glass" onClick={onNext} style={iconBtn}>
-          <ChevronIcon size={18} />
-        </button>
-        {showToday && <button type="button" data-testid="tv-cal-today" className="lp-focus tvc-glass" onClick={onToday} style={pill}>Today</button>}
-      </div>
-      <span data-testid="tv-cal-label" aria-live="polite" style={{ textAlign: 'center', fontSize: 16, fontWeight: 600, lineHeight: '22px', color: W95, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-        {label}
-      </span>
-      <span aria-hidden="true" />
-    </div>
-  );
-}
-
-/** The week grid (default): 7 columns, Sunday first, one text-only glass card per episode with a 4px state edge. */
-/** v321 Designer D: This week count strip + Today pill above the week grid (desktop only). */
-export function WeekHero({ eps, week, today, inRow = false }: { eps: CalEpisode[]; week: Day; today: Day; inRow?: boolean }) {
-  const counts = weekCounts(eps, today);
-  const current = week === weekStart(today);
-  const todayLabel = (() => {
-    const [y = 1970, m = 1, dd = 1] = today.split('-').map(Number);
-    const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, dd).getDay()];
-    return `${dow} ${dd} · Today`;
-  })();
-  return (
-    <div data-testid="tv-cal-hero" style={{ display: 'flex', alignItems: 'center', gap: 10, height: 40, marginBottom: inRow ? 0 : 14, flex: 'none' }}>
-      <div data-testid="tv-cal-this-week" style={{
-        display: 'flex', alignItems: 'center', gap: 16, height: 40, padding: '0 16px', borderRadius: 12,
-        background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.08)',
-      }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,.85)' }}>This week</span>
-        <CountChip color={STATE_HEX.downloaded} n={counts.downloaded} />
-        <CountChip color={STATE_HEX.missing} n={counts.missing} />
-        <CountChip color={STATE_HEX.unaired} n={counts.unaired} />
-      </div>
-      {current && (
-        <div data-testid="tv-cal-today-pill" style={{
-          height: 40, padding: '0 14px', borderRadius: 12, display: 'inline-flex', alignItems: 'center',
-          background: 'rgba(59,130,246,.16)', border: '1px solid rgba(59,130,246,.35)',
-          fontSize: 13, fontWeight: 600, color: '#60a5fa',
-        }}>{todayLabel}</div>
-      )}
-    </div>
-  );
-}
-
-function CountChip({ color, n }: { color: string; n: number }) {
-  return (
-    <span data-testid="tv-cal-count" data-color={color} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color }}>
-      <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: color, display: 'inline-block' }} />
-      {n}
-    </span>
-  );
-}
-
-export function weekCounts(eps: CalEpisode[], today: Day): Record<EpisodeState, number> {
-  const out: Record<EpisodeState, number> = { downloaded: 0, missing: 0, unaired: 0 };
-  for (const e of eps) out[episodeState(e, today)] += 1;
-  return out;
-}
-
-export function WeekGrid({ eps: all, week, today }: { eps: CalEpisode[]; week: Day; today: Day }) {
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
-  const [gone, setGone] = useState<Set<number>>(new Set());
-  // a new answer from the server is the truth again for what it lists as unmonitored
-  useEffect(() => { setGone(g => (g.size ? new Set([...g].filter(id => all.some(e => e.episode_id === id && shown(e)))) : g)); }, [all]);
-  const hide = (id: number, hidden: boolean) => setGone(g => { const n = new Set(g); if (hidden) n.add(id); else n.delete(id); return n; });
-  const eps = all.filter(e => shown(e) && !gone.has(e.episode_id));
-  return (
-    <HideContext.Provider value={hide}>
-    <div data-testid="tv-cal-grid" style={gridWrap}>
-      {days.map(d => {
-        const list = sortDay(eps.filter(e => e.air_date === d));
-        const isToday = d === today;
-        return (
-          <section key={d} data-testid="tv-grid-day" data-day={d} data-today={isToday ? 'true' : undefined}
-            style={{
-              ...gridCol,
-              ...(isToday ? {
-                boxShadow: 'inset 0 0 0 1px rgba(59,130,246,.35)',
-                background: 'rgba(59,130,246,.05)',
-                borderRadius: 10,
-                padding: 6,
-              } : { padding: 6 }),
-            }}>
-            <h4 style={{
-              ...gridHead,
-              background: isToday ? 'rgba(59,130,246,.22)' : 'rgba(255,255,255,0.04)',
-              color: isToday ? '#60a5fa' : W50,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', height: 28, boxSizing: 'border-box',
-            }}>
-              {dayHeader(d)}
-              {isToday && <span aria-hidden="true" data-testid="tv-today-dot" style={{
-                display: 'inline-block', width: 4, height: 4, borderRadius: '50%', background: '#3b82f6', marginLeft: 6,
-              }} />}
-            </h4>
-            {list.map(e => <GridCard key={e.episode_id} e={e} today={today} />)}
-          </section>
-        );
-      })}
-    </div>
-    </HideContext.Provider>
-  );
-}
-
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-/** v321 Designer D: `Sun 25` (weekday + day-of-month). */
-const dayHeader = (d: Day) => {
-  const [y = 1970, m = 1, dd = 1] = d.split('-').map(Number);
-  return `${DOW[new Date(y, m - 1, dd).getDay()]} ${dd}`;
-};
-
-/** Click or Enter/Space: the show's detail, at that season and episode (no-op without a TMDB id or a modal host). */
-function useOpenEpisode(e: CalEpisode) {
-  const host = useContext(ModalHostContext);
-  const openShow = useContext(OpenShowContext);
-  if (openShow && e.series_id) {
-    const go = () => openShow(e.series_id, e.episode_id);
-    return {
-      role: 'button' as const, tabIndex: 0, 'data-clickable': 'true', className: 'lp-focus', onClick: go,
-      onKeyDown: (k: React.KeyboardEvent) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); go(); } },
-    };
-  }
-  if (!host || !e.tmdb_id) return {};
-  const open = () => host.openTv({ tmdbId: e.tmdb_id as number, origin: 'tv_calendar',
-    episodeContext: { seasonNumber: e.season, episodeNumber: e.episode } });
-  return {
-    role: 'button' as const, tabIndex: 0, 'data-clickable': 'true', className: 'lp-focus', onClick: open,
-    onKeyDown: (k: React.KeyboardEvent) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); open(); } },
-  };
-}
-
-/** v158a: the card's own monitored state (the bookmark flips it at once; the server answer wins). */
-function useMonitored(e: CalEpisode): [boolean, (on: boolean) => void] {
-  const [mon, setMon] = useState(e.monitored !== false);
-  const hide = useContext(HideContext);
-  useEffect(() => { setMon(e.monitored !== false); }, [e.monitored, e.episode_id]);
-  const flip = (on: boolean) => {
-    setMon(on);
-    if (!on) hide?.(e.episode_id, true);           // v184: unmonitored cards leave the week grid at once
-    void setEpisodeMonitored(e.episode_id, on).then(r => { if (!r.ok) { setMon(!on); if (!on) hide?.(e.episode_id, false); } });
-  };
-  return [mon, flip];
-}
-
-/** Hover bookmark (filled = monitored): toggles this episode only; never opens the detail. No label; aria only. */
-export function Bookmark({ e, on, onToggle }: { e: CalEpisode; on: boolean; onToggle: (on: boolean) => void }) {
-  const stop = (k: React.SyntheticEvent) => { k.stopPropagation(); };
-  return (
-    <button type="button" data-testid="tv-card-bookmark" className="tvc-bm lp-focus" aria-pressed={on}
-      aria-label={`Monitored: ${e.show} ${code(e.season, e.episode)}`}
-      onClick={k => { k.stopPropagation(); k.preventDefault(); onToggle(!on); }}
-      onKeyDown={k => { if (k.key === 'Enter' || k.key === ' ') stop(k); }}
-      style={{ position: 'absolute', top: 4, right: 4, zIndex: 2, width: 24, height: 24, padding: 0, borderRadius: 6, display: 'inline-flex',
-        alignItems: 'center', justifyContent: 'center', background: 'rgba(21,16,42,.72)', border: '1px solid rgba(255,255,255,0.12)',
-        backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', color: W95, cursor: 'pointer' }}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-        <path d="M6 3h12v18l-6-4.5L6 21z" />
-      </svg>
-    </button>
-  );
-}
-
-/** Unmonitored cards render at ~0.5 opacity; the state edge stays full strength. */
-export const DIM = 0.5;
-
-/** v321 Designer D: glass card, 10px corners, 3px status stripe, show (v326: no poster), show / SxxExx · title.
- * v325 (Taylor): the air time sits centered at the top; no Downloaded/quality chip, no green check: the stripe
- * (green have it, red missing) is the only got-it indicator. */
-function GridCard({ e, today }: { e: CalEpisode; today: Day }) {
-  const st = episodeState(e, today);
-  const open = useOpenEpisode(e);
-  const [mon, flip] = useMonitored(e);
-  const air = airLine(e);
-  return (
-    <div data-testid="tv-agenda-row" data-state={st} data-monitored={mon ? 'true' : 'false'} aria-label={`${STATE_WORD[st]}: ${e.show} ${code(e.season, e.episode)}`} {...open}
-      className={`tvc-card ${open.className || ''}`.trim()}
-      style={{ cursor: open.onClick ? 'pointer' : undefined, position: 'relative', flex: 'none', borderRadius: 10, background: 'rgba(255,255,255,0.06)',
-        border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden', padding: '8px 8px 8px 11px' }}>
-      <Stripe color={STATE_COLOR[st]} w={3} />
-      <Bookmark e={e} on={mon} onToggle={flip} />
-      {air && (
-        <span data-testid="tv-air" style={{ display: 'block', textAlign: 'center', margin: '0 0 6px', fontSize: AIR_SIZE, lineHeight: '16px', color: W50, whiteSpace: 'nowrap', opacity: mon ? 1 : DIM }}>
-          {air}
-        </span>
-      )}
-      <div data-testid="tv-card-body" style={{ opacity: mon ? 1 : DIM, transition: SURFACE_FADE, display: 'flex', gap: 8 }}>
-        <div className="tvc-text" style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <span data-testid="tv-card-show" title={e.show} style={{ ...one, textAlign: 'center', fontSize: 13, fontWeight: 600, color: W95 }}>{e.show}</span>
-          <span data-testid="tv-card-title" title={epLine(e)} style={{ ...one, textAlign: 'center', fontSize: 12, color: W70 }}>{epLine(e)}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** The week-grid card's bottom line: the start time in the viewer's zone ('9:00 PM'), or null (no line). */
-export const airLine = (e: Pick<CalEpisode, 'airstamp'>, timeZone?: string): string | null => airTime(e.airstamp, timeZone);
-
 const epLine = (e: CalEpisode) => (e.title ? `${code(e.season, e.episode)} \u00b7 ${e.title}` : code(e.season, e.episode));
-
-export const Stripe = ({ color, w = 3 }: { color: string; w?: number }) => (
-  <span aria-hidden="true" data-testid="tv-stripe" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: w, background: color, zIndex: 1 }} />
-);
-/** v321: status edge is Stripe (3px); EDGE_W retired with text-only cards. */
-/** v325: the desktop loading reserve (no visible placeholder): day header + 3 text-only cards, so the
- * week fades in without moving what's below it. */
-/** v166 (Designer): the card's time line is 12px at every width, never shrunk. v179: it is the start time
- * only ('9:00 PM', one nowrap line), so it never wraps. The show name keeps 28px on its right from 1000px,
- * where the 24px hover bookmark (4px from the edge) sits, so a wrapped name never runs under it. */
-export const AIR_SIZE = 12;
 export const tvCalendarCss = `
 @keyframes tvcRise{from{opacity:0;transform:translateY(var(--m-rise,6px))}to{opacity:1;transform:none}}
 @keyframes tvcFade{from{opacity:0}to{opacity:1}}
@@ -425,14 +167,6 @@ export const tvCalendarCss = `
 @container tvcal (max-width: 999px){.tvc-card .tvc-bm{display:none!important}}
 @container tvcal (min-width: 1000px){.tvc-card [data-testid=tv-card-show]{padding-left:28px;padding-right:28px}}
 `;
-
-/** v179: rows and columns never stretch a card: the grid starts every day column at its content height
- * (align-items start), and a column is a plain flex stack of cards that keep their text height (flex none). */
-const gridWrap: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', alignItems: 'start', gap: 8 };
-const gridCol: React.CSSProperties = { display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', gap: 8, minWidth: 0, boxSizing: 'border-box' };
-const gridHead: React.CSSProperties = { margin: 0, padding: '0 8px', borderRadius: 8, fontSize: 12, fontWeight: 600, lineHeight: '16px' };
-/** v321 Designer D: poster row ~8+42+8; loading skeletons match card height. */
-export const CARD_TEXT_H = 74;
 const one: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 export const glassCard: React.CSSProperties = {
   borderRadius: 16, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden',
@@ -441,28 +175,6 @@ const emptyCard: React.CSSProperties = {
   ...glassCard, height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center',
   fontSize: 15, fontWeight: 500, color: W70, fontFamily: FONT,
 };
-const iconBtn: React.CSSProperties = {
-  width: 36, height: 36, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', padding: 0,
-  borderRadius: 10, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: W95, cursor: 'pointer',
-};
-const navBtn: React.CSSProperties = { ...iconBtn, width: 40, height: 40, borderRadius: 12 };
-const pill: React.CSSProperties = {
-  height: 32, padding: '0 14px', borderRadius: 999, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',
-  color: W95, fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: 'pointer', flex: 'none', marginLeft: 4,
-};
-
-const PHONE_MQ = '(max-width: 767px)';
-/** Phone widths (under 768px) get the agenda with the 7-day strip; desktop is unchanged. */
-export function usePhone(): boolean {
-  const get = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(PHONE_MQ).matches;
-  const [m, setM] = useState(get);
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const q = window.matchMedia(PHONE_MQ); const on = () => setM(q.matches);
-    q.addEventListener?.('change', on); return () => q.removeEventListener?.('change', on);
-  }, []);
-  return m;
-}
 
 /** v197 phone calendar header A (Taylor's pick): one day at a time, ‹ and ›, "Today" or the weekday bold and centered, the date under it.
  * v322 (TOKENS-C day nav): 44px #1e2025 circles with a 20px #c4c6d0 glyph, no border; 22px/700 white day, 13px/500 #adc7ff date. */

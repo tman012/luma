@@ -60,20 +60,6 @@ export interface SearchPerson {
   thumb?: string | null;
 }
 
-export interface PersonCredit {
-  tmdb_id: number;
-  title: string;
-  year: number | null;
-  rating: number | null;
-  vote_count: number;
-  poster_url: string | null;
-  media_type: 'movie' | 'tv';
-  imdb_id: string;
-  imdb_votes?: number;
-  isOwned?: boolean;
-  rating_key?: number;
-}
-
 export interface SearchResults {
   /** v301: every title, owned or not, best match first (services/searchRank). */
   ranked?: SearchMovie[];
@@ -89,13 +75,6 @@ export interface SearchResults {
 
 /** Both the library and TMDB searches failed. */
 export const SEARCH_FAILED_TEXT = "Couldn't search";
-
-/** What an empty result list says. */
-export const emptySearchText = (r: SearchResults | null): string =>
-  r?.failed ? SEARCH_FAILED_TEXT : r?.rateLimited ? TMDB_BUSY_TEXT : 'No results';
-
-/** Shown instead of "No results" while TMDb is rate limiting us. */
-export const TMDB_BUSY_TEXT = 'TMDB is busy. Try again in a minute.';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -217,18 +196,6 @@ export async function performSearch(
     });
 
   return { ranked, owned, unowned, ownedPeople, unownedPeople, rateLimited: !!tmdbData.rate_limited, failed: misses === 2 };
-}
-
-// ---------------------------------------------------------------------------
-// fetchPersonCredits — filmography for a TMDb person
-// ---------------------------------------------------------------------------
-
-export async function fetchPersonCredits(
-  tmdbPersonId: number,
-): Promise<{ credits: PersonCredit[]; person: { name: string; profile_url: string | null } }> {
-  const resp = await apiFetch(`/api/tmdb/person_by_id/${tmdbPersonId}/credits`);
-  if (!resp.ok) throw new Error(`Couldn't load credits (${resp.status})`);
-  return resp.json();
 }
 
 // ---------------------------------------------------------------------------

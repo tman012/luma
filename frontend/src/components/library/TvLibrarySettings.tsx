@@ -340,9 +340,6 @@ function PhoneSegmented({ value, onPick }: { value: TvView; onPick: (v: TvView) 
     </div>
   );
 }
-
-
-export const SEARCH_W = 320;
 export const SEARCH_DROP_W = 480;
 
 /** The compact search (320px, right of the tabs) with its results in a 480px glass dropdown anchored to the

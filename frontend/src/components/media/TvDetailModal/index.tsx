@@ -115,7 +115,7 @@ export function TvDetailModal({
   // mounted sheet, and Escape / Back only while this sheet is the top one.
   const nestedOpen = !!showSources || showAddShow || showFullPlot || showPlayback;
   const { phase, requestClose: handleClose } = useSurfacePresence({
-    kind: 'sheet', onExited: onClose, active, escapeBlocked: nestedOpen,
+    onExited: onClose, active, escapeBlocked: nestedOpen,
     onClosing: () => { setShowSources(null); setShowAddShow(false); setShowFullPlot(false); onLeave?.(); },
   });
 

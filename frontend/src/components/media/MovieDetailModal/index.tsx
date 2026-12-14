@@ -75,7 +75,7 @@ export function MovieDetailModal({
   // mounted sheet, and Escape / Back only while this sheet is the top one.
   const nestedOpen = showSources || showUpgrade || showFullPlot || showTrailer || showReviews || showPlayback || showSimilar;
   const { phase, requestClose: handleClose } = useSurfacePresence({
-    kind: 'sheet', onExited: onClose, active, escapeBlocked: nestedOpen,
+    onExited: onClose, active, escapeBlocked: nestedOpen,
     onClosing: () => { setShowSources(false); onLeave?.(); },
   });
 

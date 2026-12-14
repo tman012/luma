@@ -395,7 +395,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                       ...(hero.seeded ? SEEDED_WASH : {}),
                     }}
                   >
-                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} variant="mobile" /></PaletteFade>
+                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
                   </div>
                 )}</>
   );
@@ -876,7 +876,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                 )}
 
                 {/* Ratings & Reviews — Rotten Tomatoes critic/audience reviews (hidden when none) */}
-                <TopReviewsRow reviews={topReviews} variant="compact" onOpen={setOpenReview} />
+                <TopReviewsRow reviews={topReviews} onOpen={setOpenReview} />
 
                 {/* Cast & Crew — horizontal scroll with circular photos */}
                 {/* Directors appear first, then cast */}
@@ -996,7 +996,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                 willChange: 'transform',
               }}
             >
-              <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} variant="mobile" /></PaletteFade>
+              <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
             </div>
           )}
         </div>
@@ -1083,7 +1083,7 @@ export function CompactLayout(props: MovieModalViewProps) {
 
       {/* Full review sheet (Ratings & Reviews row) */}
       {openReview && (
-        <ReviewSheet review={openReview} variant="compact" onClose={() => setOpenReview(null)} />
+        <ReviewSheet review={openReview} onClose={() => setOpenReview(null)} />
       )}
 
 
@@ -1103,7 +1103,7 @@ export function CompactLayout(props: MovieModalViewProps) {
           title={detail.title}
           ratingKey={detail.ratingKey}
           copies={fileInfoCopies}
-          variant="compact"
+         
           onClose={() => setShowFileInfo(false)}
           onFixMatch={isOwner ? (rk) => setFixMatchKey(rk) : undefined}
         />
@@ -1114,7 +1114,7 @@ export function CompactLayout(props: MovieModalViewProps) {
           ratingKey={fixMatchKey}
           title={detail.title}
           year={detail.year}
-          variant="compact"
+         
           onClose={() => setFixMatchKey(null)}
           onMatched={handleFixMatched}
         />

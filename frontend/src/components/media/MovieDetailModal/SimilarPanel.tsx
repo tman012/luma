@@ -2,7 +2,6 @@
  * SimilarPanel — "More Like This" for the movie detail modal.
  *
  * Mobile: bottom sheet (grab handle, drag-to-dismiss) matching ReviewsPanel.
- * Tablet/web: full-screen overlay with the same back-chevron affordance.
  *
  * Layout is two labelled poster rails — "In Your Library" first, then
  * "Not in Your Library". Rails rather than a grid because that's how every
@@ -292,78 +291,8 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
     </>
   );
 
-  // =========================================================================
-  // MOBILE: bottom sheet
-  // =========================================================================
-  {
-    const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
+  const sheetTranslate = dismissing ? '100%' : entered ? `${dragOffset}px` : '100%';
 
-    return (
-      <div className="luma-fullscreen luma-bleed"
-        data-similar-panel
-        role="dialog"
-        aria-modal="true"
-        aria-label="Similar movies"
-        style={{
-          position: 'fixed', inset: 0, zIndex: 200,
-          display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
-          background: entered && !dismissing ? 'rgba(0,0,0,0.4)' : 'transparent',
-          transition: 'background var(--m-dur-standard) var(--m-ease-standard)',
-        }}
-        onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
-      >
-        <div className="luma-bleed-panel"
-          {...dragHandlers}
-          style={{
-            maxHeight: 'calc(100% - 60px)',
-            display: 'flex', flexDirection: 'column',
-            background: '#111318',
-            borderRadius: '20px 20px 0 0',
-            overflow: 'hidden',
-            transform: `translateY(${sheetTranslate})`,
-            transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
-            willChange: 'transform',
-          }}
-        >
-          {/* Grab handle */}
-          <div
-            data-sheet-handle
-            style={{
-              flexShrink: 0, display: 'flex', justifyContent: 'center',
-              alignItems: 'center',
-              // Taller than it looks: the handle is now the only way to drag
-              // the sheet, so it needs a real touch target, not a 5px bar.
-              height: 34, cursor: 'grab', touchAction: 'none',
-            }}
-          >
-            <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
-          </div>
-
-          <h2 style={{
-            flexShrink: 0, margin: '0 0 16px', padding: '0 16px',
-            fontSize: 20, fontWeight: 600, color: 'rgba(255,255,255,0.95)',
-            letterSpacing: '-0.3px',
-          }}>
-            More Like This
-          </h2>
-
-          <div
-            style={{
-              flex: 1, minHeight: 0, overflowY: 'auto',
-              WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y',
-              paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
-            }}
-          >
-            {body}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // TABLET / WEB: full-screen overlay
-  // =========================================================================
   return (
     <div className="luma-fullscreen luma-bleed"
       data-similar-panel
@@ -372,40 +301,54 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
       aria-label="Similar movies"
       style={{
         position: 'fixed', inset: 0, zIndex: 200,
-        display: 'flex', flexDirection: 'column',
-        background: 'rgba(0,0,0,0.95)',
+        display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
+        background: entered && !dismissing ? 'rgba(0,0,0,0.4)' : 'transparent',
+        transition: 'background var(--m-dur-standard) var(--m-ease-standard)',
       }}
+      onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close similar movies"
+      <div className="luma-bleed-panel"
+        {...dragHandlers}
         style={{
-          position: 'absolute', top: 20, left: 20, zIndex: 10,
-          width: 72, height: 72, borderRadius: '50%',
-          border: '1px solid rgba(255,255,255,0.15)',
-          background: 'rgba(21,16,42,0.7)',
-          backdropFilter: 'blur(20px) saturate(1.8)',
-          WebkitBackdropFilter: 'blur(20px) saturate(1.8)',
-          color: 'rgba(255,255,255,0.9)', cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+          maxHeight: 'calc(100% - 60px)',
+          display: 'flex', flexDirection: 'column',
+          background: '#111318',
+          borderRadius: '20px 20px 0 0',
+          overflow: 'hidden',
+          transform: `translateY(${sheetTranslate})`,
+          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
+          willChange: 'transform',
         }}
       >
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-      </button>
+        {/* Grab handle */}
+        <div
+          data-sheet-handle
+          style={{
+            flexShrink: 0, display: 'flex', justifyContent: 'center',
+            alignItems: 'center',
+            // Taller than it looks: the handle is now the only way to drag
+            // the sheet, so it needs a real touch target, not a 5px bar.
+            height: 34, cursor: 'grab', touchAction: 'none',
+          }}
+        >
+          <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
+        </div>
 
-      <div data-scroll-container className="luma-scroll-y" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '112px 24px 40px', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-          <h2 style={{
-            margin: '0 0 24px', padding: '0 16px',
-            fontSize: 28, fontWeight: 600, color: 'rgba(255,255,255,0.95)',
-            letterSpacing: '-0.5px',
-          }}>
-            More Like This
-          </h2>
+        <h2 style={{
+          flexShrink: 0, margin: '0 0 16px', padding: '0 16px',
+          fontSize: 20, fontWeight: 600, color: 'rgba(255,255,255,0.95)',
+          letterSpacing: '-0.3px',
+        }}>
+          More Like This
+        </h2>
+
+        <div
+          style={{
+            flex: 1, minHeight: 0, overflowY: 'auto',
+            WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y',
+            paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',
+          }}
+        >
           {body}
         </div>
       </div>

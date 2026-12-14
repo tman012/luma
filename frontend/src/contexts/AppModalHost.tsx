@@ -35,7 +35,7 @@ const sameTitle = (a: Layer, b: Pick<Layer, 'kind' | 'target' | 'person'>) =>
     ? a.person?.id === b.person?.id
     : (a.target?.ratingKey ?? null) === (b.target?.ratingKey ?? null) && (a.target?.tmdbId ?? null) === (b.target?.tmdbId ?? null));
 
-/** Back (popstate) dismissal: the longest sheet exit (desktop 300ms owner timers, phone --m-dur-sheet-exit 260ms). */
+/** Back (popstate) dismissal: the sheet's exit (--m-dur-sheet-exit). */
 const DISMISS_EXIT_MS = MOTION.dur.dismissExit;
 export function AppModalHost({ children }: { children: ReactNode }) {
   const location = useLocation();

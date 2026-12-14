@@ -418,7 +418,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       ...(hero.seeded ? SEEDED_WASH : {}),
                     }}
                   >
-                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} variant="mobile" /></PaletteFade>
+                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
                   </div>
                 )}</>
   );
@@ -589,7 +589,6 @@ export function CompactLayout(props: TvModalViewProps) {
                 {inEpisodeMode && episodeData && (
                   <EpisodeHeader
                     episodeData={episodeData}
-                    size="sm"
                     onPlay={episodeData.isOwned && episodeContext?.episodeRatingKey
                       ? () => onPlayEpisode?.(
                           episodeContext!.episodeRatingKey!,

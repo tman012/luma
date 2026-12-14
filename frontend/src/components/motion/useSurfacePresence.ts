@@ -3,13 +3,13 @@
  * - `phase`: 'entering' on mount, 'visible' on the next frame, 'exiting' once a close starts, 'gone' when it has
  *   played. Surfaces animate from `phase` (SheetFrame, useModalMotion).
  * - `requestClose`: one close per surface (a second one inside the exit window is dropped), then the exit plays for
- *   exactly exitMs(kind) and `onExited` runs. The timer belongs to this mounted surface: a surface that was replaced
+ *   exactly the sheet's exit and `onExited` runs. The timer belongs to this mounted surface: a surface that was replaced
  *   or unmounted never reports itself closed afterwards (a stale timer once closed the title opened right after it).
  * - Escape and Back (`luma:modal-dismiss`) are handled only while `active`, so a parent that stays mounted under a
  *   child leaves both to the child.
  * No timing literal lives here: exit lengths come from the motion tokens. */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { exitMs, MOTION, type SurfaceKind } from '@/theme/motion';
+import { MOTION } from '@/theme/motion';
 
 export type SurfacePhase = 'entering' | 'visible' | 'exiting' | 'gone';
 
@@ -26,7 +26,6 @@ export function useCloseOnce(): () => boolean {
 }
 
 export interface SurfacePresenceOptions {
-  kind: SurfaceKind;
   /** Runs once the exit has played (the owner unmounts the surface here). */
   onExited: () => void;
   /** False for a surface under another one: no Escape, no Back. Default true. */
@@ -37,7 +36,7 @@ export interface SurfacePresenceOptions {
   onClosing?: () => void;
 }
 
-export function useSurfacePresence({ kind, onExited, active = true, escapeBlocked = false, onClosing }: SurfacePresenceOptions) {
+export function useSurfacePresence({ onExited, active = true, escapeBlocked = false, onClosing }: SurfacePresenceOptions) {
   const [phase, setPhase] = useState<SurfacePhase>('entering');
   const closeOnce = useCloseOnce();
   const exitedRef = useRef(onExited);
@@ -64,8 +63,8 @@ export function useSurfacePresence({ kind, onExited, active = true, escapeBlocke
       phaseRef.current = 'gone';
       setPhase('gone');
       exitedRef.current();
-    }, exitMs(kind));
-  }, [kind, closeOnce]);
+    }, MOTION.dur.sheetExit);
+  }, [closeOnce]);
 
   // Back: the host waits out the exit itself and unmounts this surface, so only the phase changes here.
   useEffect(() => {

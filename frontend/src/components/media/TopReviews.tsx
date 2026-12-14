@@ -34,7 +34,6 @@ export interface TopReview {
   has_spoilers: boolean;
 }
 
-type Variant = 'compact' | 'expanded';
 
 // ---------------------------------------------------------------------------
 // Data
@@ -61,21 +60,6 @@ export function useTopReviews(title?: string | null, year?: number | null, media
     return () => controller.abort();
   }, [title, year, mediaType]);
   return reviews;
-}
-
-/** The same fetch with a settled flag, for a view that must tell "still loading" from "no reviews". */
-export function useTopReviewsSettled(title?: string | null, year?: number | null, mediaType: 'movie' | 'tv' = 'movie') {
-  const [state, setState] = useState<{ reviews: TopReview[]; settled: boolean }>({ reviews: [], settled: false });
-  useEffect(() => {
-    setState({ reviews: [], settled: false });
-    if (!title) return;
-    const controller = new AbortController();
-    fetchTopReviews(title, year, mediaType, controller.signal)
-      .then((list) => setState({ reviews: list ?? [], settled: true }))
-      .catch(() => { if (!controller.signal.aborted) setState({ reviews: [], settled: true }); });
-    return () => controller.abort();
-  }, [title, year, mediaType]);
-  return state;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,9 +216,9 @@ function RatingLine({ review, starSize, fontSize, showScoreText }: { review: Top
 // Card + row
 // ---------------------------------------------------------------------------
 
-function ReviewCard({ review, variant, onOpen }: { review: TopReview; variant: Variant; onOpen: (r: TopReview) => void }) {
+function ReviewCard({ review, onOpen }: { review: TopReview; onOpen: (r: TopReview) => void }) {
   const open = useCallback(() => onOpen(review), [onOpen, review]);
-  const big = variant === 'expanded';
+  
   return (
     <button
       type="button"
@@ -242,13 +226,13 @@ function ReviewCard({ review, variant, onOpen }: { review: TopReview; variant: V
       onClick={open}
       style={{
         flexShrink: 0,
-        width: big ? 340 : 'min(76vw, 272px)',
+        width: 'min(76vw, 272px)',
         scrollSnapAlign: 'start',
         display: 'flex',
         flexDirection: 'column',
-        gap: big ? 12 : 10,
-        padding: big ? '18px 18px 20px' : '14px 14px 16px',
-        borderRadius: big ? 16 : 14,
+        gap: 10,
+        padding: '14px 14px 16px',
+        borderRadius: 14,
         // Semi-opaque slate-navy tint + light blur: some backdrop shows through, text stays readable on light backdrops
         background: 'rgba(44,40,80,0.62)',
         backdropFilter: 'blur(10px)',
@@ -263,21 +247,21 @@ function ReviewCard({ review, variant, onOpen }: { review: TopReview; variant: V
         transition: 'background 0.15s, border-color 0.15s',
       }}
     >
-      <ReviewHeader review={review} avatar={big ? 40 : 34} nameSize={big ? 16 : 14} />
-      <RatingLine review={review} starSize={big ? 18 : 15} fontSize={big ? 14 : 12} />
+      <ReviewHeader review={review} avatar={34} nameSize={14} />
+      <RatingLine review={review} starSize={15} fontSize={12} />
       {review.has_spoilers ? (
-        <p style={{ margin: 0, fontSize: big ? 15 : 13.5, fontStyle: 'italic', color: 'rgba(255,255,255,0.68)' }}>
+        <p style={{ margin: 0, fontSize: 13.5, fontStyle: 'italic', color: 'rgba(255,255,255,0.68)' }}>
           Contains spoilers · tap to read
         </p>
       ) : (
         <p
           style={{
             margin: 0,
-            fontSize: big ? 16 : 14,
+            fontSize: 14,
             lineHeight: 1.45,
             color: 'rgba(255,255,255,0.92)',
             display: '-webkit-box',
-            WebkitLineClamp: big ? 4 : 3,
+            WebkitLineClamp: 3,
             WebkitBoxOrient: 'vertical',
             overflow: 'hidden',
             whiteSpace: 'pre-line',
@@ -293,13 +277,12 @@ function ReviewCard({ review, variant, onOpen }: { review: TopReview; variant: V
 
 export function TopReviewsRow({
   reviews,
-  variant,
   onOpen,
   sidePadding,
   last,
 }: {
   reviews: TopReview[];
-  variant: Variant;
+ 
   onOpen: (r: TopReview) => void;
   /** Horizontal inset matching the surrounding section (px). */
   sidePadding?: number;
@@ -307,16 +290,16 @@ export function TopReviewsRow({
   last?: boolean;
 }) {
   if (reviews.length === 0) return null;
-  const big = variant === 'expanded';
-  const pad = sidePadding ?? (big ? 24 : 16);
+  
+  const pad = sidePadding ?? 16;
   return (
-    <div data-reviews-section style={{ marginBottom: last ? 0 : big ? 28 : 20, textAlign: 'left' }}>
+    <div data-reviews-section style={{ marginBottom: last ? 0 : 20, textAlign: 'left' }}>
       <h2
         style={{
-          fontSize: big ? 22 : 18,
+          fontSize: 18,
           fontWeight: 600,
           color: '#fff',
-          margin: big ? '0 0 12px' : '0 0 10px',
+          margin: '0 0 10px',
           padding: `0 ${pad}px`,
           textShadow: '0 1px 4px rgba(0,0,0,0.5)',
         }}
@@ -328,7 +311,7 @@ export function TopReviewsRow({
         style={{
           display: 'flex',
           alignItems: 'stretch',
-          gap: big ? 16 : 12,
+          gap: 12,
           padding: `4px ${pad}px 10px`,
           overflowX: 'auto',
           overflowY: 'hidden',
@@ -340,7 +323,7 @@ export function TopReviewsRow({
         }}
       >
         {reviews.map((r, i) => (
-          <ReviewCard key={r.id || i} review={r} variant={variant} onOpen={onOpen} />
+          <ReviewCard key={r.id || i} review={r} onOpen={onOpen} />
         ))}
       </div>
     </div>
@@ -351,7 +334,7 @@ export function TopReviewsRow({
 // Full review sheet (Luma theme: kiosk-black sheet)
 // ---------------------------------------------------------------------------
 
-export function ReviewSheet({ review, onClose }: { review: TopReview; variant: Variant; onClose: () => void }) {
+export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: () => void }) {
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [revealed, setRevealed] = useState(!review.has_spoilers);
