@@ -108,7 +108,7 @@ def test_fast_search_large_library_regression_guard(api):
     overall = median(m for _, m, _ in meds)
     assert overall < 250, f"overall median {overall:.1f}ms >= 250ms: {meds}"
 
-# ---------- UI (phone + desktop) ----------
+# ---------- UI (phone + tablet) ----------
 def dismiss_connect_sheets(page):
     """Close any fresh-install "Connect <service>" sheet (e.g. Connect Radarr on
     the phone home screen) so it can't cover the controls under test."""

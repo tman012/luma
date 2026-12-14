@@ -174,14 +174,11 @@ describe('TV detail polish', () => {
     expect(btn).not.toContain("borderRadius: '50px'");
     expect(read('AddShowModal.tsx')).not.toContain('Add to Watchlist');
   });
-  it('minimal builds keep the monitor toggle, Seasons and Cast (data-modal-keep, v217 as prod); Sonarr-only actions stay hidden', () => {
+  it('minimal builds keep Seasons (data-modal-keep, v217); other actions stay hidden', () => {
     const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
     expect(css).toContain('html.luma-minimal [data-modal-actions]:has(> [data-modal-sources], > [data-modal-keep])');
     expect(css).toContain('> :not([data-modal-sources]):not([data-modal-keep]) {\n  display: none !important;');
-    const src = read('ExpandedLayout.tsx');
-    expect(src).toContain(`{lumaMon && <span data-modal-keep="" style={{ display: 'contents' }}><SeriesMark /></span>}`);
-    expect(src).not.toContain(`{...(lumaMon ? { 'data-modal-keep': '' } : {})}`);
-    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton(?:(?!<\/span>)[\s\S])*?label="Seasons"/);
-    expect(src).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\s*<PillButton(?:(?!<\/span>)[\s\S])*?label="Cast"/);
+    const src = read('CompactLayout.tsx');
+    expect(src).toMatch(/\(seasons\.length > 0 \|\| \(show\?\.numberOfSeasons \?\? 0\) > 0\) && \(\s*<span data-modal-keep=\"\"/);
   });
 });

@@ -80,7 +80,7 @@ function Dismissed({ items, onRestore, busy }: { items: WymView['dismissed']; on
   );
 }
 
-export function WhatsMissingSettings() {
+export function WhatsMissingSettings({ wide = true }: { wide?: boolean } = {}) {
   const [d, setD] = useState<WymView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -130,7 +130,7 @@ export function WhatsMissingSettings() {
   const sub = d.status.pool_size ? `Picks from ${count(d.status.pool_size)} movies in the Missing movies list` : '';
 
   return (
-    <div data-testid="whats-missing" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
+    <div data-testid="whats-missing" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}</style>
       <section className="gr-head" aria-label="What you're missing" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <FoldTitle id="wym-fold" controls="wym-details" open={open} onToggle={() => setOpen(v => !v)}>

@@ -1,4 +1,4 @@
-/** IMDb (+ Rotten Tomatoes / Metacritic) for TV detail, shared by the TV Expanded and Compact (phone) layouts.
+/** IMDb (+ Rotten Tomatoes / Metacritic) for TV detail.
  * Never TMDb. `inline`: the ratings the detail reply carried (the server asks every source within its budget). */
 import { useMemo } from 'react';
 import type { Ratings } from '@/utils/modalParsers';

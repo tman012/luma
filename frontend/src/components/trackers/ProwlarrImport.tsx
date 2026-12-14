@@ -46,8 +46,8 @@ function Check({ on, disabled }: { on: boolean; disabled: boolean }) {
   );
 }
 
-export function ProwlarrImport({ onClose, onImported, onSignIn }: {
-  onClose: () => void; onImported: (created: Tracker[]) => void; onSignIn: () => void;
+export function ProwlarrImport({ wide, onClose, onImported, onSignIn }: {
+  wide: boolean; onClose: () => void; onImported: (created: Tracker[]) => void; onSignIn: () => void;
 }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState('');
@@ -81,9 +81,9 @@ export function ProwlarrImport({ onClose, onImported, onSignIn }: {
   };
 
   const n = picked.size;
-  const pad = 20;
+  const pad = wide ? 24 : 20;
   return (
-    <Modal label={IMPORT_TITLE} onClose={onClose} testId="tracker-import">
+    <Modal wide={wide} width={560} label={IMPORT_TITLE} onClose={onClose} testId="tracker-import">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `16px 12px 8px ${pad}px` }}>
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: TEXT }}>{IMPORT_TITLE}</h2>
         <button type="button" aria-label="Close" onClick={onClose} style={circleHit} className="lt-focus">
@@ -125,17 +125,17 @@ export function ProwlarrImport({ onClose, onImported, onSignIn }: {
           })}
         </ul>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: `16px ${pad}px 16px`,
-        borderTop: `1px solid ${DIVIDER}`, flexDirection: 'column-reverse' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: `16px ${pad}px ${wide ? 20 : 16}px`,
+        borderTop: `1px solid ${DIVIDER}`, flexDirection: wide ? 'row' : 'column-reverse' }}>
         {error && <span role="alert" data-testid="tracker-import-error" style={{ fontSize: 13, color: DANGER_TEXT, marginRight: 'auto' }}>{error}</span>}
         {error && !preview && (
-          <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, width: '100%' }} onClick={load}>Retry</button>
+          <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, ...(wide ? null : { width: '100%' }) }} onClick={load}>Retry</button>
         )}
         <button type="button" className="lt-btn lt-ghost" onClick={onClose}
-          style={{ ...secondaryBtn, width: '100%' }}>Cancel</button>
+          style={{ ...secondaryBtn, ...(wide ? { marginLeft: error ? 0 : 'auto' } : { width: '100%' }) }}>Cancel</button>
         <button type="button" className="lt-btn lt-primary" onClick={doImport} disabled={!preview || n === 0 || busy}
           aria-busy={busy} data-testid="tracker-import-go"
-          style={{ ...primaryBtn, position: 'relative', width: '100%' }}>
+          style={{ ...primaryBtn, position: 'relative', ...(wide ? null : { width: '100%' }) }}>
           <span style={{ visibility: busy ? 'hidden' : 'visible' }}>{n > 0 ? `Import ${n}` : 'Import'}</span>
           {busy && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner /></span>}
         </button>

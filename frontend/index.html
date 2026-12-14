@@ -32,9 +32,9 @@
     <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/static/images/splash/ios-2048x2732.png">
     <link rel="apple-touch-startup-image" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/static/images/splash/ios-2064x2752.png">
 
-    <!-- Home's own logo, fetched while the app boots so the splash can fly into it. -->
-    <link rel="preload" as="image" href="/static/images/luma_wordmark.webp" media="(min-width: 1024px)">
-    <link rel="preload" as="image" href="/static/images/luma_text.webp" media="(max-width: 1023.98px)">
+    <!-- The first page's own logo, fetched while the app boots: Settings on a computer, Home (the splash flies into it) elsewhere. -->
+    <link rel="preload" as="image" href="/static/images/luma_wordmark.webp" media="(min-width: 1024px) and (hover: hover) and (pointer: fine)">
+    <link rel="preload" as="image" href="/static/images/luma_text.webp" media="not all and (min-width: 1024px) and (hover: hover) and (pointer: fine)">
 
     <!-- Startup splash: painted from this file alone, before any script. Values mirror SPLASH_MOTION (theme/motion.ts).
          One color from the OS launch screen (manifest, iOS launch images) through the splash to Home. -->

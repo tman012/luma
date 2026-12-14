@@ -10,11 +10,12 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 import { SettingsPage } from '@/pages/LibrariesPage';
 
 const res = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body }) as Response;
+let wide = true;
 let trackersStatus = 200;
 let calls: string[] = [];
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: false, media: q,
+    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
     onchange: null, dispatchEvent: () => false,
   }));
@@ -55,8 +56,16 @@ describe('Settings > Trackers wiring', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+
+  it('desktop: /settings/trackers/new opens the picker over the list', async () => {
+    wide = true; stubMatchMedia();
+    renderAt('/settings/trackers/new');
+    expect(await screen.findByRole('dialog', { name: 'Add tracker' })).toBeTruthy();
+    expect(screen.getByText('Idx')).toBeTruthy();
+  });
+
   it('phone: a Trackers row; the section has its own header with Plus and no shell header', async () => {
-    stubMatchMedia();
+    wide = false; stubMatchMedia();
     renderAt('/settings');
     const list = await screen.findByTestId('settings-list');
     await waitFor(() => expect(within(list).getByRole('link', { name: 'Trackers' })).toBeTruthy());
@@ -70,14 +79,14 @@ describe('Settings > Trackers wiring', () => {
   });
 
   it.each([401, 403])('hidden and redirected when the API answers %i', async code => {
-    stubMatchMedia(); trackersStatus = code;
+    wide = true; stubMatchMedia(); trackersStatus = code;
     renderAt('/settings/trackers');
     await waitFor(() => expect(where()).toBe('/settings/home-screen'));
-    expect(screen.queryByRole('link', { name: 'Trackers' })).toBeNull();
+    expect(within(screen.getByTestId('settings-nav')).queryByRole('link', { name: 'Trackers' })).toBeNull();
   });
 
   it('the implicit LAN owner and non-admins never ask for trackers', async () => {
-    stubMatchMedia();
+    wide = true; stubMatchMedia();
     auth.implicit = true;
     const { unmount } = renderAt('/settings/trackers');
     await waitFor(() => expect(where()).toBe('/settings/home-screen'));

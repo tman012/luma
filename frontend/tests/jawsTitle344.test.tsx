@@ -2,9 +2,6 @@
  *  fail and no-logo cases on all four layouts: neverBlank345.test.tsx). */
 import { act, render, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const layoutMode = vi.hoisted(() => ({ mode: 'compact' as 'compact' | 'expanded' }));
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: layoutMode.mode, isCompact: layoutMode.mode === 'compact', isExpanded: layoutMode.mode === 'expanded', layoutMode: layoutMode.mode }) }));
 vi.mock('@/contexts/AuthContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/AuthContext')>()), useAuth: () => ({ implicit: false, authenticated: true, user: { id: 1, username: 't', isAdmin: true }, isAdmin: true }) }));
 vi.mock('@/contexts/ModalHostContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/ModalHostContext')>()), useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), registerBackHandler: vi.fn(() => () => {}), closeAll: vi.fn() }) }));
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
@@ -41,16 +38,15 @@ function shown(): string {
 }
 
 describe('v344 Jaws: never a blank title', () => {
-  it('phone: a cold open whose logo never decodes opens the frame at once and holds the title (no blank title, no stand-in text)', async () => {
-    layoutMode.mode = 'compact'; stall.logo = true; stall.plexMs = 900;
+  it('a cold open whose logo never decodes opens the frame at once and holds the title (no blank title, no stand-in text)', async () => {
+    stall.logo = true; stall.plexMs = 900;
     await openJaws(document.createElement('button'));
     expect(document.querySelector('[data-modal="MovieDetailModal"]')).not.toBeNull();
     const title = document.querySelector<HTMLElement>('[data-hero-title]');
     expect(title?.getAttribute('data-hero-title')).toBe('hold');
     expect(title?.style.opacity).toBe('0');
   });
-  it('compact: a logo that paints stays the logo', async () => {
-    layoutMode.mode = 'compact';
+  it('a logo that paints stays the logo', async () => {
     const row = document.createElement('button'); row.setAttribute('aria-label', 'Jaws');
     await openJaws(row);
     expect(document.querySelector('[data-hero-logo]')).not.toBeNull();

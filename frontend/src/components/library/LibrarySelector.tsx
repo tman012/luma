@@ -3,13 +3,13 @@
  * only added in Settings > Library paths: with none there, only a link-style
  * button to it shows. Changes need the signed-in owner: a 401 with sign_in
  * shows a sign-in button, anything else a notice. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { T } from '@/theme/tokens';
 import { FONT } from '@/components/start/StartUI';
 import { CheckIcon } from '@/components/nav/AppNav';
 import { NoticeToast } from '@/components/start/SetupToast';
-import { card, primary, rowBtn, sectionLabel, subText, titleText, topBorder } from './LibraryPathsSettings';
+import { WideCtx, card, primary, rowBtn, sectionLabel, subText, titleText, topBorder } from './LibraryPathsSettings';
 import { loadSelection, saveSelection, toggled, type SelectableLibrary, type SelectionView } from './librarySelectionApi';
 
 export const LIBRARY_PATHS_HREF = '/settings/library-paths';
@@ -22,6 +22,7 @@ export function LibrarySelector({ url, label, testId, onChange }: {
   /** The selected Library paths after a load or a save. */
   onChange?: (selected: SelectableLibrary[]) => void;
 }) {
+  const wide = useContext(WideCtx);
   const navigate = useNavigate();
   const location = useLocation();
   const [view, setView] = useState<SelectionView | null>(null);
@@ -66,8 +67,8 @@ export function LibrarySelector({ url, label, testId, onChange }: {
               data-testid="lib-select-row" data-status={l.status} disabled={busy} onClick={() => void toggle(l.id)}
               style={{ ...rowBtn, ...(i === 0 ? null : topBorder), cursor: busy ? 'default' : 'pointer' }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'left' }}>
-                <span style={titleText}>{l.name}</span>
-                <span style={subText} title={l.path}>{l.path}</span>
+                <span style={titleText(wide)}>{l.name}</span>
+                <span style={subText(wide)} title={l.path}>{l.path}</span>
               </span>
               {STATUS_TEXT[l.status] && (
                 <span data-testid="lib-select-status" style={{ fontSize: 13, fontWeight: 500, flex: 'none',
@@ -82,7 +83,7 @@ export function LibrarySelector({ url, label, testId, onChange }: {
       {signIn && (
         <button type="button" className="lp-focus" data-testid="lib-select-sign-in"
           onClick={() => navigate('/login', { state: { from: location.pathname + location.search, signIn: true } })}
-          style={{ ...primary, marginTop: 12, width: '100%' }}>{SIGN_IN_TO_CHOOSE}</button>
+          style={{ ...primary, marginTop: 12, width: wide ? undefined : '100%' }}>{SIGN_IN_TO_CHOOSE}</button>
       )}
     </div>
   );

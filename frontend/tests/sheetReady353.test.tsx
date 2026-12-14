@@ -8,11 +8,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const layoutMode = vi.hoisted(() => ({ mode: 'compact' as 'compact' | 'expanded' }));
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({
-  ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: layoutMode.mode, isCompact: layoutMode.mode === 'compact', isExpanded: layoutMode.mode === 'expanded', layoutMode: layoutMode.mode }),
-}));
 const auth = vi.hoisted(() => ({
   authenticated: true, loading: false, needsStart: false, startInProgress: false, pinUnlock: false,
   user: { id: 1, name: 'taylor', username: 'taylor', is_admin: true, isAdmin: true }, implicit: false, isAdmin: true, logout: vi.fn(),
@@ -78,7 +73,6 @@ function installFetch(movie: () => Response | Promise<Response> = () => json(MOV
 }
 
 beforeEach(() => {
-  layoutMode.mode = 'compact';
   auth.authenticated = true; auth.loading = false;
   held.length = 0;
   _resetImageLoader();

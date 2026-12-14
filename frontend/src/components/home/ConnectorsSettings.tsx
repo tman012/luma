@@ -11,6 +11,7 @@ import { requestJson, sendJson } from '@/services/requestJson';
 import { FONT } from '@/components/start/StartUI';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { NoticeToast } from '@/components/start/SetupToast';
+import { useDesktop } from '@/hooks/useDesktop';
 import { QbitConnector } from '@/components/home/QbitConnector';
 import { HaConnector } from '@/components/home/HaConnector';
 import { PlexSettings } from '@/components/home/PlexSettings';
@@ -20,6 +21,7 @@ type Masked = { set: boolean; last4: string; pin_set?: boolean };
 interface View { tmdb: Masked; omdb?: Masked; trakt?: Masked; tvdb?: Masked }
 type Id = 'tmdb' | 'omdb' | 'trakt' | 'tvdb';
 const MASK = '********';
+
 
 const GROUPS: { id: Id; title: string; field: string; body: string; removeTitle: string; pin?: boolean }[] = [
   { id: 'tmdb', title: 'TMDB', field: 'API key', body: 'api_key', removeTitle: 'Remove TMDB API key?' },
@@ -68,6 +70,7 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const [ha, setHa] = useState<Status>({ on: false, sub: '' });
   const [open, setOpen] = useState<ConnectorId | null>(initial || null);
   const [toast, setToast] = useState('');
+  const wide = useDesktop();
 
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
@@ -96,7 +99,7 @@ export function ConnectorsSettings({ initial, onInitialClosed }: { initial?: Con
   const current = open ? CONNECTORS.find(c => c.id === open)! : null;
 
   return (
-    <section data-testid="connectors-section" style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <section data-testid="connectors-section" style={{ padding: wide ? 0 : '0 20px', display: 'flex', flexDirection: 'column', gap: 24 }}>
       {toast && <NoticeToast key={toast} text={toast} onDone={() => setToast('')} />}
       {CONNECTOR_GROUPS.map(g => (
         <div key={g} data-testid="connector-group">

@@ -6,7 +6,7 @@ N: runs per measure. LOOPS: times a title is opened and closed for the memory ch
 import json,os,re,statistics as st,time
 from playwright.sync_api import sync_playwright
 BASE=os.environ['LUMA_E2E_BASE_URL']; N=int(os.environ.get('N','7')); LOOPS=int(os.environ.get('LOOPS','60')); IDLE=int(os.environ.get('IDLE','90'))
-VP={'desktop':{'width':1440,'height':900},'phone':{'width':390,'height':844}}
+VP={'phone':{'width':390,'height':844}}
 FR='''()=>{window.__f=[];let p=performance.now();const t=n=>{window.__f.push(n-p);p=n;window.__r=requestAnimationFrame(t)};window.__r=requestAnimationFrame(t)}'''
 FS='''()=>{cancelAnimationFrame(window.__r);return window.__f.slice(1)}'''
 out=lambda vp,k,v: print(json.dumps({'view':vp,'measure':k,**v}),flush=True)
@@ -14,7 +14,7 @@ def summ(x): x=sorted(x); return {'median_ms':round(st.median(x)),'p90_ms':round
 def ready(pg):
     pg.get_by_role('button',name='Search',exact=True).first.wait_for(); pg.wait_for_function("!document.documentElement.hasAttribute('data-splash')")
 def ctx_(b,vp,sw='allow'):
-    c=b.new_context(viewport=VP[vp],is_mobile=vp=='phone',has_touch=vp=='phone',service_workers=sw); c.route('**/api/hero/content*',lambda r:r.fulfill(json={'movies':[]})); c.route('**/api/home',lambda r:r.fulfill(json={'rails':[]})); pg=c.new_page()
+    c=b.new_context(viewport=VP[vp],is_mobile=True,has_touch=True,service_workers=sw); c.route('**/api/home',lambda r:r.fulfill(json={'rails':[]})); pg=c.new_page()
     assert pg.request.post(BASE+'/api/auth/login',data={'name':'qa','pin':'1234'}).ok; return c,pg
 def opensearch(pg): pg.get_by_role('button',name='Search',exact=True).first.click(); pg.locator('input[type=search]:visible').first.wait_for()
 with sync_playwright() as p:
@@ -43,19 +43,14 @@ with sync_playwright() as p:
             pg.goto(BASE+'/'); ready(pg); pg.wait_for_timeout(800 if i else 5000)
             pg.get_by_role('button',name='Account',exact=True).first.click(); t=time.perf_counter(); pg.get_by_text('Settings',exact=True).first.click(); pg.get_by_text('Connectors',exact=True).first.wait_for(); nav.append((time.perf_counter()-t)*1e3)
         out(vp,'navigate_to_settings',summ(nav))
-        # kiosk: one page left open; open and go back LOOPS times, then sit idle
+        # one page left open; open and go back LOOPS times, then sit idle
         pg.goto(BASE+'/'); ready(pg); cd=c.new_cdp_session(pg); cd.send('Performance.enable')
         def mem():
             for _ in range(3): cd.send('HeapProfiler.collectGarbage')
             m={x['name']:x['value'] for x in cd.send('Performance.getMetrics')['metrics']}; return {'heap_mb':round(m['JSHeapUsedSize']/1e6,2),'nodes':int(m['Nodes']),'listeners':int(m['JSEventListeners'])}
         def once(q,t_):
             opensearch(pg); pg.locator('input[type=search]:visible').first.fill(q); pg.get_by_text(t_,exact=True).first.click(); pg.locator('[data-owned-watch]').first.wait_for(state='attached'); pg.wait_for_timeout(150)
-            if vp=='phone':
-                pg.go_back(); pg.wait_for_timeout(350); pg.get_by_role('button',name='Close',exact=True).first.click()
-            else:
-                for _ in range(4):
-                    pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
-                    if not pg.locator('[data-owned-watch]').count() and not pg.locator('input[type=search]:visible').count(): break
+            pg.go_back(); pg.wait_for_timeout(350); pg.get_by_role('button',name='Close',exact=True).first.click()
             pg.wait_for_timeout(350)
             assert not pg.locator('[data-owned-watch]').count(),'detail did not close'
         try:

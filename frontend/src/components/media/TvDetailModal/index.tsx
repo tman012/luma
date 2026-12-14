@@ -32,7 +32,6 @@ export function TvDetailModal({
     loading,
     error,
     seasonsLoading,
-    ultraBlurColors,
     sheetColors,
     resolvedTmdbId,
   } = tvData;
@@ -152,7 +151,6 @@ export function TvDetailModal({
     loading,
     error,
     seasonsLoading,
-    ultraBlurColors,
     sheetColors,
     resolvedTmdbId,
     selectedSeason,

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  exitMs, MODAL_MOTION, MOTION, motionCss, REVEAL_MOTION, REVEAL_TRANSITION, SHEET_MOTION, STATE_MOTION,
+  MODAL_MOTION, MOTION, motionCss, REVEAL_MOTION, REVEAL_TRANSITION, SHEET_MOTION, STATE_MOTION,
 } from '@/theme/motion';
 
 const SRC = join(__dirname, '../src');
@@ -94,12 +94,12 @@ describe('Phase 1 motion tokens', () => {
     expect(index).toContain('transition:opacity var(--m-dur-reveal) var(--m-ease-reveal)');
   });
 
-  it('every surface reads its exit length from one function, not a literal', () => {
-    expect(SHEET_MOTION.exitMs).toBe(SHEET_MOTION.exitMs);
+  it('every surface reads its exit length from the motion token, not a literal', () => {
+    expect(MOTION.dur.sheetExit).toBe(SHEET_MOTION.exitMs);
     for (const f of ['components/media/MovieDetailModal/index.tsx', 'components/media/TvDetailModal/index.tsx', 'components/media/PersonDetailModal.tsx']) {
       expect(read(f), f).not.toMatch(/\b(200|300)\b[^\n]*\n[^\n]*onClose|setTimeout\([^)]*,\s*(200|300)\)/);
     }
-    expect(read('components/motion/useSurfacePresence.ts')).toContain('exitMs(kind)');
+    expect(read('components/motion/useSurfacePresence.ts')).toContain('MOTION.dur.sheetExit');
   });
 });
 

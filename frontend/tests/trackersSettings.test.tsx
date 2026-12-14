@@ -62,7 +62,7 @@ function server() {
 function Where() { const l = useLocation(); return <p data-testid="where">{l.pathname + l.search}</p>; }
 function renderAt(path: string, wide = true) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/settings/trackers/*" element={<TrackersSettings />} />
+    <Route path="/settings/trackers/*" element={<TrackersSettings wide={wide} />} />
     <Route path="/settings" element={<p>settings list</p>} />
   </Routes><Where /></MemoryRouter>);
 }
@@ -76,6 +76,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('Trackers list', () => {
+  it('desktop empty: title, Add tracker and one "No trackers" row, nothing else', async () => {
+    renderAt('/settings/trackers');
+    const empty = await screen.findByTestId('trackers-empty');
+    expect(empty.textContent).toBe('No trackers');
+    expect(screen.getByRole('heading', { level: 2, name: 'Trackers' })).toBeTruthy();
+    const add = screen.getByRole('button', { name: 'Add tracker' });
+    expect(add.style.height).toBe('40px');
+    expect(add.style.background).toBe('var(--color-accent)');
+    await screen.findByTestId('tracker-search-settings');         // the one part of the page that loads after the list
+    expect(screen.getByTestId('trackers-section').textContent).toBe('TrackersAdd trackerNo trackersSearchMovie categories');
+    const card = screen.getByTestId('trackers-card');
+    expect(card.style.borderRadius).toBe('16px');
+  });
+
   it('phone empty: circular back, centered title, circular Plus', async () => {
     renderAt('/settings/trackers', false);
     await screen.findByTestId('trackers-empty');
@@ -110,6 +124,14 @@ describe('Trackers list', () => {
     // desktop switch 44x26
     const track = within(rows[0]!).getByRole('switch').querySelector('[data-track]') as HTMLElement;
     expect([track.style.width, track.style.height]).toEqual(['44px', '26px']);
+  });
+
+  it('phone switch is 51x31', async () => {
+    db = [rec({ id: 1, name: 'Alpha', type: 'torznab' })];
+    renderAt('/settings/trackers', false);
+    const sw = await screen.findByRole('switch', { name: 'Alpha' });
+    const track = sw.querySelector('[data-track]') as HTMLElement;
+    expect([track.style.width, track.style.height]).toEqual(['51px', '31px']);
   });
 
   it('row click opens edit; the switch toggles enable without opening', async () => {
@@ -187,6 +209,16 @@ describe('Add tracker: type picker', () => {
     fireEvent.click(within(dlg).getByText('IPTorrents'));
     await waitFor(() => expect(where()).toBe('/settings/trackers/new?type=iptorrents'));
     expect(screen.getByRole('heading', { level: 2, name: 'IPTorrents' })).toBeTruthy();
+  });
+
+  it('Esc and the close button dismiss it', async () => {
+    renderAt('/settings/trackers/new');
+    await screen.findByRole('dialog', { name: 'Add tracker' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(where()).toBe('/settings/trackers'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tracker' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(where()).toBe('/settings/trackers'));
   });
 
   it('an unknown type goes back to the picker', async () => {
@@ -296,7 +328,7 @@ describe('Tracker form: add', () => {
     const r1 = render(<Probe />);
     await waitFor(() => expect(screen.getByTestId('a').textContent).toBe('true'));
     r1.unmount();
-    render(<MemoryRouter initialEntries={['/settings/trackers']}><TrackersSettings /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/trackers']}><TrackersSettings wide /></MemoryRouter>);
     expect(await screen.findByText("Couldn't load trackers")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
@@ -581,5 +613,11 @@ describe('Trackers polish (Designer, #22/#23)', () => {
     expect(screen.getByTestId('tracker-save').style.height).toBe('44px');
     expect(screen.getByTestId('tracker-test').style.height).toBe('44px');
     expect(screen.getByTestId('tracker-delete').style.height).toBe('56px');
+  });
+
+  it('desktop keeps the 36px chips', async () => {
+    renderAt('/settings/trackers/new?type=torznab');
+    await screen.findByTestId('tracker-form');
+    for (const chip of screen.getAllByTestId('tracker-category')) expect(chip.style.height).toBe('36px');
   });
 });

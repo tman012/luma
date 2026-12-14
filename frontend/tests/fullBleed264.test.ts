@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 const SRC = join(__dirname, '..', 'src');
 /** file -> reason a fixed full-screen layer there needs no fullscreen/bleed class. */
 const ALLOW: Record<string, string> = {
-  'components/home/KioskHome.tsx': 'wall kiosk, no home indicator; flat html navy',
   'components/screensaver/DidYouKnowScreensaver.tsx': 'wall kiosk screensaver',
   'components/libraries/LibrariesSheet.tsx': 'transparent tap-catcher behind a filter menu',
   'components/search/KioskSearch.tsx': 'wall kiosk search',

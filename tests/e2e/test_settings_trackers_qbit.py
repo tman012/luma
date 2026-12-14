@@ -1,4 +1,4 @@
-"""Settings > Trackers and Settings > Connectors > qBittorrent, end to end (phone + desktop).
+"""Settings > Trackers and Settings > Connectors > qBittorrent, end to end (phone + tablet).
 
 Needs a private Luma (see README) signed in as the owner, a mock Torznab tracker on a
 public-looking address (tracker URLs on private addresses are refused by design) and a

@@ -9,10 +9,11 @@ let qbit: View;
 let calls: { url: string; method: string; body: Record<string, unknown> | null }[] = [];
 let testAnswer: unknown = { ok: true, message: 'Connected', version: 'v4.6.5' };
 let saveAnswer: ((b: Record<string, unknown>) => Response) | null = null;
+let wide = true;
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: false, media: q,
+    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
     onchange: null, dispatchEvent: () => false,
   }));
@@ -45,7 +46,7 @@ const last = (pred: (c: (typeof calls)[number]) => boolean) => [...calls].revers
 
 beforeEach(() => {
   qbit = { url: 'http://qbit.local:8080', username: 'admin', category: 'luma-movies', password: { set: true } };
-  calls = []; testAnswer = { ok: true, message: 'Connected', version: 'v4.6.5' }; saveAnswer = null; 
+  calls = []; testAnswer = { ok: true, message: 'Connected', version: 'v4.6.5' }; saveAnswer = null; wide = true;
   stubMatchMedia();
   vi.stubGlobal('fetch', server());
 });
@@ -151,7 +152,7 @@ describe('Settings > Connectors > qBittorrent', () => {
   });
 
   it('phone: 44px inputs and buttons, 16px text', async () => {
-    stubMatchMedia();
+    wide = false; stubMatchMedia();
     render(<ConnectorsSettings />);
     fireEvent.click(await screen.findByTestId('connector-row-qbittorrent'));
     await screen.findByTestId('connector-qbittorrent');

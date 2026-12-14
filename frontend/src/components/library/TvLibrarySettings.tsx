@@ -13,7 +13,7 @@ import { NoticeToast } from '@/components/start/SetupToast';
 import { ChevronIcon, XIcon } from '@/components/nav/AppNav';
 import { trackersCss } from '@/components/trackers/trackersUi';
 import {
-  card, libraryPathsCss, muted, pad, primary, rowBtn, sectionLabel, segBtn, segOn, segment, subText, titleText, topBorder,
+  WideCtx, card, libraryPathsCss, muted, pad, primary, rowBtn, sectionLabel, segBtn, segOn, segment, subText, titleText, topBorder,
 } from './LibraryPathsSettings';
 import { ImportSection, ReviewSection, ShowPicker, FADE_MS, importCss, initialReview, type ReviewState } from './TvImport';
 import { TvCalendar, tvCalendarCss } from './TvCalendar';
@@ -48,7 +48,7 @@ export type TvView = typeof TV_VIEWS[number]['id'];
 export const tvView = (v: string | null): TvView => (TV_VIEWS.find(x => x.id === v)?.id ?? 'calendar');
 
 /** mode 'views': Series | Calendar | Import (Home > Calendar). mode 'settings': Settings > TV, Library options then Options. */
-export function TvLibrarySettings({ options, mode = 'views' }: { options?: ReactNode; mode?: 'views' | 'settings' }) {
+export function TvLibrarySettings({ options, mode = 'views', wide = false }: { wide?: boolean; options?: ReactNode; mode?: 'views' | 'settings' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const settingsMode = mode === 'settings';
@@ -109,7 +109,7 @@ export function TvLibrarySettings({ options, mode = 'views' }: { options?: React
     return () => window.clearTimeout(id);
   }, [mode, view]);
   if (!settingsView) {
-    return loadFailed ? <div role="alert" style={{ ...pad, ...muted }}>{"Couldn't load TV settings"}</div> : null;
+    return loadFailed ? <div role="alert" style={{ ...pad(wide), ...muted }}>{"Couldn't load TV settings"}</div> : null;
   }
   const say = (msg: string) => { seq.current += 1; setToast(msg); };
   const go = (patch: Record<string, string | null>, push = true) => {
@@ -223,7 +223,8 @@ export function TvLibrarySettings({ options, mode = 'views' }: { options?: React
   );
   if (settingsMode) {
     return (
-      <section data-testid="tv-settings" style={{ ...pad, display: 'flex', flexDirection: 'column', gap: SECTION_GAP, fontFamily: FONT }}>
+      <WideCtx.Provider value={wide}>
+      <section data-testid="tv-settings" style={{ ...pad(wide), display: 'flex', flexDirection: 'column', gap: SECTION_GAP, fontFamily: FONT }}>
         <style>{libraryPathsCss}</style>
         <style>{trackersCss}</style>
         {toast && <NoticeToast key={toast + seq.current} text={toast} onDone={() => setToast('')} />}
@@ -232,6 +233,7 @@ export function TvLibrarySettings({ options, mode = 'views' }: { options?: React
         </div>
         <div data-testid="tv-options">{optionsBody}</div>
       </section>
+      </WideCtx.Provider>
     );
   }
 
@@ -289,8 +291,9 @@ export function TvLibrarySettings({ options, mode = 'views' }: { options?: React
   }
 
   return (
+    <WideCtx.Provider value={false}>
     <section data-testid="tv-section" data-view={view} data-searching={searching || undefined}
-      style={{ ...pad, display: 'flex', flexDirection: 'column', fontFamily: FONT, containerType: 'inline-size', containerName: 'tvtop' }}>
+      style={{ ...pad(false), display: 'flex', flexDirection: 'column', fontFamily: FONT, containerType: 'inline-size', containerName: 'tvtop' }}>
       <style>{libraryPathsCss}</style>
       <style>{trackersCss}</style>
       <style>{importCss}</style>
@@ -301,6 +304,7 @@ export function TvLibrarySettings({ options, mode = 'views' }: { options?: React
       <div style={{ marginTop: detailRoute ? 0 : 12 }}>{control}</div>
       {body && <div data-testid="tv-view" style={{ marginTop: 20 }}>{body}</div>}
     </section>
+    </WideCtx.Provider>
   );
 }
 
@@ -444,14 +448,14 @@ function ShowRow({ s, first, open, onOpen, onClose, onPick }: {
   );
   // Wraps at 390 instead of clipping (Tester M23); the dot and chevron stay beside it.
   const subStyle: React.CSSProperties = {
-    ...subText, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
+    ...subText(true), display: 'flex', alignItems: 'center', gap: 6, minWidth: 0,
     whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip',
   };
   return (
     <div style={{ position: 'relative', ...(first ? null : topBorder) }}>
       <div data-testid="tv-show" style={{ ...rowBtn, cursor: 'default' }}>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={titleText}>{showLabel(s)}</span>
+          <span style={titleText(true)}>{showLabel(s)}</span>
           {review && lines.length > 0 ? (
             <button type="button" className="lp-focus" data-testid="tv-review-toggle" aria-expanded={details}
               onClick={() => setDetails(d => !d)} title={`${s.path_name} · ${s.folder}`}

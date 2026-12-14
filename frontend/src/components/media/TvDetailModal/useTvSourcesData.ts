@@ -1,9 +1,4 @@
-/**
- * useTvSourcesData — shared hook for fetching TV releases from the trackers.
- *
- * Extracts the fetch logic previously duplicated between TvSourcesPanel (expanded)
- * and TvMobileSourcesPanel (compact). Both modes now use this single hook.
- */
+/** Loads a show's TV releases from the trackers for the sources sheet. */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { fetchAllResults, type AllResultsRelease, type TrackerStatus } from '@/services/allSourcesApi';

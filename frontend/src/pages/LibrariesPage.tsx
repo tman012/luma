@@ -1,19 +1,21 @@
-/** Settings (/settings/<section>), docs/design/settings-page-spec.md and
- * docs/design/mobile-settings-spec.md (row behavior).
- * A full-screen sheet (X close, section list); a section pushes in
- * with a back chevron. Home screen shows only Libraries (drag to reorder,
- * switch on/off, instant save). */
+/** Settings (/settings/<section>), docs/design/settings-page-spec.md and docs/design/mobile-settings-spec.md (row behavior).
+ * On a computer this is the whole app: a full page with the logo and the avatar over the background, a left section
+ * list and the section on the right. A new install's "Finish setting up" card leads the first section.
+ * Phone: a full-screen sheet (X close, section list); a section pushes in with a back chevron.
+ * Home screen is the Libraries list (drag to reorder, switch on/off, instant save). */
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
-import { FONT, NAVY_BG } from '@/components/start/StartUI';
+import { FONT, GlowLayer, LOGO_SRC, NAVY_BG, glowPage } from '@/components/start/StartUI';
+import { assetUrl } from '@/urlHelpers';
 import { LUMA_BLUE } from '@/ui/lumaButton';
-import {
-  fetchLibraries, move, saveLibraries,
-  type Library,
-} from '@/components/home/homeApi';
+import { fetchLibraries, move, saveLibraries, type Library } from '@/components/home/homeApi';
+import { homePage } from '@/pages/MinimalHomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
+import { useDesktop } from '@/hooks/useDesktop';
+import { SetupChecklist } from '@/components/home/SetupChecklist';
 import { ChevronIcon, ChevronLeftIcon, GripIcon, XIcon } from '@/components/nav/AppNav';
+import { UserMenu } from '@/components/nav/UserMenu';
 import { NoticeToast } from '@/components/start/SetupToast';
 import { usePlexOwner } from '@/components/home/PlexSettings';
 import { ConnectorsSettings, type ConnectorId } from '@/components/home/ConnectorsSettings';
@@ -61,11 +63,13 @@ export function connectorFromHash(hash: string): ConnectorId | undefined {
 }
 
 export function SettingsPage() {
-  const { authenticated, loading, user, implicit } = useAuth();
+  const { authenticated, loading, user, implicit, logout } = useAuth();
   const { section, '*': sub } = useParams();
+  const wide = useDesktop();
   const navigate = useNavigate();
   const { hash } = useLocation();
   const [query] = useSearchParams();
+  const [busy, setBusy] = useState(false);
   const owner = usePlexOwner(!!user?.is_admin);
   // Trackers: the API serves only the owner signed in with a session (never the implicit LAN owner).
   const trackersOk = useTrackersAccess(!!user?.is_admin && !implicit && authenticated);
@@ -84,33 +88,79 @@ export function SettingsPage() {
   }
   const tvSettings = known?.slug === 'tv' && sub === 'settings';
   const tvViews = known?.slug === 'tv' && !tvSettings;
+  // The TV views (Series, Calendar, Import) belong to the phone app; on a computer TV is its settings.
+  if (wide && tvViews) return <Navigate to={TV_SETTINGS_PATH} replace />;
   const sectionHref = (slug: string) => (slug === 'tv' ? TV_SETTINGS_PATH : `/settings/${slug}`);
   if (section && !known) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const ownerOnly = (slug: string) => slug === 'connectors' || slug === 'notifications' || slug === 'library-paths' || slug === 'tv' || slug === 'movies' || slug === 'rooms' || slug === 'automation';
   if (known && ownerOnly(known.slug) && owner === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
+  const admin = !!user?.is_admin;
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
       ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
       : slug === 'notifications'
         ? (owner ? <NotificationsSettings /> : null)
       : slug === 'trackers'
-        ? (trackersOk ? <TrackersSettings onExit={() => navigate('/settings')} /> : null)
+        ? (trackersOk ? <TrackersSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
         : slug === 'library-paths'
-          ? (owner ? <LibraryPathsSettings /> : null)
+          ? (owner ? <LibraryPathsSettings wide={wide} /> : null)
           : slug === 'movies'
-            ? (owner ? <MoviesSettings /> : null)
+            ? (owner ? <MoviesSettings wide={wide} /> : null)
           : slug === 'automation'
-            ? (owner ? <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}><GenreRouletteSettings /><AnticipatedSettings /><TrendingTvSettings /><WhatsMissingSettings /><WymListSettings /><DownloadsGuardSettings /><section aria-labelledby="auto-4k-group" data-testid="auto-4k-group" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}><h2 id="auto-4k-group" style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' }}>4K &amp; upgrades</h2><Remux4kSettings /></section></div> : null)
+            ? (owner ? <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}><GenreRouletteSettings wide={wide} /><AnticipatedSettings wide={wide} /><TrendingTvSettings wide={wide} /><WhatsMissingSettings wide={wide} /><WymListSettings wide={wide} /><DownloadsGuardSettings wide={wide} /><section aria-labelledby="auto-4k-group" data-testid="auto-4k-group" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}><h2 id="auto-4k-group" style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' }}>4K &amp; upgrades</h2><Remux4kSettings wide={wide} /></section></div> : null)
           : slug === 'rooms'
-            ? (owner ? <RoomsSettings onExit={() => navigate('/settings')} /> : null)
+            ? (owner ? <RoomsSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
           : slug === 'tv'
-            ? (owner ? <TvLibrarySettings mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" />} /> : null)
+            ? (owner ? <TvLibrarySettings wide={wide} mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" wide={wide} />} /> : null)
             : <LibrariesEditor />;
-  // Trackers and Rooms draw their own header (Plus, pushed pages).
+  // Trackers and Rooms draw their own title row (desktop) and header (phone: Plus, pushed pages).
   const ownChrome = known?.slug === 'trackers' || known?.slug === 'rooms';
 
-  // The Settings sheet; /settings lists the sections, a section pushes in.
+  if (wide) {
+    if (!known) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
+    const signOut = async () => { setBusy(true); await logout(); navigate('/login', { replace: true }); };
+    return (
+      <div style={settingsPage} data-step="settings" data-layout="desktop">
+        <GlowLayer />
+        <style>{css}</style>
+        <header style={deskHeader}>
+          <Link to="/settings" aria-label="Settings home" style={{ display: 'inline-flex', borderRadius: 12 }} className="luma-focus">
+            <img src={assetUrl(LOGO_SRC)} alt="Luma" data-testid="settings-logo" style={{ height: 64, width: 'auto' }} draggable={false} />
+          </Link>
+          {!implicit
+            ? <UserMenu name={user?.name || ''} admin={admin} busy={busy} onSignOut={signOut} size={48} />
+            : <span style={{ width: 48 }} />}
+        </header>
+        <div style={deskPage}>
+          <nav aria-label="Settings" data-testid="settings-nav" style={{ width: NAV_W, flex: 'none' }}>
+            <h1 style={navHeading}>Settings</h1>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {sections.map(s => {
+                const on = s.slug === known.slug;
+                return (
+                  <li key={s.slug}>
+                    <Link to={sectionHref(s.slug)} className="luma-section-item" aria-current={on ? 'page' : undefined}
+                      style={{ ...navItem, ...(on ? navItemOn : null) }}>
+                      {on && <span style={bar} aria-hidden="true" />}
+                      {s.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <main data-testid="settings-main" style={{ flex: 1, minWidth: 0, maxWidth: known.slug === 'rooms' ? undefined : known.slug === 'automation' ? 1120 : 720 }}>
+            {!ownChrome && <h2 style={deskTitle}>{known.label}</h2>}
+            {known.slug === DEFAULT_SECTION && <div style={setup}><SetupChecklist owner={admin && !implicit} /></div>}
+            {content(known.slug)}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  // Phone: the Settings sheet; /settings lists the sections, a section pushes in.
   // v276 (Taylor): match Home's full-bleed bottom — in-flow minHeight 100dvh + document
   // scroll (useBodyScroll). Fixed overflow-y:auto sheets clip at the iOS home indicator
   // (see useBodyScroll.ts); v266 luma-fullscreen height mocks passed, real phone did not.
@@ -275,8 +325,10 @@ export function LibrariesEditor() {
 }
 
 const css = `
+.luma-section-item:hover{background:rgba(255,255,255,.06)}
+.luma-section-item[aria-current="page"]:hover{background:rgba(59,130,246,.14)}
 .luma-sheet-row:active{background:rgba(255,255,255,.06)}
-.luma-sheet-row:focus-visible,.luma-focus:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+.luma-section-item:focus-visible,.luma-sheet-row:focus-visible,.luma-focus:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
 .luma-sheet{animation:luma-sheet-up 300ms cubic-bezier(.2,.8,.2,1)}
 .luma-push{animation:luma-push-in 260ms cubic-bezier(.2,.8,.2,1)}
 @keyframes luma-sheet-up{from{transform:translateY(100%)}to{transform:none}}
@@ -284,6 +336,37 @@ const css = `
 @keyframes luma-fade-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){.luma-sheet,.luma-push{animation:luma-fade-in 200ms}}
 `;
+/** Desktop Settings (Designer): the 'Settings' heading and the nav column sit
+ * directly under the Luma logo, on its left edge and HEADING_GAP below its
+ * bottom; the content column follows at the same nav-to-content gap and takes
+ * the freed width (TV uses all of it). */
+export const LOGO_LEFT = 44;
+export const HEADING_GAP = 16;
+export const NAV_W = 220;
+export const NAV_GAP = 40;
+/** The setup card, with room under it only while it is there. */
+const setup: React.CSSProperties = { display: 'grid', marginBottom: 8 };
+const deskHeader: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `20px 60px 0 ${LOGO_LEFT}px`,
+  position: 'relative', zIndex: 40,
+};
+const deskPage: React.CSSProperties = {
+  display: 'flex', gap: NAV_GAP, padding: `${HEADING_GAP}px 60px 32px ${LOGO_LEFT}px`, boxSizing: 'border-box',
+};
+const navHeading: React.CSSProperties = {
+  margin: '0 0 20px', fontSize: 24, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
+};
+const navItem: React.CSSProperties = {
+  position: 'relative', display: 'flex', alignItems: 'center', height: 40, padding: '0 12px', borderRadius: 10,
+  fontSize: 15, fontWeight: 500, fontFamily: FONT, color: 'rgba(255,255,255,0.7)', textDecoration: 'none',
+};
+const navItemOn: React.CSSProperties = { background: 'rgba(59,130,246,0.14)', color: 'rgba(255,255,255,0.95)' };
+const bar: React.CSSProperties = {
+  position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, background: LUMA_BLUE,
+};
+const deskTitle: React.CSSProperties = {
+  margin: '0 0 8px', fontSize: 20, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)', lineHeight: '40px',
+};
 /** v276 (Taylor): copy Home's phone shell (MinimalHomePage `page`) — in-flow minHeight
  * 100dvh, flat kiosk-black, document scroll. Do not use position:fixed or overflowY:auto
  * on the page/sheet (iOS clips fixed overflow at the home indicator → dark band).
@@ -366,3 +449,7 @@ const knob: React.CSSProperties = {
   position: 'absolute', top: 2, left: 2, width: 27, height: 27, borderRadius: 14, background: '#fff',
   transition: 'transform .2s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
 };
+
+/** Desktop settings: flat navy under one fixed glow layer (no seam on long
+ * sections such as Library paths and TV). */
+export const settingsPage: React.CSSProperties = { ...homePage, backgroundAttachment: undefined, ...glowPage };

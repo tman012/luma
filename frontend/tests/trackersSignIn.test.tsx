@@ -13,7 +13,7 @@ const tracker = { id: 1, name: 'Idx', type: (TYPES as { id: string }[])[0]!.id, 
 function Where() { const l = useLocation(); return <p data-testid="where">{l.pathname}|{JSON.stringify(l.state)}</p>; }
 function renderAt(path: string, wide = true) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/settings/trackers/*" element={<TrackersSettings />} />
+    <Route path="/settings/trackers/*" element={<TrackersSettings wide={wide} />} />
     <Route path="/login" element={<p>login page</p>} />
   </Routes><Where /></MemoryRouter>);
 }

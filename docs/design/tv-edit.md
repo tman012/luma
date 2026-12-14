@@ -1,4 +1,4 @@
-# Luma: TV series edit, monitor on add, quality profiles (Designer spec, 2026-10-18, v158)
+# Luma: TV series edit, monitor on add, quality profiles (Designer spec, 2026-10-18, v158, desktop only)
 
 Tokens: navy #15102a. Glass .06 with a 1px white 8% border and 24px blur. Primary #3b82f6 (hover #60a5fa), red #ef4444. Text is white at 95/70/50%. Sentence case, American English, no helper or explanatory text under or beside fields, nothing pinned to the bottom of the screen.
 

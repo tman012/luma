@@ -12,7 +12,6 @@ export interface MovieModalViewProps {
   ratingsLoading?: boolean;
   ratingsSettled?: boolean;
   trailerKey: string | null | undefined;
-  ultraBlurColors: UltraBlurColors | null;
   /** The fetched palette alone (null until it answers): the phone sheet's blur draws this, never the poster seed. */
   sheetColors?: UltraBlurColors | null;
   resolvedTmdbId: number | undefined;

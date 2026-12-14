@@ -64,18 +64,15 @@ const rowsOf = () => screen.getAllByTestId('tv-review-row');
 const checks = () => screen.getAllByTestId('tv-review-check').map(b => b.getAttribute('aria-checked'));
 
 describe('Import row', () => {
-  it('Import is 40px on desktop and 44px on phone, with the last import 12px to its right in 13px white 50%', async () => {
+  it('Import is 44px, with the last import 12px to its right in 13px white 50%', async () => {
     library = { ...library, scan: { running: false, error: null, last_scan: new Date(2026, 9, 17, 21, 2).getTime() / 1000 } };
-    const { unmount } = render(<Tv />);
+    render(<Tv />);
     const btn = await screen.findByTestId('tv-import-start');
-    expect([btn.textContent, btn.style.height]).toEqual(['Import', '40px']);
+    expect([btn.textContent, btn.style.height]).toEqual(['Import', '44px']);
     const idle = screen.getByTestId('tv-import-idle');
     expect(idle.style.gap).toBe('12px');
     const last = screen.getByTestId('tv-last-import');
     expect([last.style.fontSize, last.style.color]).toEqual(['13px', 'rgba(255, 255, 255, 0.5)']);
-    unmount();
-    render(<Tv />);
-    expect((await screen.findByTestId('tv-import-start')).style.height).toBe('44px');
   });
 
   it('lastImportText', () => {
@@ -226,13 +223,7 @@ describe('picker', () => {
 });
 
 describe('Import all', () => {
-  it('desktop: right-aligned, at least 160px, 40px tall; phone: full width, 48px', async () => {
-    const { unmount } = render(<Tv />);
-    await review();
-    const b = screen.getByTestId('tv-import-all');
-    expect([b.style.minWidth, b.style.height, b.parentElement!.style.justifyContent, b.parentElement!.style.marginTop])
-      .toEqual(['160px', '40px', 'flex-end', '16px']);
-    unmount();
+  it('full width, 48px', async () => {
     render(<Tv />);
     await review();
     const p = screen.getByTestId('tv-import-all');

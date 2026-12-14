@@ -4,7 +4,7 @@ process.env.TZ = 'America/New_York';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TvSeriesHero, BANNER_RATIO, TITLE_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H, HERO_MIN_H_PHONE, EDIT_INSET, EDIT_INSET_PHONE, CONTROLS_H, TYPE_DESK, PATH_MAX_DESK, BOTTOM_MAX_DESK } from '@/components/library/TvSeriesHero';
+import { TvSeriesHero, BANNER_RATIO, TITLE_MAX, GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS, PAGE_GAP, HERO_MIN_H_PHONE, EDIT_INSET_PHONE, BOTTOM_MAX } from '@/components/library/TvSeriesHero';
 import { TvSeriesDetail } from '@/components/library/TvSeriesDetail';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 
@@ -36,7 +36,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const FACTS: [string, string, string][] = [['Quality profile', 'TFlix', 'profile'], ['Path', '/media/Video/TV/VisionQuest', 'path'], ['Size', '11.5 GB', 'size']];
 const hero = (p: Partial<Parameters<typeof TvSeriesHero>[0]> = {}) => render(
   <TvSeriesHero title="VisionQuest" meta={['2026', 'Disney+', 'Returning series']} facts={FACTS} bannerUrl={BANNER}
-    phone={false} edit={<button type="button">Edit</button>} flag={null} {...p} />);
+    edit={<button type="button">Edit</button>} flag={null} {...p} />);
 const load = (img: HTMLElement, w: number, h: number) => {
   Object.defineProperty(img, 'naturalWidth', { value: w, configurable: true });
   Object.defineProperty(img, 'naturalHeight', { value: h, configurable: true });
@@ -52,6 +52,7 @@ describe('v321 series header', () => {
     expect(screen.queryByTestId('tv-detail-poster')).toBeNull();
     expect(card.querySelector('img[src*="w185"]')).toBeNull();
     expect(ratioOf(card)).toBeCloseTo(BANNER_RATIO, 5);
+    await waitFor(() => expect(screen.getAllByTestId('tv-detail-edit')).toHaveLength(1));
     const img = screen.getByTestId('tv-detail-art');
     expect(img.getAttribute('src')).toContain('host=tvdb');
     load(img, 1000, 250);
@@ -76,7 +77,7 @@ describe('v321 series header', () => {
     expect((await screen.findByTestId('tv-detail-title')).className).toBe('');
     expect(screen.queryByTestId('tv-detail-header')).toBeNull();
     expect(screen.queryByTestId('tv-detail-art')).toBeNull();
-    expect(screen.getByTestId('tv-detail-corner').contains(screen.getByTestId('tv-detail-edit'))).toBe(true);
+    expect(screen.getAllByTestId('tv-detail-edit')).toHaveLength(1);
   });
   it('a banner that fails to load counts as no banner (no art box, visible title)', () => {
     hero();
@@ -115,22 +116,21 @@ describe('v321 series header', () => {
     }
   });
   it('no banner: the visible centered title, then meta at 12px, then the fields row (v11 spacing)', () => {
-    hero({ edit: <button type="button" data-testid="e">Edit</button>, bannerUrl: null });   // no banner: the visible title
+    hero({ bannerUrl: null });   // no banner: the visible title
     const t = screen.getByTestId('tv-detail-title');
     const meta = screen.getByTestId('tv-detail-meta');
     const row = screen.getByTestId('tv-detail-text');
-    expect(screen.getByTestId('tv-detail-corner').contains(screen.getByTestId('e'))).toBe(true);
     expect(t.tagName).toBe('H1'); expect(t.textContent).toBe('VisionQuest');
-    expect(t.style.fontSize).toBe('40px'); expect(t.style.fontWeight).toBe('700'); expect(t.style.fontFamily).toContain('Google Sans Flex');
-    expect([t.style.textAlign, t.style.textOverflow, t.style.whiteSpace, t.style.maxWidth]).toEqual(['center', 'ellipsis', 'nowrap', `min(${TITLE_MAX}px, calc(100% - 240px))`]);   // clear of Edit
+    expect(t.style.fontSize).toBe('28px'); expect(t.style.fontWeight).toBe('700'); expect(t.style.fontFamily).toContain('Google Sans Flex');
+    expect([t.style.textAlign, t.style.textOverflow, t.style.whiteSpace, t.style.maxWidth]).toEqual(['center', 'ellipsis', 'nowrap', `min(${TITLE_MAX}px, calc(100% - 112px))`]);   // clear of Edit
     expect(t.style.margin).toBe('0px auto');
     expect([...screen.getByTestId('tv-detail-hero').children].map(c => c.getAttribute('data-testid')))
       .toEqual(['tv-detail-corner', 'tv-detail-title', 'tv-detail-meta', 'tv-detail-text']);
-    expect([meta.style.margin, meta.style.fontSize, meta.style.textAlign]).toEqual([`${TYPE_DESK.gapMeta}px auto 0px`, '17px', 'center']);
+    expect([meta.style.margin, meta.style.fontSize, meta.style.textAlign]).toEqual([`${GAP_META}px auto 0px`, '14px', 'center']);
     expect(meta.style.color).toMatch(/rgb\(201, 202, 210\)|#c9cad2/);
     expect(meta.textContent).toBe('2026 \u00b7 Disney+ \u00b7 Returning series');
-    expect([row.style.margin, row.style.alignItems]).toEqual([`${TYPE_DESK.gapFields}px auto 0px`, 'center']);
-    expect(row.style.maxWidth).toContain(`${BOTTOM_MAX_DESK}px`);
+    expect([row.style.margin, row.style.alignItems]).toEqual([`${GAP_FIELDS}px auto 0px`, 'center']);
+    expect(row.style.maxWidth).toContain(`${BOTTOM_MAX}px`);
     expect([GAP_TITLE, GAP_META, GAP_FIELDS, GAP_SEASONS]).toEqual([20, 12, 16, 28]);
     expect(screen.getByTestId('tv-detail-hero').style.marginBottom).toBe(`${GAP_SEASONS - PAGE_GAP}px`);
     const lab = row.querySelector('dt')!, val = row.querySelector('dd')!;
@@ -145,25 +145,25 @@ describe('v321 series header', () => {
     expect([t.style.position, t.style.width, t.style.height, t.style.overflow, t.style.clip]).toEqual(['absolute', '1px', '1px', 'hidden', 'rect(0px, 0px, 0px, 0px)']);
     expect(t.style.display).not.toBe('none'); expect(t.getAttribute('aria-hidden')).toBeNull();
     const meta = screen.getByTestId('tv-detail-meta');
-    expect(meta.style.margin).toBe(`${TYPE_DESK.gapTitle}px auto 0px`);
-    expect(screen.getByTestId('tv-detail-text').style.margin).toBe(`${TYPE_DESK.gapFields}px auto 0px`);
+    expect(meta.style.margin).toBe(`${GAP_TITLE}px auto 0px`);
+    expect(screen.getByTestId('tv-detail-text').style.margin).toBe(`${GAP_FIELDS}px auto 0px`);
     // a banner that fails: no art, the title shows again with meta 12px under it
     fireEvent.error(screen.getByTestId('tv-detail-art'));
     expect(screen.getByTestId('tv-detail-title').className).toBe('');
-    expect(screen.getByTestId('tv-detail-title').style.fontSize).toBe('40px');
-    expect(screen.getByTestId('tv-detail-meta').style.margin).toBe(`${TYPE_DESK.gapMeta}px auto 0px`);
+    expect(screen.getByTestId('tv-detail-title').style.fontSize).toBe('28px');
+    expect(screen.getByTestId('tv-detail-meta').style.margin).toBe(`${GAP_META}px auto 0px`);
   });
   it('fields row below the card (with Episodes), path ellipsis; Edit keeps its dark fill', async () => {
     render(<TvSeriesDetail seriesId={1} onBack={() => {}} say={() => {}} />);
     const facts = await screen.findByTestId('tv-detail-facts');
-    expect(facts.style.justifyContent).toBe('center'); expect(facts.style.gap).toBe('48px');
+    await waitFor(() => expect(screen.getAllByTestId('tv-detail-edit')).toHaveLength(1));   // the page's own Edit goes once the banner is up
+    expect([facts.style.display, facts.style.gridTemplateColumns]).toEqual(['grid', 'repeat(2, minmax(0, 1fr))']);
     expect(screen.getByTestId('tv-detail-fact-episodes').textContent).toBe('Episodes6 of 6');        // in the row
     expect(facts.closest('[data-testid="tv-detail-header"]')).toBeNull();                          // v9: below the card
     expect(screen.queryByTestId('tv-detail-episodes')).toBeNull();                                   // no separate count line
     // below the card: the title, the meta, then the seasons
     const hero = screen.getByTestId('tv-detail-hero');
     expect([...hero.children].map(c => c.getAttribute('data-testid'))).toEqual(['tv-detail-header', 'tv-detail-title', 'tv-detail-meta', 'tv-detail-text']);
-    expect(screen.getByTestId('tv-detail-fact-path').style.maxWidth).toBe(`${PATH_MAX_DESK}px`);
     const pv = screen.getByTestId('tv-detail-fact-path').querySelector('dd')!;
     expect(pv.getAttribute('title')).toBe(pv.textContent);                                   // the full path on hover
     expect(pv.style.textOverflow).toBe('ellipsis');
@@ -231,16 +231,11 @@ describe('r3 (Tester PREP FAIL on e89d15ee): exact ratio and a floor for the con
     expect(line.style.pointerEvents).toBe('none');
     expect(screen.getByTestId('tv-detail-art').style.objectFit).toBe('cover');
   });
-  it('D2: the card has a min height that fits Edit and the bookmark plus their inset (64px phone, 80px desktop)', () => {
-    expect(HERO_MIN_H_PHONE).toBeGreaterThanOrEqual(2 * EDIT_INSET_PHONE + CONTROLS_H);
-    expect(HERO_MIN_H).toBe(2 * EDIT_INSET + CONTROLS_H);
-    hero({ phone: true });
-    let card = screen.getByTestId('tv-detail-header');
+  it('D2: the card has a min height that fits Edit and the bookmark plus their inset (64px)', () => {
+    expect(HERO_MIN_H_PHONE).toBeGreaterThanOrEqual(2 * EDIT_INSET_PHONE + 40);
+    hero();
+    const card = screen.getByTestId('tv-detail-header');
     expect(card.style.minHeight).toBe('64px');
     expect(screen.getByTestId('tv-detail-art').style.objectPosition).toBe('center');
-    cleanup();
-    hero();
-    card = screen.getByTestId('tv-detail-header');
-    expect(card.style.minHeight).toBe(`${HERO_MIN_H}px`);
   });
 });

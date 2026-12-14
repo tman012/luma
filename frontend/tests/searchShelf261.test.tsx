@@ -159,3 +159,11 @@ describe('v262 PM: every shelf string is prod 1b4ea74 verbatim', () => {
     expect(src).not.toMatch(/'TV show'|'results'/);
   });
 });
+
+describe('search order', () => {
+  it('v301: an owned title also ranks by its TMDb title', async () => {
+    const { rankTitles } = await import('@/services/searchRank');
+    const r = rankTitles('dune', [{ title: 'Dune 2', vote_count: 5 }, { title: 'Dune: Part One', alt_title: 'Dune', isOwned: true, vote_count: 13000 }, { title: 'The Dune', vote_count: 3 }]);
+    expect(r.map(x => x.title)).toEqual(['Dune: Part One', 'The Dune', 'Dune 2']);
+  });
+});

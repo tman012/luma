@@ -47,13 +47,14 @@ def mock(pw):
     yield ctx
     ctx.dispose()
 
-VIEWPORTS = {"phone": {"width": 390, "height": 844}, "desktop": {"width": 1440, "height": 900}}
+# Both get the phone app; tablets have no layout of their own. A computer has only Settings: test_app_flows.py.
+VIEWPORTS = {"phone": {"width": 390, "height": 844}, "tablet": {"width": 1180, "height": 820}}
+COMPUTER = {"width": 1440, "height": 900}
 
 @pytest.fixture(params=list(VIEWPORTS))
 def page(request, browser):
     name = request.param
-    ctx = browser.new_context(viewport=VIEWPORTS[name], is_mobile=(name == "phone"),
-                              has_touch=(name == "phone"))
+    ctx = browser.new_context(viewport=VIEWPORTS[name], is_mobile=True, has_touch=True)
     pg = ctx.new_page()
     r = pg.request.post(f"{BASE}/api/auth/login", data={"name": USER, "pin": PIN})
     assert r.ok, r.text()

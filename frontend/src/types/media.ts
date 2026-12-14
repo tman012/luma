@@ -61,9 +61,3 @@ export interface NormalizedMediaItem {
   createdAt?: string | null;
   torrentName?: string | null;
 }
-
-export interface ModalTarget {
-  tmdbId?: number;
-  ratingKey?: number;
-  mediaType?: 'movie' | 'tv';
-}

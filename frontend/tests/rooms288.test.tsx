@@ -59,7 +59,7 @@ describe('v288 Rooms sheet Harmony devices', () => {
   it('premium pass: Harmony shows Hub + Activity/Volume pickers (and Navigation under Advanced) fed by the hub, and saves them', async () => {
     const calls: Call[] = [];
     stub([{ ...LR, player: P() }], calls);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(1));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     fireEvent.click(screen.getByTestId('room-wake-harmony'));
@@ -100,7 +100,7 @@ describe('v288 Rooms sheet Harmony devices', () => {
 
   it('hides Volume/Nav fields when wake is not Harmony', async () => {
     stub([LR], []);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(1));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     expect(screen.queryByTestId('room-volume-device')).toBeNull();

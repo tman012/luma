@@ -374,7 +374,3 @@ function ProdSearchIcon() {
     </svg>
   );
 }
-export const iconBtn: React.CSSProperties = {
-  width: 40, height: 40, borderRadius: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer',
-};

@@ -97,7 +97,8 @@ export function Spinner() {
 
 // ---------------------------------------------------------------- switch
 
-/** iOS-style switch: 51x31, or 44x26 when `small`; on = Luma blue. `lockOn`: it can't be switched on (switching off still works). It stays
+/** iOS-style switch: 51x31 on phone, 44x26 on desktop; on = Luma blue. */
+/** `lockOn`: it can't be switched on (switching off still works). It stays
  * focusable, so keyboard and screen-reader users reach it and its
  * description (`describedBy`), and shows at 40%. */
 export function Switch({ on, label, onChange, small, disabled, lockOn, describedBy }: {
@@ -161,21 +162,22 @@ function useEscape(onEscape: () => void) {
   }, []);
 }
 
-/** A modal surface: a bottom sheet. Esc and a scrim tap close it. */
-export function Modal({ label, onClose, children, testId }: {
-  label: string; onClose: () => void; children: React.ReactNode; testId?: string;
+/** A modal surface: centered at `width` on desktop, a bottom sheet on phone.
+ * Esc and a scrim tap close it. */
+export function Modal({ wide, width, label, onClose, children, testId }: {
+  wide: boolean; width: number; label: string; onClose: () => void; children: React.ReactNode; testId?: string;
 }) {
   useEscape(onClose);
   return (
     <div className="luma-fullscreen luma-bleed lt-fade" style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.55)', display: 'flex',
-      alignItems: 'flex-end', justifyContent: 'center', padding: 0 }}
+      alignItems: wide ? 'center' : 'flex-end', justifyContent: 'center', padding: wide ? 20 : 0 }}
       onClick={onClose} data-testid={testId ? `${testId}-scrim` : undefined}>
       <div role="dialog" aria-modal="true" aria-label={label} data-testid={testId}
-        className="lt-up luma-bleed-panel" onClick={e => e.stopPropagation()}
-        style={{ width: '100%', maxWidth: 'none', boxSizing: 'border-box', fontFamily: FONT, color: TEXT,
+        className={wide ? 'lt-pop' : 'lt-up luma-bleed-panel'} onClick={e => e.stopPropagation()}
+        style={{ width: '100%', maxWidth: wide ? width : 'none', boxSizing: 'border-box', fontFamily: FONT, color: TEXT,
           backgroundColor: NAVY, backgroundImage: `linear-gradient(${GLASS}, ${GLASS})`, border: GLASS_BORDER,
-          borderRadius: '20px 20px 0 0', boxShadow: '0 24px 64px rgba(0,0,0,0.5), var(--luma-bleed-shadow)', ['--luma-panel-bg' as string]: NAVY,
-          paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: '90vh',
+          borderRadius: wide ? 20 : '20px 20px 0 0', boxShadow: wide ? '0 24px 64px rgba(0,0,0,0.5)' : '0 24px 64px rgba(0,0,0,0.5), var(--luma-bleed-shadow)', ['--luma-panel-bg' as string]: NAVY,
+          paddingBottom: wide ? 0 : 'env(safe-area-inset-bottom)', maxHeight: wide ? 'calc(100vh - 40px)' : '90vh',
           display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {children}
       </div>
@@ -184,16 +186,16 @@ export function Modal({ label, onClose, children, testId }: {
 }
 
 /** "Delete X?" / "Discard changes?": a title and two 44px buttons, the red one last. */
-export function ConfirmDialog({ title, confirm, cancel, onConfirm, onCancel, busy }: {
-  title: string; confirm: string; cancel: string; onConfirm: () => void; onCancel: () => void; busy?: boolean;
+export function ConfirmDialog({ wide, title, confirm, cancel, onConfirm, onCancel, busy }: {
+  wide: boolean; title: string; confirm: string; cancel: string; onConfirm: () => void; onCancel: () => void; busy?: boolean;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { cancelRef.current?.focus(); }, []);
   return (
-    <Modal label={title} onClose={onCancel} testId="tracker-confirm">
+    <Modal wide={wide} width={400} label={title} onClose={onCancel} testId="tracker-confirm">
       <div style={{ padding: 24 }}>
         <p style={{ margin: '0 0 20px', fontSize: 17, fontWeight: 600, color: TEXT, overflowWrap: 'anywhere' }}>{title}</p>
-        <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', flexDirection: 'column-reverse' }}>
+        <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', flexDirection: wide ? 'row' : 'column-reverse' }}>
           <button ref={cancelRef} type="button" className="lt-btn lt-ghost" style={secondaryBtn} onClick={onCancel}>{cancel}</button>
           <button type="button" className="lt-btn" style={{ ...primaryBtn, background: DANGER }} disabled={busy} onClick={onConfirm}>{confirm}</button>
         </div>
@@ -231,15 +233,15 @@ export const srOnly: React.CSSProperties = {
 
 // ---------------------------------------------------------------- category chip
 
-/** A toggle chip (Trackers categories, Library paths conditions): 44px,
- * fully rounded, 14px/500. */
-export function CategoryChip({ on, label, onToggle, testId }: {
-  on: boolean; label: string; onToggle: () => void; testId?: string;
+/** A toggle chip (Trackers categories, Library paths conditions): 44px on
+ * phones, 36px on desktop, fully rounded, 14px/500. */
+export function CategoryChip({ on, label, wide, onToggle, testId }: {
+  on: boolean; label: string; wide: boolean; onToggle: () => void; testId?: string;
 }) {
   return (
     <button type="button" className="lt-chip lt-btn" aria-pressed={on} onClick={onToggle} data-testid={testId}
       style={{
-        height: 44, padding: '0 14px', borderRadius: 999, fontFamily: FONT, fontSize: 14, fontWeight: 500,
+        height: wide ? 36 : 44, padding: '0 14px', borderRadius: 999, fontFamily: FONT, fontSize: 14, fontWeight: 500,
         cursor: 'pointer', boxSizing: 'border-box',
         border: on ? `1px solid ${BLUE}` : '1px solid rgba(255,255,255,0.10)',
         background: on ? 'rgba(59,130,246,0.18)' : 'rgba(255,255,255,0.06)',

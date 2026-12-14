@@ -25,7 +25,7 @@ function Where() { const l = useLocation(); loc = l.pathname + l.search; return 
 
 function setup(wide: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: false, media: q,
+    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false,
   }));
 }
@@ -151,21 +151,25 @@ describe('Settings > TV (one page)', () => {
 });
 
 describe('TV views (Home > Calendar)', () => {
-  for (const wide of [true, false]) {
-    it(`${wide ? 'desktop' : 'phone'}: exactly Series | Calendar | Import, never the Settings sidebar or the settings sections`, async () => {
-      setup(wide);
-      for (const p of ['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=import']) {
-        at(p);
-        const tabs = await screen.findByTestId('tv-tabs');
-        expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Series', 'Calendar', 'Import']);
-        expect(screen.queryByTestId('settings-nav')).toBeNull();
-        expect(screen.queryByTestId('tv-paths')).toBeNull();
-        expect(screen.queryByTestId('tv-upgrades')).toBeNull();
-        if (wide) expect(screen.getByTestId('tv-home-link').querySelector('[data-testid=tv-logo]')).toBeTruthy();
-        cleanup();
-      }
-    });
-  }
+  it('phone: exactly Series | Calendar | Import, never the Settings sidebar or the settings sections', async () => {
+    setup(false);
+    for (const p of ['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=import']) {
+      at(p);
+      const tabs = await screen.findByTestId('tv-tabs');
+      expect(within(tabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Series', 'Calendar', 'Import']);
+      expect(screen.queryByTestId('settings-nav')).toBeNull();
+      expect(screen.queryByTestId('tv-paths')).toBeNull();
+      expect(screen.queryByTestId('tv-upgrades')).toBeNull();
+      cleanup();
+    }
+  });
+  it.each(['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=import', '/settings/tv?view=series&show=1'])('a computer has no TV views: %s is Settings > TV', async path => {
+    setup(true);
+    at(path);
+    await screen.findByTestId('tv-settings');
+    expect(loc).toBe(TV_SETTINGS_PATH);
+    expect(screen.queryByTestId('tv-tabs')).toBeNull();
+  });
 });
 
 describe('redirects', () => {
@@ -178,7 +182,7 @@ describe('redirects', () => {
     });
   }
   it('Home > Calendar (/settings/tv) still opens the calendar view', async () => {
-    setup(true);
+    setup(false);
     at('/settings/tv');
     await screen.findByTestId('tv-tabs');
     expect(screen.getByTestId('tv-tab-calendar').getAttribute('aria-selected')).toBe('true');

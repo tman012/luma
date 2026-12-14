@@ -34,6 +34,6 @@ describe('v326 one close per sheet (Back + close button within 300 ms)', () => {
     expect(ENTER_FALLBACK_SLACK_MS).toBe(200);
     const sf = readFileSync('src/components/layout/SheetFrame.tsx', 'utf8');
     expect(sf).not.toContain('documentElement.style.background');
-    expect(readFileSync('src/index.css', 'utf8')).toMatch(/html\[data-luma-sheet\],\nhtml\[data-luma-sheet\] body,/);
+    expect(readFileSync('src/index.css', 'utf8')).toMatch(/html\[data-luma-sheet\],\nhtml\[data-luma-sheet\] body \{/);
   });
 });

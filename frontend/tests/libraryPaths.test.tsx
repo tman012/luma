@@ -15,6 +15,7 @@ type Call = { url: string; method: string; body: Record<string, unknown> | null 
 let calls: Call[] = [];
 let state: LibraryView;
 let answer: ((c: Call) => Response | null) | null = null;
+let wide = true;
 
 const base = (): LibraryView => ({
   paths: [
@@ -33,7 +34,7 @@ const base = (): LibraryView => ({
 
 function stubMatchMedia() {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: false, media: q,
+    matches: q.includes('min-width: 1024px') ? wide : false, media: q,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
     onchange: null, dispatchEvent: () => false,
   }));
@@ -87,7 +88,7 @@ const choose = (testId: string, label: string) => {
 const summaries = () => screen.getAllByTestId('lp-rule-summary').map(e => e.textContent);
 
 beforeEach(() => {
-  state = base(); calls = []; answer = null; 
+  state = base(); calls = []; answer = null; wide = true;
   stubMatchMedia();
   vi.stubGlobal('fetch', server());
 });
@@ -95,7 +96,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Settings > Library paths', () => {
   it('lists paths with status, rules in order, the fallback, Copy and the path map; labels only', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const section = await screen.findByTestId('library-paths-section');
     const rows = screen.getAllByTestId('lp-path');
     expect(rows.map(r => r.getAttribute('data-status'))).toEqual(['ok', 'ok', 'missing']);
@@ -125,7 +126,7 @@ describe('Settings > Library paths', () => {
 
   it('a fresh install shows Paths with Add path, Transfer and Path map only', async () => {
     state = { paths: [], rules: [], fallback_path_id: null, path_map: [], transfer: 'copy' };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findByTestId('lp-add-path');
     expect(screen.queryByTestId('lp-rules')).toBeNull();
     expect(screen.queryByTestId('lp-fallback')).toBeNull();
@@ -134,7 +135,7 @@ describe('Settings > Library paths', () => {
 
   it('Add path posts the name and folder as typed (spaces kept) and shows server errors by field', async () => {
     answer = c => (c.method === 'POST' && c.body?.path === '/etc' ? res({ errors: { path: 'Not allowed' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-path'));
     const save = screen.getByTestId('lp-save') as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -154,7 +155,7 @@ describe('Settings > Library paths', () => {
 
   it('a path in use cannot be deleted: the server message shows and the path stays', async () => {
     answer = c => (c.method === 'DELETE' ? res({ error: 'In use by a rule or the fallback' }, 409) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Movies' }));
     fireEvent.click(screen.getByTestId('lp-delete'));
     expect(await toastText()).toBe('In use by a rule or the fallback');
@@ -165,7 +166,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('the switch saves instantly with the fallback', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findAllByTestId('lp-rule');
     fireEvent.click(screen.getByRole('switch', { name: 'Rule 2' }));
     await waitFor(() => expect(rulesPut()).toBeTruthy());
@@ -176,7 +177,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('arrow keys on the handle reorder and keep focus; a failed save reverts with a toast', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findAllByTestId('lp-rule');
     const h = screen.getByRole('button', { name: 'Reorder rule 1' });
     h.focus();
@@ -192,7 +193,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('dragging the handle past a row moves it', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findAllByTestId('lp-rule');
     const h = screen.getByRole('button', { name: 'Reorder rule 1' });
     fireEvent.pointerDown(h, { clientY: 100, pointerId: 1 });
@@ -203,7 +204,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('Add rule: destination, released within N years, resolution and source chips', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-rule'));
     const save = screen.getByTestId('lp-save') as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -226,7 +227,7 @@ describe('Settings > Library paths', () => {
   it('rule errors from the server show on the field; Delete removes the rule', async () => {
     answer = c => (c.url.endsWith('/library-rules') && (c.body!.rules as Rule[])[0]?.released_within?.n === 999
       ? res({ errors: { 'rules.0.released_within': 'Invalid' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit rule 1' }));
     choose('lp-released', 'Months');
     fireEvent.change(screen.getByTestId('lp-released-n'), { target: { value: '999' } });
@@ -240,7 +241,7 @@ describe('Settings > Library paths', () => {
     state = { ...base(), rules: [], fallback_path_id: null };
     answer = c => (c.url.endsWith('/library-rules') && !c.body!.fallback_path_id
       ? res({ errors: { fallback_path_id: 'Required' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-rule'));
     choose('lp-dest', '4K Movies');
     fireEvent.click(screen.getByTestId('lp-save'));
@@ -255,7 +256,7 @@ describe('Settings > Library paths', () => {
   it('M22: a path TV took meanwhile is refused as the fallback with the short message under the picker', async () => {
     answer = c => (c.url.endsWith('/library-rules') && c.body!.fallback_path_id === 'p_4kmovie1'
       ? res({ errors: { fallback_path_id: 'This path is used by TV' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findByTestId('lp-fallback-toggle');
     fireEvent.click(screen.getByTestId('lp-fallback-toggle'));
     fireEvent.click(within(screen.getByTestId('lp-fallback')).getByRole('radio', { name: /4K Movies/ }));
@@ -266,7 +267,7 @@ describe('Settings > Library paths', () => {
   it('M22: a rule destination TV took meanwhile shows the message in the rule form', async () => {
     answer = c => (c.url.endsWith('/library-rules') && (c.body!.rules as Rule[]).length === 3
       ? res({ errors: { 'rules.2.path_id': 'This path is used by TV' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-rule'));
     fireEvent.click(screen.getByTestId('lp-dest'));
     fireEvent.click(within(screen.getByTestId('lp-dest').parentElement!).getByRole('radio', { name: 'Old drive' }));
@@ -278,7 +279,7 @@ describe('Settings > Library paths', () => {
     const tv = { id: 'p_tvshows1', name: 'TV', path: '/media/TV', status: 'ok' as const, used_by: ['tv'] };
     const anime = { id: 'p_anime001', name: 'Anime', path: '/media/Anime', status: 'ok' as const, used_by: ['tv'] };
     state = { ...base(), paths: [...base().paths, tv, anime] };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     // still listed (and editable) under Paths
     await waitFor(() => expect(screen.getAllByTestId('lp-path').map(r => r.textContent)).toContain('TV/media/TV'));
     fireEvent.click(screen.getByTestId('lp-fallback-toggle'));
@@ -293,7 +294,7 @@ describe('Settings > Library paths', () => {
   it('one Movies path plus TV-selected paths: that one is the fallback without asking, as before', async () => {
     const tv = { id: 'p_tvshows1', name: 'TV', path: '/media/TV', status: 'ok' as const, used_by: ['tv'] };
     state = { paths: [tv, base().paths[0]!], rules: [], fallback_path_id: null, path_map: [], transfer: 'copy' };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-rule'));
     expect(screen.queryByTestId('lp-fallback')).toBeNull();
     fireEvent.click(screen.getByTestId('lp-dest'));
@@ -306,7 +307,7 @@ describe('Settings > Library paths', () => {
   it('only TV-selected paths: no Rules or fallback for Movies', async () => {
     const tv = { id: 'p_tvshows1', name: 'TV', path: '/media/TV', status: 'ok' as const, used_by: ['tv'] };
     state = { paths: [tv], rules: [], fallback_path_id: null, path_map: [], transfer: 'copy' };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     await screen.findAllByTestId('lp-path');
     expect(screen.queryByTestId('lp-rules')).toBeNull();
     expect(screen.queryByTestId('lp-fallback')).toBeNull();
@@ -323,7 +324,7 @@ describe('Settings > Library paths', () => {
       ],
       rules: [rule], fallback_path_id: 'p_81f2cd3e', path_map: [], transfer: 'copy',
     };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     expect(await screen.findByTestId('lp-fallback-value')).toHaveProperty('textContent', 'Movies');
     expect(screen.getAllByTestId('lp-path').map(r => r.textContent)).toContain('TV/media/Video/TV');
     expect(screen.getAllByTestId('lp-rule-dest').map(e => e.textContent)).toEqual(['Recently Released']);
@@ -342,7 +343,7 @@ describe('Settings > Library paths', () => {
 
   it('one path is the fallback without asking', async () => {
     state = { paths: [base().paths[0]!], rules: [], fallback_path_id: null, path_map: [], transfer: 'copy' };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-rule'));
     expect(screen.queryByTestId('lp-fallback')).toBeNull();
     choose('lp-dest', 'Movies');
@@ -351,7 +352,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('Hardlink saves the transfer; a failure reverts to Copy', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-transfer-hardlink'));
     await waitFor(() => expect(last(c => c.url.endsWith('/mapping'))!.body).toEqual({ transfer: 'hardlink' }));
     expect(screen.getByTestId('lp-transfer-hardlink').getAttribute('aria-checked')).toBe('true');
@@ -364,7 +365,7 @@ describe('Settings > Library paths', () => {
     answer = c => (c.url.endsWith('/mapping') && (c.body!.path_map as unknown[] | undefined)?.length === 2
       && (c.body!.path_map as { local: string }[])[1]!.local === '/nope'
       ? res({ errors: { 'path_map.1.local': 'Folder not found' } }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     fireEvent.click(await screen.findByTestId('lp-add-map'));
     fireEvent.change(screen.getByTestId('lp-remote'), { target: { value: '/srv/qb' } });
     fireEvent.change(screen.getByTestId('lp-local'), { target: { value: '/nope' } });
@@ -380,12 +381,12 @@ describe('Settings > Library paths', () => {
 
   it('load failure shows a short message', async () => {
     answer = c => (c.method === 'GET' ? res({ error: 'Owner only' }, 403) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load library paths");
   });
 
   it('designer polish: chips, row pickers without a native select, desktop type sizes, Delete at the left', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const title = (await screen.findAllByTestId('lp-rule-summary'))[0]!;
     expect(title.style.fontSize).toBe('15px');
     expect(title.style.fontWeight).toBe('500');
@@ -419,7 +420,7 @@ describe('Settings > Library paths', () => {
   });
 
   it('phone: chips are 44px and titles 16px', async () => {
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide={false} />);
     expect((await screen.findAllByTestId('lp-rule-summary'))[0]!.style.fontSize).toBe('16px');
     fireEvent.click(screen.getByRole('button', { name: 'Edit rule 1' }));
     expect(screen.getByTestId('lp-chip-2160p').style.height).toBe('44px');
@@ -443,14 +444,17 @@ const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}>
 describe('Settings wiring for Library paths', () => {
   beforeEach(() => { auth.user.is_admin = true; });
 
-  it('minimal build, owner: the section loads', async () => {
+  it('minimal build, owner: after Trackers, before TV; the section loads', async () => {
     renderAt('/settings/library-paths');
-    expect(screen.getByRole('heading', { level: 1, name: 'Library paths' })).toBeTruthy();
+    const nav = screen.getByTestId('settings-nav');
+    await waitFor(() => expect(within(nav).getAllByRole('link').map(a => a.textContent).slice(-4)).toEqual(['Library paths', 'Movies', 'TV', 'Automation']));
+    expect(within(nav).getByRole('link', { name: 'Library paths' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('heading', { level: 2, name: 'Library paths' })).toBeTruthy();
     expect(await screen.findByTestId('library-paths-section')).toBeTruthy();
   });
 
   it('phone: a Library paths row pushes the section in', async () => {
-    stubMatchMedia();
+    wide = false; stubMatchMedia();
     renderAt('/settings');
     const list = await screen.findByTestId('settings-list');
     await act(async () => { await waitFor(() => expect(within(list).getByRole('link', { name: 'Library paths' })).toBeTruthy()); });
@@ -480,7 +484,7 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
       ], category: 'luma-tv' });
       return null;
     };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const box = await screen.findByTestId('lp-downloads');
     const sections = Array.from(screen.getByTestId('library-paths-section').querySelectorAll('h3')).map(h => h.textContent);
     expect(sections[0]).toBe('Downloads');
@@ -497,7 +501,7 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
 
   it('a missing downloads folder shows Missing on the editable field', async () => {
     state = { ...base(), downloads: { path: '/downloads', status: 'missing' }, not_found: [] };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const box = await screen.findByTestId('lp-downloads');
     expect((within(box).getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/downloads');
     expect(within(box).getByTestId('lp-downloads-status').textContent).toBe('Missing');
@@ -513,7 +517,7 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
       }
       return null;
     };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const box = await screen.findByTestId('lp-downloads');
     expect((within(box).getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/storage/downloads');
     fireEvent.change(within(box).getByTestId('lp-downloads-path'), { target: { value: '/mnt/qbittorrent/downloads' } });
@@ -527,7 +531,7 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
   it("a folder the server refuses shows the server's reason on the field", async () => {
     state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
     answer = c => (c.method === 'PUT' ? res({ errors: { path: 'Folder not found' }, error: 'Folder not found' }, 400) : null);
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const box = await screen.findByTestId('lp-downloads');
     fireEvent.change(within(box).getByTestId('lp-downloads-path'), { target: { value: '/nope' } });
     fireEvent.click(within(box).getByTestId('lp-downloads-save'));
@@ -536,7 +540,7 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
 
   it('rejects a relative path without calling settings', async () => {
     state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
-    render(<LibraryPathsSettings />);
+    render(<LibraryPathsSettings wide />);
     const box = await screen.findByTestId('lp-downloads');
     fireEvent.change(within(box).getByTestId('lp-downloads-path'), { target: { value: 'relative/dir' } });
     // Save stays disabled for relative paths; force submit via form

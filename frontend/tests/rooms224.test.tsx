@@ -1,6 +1,6 @@
 /** v224 Settings > Rooms (Option A) and the Play-in choice. All network is mocked; nothing plays. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RoomsSettings, playerLine } from '@/components/rooms/RoomsSettings';
 import { PlayInPicker, PlayingToast, choosePlayRoom } from '@/components/rooms/PlayIn';
 import { badge, type Room } from '@/components/rooms/roomsApi';
@@ -91,9 +91,60 @@ describe('PlayInPicker and PlayingToast', () => {
 });
 
 describe('Settings > Rooms', () => {
+  it('premium pass desktop: centered Rooms, bubbly tiles with icon, pencil and TV chip, then the Add room tile', async () => {
+    const calls: Call[] = []; stub([LR, { ...BR, icon: 'bed' }, { ...OF, player: null }], calls);
+    render(<RoomsSettings wide />);
+    await waitFor(() => expect(screen.getAllByTestId('room-card')).toHaveLength(3));
+    const cards = screen.getAllByTestId('room-card');
+    expect(cards.map(c => c.getAttribute('data-icon'))).toEqual(['home', 'bed', 'home']);   // missing icon → home
+    expect(cards.map(c => within(c).getByTestId('room-tv-chip').textContent)).toEqual(['SHIELD Android TV', 'Apple TV 4K', 'No TV']);
+    expect(screen.getAllByTestId('room-icon-edit')).toHaveLength(3);
+    expect(screen.getByRole('heading', { level: 2, name: 'Rooms' }).style.textAlign).toBe('center');
+    const grid = screen.getByTestId('rooms-grid');
+    expect(grid.lastElementChild!.getAttribute('data-testid')).toBe('rooms-add');
+    expect(grid.style.gridTemplateColumns).toBe('repeat(auto-fit, 236px)');   // Designer: 1–2 tiles center under the heading
+    expect(grid.style.justifyContent).toBe('center');
+    expect(screen.getByTestId('rooms-add').textContent).toBe('Add room');
+    expect(screen.queryByTestId('room-menu')).toBeNull();
+    expect(writes(calls)).toEqual([]);
+  });
+  it('premium pass: the pencil opens the icon picker; Cancel saves nothing, Done saves the icon', async () => {
+    const calls: Call[] = []; stub([LR, BR], calls);
+    render(<RoomsSettings wide />);
+    await waitFor(() => expect(screen.getAllByTestId('room-card')).toHaveLength(2));
+    fireEvent.click(screen.getAllByTestId('room-icon-edit')[1]!);
+    const picker = screen.getByTestId('icon-picker');
+    expect(within(picker).getAllByRole('radio')).toHaveLength(15);
+    expect(within(picker).getByTestId('icon-home').getAttribute('aria-checked')).toBe('true');
+    expect(picker.textContent).toBe('BedroomCancelDone');                  // no text besides the room name
+    fireEvent.click(within(picker).getByTestId('icon-bed'));
+    fireEvent.click(screen.getByTestId('icon-picker-cancel'));
+    expect(screen.queryByTestId('icon-picker')).toBeNull();
+    expect(writes(calls)).toEqual([]);
+    fireEvent.click(screen.getAllByTestId('room-icon-edit')[1]!);
+    fireEvent.click(screen.getByTestId('icon-bed'));
+    fireEvent.click(screen.getByTestId('icon-picker-done'));
+    await waitFor(() => expect(writes(calls)).toEqual([{ url: '/api/rooms/br', method: 'PUT', body: { icon: 'bed' } }]));
+    expect(screen.queryByTestId('room-edit')).toBeNull();                  // the pencil never opens the room page
+  });
+  it('premium pass desktop: a tile opens the centered room page; Remove room confirms', async () => {
+    const calls: Call[] = []; stub([LR, BR], calls);
+    render(<RoomsSettings wide />);
+    await waitFor(() => expect(screen.getAllByTestId('room-card')).toHaveLength(2));
+    fireEvent.click(screen.getAllByTestId('room-open')[0]!);
+    const page = screen.getByTestId('room-edit');
+    expect(page.style.maxWidth).toBe('600px');
+    expect(screen.getByRole('heading', { level: 2, name: 'Living Room' })).toBeTruthy();
+    expect(screen.queryByTestId('room-save')).toBeNull();                 // Save shows only when dirty
+    fireEvent.click(screen.getByTestId('room-remove-open'));
+    expect(screen.getByRole('alertdialog', { name: 'Remove Living Room?' })).toBeTruthy();
+    fireEvent.click(screen.getByTestId('room-remove-go'));
+    await waitFor(() => expect(screen.getAllByTestId('room-card')).toHaveLength(1));
+    expect(writes(calls)).toEqual([{ url: '/api/rooms/lr', method: 'DELETE', body: undefined }]);
+  });
   it('phone empty: No rooms yet, then Add Room wizard (blank name, no chips)', async () => {
     const calls: Call[] = []; stub([], calls);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     expect(screen.getByText('No rooms yet')).toBeTruthy();
     fireEvent.click(screen.getByTestId('rooms-empty-add'));
@@ -109,7 +160,7 @@ describe('Settings > Rooms', () => {
   it('phone: Add player by IP pairs then lists', async () => {
     const empty: Room = { id: 'fr', name: 'Family Room', default: true, harmony_hub: '', player: null };
     const calls: Call[] = []; stub([empty], calls);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(1));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     fireEvent.click(screen.getByTestId('room-add-player'));
@@ -125,7 +176,7 @@ describe('Settings > Rooms', () => {
     const base = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>);
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => String(url).endsWith('/mac')
       ? new Response(JSON.stringify({ mac: 'AA:BB:CC:DD:EE:FF' })) : base(url, init)));
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(2));
     fireEvent.click(screen.getAllByTestId('room-row')[1]!);
     expect(screen.getByRole('heading', { name: 'Bedroom' })).toBeTruthy();
@@ -153,7 +204,7 @@ describe('Settings > Rooms', () => {
   });
   it('phone edit: save error stays on the page; Remove room confirms', async () => {
     const calls: Call[] = []; stub([LR, BR], calls);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(2));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     fireEvent.change(screen.getByTestId('room-name'), { target: { value: 'Bad' } });
@@ -165,7 +216,7 @@ describe('Settings > Rooms', () => {
   });
   it('change player from the edit page pairs via connect', async () => {
     const calls: Call[] = []; stub([LR], calls);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(1));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     fireEvent.click(screen.getByTestId('room-change-player'));
@@ -177,7 +228,7 @@ describe('Settings > Rooms', () => {
   });
   it('no helper text and sentence case labels (the A mocks)', async () => {
     stub([LR], []);
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getAllByTestId('room-row')).toHaveLength(1));
     fireEvent.click(screen.getAllByTestId('room-row')[0]!);
     const text = screen.getByTestId('room-edit').textContent || '';

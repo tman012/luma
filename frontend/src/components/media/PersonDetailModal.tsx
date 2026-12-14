@@ -215,8 +215,7 @@ export function PersonDetailModal({
   // suppress the list — otherwise we'd flash credits the user actually owns.
   const unownedPending = unownedOnly && !ownershipLoaded;
 
-  // Compact uses a list view (10 rows initial, then "Show more" reveals the rest).
-  // Expanded shows the full grid and scrolls.
+  // 10 rows first, then "Show more" reveals the rest.
   const initialItemLimit = 10;
   const renderableCredits = unownedPending ? [] : filteredCredits;
   const displayCredits = showAll
@@ -532,8 +531,7 @@ export function PersonDetailModal({
               </div>
             )}
 
-            {/* Filmography grid + show more — fills remaining space (non-compact)
-                Expanded always scrolls; compact relies on the outer wrapper. */}
+            {/* Filmography list + show more; the outer wrapper scrolls. */}
             <div style={{
               flex: 'none',
               minHeight: 0,

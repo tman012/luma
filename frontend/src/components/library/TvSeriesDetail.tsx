@@ -72,8 +72,6 @@ export function bytes(n: number | null | undefined): string {
   if (v >= 1024) return `${Math.round(v / 1024)} KB`;
   return `${v} B`;
 }
-/** TMDB's "Returning Series" in sentence case. */
-export const sentence = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '');
 export const code = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
 /** v184 (Taylor): the page's content width, centered */
@@ -294,7 +292,6 @@ function EpisodeRow({ e, onMenu, focus, onMonitor }: {
       data-monitored={e.monitored ? 'true' : 'false'} data-focus={focus || undefined}
       style={{ display: 'grid', gridTemplateColumns: '44px minmax(0, 1fr) 44px', alignItems: 'center', columnGap: 4, minHeight: 60, padding: '8px 4px 8px 8px',
         boxShadow: `inset ${EDGE_W}px 0 0 ${color}`, borderTop: LINE, boxSizing: 'border-box', background: focus ? 'rgba(255,255,255,0.05)' : undefined }}>
-      <span data-testid="tv-detail-edge" aria-hidden="true" style={{ display: 'none', background: color }} />
       <span style={{ display: 'flex', justifyContent: 'center' }}><MonitorFlag on={e.monitored} title={tag} testid="tv-detail-episode-monitored" onChange={onMonitor} /></span>
       <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2, opacity: dim }}>
         <span data-testid="tv-detail-episode-title" style={{ fontSize: 14, fontWeight: 600, color: W95, overflowWrap: 'anywhere' }}>{`${e.episode} \u00b7 ${name}`}</span>

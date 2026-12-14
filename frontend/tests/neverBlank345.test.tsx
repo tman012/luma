@@ -3,9 +3,6 @@
  *  text title, never neither (logo fail, stall, no logo, empty seed, slow details). */
 import { act, render, cleanup, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const layoutMode = vi.hoisted(() => ({ mode: 'compact' as 'compact' | 'expanded' }));
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/LayoutModeContext')>()),
-  useLayoutMode: () => ({ mode: layoutMode.mode, isCompact: layoutMode.mode === 'compact', isExpanded: layoutMode.mode === 'expanded', layoutMode: layoutMode.mode }) }));
 vi.mock('@/contexts/AuthContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/AuthContext')>()), useAuth: () => ({ implicit: false, authenticated: true, user: { id: 1, username: 't', isAdmin: true }, isAdmin: true }) }));
 vi.mock('@/contexts/ModalHostContext', async (orig) => ({ ...(await orig<typeof import('@/contexts/ModalHostContext')>()), useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), registerBackHandler: vi.fn(() => () => {}), closeAll: vi.fn() }) }));
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
@@ -85,7 +82,7 @@ function heroShows(): string {
 
 describe('v345: the logo lookup and load start at the tap', () => {
   it('the clearlogo request and a high-priority logo load start during the hold, before slow details', async () => {
-    layoutMode.mode = 'compact'; cfg.detailMs = 900; cfg.logoMs = 50;
+    cfg.detailMs = 900; cfg.logoMs = 50;
     const s = SHEETS[1];
     const row = document.createElement('button'); row.setAttribute('aria-label', s.title); document.body.appendChild(row);
     void openWhenReady(s.kind, s.rk, s.id, row, () => {}, undefined, []);
@@ -99,63 +96,60 @@ describe('v345: the logo lookup and load start at the tap', () => {
   });
 });
 
-for (const mode of ['compact', 'expanded'] as const) {
-  describe(`v345 ${mode}: a logo known by the 1.6s art deadline is shown, no swap`, () => {
-    for (const s of SHEETS.filter((x) => x.kind === 'movie')) it(`${s.name}: logo lookup lands at 1.2s`, async () => {
-      layoutMode.mode = mode; cfg.logoMs = 1200;
+describe(`v345: a logo known by the 1.6s art deadline is shown, no swap`, () => {
+  for (const s of SHEETS.filter((x) => x.kind === 'movie')) it(`${s.name}: logo lookup lands at 1.2s`, async () => {
+    cfg.logoMs = 1200;
+    await open(s, s.title);
+    expect(document.querySelector('[data-hero-logo], img[src*="logo.png"]')).not.toBeNull();
+    expect(heroShows()).toBe('logo');
+  });
+});
+describe(`v345: never a blank title`, () => {
+  for (const s of SHEETS) {
+    const cases: [string, () => void, string | null][] = [
+      ['logo decode fails', () => { cfg.img = 'fail'; }, s.title],
+      ['logo never finishes loading (stall)', () => { cfg.img = 'stall'; }, s.title],
+      ['logo img stalls in the DOM', () => { cfg.domStall = true; }, s.title],
+      ['no logo', () => { cfg.logo = false; }, s.title],
+      ['empty seed (a row with no title text), no logo', () => { cfg.logo = false; cfg.detailMs = 900; }, null],
+      ['slow details (2s)', () => { cfg.detailMs = 2000; }, s.title],
+    ];
+    for (const [name, setup, rowText] of cases) it(`${s.name}: ${name}`, async () => {
+      setup();
+      await open(s, rowText, 4000);
+      // A logo that never finishes is not a title: the frame is open, the title stays held (no cap-forced text).
+      if (name.startsWith('logo never finishes')) {
+        expect(document.querySelector('[data-modal="MovieDetailModal"], [data-modal="TvDetailModal"]')).not.toBeNull();
+        expect(heroShows()).toBe('');
+        return;
+      }
+      // Offscreen decode is display readiness. A DOM `complete` lie does not hide a decoded logo.
+      if (name.startsWith('logo img stalls')) {
+        expect(document.querySelector('img[src*="logo.png"]')).not.toBeNull();
+        const h1 = Array.from(document.querySelectorAll('h1')).find((h) => (h.textContent ?? '').trim() === s.title);
+        if (h1) expect(h1.style.display === 'none' || h1.style.visibility === 'hidden').toBe(true);
+        return;
+      }
+      const shows = heroShows();
+      expect(shows === 'logo' || shows === s.title, `hero shows "${shows}"`).toBe(true);
+      if (name !== 'slow details (2s)') expect(shows).toBe(s.title);
+    });
+    it(`${s.name}: a decoded logo stays the logo if its <img> errors after the reveal`, async () => {
       await open(s, s.title);
-      expect(document.querySelector('[data-hero-logo], img[src*="logo.png"]')).not.toBeNull();
+      const img = document.querySelector<HTMLImageElement>('img[src*="logo.png"]');
+      expect(img).not.toBeNull();
+      act(() => { fireEvent.error(img!); });
       expect(heroShows()).toBe('logo');
     });
-  });
-  describe(`v345 ${mode}: never a blank title`, () => {
-    for (const s of SHEETS) {
-      const cases: [string, () => void, string | null][] = [
-        ['logo decode fails', () => { cfg.img = 'fail'; }, s.title],
-        ['logo never finishes loading (stall)', () => { cfg.img = 'stall'; }, s.title],
-        ['logo img stalls in the DOM', () => { cfg.domStall = true; }, s.title],
-        ['no logo', () => { cfg.logo = false; }, s.title],
-        ['empty seed (a row with no title text), no logo', () => { cfg.logo = false; cfg.detailMs = 900; }, null],
-        ['slow details (2s)', () => { cfg.detailMs = 2000; }, s.title],
-      ];
-      for (const [name, setup, rowText] of cases) it(`${s.name}: ${name}`, async () => {
-        layoutMode.mode = mode; setup();
-        await open(s, rowText, 4000);
-        // A logo that never finishes is not a title: the frame is open, the title stays held (no cap-forced text).
-        if (name.startsWith('logo never finishes')) {
-          expect(document.querySelector('[data-modal="MovieDetailModal"], [data-modal="TvDetailModal"]')).not.toBeNull();
-          expect(heroShows()).toBe('');
-          return;
-        }
-        // Offscreen decode is display readiness. A DOM `complete` lie does not hide a decoded logo.
-        if (name.startsWith('logo img stalls')) {
-          expect(document.querySelector('img[src*="logo.png"]')).not.toBeNull();
-          const h1 = Array.from(document.querySelectorAll('h1')).find((h) => (h.textContent ?? '').trim() === s.title);
-          if (h1) expect(h1.style.display === 'none' || h1.style.visibility === 'hidden').toBe(true);
-          return;
-        }
-        const shows = heroShows();
-        expect(shows === 'logo' || shows === s.title, `hero shows "${shows}"`).toBe(true);
-        if (name !== 'slow details (2s)') expect(shows).toBe(s.title);
-      });
-      it(`${s.name}: a decoded logo stays the logo if its <img> errors after the reveal`, async () => {
-        layoutMode.mode = mode;
-        await open(s, s.title);
-        const img = document.querySelector<HTMLImageElement>('img[src*="logo.png"]');
-        expect(img).not.toBeNull();
-        act(() => { fireEvent.error(img!); });
-        expect(heroShows()).toBe('logo');
-      });
-    }
-  });
-}
+  }
+});
 
 describe('v345b: desktop movie, logo shown means the text is hidden (kept in the DOM)', () => {
   const s = SHEETS[1];
   const h1 = () => Array.from(document.querySelectorAll('h1')).find((h) => (h.textContent ?? '').trim() === s.title)!;
   const visible = (h: HTMLElement) => h.style.display !== 'none' && h.style.visibility !== 'hidden';
   it('the frame is open while art holds, then shows the decoded logo with the text hidden', async () => {
-    layoutMode.mode = 'expanded'; cfg.domStall = true; cfg.artMs = 1300;   // the backdrop holds the hero
+    cfg.domStall = true; cfg.artMs = 1300;   // the backdrop holds the hero
     const row = document.createElement('button'); row.setAttribute('aria-label', s.title); document.body.appendChild(row);
     void openWhenReady(s.kind, s.rk, s.id, row, () => {}, undefined, []);
     render(s.el());
@@ -168,7 +162,7 @@ describe('v345b: desktop movie, logo shown means the text is hidden (kept in the
     expect(visible(h1()), 'text hidden under a shown logo').toBe(false);
   });
   it('a failed logo shows the text title; a decoded logo does not', async () => {
-    layoutMode.mode = 'expanded'; cfg.domStall = true;
+    cfg.domStall = true;
     await open(s, s.title);
     expect(document.querySelector('img[src*="logo.png"]')).not.toBeNull();
     expect(visible(h1())).toBe(false);
@@ -176,20 +170,19 @@ describe('v345b: desktop movie, logo shown means the text is hidden (kept in the
     await open(s, s.title);
     expect(visible(h1())).toBe(true);
   });
-  it('phone and TV desktop: the same rule (logo shown, text hidden)', async () => {
-    for (const [mode, sh] of [['compact', SHEETS[1]], ['expanded', SHEETS[2]], ['compact', SHEETS[2]]] as const) {
-      cleanup(); _resetModalPrefetch(); _resetImageLoader(); layoutMode.mode = mode;
-      await open(sh, sh.title);
+  it('movie and TV: the same rule (logo shown, text hidden)', async () => {
+    for (const sh of [SHEETS[1], SHEETS[2]]) {
+      cleanup(); _resetModalPrefetch(); _resetImageLoader();       await open(sh, sh.title);
       const t = Array.from(document.querySelectorAll('h1')).find((h) => (h.textContent ?? '').trim() === sh.title)!;
-      expect(document.querySelector('img[src*="logo.png"]'), `${mode} ${sh.name}`).not.toBeNull();
-      expect(t.style.display === 'none' || t.style.visibility === 'hidden', `${mode} ${sh.name}`).toBe(true);
+      expect(document.querySelector('img[src*="logo.png"]'), sh.name).not.toBeNull();
+      expect(t.style.display === 'none' || t.style.visibility === 'hidden', sh.name).toBe(true);
     }
   });
 });
 
 describe('v345b: a logo already loaded at the tap is the one the reveal uses (CW: Last Breath)', () => {
-  for (const mode of ['compact', 'expanded'] as const) it(`${mode}: card logo loaded at the tap, details at 1.1s: logo`, async () => {
-    layoutMode.mode = mode; cfg.detailMs = 1100;
+  it(`card logo loaded at the tap, details at 1.1s: logo`, async () => {
+    cfg.detailMs = 1100;
     const s = SHEETS[0];
     const row = document.createElement('button'); row.setAttribute('aria-label', s.title); document.body.appendChild(row);
     void openWhenReady(s.kind, s.rk, undefined, row, () => {}, undefined, [], { kind: 'movie', tmdbId: s.id, url: 'https://image.tmdb.org/t/p/original/logo.png' });

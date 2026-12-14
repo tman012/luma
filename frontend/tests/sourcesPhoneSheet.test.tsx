@@ -2,9 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/contexts/LayoutModeContext', async (orig) => ({
-  ...(await orig<object>()), useLayoutMode: () => ({ mode: 'compact', isTablet: false }),
-}));
 
 import { TvSourcesPanel } from '@/components/media/TvDetailModal/TvSourcesPanel';
 import { SourcesPanel } from '@/components/media/MovieDetailModal/SourcesPanel';

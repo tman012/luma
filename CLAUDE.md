@@ -5,8 +5,9 @@ Luma is live and used daily by a household. Protect what works; change only what
 
 ## Layout
 - `app/` Flask server. `main.py` is a legacy hub: see "Where code goes".
-- `frontend/src/` React app, installed on phones (PWA). One layout, the phone's, at every width: no desktop, tablet or
-  kiosk variants. SmartHome covers wall screens.
+- `frontend/src/` React app, installed on phones (PWA). On a computer it is only the place to set Luma up (Get
+  Started, sign-in, Settings; `hooks/useDesktop.ts` decides): no Home, posters or popups there. Tablets get the phone
+  layout. Only Settings has a wide layout; SmartHome covers wall screens.
 - `luma_mcp/` a separate service with its own image (Home Assistant, AI clients); it talks to Luma only through `/api`.
 - `docs/` how trackers and file management work; `docs/design/` approved designs. README and DEPLOY: install and run.
 

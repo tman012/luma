@@ -3,7 +3,7 @@
  *
  * Routes, relative to `base` (default /settings/trackers):
  *   ''                list
- *   'new'             type picker (a pushed page)
+ *   'new'             type picker (desktop: modal over the list; phone: pushed page)
  *   'new?type=<id>'   form for a new tracker of that type
  *   '<id>'            form for a saved tracker
  *
@@ -22,8 +22,8 @@ import {
   type Errors, type FormState,
 } from './trackerForm';
 import {
-  BLUE_HOVER, ChevronRight, CheckMark, CloseIcon, ConfirmDialog, DANGER,
-  DANGER_TEXT, DIVIDER, EyeIcon, EyeOffIcon, FONT, GLASS, PhoneHeader, PlusIcon, primaryBtn,
+  BLUE_HOVER, ChevronLeft, ChevronRight, CheckMark, CloseIcon, circle, circleHit, ConfirmDialog, DANGER,
+  DANGER_TEXT, DIVIDER, EyeIcon, EyeOffIcon, FONT, GLASS, GLASS_BORDER, Modal, PhoneHeader, PlusIcon, primaryBtn,
   SearchIcon, secondaryBtn, Spinner, srOnly, SUCCESS, Switch, TEXT, TEXT_2, TEXT_3, TopToast, trackersCss,
   dangerTextBtn,
 } from './trackersUi';
@@ -82,13 +82,15 @@ function useView(base: string) {
 }
 
 export interface TrackersSettingsProps {
+  /** Desktop layout (>=1024px) vs the phone sheet. */
+  wide: boolean;
   /** Route of the list. */
   base?: string;
   /** Phone: the list's back button (to the Settings list). */
   onExit?: () => void;
 }
 
-export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSettingsProps) {
+export function TrackersSettings({ wide, base = TRACKERS_BASE, onExit }: TrackersSettingsProps) {
   const navigate = useNavigate();
   const view = useView(base);
   const [access, setAccess] = useState<Access>('unknown');
@@ -163,9 +165,9 @@ export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSetti
   if (loadError && (!types || !trackers)) {
     return shell(
       <>
-        <PhoneHeader title="Trackers" onBack={onExit || (() => navigate('/settings'))} />
+        {wide ? <ListTitle onAdd={null} /> : <PhoneHeader title="Trackers" onBack={onExit || (() => navigate('/settings'))} />}
         <div style={{ ...emptyRow(), justifyContent: 'space-between' }} data-testid="trackers-load-error">
-          <span style={{ color: TEXT_3, fontSize: 17 }}>{LOAD_FAILED}</span>
+          <span style={{ color: TEXT_3, fontSize: wide ? 15 : 17 }}>{LOAD_FAILED}</span>
           <button type="button" className="lt-btn lt-focus" style={{ ...dangerTextBtn, color: BLUE_HOVER }} onClick={load}>Retry</button>
         </div>
       </>,
@@ -175,8 +177,8 @@ export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSetti
     // The session is gone (load, or mid-edit): nothing here works until sign-in.
     return shell(
       <>
-        <PhoneHeader title="Trackers" onBack={onExit || (() => navigate('/settings'))} />
-        <SignInRow />
+        {wide ? <ListTitle onAdd={null} /> : <PhoneHeader title="Trackers" onBack={onExit || (() => navigate('/settings'))} />}
+        <SignInRow wide={wide} />
       </>,
     );
   }
@@ -189,7 +191,7 @@ export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSetti
     const type = types.find(t => t.id === (tracker ? tracker.type : view.kind === 'new' ? view.typeId : ''));
     if (!type || (view.kind === 'edit' && !tracker)) return shell(<Redirect to={view.kind === 'new' ? `${base}/new` : base} />);
     return shell(
-      <TrackerForm key={tracker ? `edit-${tracker.id}` : `new-${type.id}`} type={type} tracker={tracker}
+      <TrackerForm key={tracker ? `edit-${tracker.id}` : `new-${type.id}`} wide={wide} type={type} tracker={tracker}
         onBack={toList}
         onSaved={saved => {
           if (saved) setTrackers(list => list && (list.some(x => x.id === saved.id) ? list.map(x => (x.id === saved.id ? saved : x)) : [...list, saved]));
@@ -203,17 +205,18 @@ export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSetti
 
   const openAdd = () => navigate(`${base}/new`);
   const pick = (t: TrackerType) => navigate(`${base}/new?type=${encodeURIComponent(t.id)}`);
-  if (view.kind === 'pick') {
-    return shell(<TypePicker types={types} onPick={pick} onClose={toList} />);
+  if (view.kind === 'pick' && !wide) {
+    return shell(<TypePicker wide={false} types={types} onPick={pick} onClose={toList} />);
   }
   return shell(
     <>
-      <TrackerList trackers={trackers} onAdd={openAdd} onOpen={t => navigate(`${base}/${t.id}`)}
+      <TrackerList wide={wide} trackers={trackers} onAdd={openAdd} onOpen={t => navigate(`${base}/${t.id}`)}
         onToggle={toggle} onExit={onExit || (() => navigate('/settings'))}
         onImport={canImport ? () => setImporting(true) : null} />
-      <SearchSettings onSaved={show} />
+      <SearchSettings wide={wide} onSaved={show} />
+      {view.kind === 'pick' && <TypePicker wide types={types} onPick={pick} onClose={toList} />}
       {importing && (
-        <ProwlarrImport onClose={() => setImporting(false)} onSignIn={() => { setImporting(false); signIn(); }}
+        <ProwlarrImport wide={wide} onClose={() => setImporting(false)} onSignIn={() => { setImporting(false); signIn(); }}
           onImported={created => {
             setImporting(false);
             if (created.length) {
@@ -229,13 +232,13 @@ export function TrackersSettings({ base = TRACKERS_BASE, onExit }: TrackersSetti
 }
 
 /** Sign in again when the session is gone; the user comes back here after. */
-function SignInRow() {
+function SignInRow({ wide }: { wide: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   return (
-    <div style={{ display: 'flex', justifyContent: 'stretch', margin: '8px 16px 16px' }}>
+    <div style={{ display: 'flex', justifyContent: wide ? 'flex-start' : 'stretch', margin: wide ? '0 0 16px' : '8px 16px 16px' }}>
       <button type="button" className="lt-btn lt-primary" data-testid="trackers-sign-in"
-        style={{ ...primaryBtn, height: 44, padding: '0 16px', width: '100%' }}
+        style={{ ...primaryBtn, height: wide ? 40 : 44, padding: '0 16px', width: wide ? undefined : '100%' }}
         onClick={() => navigate('/login', { state: { from: location.pathname + location.search, signIn: true } })}>
         {SIGN_IN_TO_EDIT}
       </button>
@@ -250,6 +253,24 @@ function Redirect({ to }: { to: string }) {
 }
 
 // ---------------------------------------------------------------- list
+
+function ListTitle({ onAdd, onImport = null }: { onAdd: (() => void) | null; onImport?: (() => void) | null }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, margin: '0 0 16px' }}>
+      <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600, lineHeight: '40px', color: TEXT, fontFamily: FONT, marginRight: 'auto' }}>Trackers</h2>
+      {onImport && (
+        <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, height: 40, padding: '0 16px' }}
+          onClick={onImport} data-testid="tracker-import-open">{IMPORT_TITLE}</button>
+      )}
+      {onAdd && (
+        <button type="button" className="lt-btn lt-primary" style={{ ...primaryBtn, height: 40, padding: '0 16px 0 12px' }}
+          onClick={onAdd} data-testid="tracker-add">
+          <PlusIcon size={18} />Add tracker
+        </button>
+      )}
+    </div>
+  );
+}
 
 function dotColor(t: Tracker): string {
   if (!t.enabled) return 'rgba(255,255,255,0.3)';
@@ -268,13 +289,13 @@ function emptyRow(): React.CSSProperties {
   return { height: 56, display: 'flex', alignItems: 'center', padding: '0 20px', boxSizing: 'border-box' };
 }
 
-function TrackerList({ trackers, onAdd, onOpen, onToggle, onExit, onImport = null }: {
-  trackers: Tracker[]; onAdd: () => void; onOpen: (t: Tracker) => void;
+function TrackerList({ wide, trackers, onAdd, onOpen, onToggle, onExit, onImport = null }: {
+  wide: boolean; trackers: Tracker[]; onAdd: () => void; onOpen: (t: Tracker) => void;
   onToggle: (t: Tracker, on: boolean) => void; onExit: () => void; onImport?: (() => void) | null;
 }) {
   const rows = trackers.length === 0 ? (
     <div style={emptyRow()} data-testid="trackers-empty">
-      <span style={{ color: TEXT_3, fontSize: 17 }}>No trackers</span>
+      <span style={{ color: TEXT_3, fontSize: wide ? 15 : 17 }}>No trackers</span>
     </div>
   ) : (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="trackers-list">
@@ -285,30 +306,40 @@ function TrackerList({ trackers, onAdd, onOpen, onToggle, onExit, onImport = nul
             style={{ position: 'relative', display: 'flex', alignItems: 'center', height: 56 }}>
             <button type="button" className="lt-row" onClick={() => onOpen(t)}
               style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'center', gap: 12,
-                padding: '0 8px 0 20px', border: 'none', background: 'none', cursor: 'pointer',
+                padding: wide ? '0 8px 0 20px' : '0 8px 0 20px', border: 'none', background: 'none', cursor: 'pointer',
                 fontFamily: FONT, textAlign: 'left', color: TEXT }}>
               <span aria-hidden="true" data-testid="tracker-dot" data-state={t.enabled ? t.status?.state : 'off'}
                 style={{ width: 8, height: 8, borderRadius: 4, flex: 'none', background: dotColor(t) }} />
               <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10 }}>
-                <span data-testid="tracker-name" style={{ minWidth: 0, fontSize: 17, fontWeight: 400,
+                <span data-testid="tracker-name" style={{ minWidth: 0, fontSize: wide ? 15 : 17, fontWeight: wide ? 500 : 400,
                   color: t.enabled ? TEXT : TEXT_3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
                 {secondaryLabel(t.name, t.type_name) && <span data-testid="tracker-type" style={{ flex: 'none', fontSize: 13, color: TEXT_3 }}>{secondaryLabel(t.name, t.type_name)}</span>}
               </span>
               {t.test_required && <StatusChip text={(t.missing || []).length ? 'Enter credentials' : TEST_REQUIRED} amber testId="tracker-test-required" />}
               {status && <span style={srOnly}>{status}</span>}
             </button>
-            <span style={{ paddingRight: 20 - 4, display: 'inline-flex' }}>
-              <Switch on={t.enabled} label={t.name} lockOn={!!t.test_required && !t.enabled} onChange={on => onToggle(t, on)} />
+            <span style={{ paddingRight: wide ? 20 : 20 - 4, display: 'inline-flex' }}>
+              <Switch small={wide} on={t.enabled} label={t.name} lockOn={!!t.test_required && !t.enabled} onChange={on => onToggle(t, on)} />
             </span>
             {i < trackers.length - 1 && (
-              <span aria-hidden="true" style={{ position: 'absolute', left: 20, right: 20, bottom: 0, height: 1,
-                background: DIVIDER }} />
+              <span aria-hidden="true" style={{ position: 'absolute', left: 20, right: wide ? 0 : 20, bottom: 0, height: 1,
+                background: DIVIDER, ...(wide ? { left: 0 } : null) }} />
             )}
           </li>
         );
       })}
     </ul>
   );
+  if (wide) {
+    return (
+      <div data-testid="trackers-list-view">
+        <ListTitle onAdd={onAdd} onImport={onImport} />
+        <div style={{ borderRadius: 16, background: GLASS, border: GLASS_BORDER, overflow: 'hidden' }} data-testid="trackers-card">
+          {rows}
+        </div>
+      </div>
+    );
+  }
   return (
     <div data-testid="trackers-list-view">
       <PhoneHeader title="Trackers" onBack={onExit} action={{ label: 'Add tracker', icon: <PlusIcon size={18} />, onClick: onAdd }} />
@@ -325,8 +356,8 @@ function TrackerList({ trackers, onAdd, onOpen, onToggle, onExit, onImport = nul
 
 // ---------------------------------------------------------------- type picker
 
-function TypePicker({ types, onPick, onClose }: {
-  types: TrackerType[]; onPick: (t: TrackerType) => void; onClose: () => void;
+function TypePicker({ wide, types, onPick, onClose }: {
+  wide: boolean; types: TrackerType[]; onPick: (t: TrackerType) => void; onClose: () => void;
 }) {
   const [q, setQ] = useState('');
   const searchable = types.length > SEARCH_FROM;
@@ -335,52 +366,66 @@ function TypePicker({ types, onPick, onClose }: {
     return s ? types.filter(t => t.name.toLowerCase().includes(s)) : types;
   }, [q, types]);
   const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (wide) searchRef.current?.focus(); }, [wide]);
 
   const body = (
     <>
       {searchable && (
-        <div style={{ position: 'relative', margin: '8px 20px 8px' }}>
+        <div style={{ position: 'relative', margin: wide ? '0 24px 8px' : '8px 20px 8px' }}>
           <span style={{ position: 'absolute', left: 12, top: 11, color: TEXT_3, display: 'inline-flex' }}><SearchIcon size={18} /></span>
           <input ref={searchRef} type="search" className="lt-input lt-search" placeholder="Search" aria-label="Search"
             value={q} onChange={e => setQ(e.target.value)} data-testid="tracker-type-search"
             autoComplete="off" spellCheck={false} />
         </div>
       )}
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, overflowY: 'auto' }} data-testid="tracker-types">
+      <ul style={{ listStyle: 'none', margin: 0, padding: wide ? '0 0 12px' : 0, overflowY: 'auto' }} data-testid="tracker-types">
         {shown.map((t, i) => (
           <li key={t.id} style={{ position: 'relative' }}>
             <button type="button" className="lt-pick" onClick={() => onPick(t)} data-testid="tracker-type"
-              style={{ width: '100%', height: 56, display: 'flex', alignItems: 'center', gap: 12, padding: '0 20px',
+              style={{ width: '100%', height: 56, display: 'flex', alignItems: 'center', gap: 12, padding: wide ? '0 24px' : '0 20px',
                 border: 'none', background: 'none', cursor: 'pointer', fontFamily: FONT, color: TEXT, textAlign: 'left',
                 fontSize: 16, fontWeight: 500, boxSizing: 'border-box' }}>
               <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
               <span style={{ display: 'inline-flex', color: 'rgba(255,255,255,0.3)' }}><ChevronRight size={18} /></span>
             </button>
             {i < shown.length - 1 && (
-              <span aria-hidden="true" style={{ position: 'absolute', left: 20, right: 20, bottom: 0, height: 1, background: DIVIDER }} />
+              <span aria-hidden="true" style={{ position: 'absolute', left: wide ? 24 : 20, right: wide ? 24 : 20, bottom: 0, height: 1, background: DIVIDER }} />
             )}
           </li>
         ))}
         {shown.length === 0 && (
-          <li style={{ height: 56, display: 'flex', alignItems: 'center', padding: '0 20px', color: TEXT_3, fontSize: 16 }}>No results</li>
+          <li style={{ height: 56, display: 'flex', alignItems: 'center', padding: wide ? '0 24px' : '0 20px', color: TEXT_3, fontSize: 16 }}>No results</li>
         )}
       </ul>
     </>
   );
-  return (
+  if (!wide) {
+    return (
       <div data-testid="tracker-type-picker">
         <PhoneHeader title="Add tracker" onBack={onClose} />
         {body}
       </div>
     );
+  }
+  return (
+    <Modal wide width={480} label="Add tracker" onClose={onClose} testId="tracker-type-picker">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 12px 8px 24px' }}>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: TEXT }}>Add tracker</h2>
+        <button type="button" aria-label="Close" onClick={onClose} style={circleHit} className="lt-focus">
+          <span style={circle}><CloseIcon size={18} /></span>
+        </button>
+      </div>
+      {body}
+    </Modal>
+  );
 }
 
 // ---------------------------------------------------------------- form
 
 interface TestResult { ok: boolean; text: string }
 
-function TrackerForm({ type, tracker, onBack, onSaved, onDeleted, onGone, onTested, onSignIn }: {
-  type: TrackerType; tracker: Tracker | null;
+function TrackerForm({ wide, type, tracker, onBack, onSaved, onDeleted, onGone, onTested, onSignIn }: {
+  wide: boolean; type: TrackerType; tracker: Tracker | null;
   onBack: () => void; onSaved: (t: Tracker | null) => void; onDeleted: () => void; onGone: () => void; onTested: () => void;
   onSignIn: () => void;
 }) {
@@ -515,11 +560,11 @@ function TrackerForm({ type, tracker, onBack, onSaved, onDeleted, onGone, onTest
   const fields = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-        <span id="tracker-enabled-label" style={{ fontSize: 17, fontWeight: 400, color: TEXT }}>Enabled</span>
-        <Switch on={form.enabled} label="Enabled" lockOn={!!tracker?.test_required && !form.enabled} onChange={on => { setForm(f => ({ ...f, enabled: on })); setResult(r => (r && !r.ok ? null : r)); }} />
+        <span id="tracker-enabled-label" style={{ fontSize: wide ? 15 : 17, fontWeight: wide ? 500 : 400, color: TEXT }}>Enabled</span>
+        <Switch small={wide} on={form.enabled} label="Enabled" lockOn={!!tracker?.test_required && !form.enabled} onChange={on => { setForm(f => ({ ...f, enabled: on })); setResult(r => (r && !r.ok ? null : r)); }} />
       </div>
       {type.fields.map(f => (
-        <Field key={f.key} field={f} type={type} form={form} error={shownError(f.key)}
+        <Field key={f.key} wide={wide} field={f} type={type} form={form} error={shownError(f.key)}
           kept={kept.has(f.key)} unreadable={unreadable && f.secret && tracker?.[f.key] === SECRET_MASK}
           onValue={setValue} onSecret={setSecret} onCategory={toggleCategory} onBlur={blur} />
       ))}
@@ -539,18 +584,32 @@ function TrackerForm({ type, tracker, onBack, onSaved, onDeleted, onGone, onTest
   ) : null;
 
   const testBtn = (
-    <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, position: 'relative', width: '100%' }}
+    <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, position: 'relative', ...(wide ? null : { width: '100%' }) }}
       onClick={test} disabled={testing} aria-busy={testing} data-testid="tracker-test">
       <span style={{ visibility: testing ? 'hidden' : 'visible' }}>Test</span>
       {testing && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner /></span>}
     </button>
   );
   const saveBtn = (
-    <button type="button" className="lt-btn lt-primary" style={{ ...primaryBtn, width: '100%' }}
+    <button type="button" className="lt-btn lt-primary" style={{ ...primaryBtn, ...(wide ? null : { width: '100%' }) }}
       onClick={save} disabled={!canSave} data-testid="tracker-save">Save</button>
   );
 
-  const actions = (
+  const actions = wide ? (
+    <div style={{ marginTop: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        {testBtn}
+        {saveBtn}
+        {/* 12px from Save comes from the row gap; no extra margin. */}
+        <span style={{ display: 'inline-flex', minWidth: 0 }} data-testid="tracker-test-slot">{status}</span>
+        {tracker && (
+          <button type="button" className="lt-btn lt-focus" style={{ ...dangerTextBtn, marginLeft: 'auto' }}
+            onClick={() => setConfirm('delete')} data-testid="tracker-delete">Delete</button>
+        )}
+      </div>
+      {formErr && <div style={{ marginTop: 8 }}>{formErr}</div>}
+    </div>
+  ) : (
     <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
       {saveBtn}
       {testBtn}
@@ -569,11 +628,11 @@ function TrackerForm({ type, tracker, onBack, onSaved, onDeleted, onGone, onTest
   const dialogs = (
     <>
       {confirm === 'discard' && (
-        <ConfirmDialog title="Discard changes?" confirm="Discard" cancel="Keep editing"
+        <ConfirmDialog wide={wide} title="Discard changes?" confirm="Discard" cancel="Keep editing"
           onConfirm={() => { setConfirm(null); onBack(); }} onCancel={() => setConfirm(null)} />
       )}
       {confirm === 'delete' && tracker && (
-        <ConfirmDialog title={`Delete ${tracker.name}?`} confirm="Delete" cancel="Cancel" busy={deleting}
+        <ConfirmDialog wide={wide} title={`Delete ${tracker.name}?`} confirm="Delete" cancel="Cancel" busy={deleting}
           onConfirm={remove} onCancel={() => setConfirm(null)} />
       )}
     </>
@@ -581,6 +640,24 @@ function TrackerForm({ type, tracker, onBack, onSaved, onDeleted, onGone, onTest
 
   const onSubmit = (e: React.FormEvent) => { e.preventDefault(); save(); };
 
+  if (wide) {
+    return (
+      <form data-testid="tracker-form" onSubmit={onSubmit} noValidate style={{ maxWidth: 720 }}>
+        <button type="button" onClick={back} className="lt-btn lt-focus" data-testid="tracker-back"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 32, padding: '0 8px 0 2px', margin: '4px 0 4px -2px',
+            border: 'none', background: 'none', color: BLUE_HOVER, fontSize: 15, fontWeight: 500, fontFamily: FONT,
+            cursor: 'pointer', borderRadius: 8 }}>
+          <ChevronLeft size={18} />Trackers
+        </button>
+        <h2 style={{ margin: '0 0 20px', fontSize: 20, fontWeight: 600, lineHeight: '32px', color: TEXT,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</h2>
+        {fields}
+        {actions}
+        <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
+        {dialogs}
+      </form>
+    );
+  }
   return (
     <form data-testid="tracker-form" onSubmit={onSubmit} noValidate>
       <PhoneHeader title={title} onBack={back} />
@@ -608,8 +685,8 @@ function FieldError({ id, text }: { id: string; text: string }) {
   );
 }
 
-function Field({ field, type, form, error, kept, unreadable, onValue, onSecret, onCategory, onBlur }: {
-  field: TrackerField; type: TrackerType; form: FormState; error: string; kept: boolean; unreadable: boolean;
+function Field({ wide, field, type, form, error, kept, unreadable, onValue, onSecret, onCategory, onBlur }: {
+  wide: boolean; field: TrackerField; type: TrackerType; form: FormState; error: string; kept: boolean; unreadable: boolean;
   onValue: (k: string, v: string) => void; onSecret: (k: string, v: string) => void; onCategory: (id: number) => void;
   onBlur: (k: string) => void;
 }) {
@@ -632,7 +709,7 @@ function Field({ field, type, form, error, kept, unreadable, onValue, onSecret, 
             return (
               <button key={c.id} type="button" className="lt-chip lt-btn" aria-pressed={on} onClick={() => onCategory(c.id)}
                 data-testid="tracker-category"
-                style={{ height: CHIP_PHONE_H, padding: '0 14px', borderRadius: CHIP_PHONE_H / 2, fontFamily: FONT, fontSize: 14, fontWeight: 500,
+                style={{ height: wide ? 36 : CHIP_PHONE_H, padding: '0 14px', borderRadius: wide ? 18 : CHIP_PHONE_H / 2, fontFamily: FONT, fontSize: 14, fontWeight: 500,
                   cursor: 'pointer', border: on ? '1px solid rgba(59,130,246,0.35)' : '1px solid rgba(255,255,255,0.12)',
                   background: on ? 'rgba(59,130,246,0.18)' : GLASS, color: on ? BLUE_HOVER : TEXT_2 }}>
                 {c.name}
@@ -689,3 +766,4 @@ function SecretField({ field, form, kept, error, common, errId, onSecret }: {
     </div>
   );
 }
+

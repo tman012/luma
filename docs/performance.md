@@ -17,17 +17,17 @@ Raise one only on purpose, in its own commit that says what the extra weight buy
 Measured with `tests/e2e/run.sh --measure` (needs the built app, about 15 minutes): a private Luma with 10,000 made-up
 movies and no internet, headless Chromium in Docker, 5 cores, an empty Home. Middle of 7 runs, December 14, 2026.
 
-| | Desktop | Phone size |
-|---|---|---|
-| First paint | 0.40 s | 0.14 s |
-| Ready, first visit | 1.95 s | 1.67 s |
-| Ready, reload | 1.80 s | 1.68 s |
-| Open search | 71 ms | 62 ms |
-| Typing to result (0.3 s is the wait for you to stop) | 0.81 s | 0.80 s |
-| Open a movie | 85 ms | 113 ms |
-| Open a show | 91 ms | 95 ms |
-| Open Settings | 0.44 s | 0.32 s |
-| Requests while idle, 90 s | 0 | 2 |
+| | Phone size |
+|---|---|
+| First paint | 0.14 s |
+| Ready, first visit | 1.67 s |
+| Ready, reload | 1.68 s |
+| Open search | 62 ms |
+| Typing to result (0.3 s is the wait for you to stop) | 0.80 s |
+| Open a movie | 113 ms |
+| Open a show | 95 ms |
+| Open Settings | 0.32 s |
+| Requests while idle, 90 s | 2 |
 
 Memory must be flat between the two `memory_after` lines. Compare runs from the same machine only, and measure the
 version before your change too.

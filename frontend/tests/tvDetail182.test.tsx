@@ -114,11 +114,10 @@ describe('Series detail page', () => {
     const rows = screen.getAllByTestId('tv-detail-episode');
     const e21 = rows.find(r => r.getAttribute('data-episode-id') === '21')!;
     expect(within(e21).getByTestId('tv-detail-episode-title').textContent).toBe('1 \u00b7 Hello, Ms. Cobel');
-    expect(within(e21).getByTestId('tv-detail-air').textContent).toBe(' \u00b7 Jan 16, 2025, 9:00 PM');
+    expect(within(e21).getByTestId('tv-detail-air').textContent).toBe('Jan 16, 2025, 9:00 PM \u00b7 ');
     expect(rows.map(r => within(r).getByTestId('tv-detail-status').textContent)).toEqual(['Unaired', 'Downloading', 'In Library']);
-    const edge = within(e21).getByTestId('tv-detail-edge');
-    expect([edge.style.width, edge.style.background]).toEqual(['4px', 'var(--tv-state-downloaded, #22c55e)']);
-    expect(within(rows[1]!).getByTestId('tv-detail-edge').style.background).toBe('var(--tv-state-downloading, #3b82f6)');
+    expect(e21.style.boxShadow).toBe('inset 4px 0 0 var(--tv-state-downloaded, #22c55e)');
+    expect(rows[1]!.style.boxShadow).toBe('inset 4px 0 0 var(--tv-state-downloading, #3b82f6)');
     for (const r of rows) expect(within(r).getByTestId('tv-detail-status').querySelector('svg')).toBeNull();
     expect(document.querySelector('path[d="M20 6L9 17l-5-5"]')).toBeNull();                      // no checkmark anywhere
   });
@@ -159,7 +158,7 @@ describe('Series detail page', () => {
     const modal = await screen.findByTestId('tv-interactive');
     const rows = await within(modal).findAllByTestId('tv-interactive-row');
     expect(calls.find(c => c.url.endsWith('/interactive'))!.body).toEqual({ episode_id: 22 });
-    expect(within(modal).getByTestId('tv-interactive-count').textContent).toBe('S02E02 \u00b7 2 releases');
+    expect(within(modal).getByTestId('tv-interactive-count').textContent).toBe('Severance \u00b7 S02E02 \u00b7 2 releases');
     expect(within(rows[1]!).getByTestId('tv-interactive-rejections').textContent).toBe('Already has a file \u00b7 Quality not in the profile');
     fireEvent.click(within(rows[1]!).getByTestId('tv-interactive-toggle'));
     expect((within(rows[1]!).getByTestId('tv-interactive-grab') as HTMLButtonElement).disabled).toBe(true);
@@ -208,7 +207,7 @@ describe('Opening the page', () => {
   });
 
   it('v184: a top tab always opens its root, never the remembered detail page', async () => {
-    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1&episode=22']}><TvLibrarySettings /><Where /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/settings/tv?view=series&show=1']}><TvLibrarySettings /><Where /></MemoryRouter>);
     await screen.findByTestId('tv-detail-title');
     for (const [tab, want] of [['calendar', '/settings/tv'], ['series', '/settings/tv?view=series'], ['import', '/settings/tv?view=import'],
       ['libraries', '/settings/tv?view=libraries'], ['options', '/settings/tv?view=options'], ['series', '/settings/tv?view=series']] as const) {

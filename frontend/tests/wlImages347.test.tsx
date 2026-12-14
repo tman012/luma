@@ -116,13 +116,13 @@ describe('v348 (Designer): local art rules', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
     }
   });
-  it(`v350 ${mode}: stored art present -> no TMDb backdrop (or logo) is ever requested`, async () => {
+  it('v350: stored art present -> no TMDb backdrop (or logo) is ever requested', async () => {
     await openWl(LOCAL);
     expect(requested.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
     expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
     expect(requested.filter((u) => u.includes('tmdb-logo'))).toEqual([]);
   });
-  it(`v350 ${mode}: the stored backdrop decodes late -> dropped before the reveal; TMDb's is there at the reveal, no late swap`, async () => {
+  it("v350: the stored backdrop decodes late -> dropped before the reveal; TMDb's is there at the reveal, no late swap", async () => {
     slow.set('/api/wl-image/movie/603/backdrop', 2500);
     await openWl(LOCAL);
     expect(atReveal, 'revealed').not.toBeNull();
@@ -132,7 +132,7 @@ describe('v348 (Designer): local art rules', () => {
     expect(end.some((u) => u.includes('tmdb-bd'))).toBe(true);
     expect(end.some((u) => u.includes('/api/wl-image/movie/603/backdrop')), 'never swapped in after').toBe(false);
   });
-  it(`v350 ${mode}: the stored backdrop within the wait -> held for it, on screen at the reveal`, async () => {
+  it('v350: the stored backdrop within the wait -> held for it, on screen at the reveal', async () => {
     slow.set('/api/wl-image/movie/603/backdrop', 500);
     await openWl(LOCAL);
     expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(true);
@@ -213,7 +213,6 @@ describe('v348 (Designer): local art rules', () => {
     }
   });
   it('the same title from another entry point after the Watchlist sheet closed: its usual art', async () => {
-    layoutMode.mode = 'expanded';
     await openWl(LOCAL);
     expect(srcs().some((u) => u.includes('/api/wl-image/'))).toBe(true);
     cleanup(); _resetModalPrefetch();

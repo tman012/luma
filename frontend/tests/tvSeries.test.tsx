@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TvSeries, letterOf, sortKey, sortShows } from '@/components/library/TvSeries';
 import type { Show } from '@/components/library/tvLibraryApi';
@@ -34,30 +34,5 @@ describe('Series grid', () => {
     cleanup();
     render(<TvSeries shows={[]} />);
     expect(screen.getByTestId('tv-series-empty').textContent).toBe('No shows');
-  });
-});
-
-describe('Series rail pin', () => {
-  it('pins in the scroll event that crosses the edge (no rAF wait), and a re-render keeps it', () => {
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);   // rAF never runs
-    let top = 100;
-    const rect = (t: number, h: number) => ({ top: t, bottom: t + h, left: 0, right: 0, width: 0, height: h, x: 0, y: t, toJSON: () => ({}) });
-    const real = Element.prototype.getBoundingClientRect;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return (this as HTMLElement).dataset.testid === 'tv-series' ? rect(top, 3000) as DOMRect : real.call(this);
-    });
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(540);
-    const { rerender } = render(<TvSeries shows={[show(1, 'Andor'), show(2, 'Wire')]} />);
-    const rail = screen.getByTestId('tv-series-rail');
-    expect(rail.getAttribute('data-pin')).toBe('top');
-    top = -58;
-    fireEvent.scroll(window);
-    expect([rail.getAttribute('data-pin'), rail.style.position, rail.style.top]).toEqual(['fixed', 'fixed', '24px']);   // same event, no frame later
-    rerender(<TvSeries shows={[show(1, 'Andor'), show(2, 'Wire')]} />);
-    expect(rail.style.position).toBe('fixed');
-    top = 100;
-    fireEvent.scroll(window);
-    expect([rail.getAttribute('data-pin'), rail.style.position, rail.style.top]).toEqual(['top', 'absolute', '0px']);
-    expect(raf).toHaveBeenCalled();                                                 // the letter still waits for a frame
   });
 });

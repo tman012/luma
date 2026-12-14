@@ -71,8 +71,6 @@ export function when(d: Date, now = new Date()): string {
 export const stamp = (d: Date) => `${etWeekday(d)} ${new Intl.DateTimeFormat('en-US', { timeZone: ET, month: 'short', day: 'numeric' }).format(d)}, ${etTime(d)}`;
 export const result = (r: { dry?: boolean; grabbed?: number; wanted?: number; error?: string | null; status?: string }) =>
   r.status === 'running' ? 'Running' : r.error ? r.error : `${r.dry ? 'Would add' : 'Added'} ${r.grabbed ?? 0} of ${r.wanted ?? 0}`;
-export const dot = (r: Pick<GrRun, 'grabbed' | 'wanted' | 'status' | 'error'>) =>
-  r.status === 'running' ? '#60a5fa' : r.error || !r.grabbed ? '#f87171' : r.grabbed < r.wanted ? '#fbbf24' : '#4ade80';
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 // ---------------------------------------------------------------- controls
@@ -340,7 +338,7 @@ const normHistory = (h: GrRun[] | null | undefined): GrRun[] =>
     skips: isObj(r.skips) ? r.skips as GrRun['skips'] : {},
   }));
 
-export function GenreRouletteSettings() {
+export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) {
   const [d, setD] = useState<GrView | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -391,13 +389,14 @@ export function GenreRouletteSettings() {
     });
   };
 
+
   const last = d.status.last_run;
   const sub = [d.status.next_run && s.enabled ? `Next run ${when(new Date(d.status.next_run))}` : null,
     last ? `Last: ${last.error ? last.error : `${last.grabbed} of ${last.wanted}`}` : null].filter(Boolean).join(' · ');
   const running = d.status.running;
 
   return (
-    <div data-testid="genre-roulette" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: '8px 16px 24px' }}>
+    <div data-testid="genre-roulette" data-open={open ? 'true' : 'false'} style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT, color: W95, padding: wide ? 0 : '8px 16px 24px' }}>
       <style>{tvEditCss}{grCss}</style>
       <section className="gr-head" aria-label="Genre roulette" onClick={e => onFoldBarClick(e, () => setOpen(v => !v))} style={{ ...panel, display: 'flex', alignItems: 'center', gap: 16, padding: '12px 16px', minHeight: 64 }}>
         <Toggle id="gr-enabled" on={s.enabled} onChange={v => put({ enabled: v })} label="Genre roulette" />

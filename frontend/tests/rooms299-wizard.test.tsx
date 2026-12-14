@@ -88,7 +88,7 @@ function fillPair(ip = '192.168.1.50') {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function startWizard(name = 'Family Room') {
-  render(<RoomsSettings />);
+  render(<RoomsSettings wide={false} />);
   await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
   fireEvent.click(screen.getByTestId('rooms-empty-add'));
   expect(screen.getByRole('heading', { name: 'Name this room' })).toBeTruthy();
@@ -204,7 +204,7 @@ describe('v299 Rooms Add wizard', () => {
       if (method === 'PUT') return new Response(JSON.stringify(view));
       return new Response(JSON.stringify(view));
     }));
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
     fireEvent.click(screen.getByTestId('rooms-empty-add'));
     fireEvent.change(screen.getByTestId('room-name'), { target: { value: 'Family Room' } });
@@ -324,12 +324,13 @@ describe('v299 Rooms Add wizard', () => {
     });
   });
 
-  it('premium pass: no Back on step 1, 5 progress dots, the name step is an empty field only', async () => {
+  it('premium pass desktop: one centered 620px card — no Back on step 1, 5 progress dots, the name step is an empty field only', async () => {
     const calls: Call[] = []; stub([], calls);
-    render(<RoomsSettings />);
-    await waitFor(() => expect(screen.getByTestId('rooms-empty-add')).toBeTruthy());
-    fireEvent.click(screen.getByTestId('rooms-empty-add'));
+    render(<RoomsSettings wide />);
+    await waitFor(() => expect(screen.getByTestId('rooms-add')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('rooms-add'));
     const card = screen.getByTestId('room-flow');
+    expect(card.style.width).toBe('620px');
     expect(card.getAttribute('data-step')).toBe('1');
     expect(screen.queryByTestId('wiz-back')).toBeNull();
     expect(screen.getByTestId('wiz-dots').children).toHaveLength(5);

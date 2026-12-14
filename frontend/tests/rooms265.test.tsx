@@ -32,7 +32,7 @@ function stub(pair: { ok: boolean; state: string }) {
 describe('v265 Pair', () => {
   it('runs the ADB connect and shows Paired and connected', async () => {
     const calls = stub({ ok: true, state: 'connected' });
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     fireEvent.click(await screen.findByTestId('room-row'));
     expect(screen.getByTestId('room-paired').textContent).toBe('Not paired');
     fireEvent.click(screen.getByTestId('room-pair'));
@@ -42,7 +42,7 @@ describe('v265 Pair', () => {
   });
   it('says to accept the prompt on the TV when unauthorized', async () => {
     stub({ ok: false, state: 'unauthorized' });
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     fireEvent.click(await screen.findByTestId('room-row'));
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe('Accept the prompt on the TV and try again'));
@@ -56,7 +56,7 @@ describe('v265 Pair', () => {
       if (String(url).includes('/api/rooms')) return json({ rooms: [{ ...LR, player: { ...P, paired: false } }], default_room_id: 'lr' });
       return json({});
     }));
-    render(<RoomsSettings />);
+    render(<RoomsSettings wide={false} />);
     fireEvent.click(await screen.findByTestId('room-row'));
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('room-paired').textContent).toBe("Couldn't reach ADB on that port"));

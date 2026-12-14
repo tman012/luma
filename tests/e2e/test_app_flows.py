@@ -1,11 +1,11 @@
-"""The main ways through Luma in a real browser, phone and desktop: sign in, search and open a movie and a show,
-and Settings, which is fetched as its own file."""
+"""The main ways through Luma in a real browser, phone and tablet: sign in, search and open a movie and a show, and
+Settings, which is fetched as its own file. On a computer Luma is only its Settings."""
 import os
 import re
 
 import pytest
 
-from conftest import BASE, PIN, SHOTS, USER, VIEWPORTS
+from conftest import BASE, COMPUTER, PIN, SHOTS, USER, VIEWPORTS
 
 pytestmark = pytest.mark.e2e
 SETTINGS_FILE = re.compile(r"/assets/LibrariesPage-[\w-]+\.js")
@@ -14,8 +14,7 @@ SETTINGS_FILE = re.compile(r"/assets/LibrariesPage-[\w-]+\.js")
 @pytest.fixture(params=list(VIEWPORTS))
 def page(request, browser):
     """As conftest's, without the service worker: it would fetch the files these tests hold back."""
-    phone = request.param == "phone"
-    ctx = browser.new_context(viewport=VIEWPORTS[request.param], is_mobile=phone, has_touch=phone, service_workers="block")
+    ctx = browser.new_context(viewport=VIEWPORTS[request.param], is_mobile=True, has_touch=True, service_workers="block")
     pg = ctx.new_page()
     assert pg.request.post(f"{BASE}/api/auth/login", data={"name": USER, "pin": PIN}).ok
     pg.viewport_name = request.param
@@ -121,3 +120,42 @@ def test_settings_from_home_and_back(page, errors):
     page.screenshot(path=os.path.join(SHOTS, f"flow-{page.viewport_name}-settings.png"))
     page.go_back()
     page.get_by_role("button", name="Search", exact=True).first.wait_for()
+
+
+@pytest.fixture
+def computer(browser):
+    ctx = browser.new_context(viewport=COMPUTER, service_workers="block")
+    pg = ctx.new_page()
+    seen = []
+    pg.on("pageerror", lambda e: seen.append(str(e)))
+    yield pg
+    ctx.close()
+    assert not seen
+
+
+def test_a_computer_signs_in_to_settings_and_gets_nothing_else(computer):
+    computer.goto(f"{BASE}/login")
+    computer.locator("input:visible").nth(0).fill(USER)
+    computer.locator("input[type=password]:visible").fill(PIN)
+    computer.get_by_role("button", name="Sign in", exact=True).click()
+    nav = computer.get_by_test_id("settings-nav")
+    nav.wait_for()
+    assert computer.url.endswith("/settings/home-screen")
+    assert not computer.get_by_role("button", name="Search", exact=True).count()
+    links = nav.get_by_role("link").all_inner_texts()
+    assert {"Home screen", "Connectors", "Library paths", "Trackers", "TV", "Rooms"} <= set(links)
+    for name in links:
+        nav.get_by_role("link", name=name, exact=True).click()
+        computer.get_by_test_id("settings-main").get_by_role("heading", name=name, exact=True).first.wait_for()
+        computer.wait_for_timeout(700)
+        computer.screenshot(path=os.path.join(SHOTS, f"computer-{name.lower().replace(' ', '-')}.png"))
+        assert computer.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_computer_opens_settings_from_a_phone_address(computer):
+    assert computer.request.post(f"{BASE}/api/auth/login", data={"name": USER, "pin": PIN}).ok
+    for path, lands in (("/", "/settings/home-screen"), ("/settings/tv?view=calendar", "/settings/tv/settings")):
+        computer.goto(BASE + path)
+        computer.get_by_test_id("settings-nav").wait_for()
+        computer.wait_for_url(BASE + lands)
+        computer.wait_for_function("!document.documentElement.hasAttribute('data-splash')")

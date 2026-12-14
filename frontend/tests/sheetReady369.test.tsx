@@ -45,14 +45,14 @@ describe('sheet-ready open (SW 369)', () => {
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(true);
     expect(card().style.visibility).toBe('hidden');
     expect(sheets()[0]!.style.pointerEvents).toBe('none');
-    expect(card().style.opacity).toBe('0');
+    expect(sheets()[0]!.style.opacity).toBe('0');
     await tick(SHEET_READY_HOLD_MS - 100);
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(true);
     expect(animate).not.toHaveBeenCalled();
     await tick(150);
     expect(sheets()[0]!.hasAttribute('data-sheet-held')).toBe(false);
     expect(card().style.visibility).toBe('');
-    expect(card().style.opacity).toBe('');
+    expect(sheets()[0]!.style.opacity).toBe('');
     expect(animate).toHaveBeenCalled();
   });
   it('a second title opened while the first is held replaces it (no stacked, never-shown sheet)', async () => {

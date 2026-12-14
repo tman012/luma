@@ -32,7 +32,7 @@ export function normMovieSettings(d: MovieSettings): MovieSettings {
 export const movieNamingCss = '@media (max-width: 600px){.mv-fmt{flex-direction:column!important;align-items:stretch!important;gap:6px!important;padding:10px 16px!important}'
   + '.mv-fmt>span{width:auto!important}.mv-fmt>input{width:100%!important;flex:none!important}}';
 
-export function MoviesSettings() {
+export function MoviesSettings({ wide = true }: { wide?: boolean } = {}) {
   const [d, setD] = useState<MovieSettings | null>(null);
   const [failed, setFailed] = useState(false);
   const [error, setError] = useState('');
@@ -56,7 +56,7 @@ export function MoviesSettings() {
     put({ trackers: t.map(x => ({ id: x.id, enabled: x.enabled })) }, { ...d, trackers: t });
   };
   return (
-    <div data-testid="movies-settings" style={{ display: 'flex', flexDirection: 'column', gap: 32, fontFamily: FONT, padding: '8px 16px 0' }}>
+    <div data-testid="movies-settings" style={{ display: 'flex', flexDirection: 'column', gap: 32, fontFamily: FONT, padding: wide ? 0 : '8px 16px 0' }}>
       <style>{tvEditCss}</style>
       {error && <div role="alert" style={{ fontSize: 13, color: '#fca5a5' }}>{error}</div>}
       <div style={card}>
@@ -233,6 +233,7 @@ export function MovieProfileEditor({ profile, qualities, onClose, onSaved }: {
     </Modal>
   );
 }
+
 
 // ------------------------------------------------------------------ v220 Naming (v203 Import card minus Library path / Rename movies)
 // The library path and rename flag are left exactly as stored: the PUT carries only naming, with the stored rename echoed back

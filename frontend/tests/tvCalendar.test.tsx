@@ -81,12 +81,9 @@ const calCalls = () => calls.filter(c => c.url.startsWith('/api/settings/tv/cale
 // ---------------------------------------------------------------- dates
 
 describe('week math', () => {
-  it('weeks start on Sunday; labels within and across months and years', () => {
+  it('weeks start on Sunday; days step across months and years', () => {
     expect(weekStart('2026-10-17')).toBe('2026-10-11');
     expect(weekStart('2026-10-11')).toBe('2026-10-11');
-    expect(weekLabel('2026-10-11')).toBe('Oct 11 \u2013 17');
-    expect(weekLabel('2026-12-27')).toBe('Dec 27 \u2013 Jan 2');
-    expect(weekLabel('2026-09-27')).toBe('Sep 27 \u2013 Oct 3');
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
   });
@@ -163,43 +160,11 @@ describe('Search', () => {
     return screen.getByTestId('tv-add-series-modal');
   };
 
-  it('a compact 36px field; waits 250ms and 2 characters; library first with In library (not clickable), then TMDB with Add', async () => {
-    page(true);
-    await screen.findAllByTestId('tv-agenda-row');
-    // v326 (Taylor): the desktop calendar has no search; the This week strip sits in the top row's left cell
-    expect(screen.queryByTestId('tv-search')).toBeNull();
-    expect(screen.queryByTestId('tv-search-box')).toBeNull();
-    expect(screen.getByTestId('tv-top-left').contains(screen.getByTestId('tv-cal-this-week'))).toBe(true);
-    expect(screen.getByTestId('tv-top-row').getAttribute('data-cal')).toBe('true');
-    expect(screen.getByTestId('tv-view').contains(screen.getByTestId('tv-cal-grid'))).toBe(true);
-    expect(screen.getByTestId('tv-view').querySelector('[data-testid="tv-cal-hero"]')).toBeNull();
-    {
-    const row = screen.getByTestId('tv-top-row');
-    expect(row.className).toBe('tvt-top');
-    const center = screen.getByTestId('tv-top-center');
-    expect([...within(center).getByTestId('tv-cal-center').children].map(c => c.getAttribute('data-testid')))
-      .toEqual(['tv-cal-prev', 'tv-cal-label', 'tv-cal-next']);
-    expect(screen.getByTestId('tv-top-right').contains(screen.getByTestId('tv-tabs'))).toBe(true);
-    }
-    cleanup();
+  it('the Series search finds only your shows; Add series waits 250ms and 2 characters; library first with In library (not clickable), then TMDB with Add', async () => {
     page(true, '/settings/tv?view=series');
     await screen.findByTestId('tv-search');
-    let field = screen.getByTestId('tv-search') as HTMLInputElement;
-    expect([field.placeholder, field.style.height]).toEqual(['Search your shows', '36px']);     // v181: the calendar finds only your shows
-    expect([screen.getByTestId('tv-search-box').style.width, screen.getByTestId('tv-search-box').style.maxWidth]).toEqual(['100%', '320px']);
-    // the top row (v158c): a 3-column grid (minmax(200px, 320px) 1fr auto); search left, ‹ range › centered, tabs right
-    const row = screen.getByTestId('tv-top-row');
-    expect(row.className).toBe('tvt-top');
-    expect(screen.getByTestId('tv-top-left').className).toBe('tvt-top-search');
-    expect(screen.getByTestId('tv-top-left').contains(screen.getByTestId('tv-search-box'))).toBe(true);
-    expect(screen.getByTestId('tv-top-center').className).toBe('tvt-top-week');
-    expect(screen.getByTestId('tv-top-right').className).toBe('tvt-top-tabs');
-    expect(screen.getByTestId('tv-top-right').contains(screen.getByTestId('tv-tabs'))).toBe(true);
-    expect(screen.queryByTestId('tv-title')).toBeNull();                                           // no 'TV' heading
-    cleanup();
-    page(true, '/settings/tv?view=series');                                                        // v182: the Series toolbar too
+    const field = screen.getByTestId('tv-search') as HTMLInputElement;
     await screen.findByTestId('tv-series-empty');
-    field = screen.getByTestId('tv-search') as HTMLInputElement;
     expect(field.placeholder).toBe('Search your shows');
     type('Sev');
     await new Promise(r => setTimeout(r, SEARCH_DEBOUNCE_MS + 50));
@@ -377,7 +342,7 @@ describe('tabs', () => {
       .map(f => readFileSync(resolve(__dirname, '../src/components/library/' + f), 'utf8')).join('\n');
     expect(src).not.toMatch(/hint=|note=|helper=/i);
     expect(src).not.toMatch(/colour|favourite|catalogue|cancelled/i);
-    for (const label of ['Search shows', 'No episodes this week', 'Unaired', 'In Library', 'Missing', 'In library', 'Add to',
+    for (const label of ['Search shows', 'In library', 'Add to',
       "Couldn't add show", 'No results', 'Wrong show?', 'No TV libraries', 'Choose libraries', 'Today'])
       expect(src).toContain(label);
   });

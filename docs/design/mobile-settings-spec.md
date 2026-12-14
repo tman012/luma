@@ -1,4 +1,4 @@
-> Layout superseded by settings-page-spec.md (Plex iOS pattern). Library row behavior (drag, switch, saving, empty) still applies.
+> Phone layout superseded by settings-page-spec.md (Plex iOS pattern). Library row behavior (drag, switch, saving, empty) still applies.
 
 # Settings > Home screen (navy)
 

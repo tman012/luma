@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router';
+import { useDesktop } from '@/hooks/useDesktop';
 import { useVisualViewport } from '@/hooks/useVisualViewport';
 import { AppModalHost } from '@/contexts/AppModalHost';
 import { MinimalSearchHost } from '@/components/search/MinimalSearchHost';
@@ -14,7 +15,8 @@ import { LibrariesRedirect, MinimalSettingsPage, fetchSettingsEarly } from '@/pa
 import { getUrlBase } from '@/urlHelpers';
 import { MINIMAL_ROUTES } from './minimalRoutes';
 
-/** v385: Luma has one app: Get Started, sign-in, Home (with search and the detail popup) and Settings. */
+/** v385: Luma has one app: Get Started, sign-in, Home (with search and the detail popup) and Settings.
+ * On a computer (useDesktop) there is no Home, search or popup: it opens at Settings. */
 
 export function routerBasename(): string | undefined {
   const base = getUrlBase().replace(/\/+$/, '');
@@ -35,31 +37,42 @@ function StartupSplashGate() {
   return null;
 }
 
+function LumaRoutes() {
+  const desktop = useDesktop();
+  const routes = (
+    // Settings arrives in its own file. The gate waits inside: opened straight at Settings, the splash stays
+    // until the page is there.
+    <Suspense fallback={null}>
+      <StartupSplashGate />
+      <Routes>
+        {/* MINIMAL_ROUTES is the one list of minimal pages. */}
+        <Route path={MINIMAL_ROUTES.home} element={desktop ? <Navigate to={MINIMAL_ROUTES.settings} replace /> : <MinimalHomePage />} />
+        <Route path={MINIMAL_ROUTES.login} element={<LoginPage />} />
+        <Route path={MINIMAL_ROUTES.start} element={<StartPage />} />
+        <Route path={MINIMAL_ROUTES.unlock} element={<UnlockPage />} />
+        <Route path={MINIMAL_ROUTES.settings} element={<MinimalSettingsPage />} />
+        <Route path={MINIMAL_ROUTES.settingsLibraries} element={<LibrariesRedirect />} />
+        <Route path={MINIMAL_ROUTES.settingsSection} element={<MinimalSettingsPage />} />
+        <Route path={MINIMAL_ROUTES.settingsSub} element={<MinimalSettingsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
+  );
+  if (desktop) return routes;
+  // The movie/TV popup is display-only here (html.luma-minimal hides its actions).
+  return (
+    <AppModalHost>
+      <MinimalSearchHost />
+      {routes}
+    </AppModalHost>
+  );
+}
+
 function LumaApp() {
   return (
     <BrowserRouter basename={routerBasename()}>
       <AuthProvider>
-        {/* Main's movie/TV popup, display-only here (html.luma-minimal hides its actions). */}
-        <AppModalHost>
-        <MinimalSearchHost />
-        {/* Settings arrives in its own file. The gate waits inside: opened straight at Settings, the splash stays
-            until the page is there. */}
-        <Suspense fallback={null}>
-        <StartupSplashGate />
-        <Routes>
-          {/* MINIMAL_ROUTES is the one list of minimal pages (the top nav bar offers only destinations in it). */}
-          <Route path={MINIMAL_ROUTES.home} element={<MinimalHomePage />} />
-          <Route path={MINIMAL_ROUTES.login} element={<LoginPage />} />
-          <Route path={MINIMAL_ROUTES.start} element={<StartPage />} />
-          <Route path={MINIMAL_ROUTES.unlock} element={<UnlockPage />} />
-          <Route path={MINIMAL_ROUTES.settings} element={<MinimalSettingsPage />} />
-          <Route path={MINIMAL_ROUTES.settingsLibraries} element={<LibrariesRedirect />} />
-          <Route path={MINIMAL_ROUTES.settingsSection} element={<MinimalSettingsPage />} />
-          <Route path={MINIMAL_ROUTES.settingsSub} element={<MinimalSettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-        </Suspense>
-        </AppModalHost>
+        <LumaRoutes />
         <SetupToast />
       </AuthProvider>
     </BrowserRouter>
