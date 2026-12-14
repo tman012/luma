@@ -391,7 +391,6 @@ export function GenreRouletteSettings() {
     });
   };
 
-
   const last = d.status.last_run;
   const sub = [d.status.next_run && s.enabled ? `Next run ${when(new Date(d.status.next_run))}` : null,
     last ? `Last: ${last.error ? last.error : `${last.grabbed} of ${last.wanted}`}` : null].filter(Boolean).join(' · ');

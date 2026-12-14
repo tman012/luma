@@ -75,20 +75,17 @@ jobs:
           python -m playwright install --with-deps chromium
           tests/e2e/run.sh
 
-  side-services:
+  luma-mcp:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        service: [luma_mcp, luma_voice]
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'      # as their images
+          python-version: '3.12'      # as its image
           cache: pip
-          cache-dependency-path: ${{ matrix.service }}/requirements.txt
+          cache-dependency-path: luma_mcp/requirements.txt
 
-      - run: pip install -r ${{ matrix.service }}/requirements.txt pytest
+      - run: pip install -r luma_mcp/requirements.txt pytest
 
-      - run: python -m pytest ${{ matrix.service }}/tests
+      - run: python -m pytest luma_mcp/tests

@@ -26,7 +26,6 @@ export function counts(r: Partial<FkResult> | null | undefined): string {
   return parts.join(', ');
 }
 
-
 export const FK_DEFAULTS: FkSettings = { enabled: false, min_seeders: 100, max_age_hours: 24, scan_interval_minutes: 15, plex_4k_section_id: 0 };
 
 export function normFk(v: unknown): FkView | null {

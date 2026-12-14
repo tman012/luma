@@ -1,6 +1,6 @@
-> Phone layout superseded by settings-page-spec.md (Plex iOS pattern). Library row behavior (drag, switch, saving, empty) still applies.
+> Layout superseded by settings-page-spec.md (Plex iOS pattern). Library row behavior (drag, switch, saving, empty) still applies.
 
-# Phone Settings > Home screen (navy, <1024px)
+# Settings > Home screen (navy)
 
 Navigation
 - Reached from user menu > Settings > Home screen (settings-page-spec.md). Header: back chevron to Settings, title "Home screen" (17px/600), no avatar.
@@ -19,8 +19,5 @@ Library rows (replace the up/down arrows)
 - Off libraries stay in place, name drops to white 50%, still draggable.
 - Changes save instantly. No Save button, no success toast. On failure revert and show the top toast "Couldn't save".
 - No libraries: card holds one centered line "No libraries", white 50%, 56px tall.
-
-Kiosk picker
-- Hidden below 1024px (kiosk is web-only). At >=1024px it's a second section "Kiosk" with one 56px row "Backdrop library", current value white 60% + chevron, opening a list of libraries with a blue check on the selected one.
 
 Rules: sentence case, American English, no helper or explanatory text anywhere on the page.

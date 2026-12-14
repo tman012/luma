@@ -3,8 +3,7 @@ import { addToTv, loadProfiles, type Profile } from '@/components/library/tvCale
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { loadTv } from '@/components/library/tvLibraryApi';
 
-// Minimal shape the season selector needs — accepts both the full TvSeason
-// (CompactLayout) and the narrower season type used by ExpandedLayout.
+// Minimal shape the season selector needs.
 interface PickableSeason {
   season_number: number;
   name?: string;
@@ -158,7 +157,6 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
       setTimeout(() => setError(false), 3000);
     }
   };
-
 
   return (
     <div className="luma-fullscreen luma-bleed"

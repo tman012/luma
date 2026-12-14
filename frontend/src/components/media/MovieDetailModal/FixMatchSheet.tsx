@@ -6,8 +6,7 @@
  *   POST /api/plex/match/<rk>/apply   { guid, name, year }
  *   POST /api/plex/match/<rk>/unmatch
  *
- * Compact: bottom sheet, drag the handle/header down to close.
- * Expanded/tablet: centred panel, tap outside (or drag the header) to close.
+ * A bottom sheet: drag the handle/header down to close.
  */
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';

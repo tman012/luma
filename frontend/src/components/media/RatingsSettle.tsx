@@ -13,8 +13,8 @@ import type { RatingsSettleState } from '@/hooks/useRatingsSettle';
 export const RATINGS_ELEMENT_DECODE_MS = 150;
 const SLOT_OPACITY = 0.9;
 
-export function RatingsSettle({ settle, size, reserve, style, barStyle }: {
-  settle: RatingsSettleState; size: 'sm' | 'lg'; reserve: number; style?: CSSProperties; barStyle?: CSSProperties;
+export function RatingsSettle({ settle, reserve, barStyle }: {
+  settle: RatingsSettleState; reserve: number; barStyle?: CSSProperties;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [painted, setPainted] = useState<Ratings | null | undefined>(undefined);
@@ -33,11 +33,11 @@ export function RatingsSettle({ settle, size, reserve, style, barStyle }: {
   return (
     <div ref={box} data-ratings-slot="" data-ratings={visible ? 'shown' : 'hold'}
       // flow-root: the bar's top margin stays inside the slot (no margin collapse), so the box is the same before and
-      // after the reveal. A caller's display (desktop: flex) wins.
-      style={{ display: 'flow-root', minHeight: reserve ? `${reserve}px` : 0, ...style,
+      // after the reveal.
+      style={{ display: 'flow-root', minHeight: reserve ? `${reserve}px` : 0,
         opacity: visible ? SLOT_OPACITY : 0,
         transition: reducedMotion() ? 'none' : `opacity ${MOTION.dur.contentFade}ms ${MOTION.ease.contentFade}` }}>
-      {settle.ratings && <RatingsBar ratings={settle.ratings} size={size} style={barStyle} dim={false} />}
+      {settle.ratings && <RatingsBar ratings={settle.ratings} style={barStyle} />}
     </div>
   );
 }

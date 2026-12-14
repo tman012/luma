@@ -8,7 +8,7 @@
  * grid of poster / title / year / type-chip results → select → onSelect(match).
  * Cancel blocks the grab (onCancel).
  *
- * Touch-first: >=44px targets, works mobile / tablet / kiosk. Matches the
+ * Touch-first: >=44px targets. Matches the
  * glassmorphism visual language of the sources panels (dark surfaces, blurred
  * backdrop, rounded cards).
  */
@@ -83,7 +83,7 @@ export function ManualMatchPicker({
   }, [onCancel]);
 
   // Portaled to <body> above every Sources screen (z 10001-10005) and the
-  // desktop modal, so it is never stuck behind them.
+  // movie or TV sheet, so it is never stuck behind them.
   return createPortal(
     <div className="luma-fullscreen luma-bleed"
       role="dialog"

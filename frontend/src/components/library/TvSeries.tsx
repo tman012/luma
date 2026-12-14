@@ -1,8 +1,5 @@
-/** Settings > TV > Series (desktop web): every library show as a 2:3 poster,
- * A–Z ignoring punctuation and a leading The/A/An, with a downloaded-share bar and "N of M
- * episodes", and a sticky # – Z rail. A poster opens Edit series (v158a); Select picks shows
- * for the bulk Missing episodes opt-in. v181: a Posters/List toggle; the list view is the Sonarr-style bulk editor
- * (TvBulk: a checkbox per show, select all, the action bar) and a title opens the show sheet (episode select). */
+/** Settings > TV > Series: every library show, A–Z ignoring punctuation and a leading The/A/An, as glass rows with a
+ * downloaded-share bar, and an A–Z scrub rail. A row opens the show's page. */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ShowSheet } from './TvBulk';
 import { FONT } from '@/components/start/StartUI';

@@ -193,7 +193,6 @@ export function TvDetailModal({
     searchQuery,
   };
 
-
   const handleShowAdded = useCallback(() => {
     if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setTvStatusOverride);
     setWatchlistToast(true);

@@ -44,8 +44,7 @@ export function Title({ children }: { children: React.ReactNode }) {
 export function ErrorLine({ text }: { text: string }) {
   return <p role="alert" style={errorLine}>{text}</p>;
 }
-/** Startup / full-refresh spinner and the word next to it. Large enough to read
- *  on a phone and on a desktop, same row as before. */
+/** Startup / full-refresh spinner and the word next to it. Large enough to read on a phone. */
 export const LOADING_ICON_PX = 48;
 export const LOADING_TEXT_PX = 32;
 

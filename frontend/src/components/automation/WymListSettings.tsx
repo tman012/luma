@@ -12,7 +12,6 @@ import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
 import { W95, RED, panel, group, pill } from './automationStyles';
 
-
 export function listSub(v: WymListView): string {
   const st = v.status;
   if (st.building) return 'Rebuilding';

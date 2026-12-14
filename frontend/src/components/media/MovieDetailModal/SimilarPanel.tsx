@@ -21,7 +21,6 @@ import { useSimilarMovies } from '@/hooks/useSimilarMovies';
 import { openModalForItem } from '@/utils/modalNavigation';
 import type { NormalizedMediaItem } from '@/types/media';
 
-
 interface SimilarPanelProps {
   tmdbId: number | null;
   ratingKey?: number | null;

@@ -1,6 +1,5 @@
-/** Movie detail ratings (web and phone alike): IMDb and Metacritic from the detail's ratings, Rotten
- * Tomatoes critic/audience from them too, else from the RT reviews endpoint. Was web-only (ExpandedLayout);
- * phone (CompactLayout) showed only the raw ratings, so a movie whose ratings lacked RT lost it on phone. */
+/** Movie detail ratings: IMDb and Metacritic from the detail's ratings, Rotten Tomatoes critic/audience from them
+ * too, else from the RT reviews endpoint. */
 import { useMemo } from 'react';
 import type { Ratings } from '@/utils/modalParsers';
 import { useReviews } from '@/hooks/useReviews';

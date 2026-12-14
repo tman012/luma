@@ -1,8 +1,7 @@
 /**
  * useMovieSourcesData — the ONE implementation of "search sources for a movie".
  *
- * Used by SourcesPanel (compact + expanded views) and by the ExpandedLayout
- * sources shelf. Every release comes from the owner's trackers (allSourcesApi);
+ * Used by SourcesPanel. Every release comes from the owner's trackers (allSourcesApi);
  * the search is bounded by a client-side timeout, so a stalled tracker never
  * reads as an endless spinner.
  */
@@ -24,12 +23,6 @@ interface UseMovieSourcesDataOptions {
    * grab/rename identity keeps using title + tmdbId.
    */
   indexerQuery?: string | null;
-  /**
-   * Skip the search entirely while false. Lets a caller that keeps this hook
-   * mounted behind a closed shelf (ExpandedLayout) defer the search until the
-   * shelf actually opens.
-   */
-  enabled?: boolean;
 }
 
 interface UseMovieSourcesDataResult {
@@ -166,7 +159,6 @@ export function useMovieSourcesData({
   title,
   year,
   indexerQuery = null,
-  enabled = true,
 }: UseMovieSourcesDataOptions): UseMovieSourcesDataResult {
   const [error, setError] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
@@ -177,7 +169,7 @@ export function useMovieSourcesData({
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  const base = enabled && title ? searchKey(tmdbId, title, year, indexerQuery) : null;
+  const base = title ? searchKey(tmdbId, title, year, indexerQuery) : null;
   const key = base === null ? null : `${base}#${attempt}`;
 
   // Derived rather than a `loading` state: a state flag only flips once the

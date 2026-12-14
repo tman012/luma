@@ -1,5 +1,4 @@
-/** The wait for Home when the document splash is not on screen (sign-in just finished, the splash's hard cap passed,
- *  a resize across the kiosk width): the splash's own picture, the logo centered on the Luma background. No spinner,
+/** The wait for Home when the document splash is not on screen (sign-in just finished, the splash's hard cap passed): the splash's own picture, the logo centered on the Luma background. No spinner,
  *  no text, no skeleton. On a cold start index.html's splash covers it, and the same logo box sits underneath, so
  *  taking the splash away reveals the same pixels. */
 import { assetUrl } from '@/urlHelpers';

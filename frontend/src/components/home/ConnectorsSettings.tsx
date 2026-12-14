@@ -21,7 +21,6 @@ interface View { tmdb: Masked; omdb?: Masked; trakt?: Masked; tvdb?: Masked }
 type Id = 'tmdb' | 'omdb' | 'trakt' | 'tvdb';
 const MASK = '********';
 
-
 const GROUPS: { id: Id; title: string; field: string; body: string; removeTitle: string; pin?: boolean }[] = [
   { id: 'tmdb', title: 'TMDB', field: 'API key', body: 'api_key', removeTitle: 'Remove TMDB API key?' },
   { id: 'omdb', title: 'OMDb', field: 'API key', body: 'api_key', removeTitle: 'Remove OMDb API key?' },

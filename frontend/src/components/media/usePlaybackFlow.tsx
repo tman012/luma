@@ -1,6 +1,5 @@
-/** Playing a title on a TV, shared by the desktop PlaybackModal and the phone MobilePlaybackSheet: the steps (library,
- *  room, device, service, resume, then playing / success / error), what moves between them, and the room and player
- *  icons. The two popups only draw the steps. */
+/** Playing a title on a TV: the steps (library, room, device, service, resume, then playing / success / error), what
+ *  moves between them, and the room and player icons. MobilePlaybackSheet only draws the steps. */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRoomFirst } from '@/components/rooms/PlayIn';
 import {
@@ -169,7 +168,6 @@ export function usePlaybackFlow({
     });
     return () => { cancelled = true; };
   }, []);
-
 
   // --- Library selection ---
   const handleLibrarySelect = useCallback((libraryName: string) => {

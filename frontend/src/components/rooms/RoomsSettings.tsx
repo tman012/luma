@@ -2,8 +2,7 @@
  * v299: Add Room wizard — Name → Wireless debugging → Pair (adb pair, then connect) → smart home (HA | Harmony).
  * Pair is part of Add: empty room on create; devices only after Pair success (v272). Cancel/Back
  * before Pair deletes the empty room; after Pair, Back/close never DELETE.
- * Settings premium pass (Designer rooms-v2): centered "Rooms" with bubbly tiles (icon bubble +
- * pencil → icon picker, TV chip, dashed Add room tile); the wizard is one centered 620px card
+ * Settings premium pass (Designer rooms-v2): the wizard is one centered 620px card
  * (Back · progress dots · close, hero, title, content, one big primary); the name step is an empty
  * field only. The room page is a centered column: TV hero, Name + Default room, Power chips,
  * pickers for the system (no raw entity/activity text), Advanced (Port, Navigation, Wake-on-LAN). */
@@ -232,16 +231,10 @@ export function RoomsSettings({ onExit }: { onExit?: () => void }) {
 }
 
 const roomsCss = `
-.room-tile:hover{border-color:rgba(173,199,255,.22)}
-.rooms-add:hover{border-color:rgba(173,199,255,.45)}
-.room-pick:focus-visible,.room-tile-open:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
 @keyframes room-pulse{0%{transform:scale(.9);opacity:.8}100%{transform:scale(1.35);opacity:0}}
 @keyframes room-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
 @media (prefers-reduced-motion: reduce){.room-loop{animation:none!important}}
 `;
-
-
-
 
 /** One big centered 52px primary pill (min 240px), as in rooms-v2. */
 const bigBtn = (on: boolean): CSSProperties => ({

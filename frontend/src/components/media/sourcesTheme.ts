@@ -1,5 +1,4 @@
-/** Sources surfaces shared by the phone, full-screen and desktop (Expanded)
- * Sources views, so every path draws the same navy theme. */
+/** Sources surfaces, shared by every Sources view. */
 import type React from 'react';
 /** Primary blue (#3b82f6) via the theme token. */
 export const SRC_BLUE = 'var(--color-accent)';
@@ -21,5 +20,5 @@ export const srcCancelBtn: React.CSSProperties = {
 /** "1 source", "2 sources". */
 export const sourcesCount = (n: number) => `${n} ${n === 1 ? 'source' : 'sources'}`;
 
-/** One empty-state line everywhere (phone and desktop). */
+/** One empty-state line everywhere. */
 export const NO_SOURCES = 'No sources';

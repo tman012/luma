@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = {'.'.join(p.relative_to(ROOT).with_suffix('').parts).removesuffix('.__init__'): p
            for p in (ROOT / 'app').rglob('*.py')}
 
-MAIN_MAX_LINES = 10_735          # lower it when you move something out; never raise it
+MAIN_MAX_LINES = 10_264          # lower it when you move something out; never raise it
 IMPORT_MAIN = {'app.auth_routes', 'app.setup_checklist', 'app.tracker_search'}     # this list only gets shorter
 
 

@@ -5,9 +5,9 @@
  * Media → Part → Stream, with the file path rewritten from the Plex
  * container mount (/movies/...) to the NAS share path (/Media/Video/...).
  *
- * Styled in Luma's own theme (kiosk-black sheet, white/alpha text, green
- * accent) — not Plex grey. Compact: bottom sheet (drag the handle or tap the
- * scrim to dismiss). Expanded/tablet: centred panel.
+ * Styled in Luma's own theme (navy sheet, white/alpha text, green
+ * accent) — not Plex grey. A bottom sheet (drag the handle or tap the
+ * scrim to dismiss).
  */
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -307,9 +307,6 @@ function StreamSection({ heading, streams, checkSelected, fallbackDefault }: { h
 // ---------------------------------------------------------------------------
 
 export function FileInfoSheet({ title, ratingKey, copies, onClose, onFixMatch }: FileInfoSheetProps) {
-  // Expanded layouts use much larger type (26px meta line), so scale the
-  // sheet's content up to match instead of maintaining a second size table.
-  const zoom = 1;
   // Library switcher only when this title lives in >1 library and the open
   // item is one of them (e.g. 300 → Movies | Full Rips).
   const copyList: FileInfoCopy[] =
@@ -372,7 +369,7 @@ export function FileInfoSheet({ title, ratingKey, copies, onClose, onFixMatch }:
   const multiPart = parts.length > 1;
 
   const header = (
-    <div style={{ position: 'relative', flexShrink: 0, padding: '0 24px 14px', textAlign: 'center', zoom }}>
+    <div style={{ position: 'relative', flexShrink: 0, padding: '0 24px 14px', textAlign: 'center' }}>
       <div style={{ fontSize: 18, fontWeight: 700, color: '#fff', lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {data?.title || title}
       </div>
@@ -416,7 +413,7 @@ export function FileInfoSheet({ title, ratingKey, copies, onClose, onFixMatch }:
   ) : null;
 
   const body = (
-    <div style={{ padding: '0 16px', zoom }}>
+    <div style={{ padding: '0 16px' }}>
       {copyList.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
           {copyList.map((c) => (

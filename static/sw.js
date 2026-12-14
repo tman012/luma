@@ -15,7 +15,7 @@
 //
 // Key design choice: /static/ uses NetworkFirst, NOT StaleWhileRevalidate.
 // SWR serves stale immediately and updates in background — but Android WebView
-// (Fully Kiosk) may kill background fetches, so the user gets stuck on old
+// may kill background fetches, so the user gets stuck on old
 // assets forever. NetworkFirst ensures fresh content on every load when online,
 // with cache as offline fallback only.
 // ============================================================================

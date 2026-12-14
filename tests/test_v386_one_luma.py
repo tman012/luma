@@ -143,7 +143,7 @@ def test_nothing_in_the_app_says_test_install():
     import re
     bad = re.compile(r'luma[-_]test|LUMA_INSTANCE|test install|test instance', re.I)
     hits = []
-    for top in ('app', 'luma_mcp', 'luma_voice', 'scripts', os.path.join('frontend', 'src')):
+    for top in ('app', 'luma_mcp', 'scripts', os.path.join('frontend', 'src')):
         for d, _, files in os.walk(os.path.join(SRC, top)):
             if 'node_modules' in d:
                 continue

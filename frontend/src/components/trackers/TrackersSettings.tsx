@@ -3,7 +3,7 @@
  *
  * Routes, relative to `base` (default /settings/trackers):
  *   ''                list
- *   'new'             type picker (desktop: modal over the list; phone: pushed page)
+ *   'new'             type picker (a pushed page)
  *   'new?type=<id>'   form for a new tracker of that type
  *   '<id>'            form for a saved tracker
  *
@@ -250,7 +250,6 @@ function Redirect({ to }: { to: string }) {
 }
 
 // ---------------------------------------------------------------- list
-
 
 function dotColor(t: Tracker): string {
   if (!t.enabled) return 'rgba(255,255,255,0.3)';
@@ -690,4 +689,3 @@ function SecretField({ field, form, kept, error, common, errId, onSecret }: {
     </div>
   );
 }
-

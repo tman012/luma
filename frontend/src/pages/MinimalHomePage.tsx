@@ -61,7 +61,7 @@ export function MinimalHomePage() {
   }, []);
   const { pullPx, refreshing: ptrRefreshing, progress: ptrProgress } = usePullToRefresh(handleHomeRefresh, ready);
   useEffect(() => {
-    if (!ready) return;               
+    if (!ready) return;
     let alive = true;
     const keep = shown.current;
     // A first load starts empty. A later run (a retry that already had rows)
@@ -140,7 +140,6 @@ export function MinimalHomePage() {
     <UserMenu name={user?.name || ''} admin={!!user?.is_admin} busy={busy} onSignOut={signOut} size={size}
       prodTrigger={prodTrigger} />
   ) : <span style={{ width: size, flexShrink: 0 }} />;
-
 
   // Startup and a full document refresh have no rows yet: the navy loading screen, not skeletons.
   if (!data && !failed && !slow) return <StartupLoading />;
@@ -379,4 +378,3 @@ export const iconBtn: React.CSSProperties = {
   width: 40, height: 40, borderRadius: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
   background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', cursor: 'pointer',
 };
-

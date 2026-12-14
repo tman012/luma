@@ -3,7 +3,7 @@
  * Header: poster, title, year, network, status, quality profile, path, size, have/total monitored episodes,
  * the show's monitor switch and Edit. Seasons: collapsible, newest first, each with its monitor switch, have/total,
  * Search and Interactive search. Episodes: number, title, air date (ET), status (the 4px status edge and a word;
- * no checkmarks), the monitored bookmark, Search and Interactive search (v184: no checkboxes; the bulk editor is the Series list's).
+ * no checkmarks), the monitored bookmark, Search and Interactive search (v184: no checkboxes).
  * Search and Interactive search are the owner's own: their grabs may go past the 24 h floor; an episode that
  * has a file is still refused, and monitor switches never search. */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -42,7 +42,6 @@ export const DETAIL_STATE_COLOR: Record<DetailState, string> = {
 export const detailCss = `
 .tvd-row:hover{background:rgba(255,255,255,.03)}
 .tvd-icon:hover{background:rgba(255,255,255,.10)!important;color:#fff!important}
-.tvd-back:hover{color:#fff!important}
 .tvd-season-head:hover{background:rgba(255,255,255,.06)!important}
 `;
 
@@ -82,8 +81,6 @@ export const DETAIL_MAX = 1200;
 
 export function TvSeriesDetail({ seriesId, episodeId, onBack, onChanged, say }: {
   seriesId: number; episodeId?: number | null; onBack: () => void; onChanged?: () => void; say: (msg: string) => void;
-  /** Phone calendar sheet: the phone series layout even before the viewport query updates. */
- 
 }) {
   const [view, setView] = useState<DetailView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -96,7 +93,6 @@ export function TvSeriesDetail({ seriesId, episodeId, onBack, onChanged, say }: 
   const [interactive, setInteractive] = useState<{ target: SearchTarget; label: string; epTitle?: string } | null>(null);
   const live = useRef(true);
   useEffect(() => () => { live.current = false; }, []);
-  // TYPE-series T9: the desktop series page sits on #111318, not the app navy (#15102a, html/body token).
   const [onSearch, searchAsk] = useMonitorSearch(say);
 
   const load = useCallback(() => getDetail(seriesId).then(r => {
@@ -262,7 +258,6 @@ const BackChevron = () => (
     data-testid="tv-detail-back-chevron"><path d="M15 18l-6-6 6-6" /></svg>
 );
 
-
 function IconBtn({ kind, label, onClick, busy = false, testid }: {
   kind: 'search' | 'interactive'; label: string; onClick: () => void; busy?: boolean; testid: string;
 }) {
@@ -349,7 +344,6 @@ export function InteractiveModal({ seriesId, target, title, epTitle, onClose, on
         onGrab={(r, k) => void grab(r, k).then(() => undefined)} />
     );
 }
-
 
 /** v187 phone: the episode row menu as a bottom sheet (scrim tap, swipe down or Escape closes). */
 export function EpisodeSheet({ heading, title, sub, monitored, onClose, onSearch, onInteractive, onMonitor }: {

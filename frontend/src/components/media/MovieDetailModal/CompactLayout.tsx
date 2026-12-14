@@ -262,8 +262,6 @@ export function CompactLayout(props: MovieModalViewProps) {
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
   const backdropEffects = useBackdropEffects();
 
-
-
   // Parallax scroll handler (backdrop: translate up + fade out). The tint strip's size and offset come from a
   // ResizeObserver, not from offsetHeight / offsetTop on every frame (those forced a layout after each style write).
   useEffect(() => {
@@ -318,7 +316,6 @@ export function CompactLayout(props: MovieModalViewProps) {
   const handleSourcesToggle = useCallback(() => {
     setShowSources(!showSources);
   }, [setShowSources, showSources]);
-
 
   // -------------------------------------------------------------------------
   // Derived values
@@ -582,7 +579,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                   )}
 
                   {/* Ratings bar — centered icons */}
-                  <RatingsSettle settle={ratingsSettle} size="sm" reserve={reserveRatings || (composed && (ratingsLoading || !effRatings.settled || hasRatings)) ? RATINGS_SLOT_SM : 0} />
+                  <RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || !effRatings.settled || hasRatings)) ? RATINGS_SLOT_SM : 0} />
 
                   {/* Primary action area */}
                   <div data-modal-actions>
@@ -1086,7 +1083,6 @@ export function CompactLayout(props: MovieModalViewProps) {
         <ReviewSheet review={openReview} onClose={() => setOpenReview(null)} />
       )}
 
-
       {/* Similar movies panel */}
       {showSimilar && detail && (
         <SimilarPanel
@@ -1103,7 +1099,7 @@ export function CompactLayout(props: MovieModalViewProps) {
           title={detail.title}
           ratingKey={detail.ratingKey}
           copies={fileInfoCopies}
-         
+
           onClose={() => setShowFileInfo(false)}
           onFixMatch={isOwner ? (rk) => setFixMatchKey(rk) : undefined}
         />
@@ -1114,7 +1110,7 @@ export function CompactLayout(props: MovieModalViewProps) {
           ratingKey={fixMatchKey}
           title={detail.title}
           year={detail.year}
-         
+
           onClose={() => setFixMatchKey(null)}
           onMatched={handleFixMatched}
         />
@@ -1169,8 +1165,6 @@ export function CompactLayout(props: MovieModalViewProps) {
           onClose={() => setShowTrailer(false)}
         />
       )}
-
-
 
       {/* Remove from Watchlist confirm sheet */}
       {showRemoveConfirm && (
@@ -1319,7 +1313,6 @@ export function CompactLayout(props: MovieModalViewProps) {
           Download started!
         </div>
       )}
-
 
       {/* Keyframes */}
       <style>{`

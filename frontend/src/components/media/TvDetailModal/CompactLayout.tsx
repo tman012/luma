@@ -180,7 +180,7 @@ export function CompactLayout(props: TvModalViewProps) {
   useEffect(() => {
     if (composed) window.dispatchEvent(new Event(REVEALED_EVENT));
   }, [composed]);
-  // Ratings (shared with ExpandedLayout) arrive after the details: as on the movie
+  // Ratings arrive after the details: as on the movie
   // sheet, keep their row reserved once the sheet shows so nothing below moves.
   const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.ratings);
   const ratingsLoading = ratingsState.loading;
@@ -304,11 +304,8 @@ export function CompactLayout(props: TvModalViewProps) {
     }).finally(() => setAddingSeason(false));
   }, [resolvedTmdbId, addingSeason, onShowAdded, setShowAddShow]);
 
-
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
   const backdropEffects = useBackdropEffects();
-
-
 
   // Parallax scroll handler (backdrop: translate up + fade out)
   useEffect(() => {
@@ -332,7 +329,6 @@ export function CompactLayout(props: TvModalViewProps) {
       cancelAnimationFrame(rafId);
     };
   }, []);
-
 
   // -----------------------------------------------------------------------
   // Derived values
@@ -652,7 +648,7 @@ export function CompactLayout(props: TvModalViewProps) {
                     )}
 
                     {/* Ratings bar — centered icons (same slot as the movie sheet) */}
-                    <RatingsSettle settle={ratingsSettle} size="sm" reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />
+                    <RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />
 
                     {activeSeasonData && <div style={{ marginTop: '10px' }} />}
 
@@ -1138,7 +1134,6 @@ export function CompactLayout(props: TvModalViewProps) {
           Added to watchlist
         </div>
       )}
-
 
       {/* Auto-search popup — portaled to body so it's always on top of action sheets */}
       {addErrorToast && createPortal(

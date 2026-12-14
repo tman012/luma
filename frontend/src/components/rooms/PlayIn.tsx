@@ -102,10 +102,10 @@ export function PlayingToast({ room, onChange, onDone, ms = 6000 }: { room: Room
   );
 }
 
-/** v225 the playback popups (prod's PlaybackModal / MobilePlaybackSheet) start room first: with their usable rooms
+/** v225 the playback sheet (MobilePlaybackSheet) starts room first: with their usable rooms
  * (a device with a host), one room is selected at once and the toast shows; several open the picker with the
  * default room preselected (names, players and online state from /api/rooms when it answers); none returns false
- * so prod's own room step shows. The popups keep everything after the room (device, resume, play). */
+ * so prod's own room step shows. The sheet keeps everything after the room (device, resume, play). */
 export function useRoomFirst<T extends { id: string; name: string }>({ action, select, onCancel }: {
   action: 'Play' | 'Shuffle'; select: (room: T) => void; onCancel: () => void;
 }): { start: (usable: T[], defaultId?: string) => boolean; closeAfter: (ms: number) => void; failed: () => void; ui: ReactNode } {

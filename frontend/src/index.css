@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Kiosk colors */
+  /* The app navy (the name is from the first, wall-mounted Luma) */
   --color-kiosk-black: #15102a;
   --color-glass-5: rgb(255 255 255 / 0.05);
   --color-glass-10: rgb(255 255 255 / 0.10);
@@ -69,11 +69,6 @@
   height: calc(var(--dvh) * 100);
 }
 
-/* Compact (mobile PWA) mode — Luma purple theme */
-html.layout-compact {
-  --color-kiosk-black: #15102a;
-}
-
 /* Global resets */
 html {
   height: 100%;
@@ -85,31 +80,23 @@ body,
   min-height: calc(100dvh + var(--luma-screen-gap, 0px));
   background: var(--color-kiosk-black);
 }
-/* Search palette/R3 and the Libraries/Upgrades sheets: an empty reserved box, then the content fades and rises in (Home keeps its skeletons, Taylor 10/30 11:31 PM). */
+/* The Libraries/Upgrades sheets: an empty reserved box, then the content fades and rises in (Home keeps its skeletons, Taylor 10/30 11:31 PM). */
 .luma-fade-in{animation:lumaFadeIn var(--m-dur-standard) var(--m-ease-standard) both}
 @keyframes lumaFadeIn{from{opacity:0;transform:translateY(var(--m-rise))}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.luma-fade-in{animation:none}}
-/* MOTION §7 #12: while a phone sheet or the phone search is open the page paints #111318 (scoped; the
+/* MOTION §7 #12: while a sheet is open the page paints #111318 (scoped; the
    app-wide --color-kiosk-black token is unchanged). */
 html[data-luma-sheet],
-html[data-luma-sheet] body,
-html[data-luma-search],
-html[data-luma-search] body,
-html[data-luma-surface='series'],
-html[data-luma-surface='series'] body,
-html[data-luma-surface='series'] #root {
+html[data-luma-sheet] body {
   /* background-color, not the background shorthand: switching the root's shorthand restyled the whole document (22 ms at 4x CPU) on every sheet open. */
   background-color: #111318;
 }
-/* TYPE-series T9: the desktop series page renders in Google Sans Flex (self-hosted, latin subset). */
+/* TYPE-series T9: the series page's hero renders in Google Sans Flex (self-hosted, latin subset). */
 @font-face {
   font-family: 'Google Sans Flex';
   src: url('/fonts/GoogleSansFlex-latin.woff2') format('woff2');
   font-weight: 400 700; font-style: normal; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-html[data-luma-surface='series'] #root * {
-  font-family: 'Google Sans Flex', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
 
 /* v266 (Taylor/Designer): Home reaches the bottom because it sizes by 100dvh (in flow), not
@@ -174,7 +161,6 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
-
 
 /* --------------------------------------------------------------------------
    Shared nested scroll body (sheets / modals / fixed pages)
@@ -288,19 +274,6 @@ html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-action-row][
 html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-file-info-button][data-modal-actions] {
   display: flex !important;
 }
-/* v214 (Taylor): the wide movie popup's pill row is prod 1b4ea74's as is in every state (Watchlist / In Watchlist / Play,
-   Trailer, Sources, Cast, Reviews): the minimal action hide no longer applies to it. */
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-modal-actions][data-modal-full-row][data-modal-full-row] > button {
-  display: inline-flex !important;
-}
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-modal-actions][data-modal-full-row][data-modal-full-row] > span {
-  display: contents !important;
-}
-
-/* LUMA_MINIMAL: the search layer covers the home header (no nav behind it). */
-html.luma-minimal .kiosk-search-dim { z-index: 60; }
-html.luma-minimal [data-search-panel] { z-index: 70; }
-
 /* Phone: the tapped poster or row while its popup gets ready. */
 /* Shared interaction states (theme/motion.ts STATE_MOTION). Pressed: from pointerdown, that frame (no transition in),
    until the sheet starts moving; eases back out. Hover: pointer devices only. Focus: keyboard only. Selected: stays
@@ -311,8 +284,6 @@ html.luma-minimal [data-search-panel] { z-index: 70; }
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
 @media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
-/* Seeded phone hero: the details' boxes fade in; the hero (wash, title) is already final. */
-[data-details-fade] > :not([data-hero-keep]){animation:m-crossfade var(--m-dur-crossfade) var(--m-ease-standard) both}
 /* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade with it (HERO_FADE). */
 [data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-reveal) var(--m-ease-reveal)}
 [data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}

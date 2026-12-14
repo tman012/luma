@@ -39,7 +39,6 @@ Read-only calls against the live server, December 14, 2026.
 | | First | Repeat |
 |---|---|---|
 | Home rows `/api/home` | 6.4 s | 5.3 s, target under 1 s (the Watchlist row asked TMDb for every poster; fixed, not measured live yet) |
-| Home banner | 5.0 s | 7 ms |
 | TVs now playing | 5.0 s | 5 ms |
 | Movie details | 0.78 s | 36 ms |
 | Show details | 0.73 s | 9 ms |

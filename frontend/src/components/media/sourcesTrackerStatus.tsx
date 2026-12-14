@@ -3,10 +3,9 @@
 import { trackerStatusText, type TrackerStatus } from '@/services/allSourcesApi';
 import { srcAbove, srcCancelBtn, SRC_HEADING_COLOR } from './sourcesTheme';
 
-export function TrackerStatusNotice({ trackers, onRetry, fontSize = 17 }: {
+export function TrackerStatusNotice({ trackers, onRetry }: {
   trackers: TrackerStatus[];
   onRetry?: () => void;
-  fontSize?: number;
 }) {
   return (
     <div
@@ -14,7 +13,7 @@ export function TrackerStatusNotice({ trackers, onRetry, fontSize = 17 }: {
       style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', textAlign: 'center', ...srcAbove }}
     >
       {trackers.map((t) => (
-        <span key={t.name} data-tracker-status={t.status} style={{ fontSize: `${fontSize}px`, fontWeight: 600, color: SRC_HEADING_COLOR }}>
+        <span key={t.name} data-tracker-status={t.status} style={{ fontSize: '17px', fontWeight: 600, color: SRC_HEADING_COLOR }}>
           {trackerStatusText(t)}
         </span>
       ))}

@@ -1,8 +1,7 @@
 /**
- * MobilePlaybackSheet — bottom sheet playback flow for mobile.
+ * MobilePlaybackSheet — the bottom sheet playback flow.
  *
- * Same step logic as PlaybackModal but rendered as a slide-up sheet
- * with grab handle, swipe-to-dismiss, and large tap targets.
+ * A slide-up sheet (steps: usePlaybackFlow) with grab handle, swipe-to-dismiss, and large tap targets.
  *
  * Steps:
  * 1. Library Selection (if movie exists in multiple Plex libraries)

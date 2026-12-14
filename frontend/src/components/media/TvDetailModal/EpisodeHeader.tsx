@@ -5,9 +5,6 @@
  * Shows: episode title, meta row (S/E/date/duration/content rating),
  * ownership-based actions, then expandable episode overview under the buttons
  * (matching series modal: actions → plot → Cast & Crew). No episode thumb.
- *
- * Used by ExpandedLayout and CompactLayout — the `size` prop
- * controls font scaling and padding for each viewport.
  */
 
 import { useRef, useState } from 'react';
@@ -110,7 +107,6 @@ export function EpisodeHeader({
   const hasProgress = isOwned && viewOffset != null && viewOffset > 0 && duration != null && duration > 0;
   const minutesLeft = hasProgress ? Math.max(1, Math.ceil((duration! - viewOffset!) / 60000)) : 0;
 
-
   const pillBase = {
         display: 'flex' as const,
         alignItems: 'center' as const,
@@ -131,7 +127,6 @@ export function EpisodeHeader({
     background: '#fff',
     color: '#111',
   };
-
 
   const identityInteractive = !!onOpenSources;
   const [plotExpanded, setPlotExpanded] = useState(false);
@@ -440,7 +435,6 @@ export function EpisodeHeader({
             )}
           </>
       </div>
-
 
       {/* Plot under action buttons — mirrors series modal (clamp + More/Less) */}
       {overview && (

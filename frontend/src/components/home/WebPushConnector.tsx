@@ -14,7 +14,6 @@ const API = '/api/settings/connectors/webpush';
 
 type View = { enabled: boolean };
 
-
 export function WebPushConnector({ onSaved }: { onSaved: (text: string) => void }) {
   const [view, setView] = useState<View | null>(null);
   const [failed, setFailed] = useState(false);

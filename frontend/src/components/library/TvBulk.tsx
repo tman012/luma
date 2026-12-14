@@ -1,13 +1,9 @@
-/** v181 (Taylor): the Sonarr-style bulk editor (Luma's own code; Sonarr is a behavior reference only).
- * Series list view: a checkbox per show, select all and a selected count; a bottom action bar applies
- * Monitored, Monitor, Monitor new seasons, Quality profile, Series type and Season folder to the selected
- * shows (no root folder or path, no delete), with a confirmation when more than one show is selected.
- * The show sheet: per-episode checkboxes, select all, per-season select, monitor or unmonitor selected.
+/** v181 (Taylor) the show sheet: per-episode checkboxes, select all, per-season select, monitor or unmonitor selected.
  * Everything writes tv.db only; nothing here ever searches or grabs. Sentence case, no helper text, 12px floor. */
 import { useEffect, useState } from 'react';
 import { EditSeriesModal, Modal, footBtn, glassBtn, primaryBtn } from './TvEdit';
 import {
-  getSeries, setEpisodesMonitored, 
+  getSeries, setEpisodesMonitored,
   type SeriesView,
 } from './tvCalendarApi';
 import { monitorFlagCss } from './TvMonitorFlag';
@@ -21,7 +17,6 @@ const LINE = '1px solid rgba(255,255,255,0.06)';
 
 export const bulkCss = `
 .tvb-row:hover{background:rgba(255,255,255,.04)}
-.tvb-title:hover{color:#fff!important;text-decoration:underline}
 `;
 
 /** A 20px checkbox (true, false or mixed), the Series grid's check. */

@@ -1,6 +1,5 @@
 /** The page routes of a LUMA_MINIMAL build. MinimalApp (App.tsx) renders exactly these and sends every
- * other path Home, and the server (app/minimal.py) serves the app page only for them. Navigation that has
- * to land on a real page asks minimalRouteExists() instead of keeping its own list. */
+ * other path Home, and the server (app/minimal.py) serves the app page only for them. */
 
 export const MINIMAL_ROUTES = {
   home: '/',

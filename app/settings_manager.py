@@ -256,14 +256,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
     "ui": {
         "_type": "object",
         "theme_color":    {"type": "string", "default": "#15102a", "sensitive": False, "description": "App theme color (PWA)"},
-        "hero": {
-            "_type": "object",
-            "library_section_id": {"type": "integer", "default": 0, "sensitive": False, "description": "Plex library section ID for hero content (0 = first movie library)"},
-            "limit":              {"type": "integer", "default": 10, "sensitive": False, "description": "Number of movies to show in hero rotation", "min": 1, "max": 50},
-            "excluded_genres":    {"type": "array", "default": [], "sensitive": False, "description": "Genres to exclude from hero content"},
-            "boost_popular_titles": {"type": "boolean", "default": False, "sensitive": False, "description": "Sort hero by popularity instead of recently added"},
-            "popularity_source":  {"type": "string", "default": "tmdb", "sensitive": False, "description": "Popularity data source (tmdb or imdb)"},
-        },
     },
     "notifications": {
         "_type": "object",
@@ -1007,20 +999,6 @@ def _migrate_remove_fanart(data: dict) -> bool:
     return False
 
 
-def _migrate_hero_schema(data: dict) -> bool:
-    """Remove retired hero fields (schedule_hour)."""
-    hero = (data.get("ui") or {}).get("hero")
-    if not isinstance(hero, dict):
-        return False
-    changed = False
-    if "schedule_hour" in hero:
-        del hero["schedule_hour"]
-        changed = True
-    if changed:
-        logger.info("Removed retired hero field: schedule_hour")
-    return changed
-
-
 def _migrate_remove_dead_plex_fields(data: dict) -> bool:
     """Remove retired Plex fields (account_id, db_remote_path, db_local_dir, db_sync_interval)."""
     plex = data.get("plex")
@@ -1372,7 +1350,6 @@ def _run_all_migrations(data: dict, data_dir=None, existing: bool = False) -> bo
     changed |= _migrate_remove_features(data)
     changed |= _migrate_remove_twilio(data)
     changed |= _migrate_remove_fanart(data)
-    changed |= _migrate_hero_schema(data)
     changed |= _migrate_remove_dead_plex_fields(data)
     changed |= _migrate_genre_roulette_block(data)
     changed |= _migrate_legacy_request_excludes(data, existing)

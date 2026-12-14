@@ -27,7 +27,7 @@ void stylesReady().then(() => {
 });
 
 // =============================================================================
-// ?sw_reset=1 — Break-glass debug flag for kiosk/tablet
+// ?sw_reset=1 — Break-glass debug flag
 // Unregisters all service workers, clears all Cache Storage, reloads once.
 // Removes the param after use to prevent reload loops.
 // =============================================================================
@@ -56,7 +56,7 @@ if (new URLSearchParams(window.location.search).has('sw_reset')) {
   const urlBase = getUrlBase();
   const swUrl = urlBase ? `${urlBase}/sw.js` : '/sw.js';
   const swScope = urlBase ? `${urlBase}/` : '/';
-  
+
   navigator.serviceWorker.register(swUrl, { scope: swScope }).then((reg) => {
     swRegistration = reg;
     // Force check for update on every page load
@@ -172,7 +172,7 @@ function showUpdateToast(waitingSW: ServiceWorker) {
     toast.remove();
   });
 
-  // Auto-apply after 10 seconds if user hasn't interacted (kiosk may be unattended)
+  // Auto-apply after 10 seconds if user hasn't interacted
   setTimeout(() => {
     if (document.getElementById('sw-update-toast')) {
       waitingSW.postMessage('SKIP_WAITING');

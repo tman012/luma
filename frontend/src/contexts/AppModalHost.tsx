@@ -7,7 +7,6 @@ import { TvDetailModal } from '@/components/media/TvDetailModal';
 import { PersonDetailModal } from '@/components/media/PersonDetailModal';
 import { heldSheetMounted } from '@/loading/sheetPresent';
 
-
 interface ModalTarget extends ModalOpenOptions {
   mediaType: 'movie' | 'tv';
 }

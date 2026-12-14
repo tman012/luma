@@ -5,7 +5,7 @@
 | Container path | Host side (compose variable, default) | Contents |
 |---|---|---|
 | `/app/data` (`LUMA_DATA_DIR`) | `LUMA_DATA_HOST_DIR`, the `luma-data` volume | `media.db`, `settings.json`, other state. Back this up. |
-| `/app/cache` (`LUMA_CACHE_DIR`) | `LUMA_CACHE_HOST_DIR`, the `luma-cache` volume | Rebuildable caches: `library/`, `hero/` (the Home banner's popular-movies list). |
+| `/app/cache` (`LUMA_CACHE_DIR`) | `LUMA_CACHE_HOST_DIR`, the `luma-cache` volume | Rebuildable caches (`library/`). |
 | `/app/spa` | none (built into the image) | The React SPA. Kept outside `/app/static` so a bind-mounted `./static` cannot hide it. Override with `LUMA_SPA_DIR`. |
 
 `LUMA_DATA_DIR` and `LUMA_CACHE_DIR` are container paths and are set in
@@ -53,12 +53,6 @@ GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build
 ```
 
 `GIT_SHA` is baked into the image and reported by `/api/version`.
-
-Clear the hero image cache (it is rebuilt on the next start):
-
-```bash
-docker compose exec luma rm -rf /app/cache/hero && docker compose restart luma
-```
 
 Back up the data folder (or the `luma-data` volume); the cache can be rebuilt.
 

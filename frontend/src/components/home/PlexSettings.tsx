@@ -11,7 +11,6 @@ import { LUMA_BLUE } from '@/ui/lumaButton';
 interface Server { machine_id: string; name: string }
 interface Status { connected: boolean; server: string }
 
-
 /** True for the owner (the Plex settings answer only them); null while checking. */
 export function usePlexOwner(admin: boolean): boolean | null {
   // Unknown (null) until /api/settings/plex answers for an admin, so a reload

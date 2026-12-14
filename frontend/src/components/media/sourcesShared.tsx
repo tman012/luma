@@ -10,7 +10,6 @@
  * TvProcessedRelease (TV) satisfy them.
  */
 
-import { NEUTRAL_GLASS } from './chipGlass';
 import { SRC_ROW_BG, sourcesCount } from './sourcesTheme';
 import { isDownloadClientReady } from '@/services/sourcesAvailability';
 import { useState, useEffect, useRef } from 'react';
@@ -100,74 +99,10 @@ export interface MediaGrabContext {
   year: number | null;
 }
 
-// ---------------------------------------------------------------------------
-// Tracker top-seeder preview pills (shown on segment tiles so you can judge
-// seed health per tracker WITHOUT drilling into the segment and backing out).
-// ---------------------------------------------------------------------------
-
-/** Minimal shape needed to compute the top seeder per tracker. */
-export interface SeedRow {
-  indexer: string;
-  seeders: number;
-}
-
-function formatSeeders(n: number): string {
-  if (n >= 10000) return `${Math.round(n / 1000)}k`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-  return String(n);
-}
-
-/** Highest-seeded release per tracker, trackers sorted by that seed count desc. */
-export function topSeedersByTracker(releases: SeedRow[]): { indexer: string; seeders: number }[] {
-  const max = new Map<string, number>();
-  for (const r of releases) {
-    const cur = max.get(r.indexer);
-    if (cur === undefined || r.seeders > cur) max.set(r.indexer, r.seeders);
-  }
-  return [...max.entries()]
-    .map(([indexer, seeders]) => ({ indexer, seeders }))
-    .sort((a, b) => b.seeders - a.seeders);
-}
-
-/** Row of mini pills: one per tracker, showing that tracker's best seed count
- *  within the given release set. Nothing renders when there are no releases. */
-function TrackerSeedPills({ releases }: { releases: SeedRow[] }) {
-  const top = topSeedersByTracker(releases).slice(0, 6);
-  if (top.length === 0) return null;
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-start' }}>
-      {top.map(({ indexer, seeders }) => {
-        const c = NEUTRAL_GLASS;
-        return (
-          <span
-            key={indexer}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: '5px',
-              padding: '3px 8px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
-              background: c.bg, color: c.fg, border: `1px solid ${c.border}`, lineHeight: 1.3,
-            }}
-          >
-            {indexer}
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#4ade80' }}>
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>
-              {formatSeeders(seeders)}
-            </span>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Full-width wizard row: label + source count, with the tracker top-seeder
- *  pills when *releases* are given (the type level; at the broad resolution
- *  level a count is enough). */
-export function SegmentRow({ label, count, releases, onClick }: {
+/** Full-width wizard row: label + source count. */
+export function SegmentRow({ label, count, onClick }: {
   label: string;
   count: number;
-  releases?: SeedRow[];
   onClick: () => void;
 }) {
   return (
@@ -187,7 +122,6 @@ export function SegmentRow({ label, count, releases, onClick }: {
         <span style={{ fontSize: '18px', fontWeight: 700 }}>{label}</span>
         <span style={{ fontSize: '14px', fontWeight: 500, color: 'rgba(255,255,255,0.5)' }}>{sourcesCount(count)}</span>
       </div>
-      {releases && <TrackerSeedPills releases={releases} />}
     </button>
   );
 }

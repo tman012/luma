@@ -146,7 +146,7 @@ export async function createPlayQueue(
 
 export { roomIcon };
 
-/** Prod's PlaybackModal / MobilePlaybackSheet fire this (detail.roomId) once /api/player/play succeeded. */
+/** MobilePlaybackSheet fires this (detail.roomId) once /api/player/play succeeded. */
 export const PLAYBACK_STARTED = 'playback-started';
 
 /** v225 Change (PM): stop the first room's player once playback has started in the new room. */

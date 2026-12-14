@@ -14,8 +14,6 @@ ALLOWED_PATHS = frozenset({
     # Home (#11): rails, the Libraries choice and proxied posters. Sign-in required.
     '/api/home', '/api/home/libraries', '/api/img/plex', '/settings', '/settings/libraries', '/settings/home-screen', '/settings/plex',
     '/api/settings/plex', '/api/settings/plex/pin', '/api/settings/plex/server',
-    # Web kiosk home (#12, >=1024px): prod's hero slideshow data. Sign-in required.
-    '/api/hero/content', '/api/home/kiosk',
     # Search (prod's typo-tolerant library + TMDB search). Sign-in required.
     '/search', '/api/library/search',
     # Settings > Connectors (owner only): the TMDB key.
@@ -52,8 +50,6 @@ ALLOWED_PATHS = frozenset({
     '/api/settings/movies',
     # v224 Settings > Rooms (reads signed in; writes the signed-in owner; the routes check).
     '/api/rooms',
-    # v237: Settings > Home screen hero source and count (PUT is admin-only; the route checks).
-    '/api/settings/hero',
     # v202 the native movie watchlist.
     '/api/movies/watchlist',
     # v252 Settings > Automation > Genre Roulette (owner only; changes and runs the signed-in owner; the routes check).
@@ -143,23 +139,6 @@ def _playback_allowed(path: str, method: str) -> bool:
     return False
 
 
-# Local voice (orb): the status read and the three signed-in proxies to the
-# on-server speech service, which acts only through the Luma MCP server.
-LOCAL_VOICE_ROUTES = (
-    ('GET', '/api/voice/local/status'),
-    ('POST', '/api/voice/local'),
-    ('POST', '/api/voice/local/text'),
-    ('POST', '/api/voice/local/choice'),
-)
-
-
-def _local_voice_allowed(path: str, method: str) -> bool:
-    for m, route in LOCAL_VOICE_ROUTES:
-        if path == route:
-            return method == m or (m == 'GET' and method == 'HEAD')
-    return False
-
-
 # Inside /static/, these belong to disabled features.
 BLOCKED_PREFIXES = ('/static/request/', '/static/hero_cache/')
 # Under /api/auth/, these belong to disabled features (no self sign-up).
@@ -193,8 +172,6 @@ def path_allowed(path: str, method: str = 'GET') -> bool:
     if _DOWNLOADS_REMOVE.match(path):
         return method in ('DELETE', 'POST')
     if _playback_allowed(path, method):
-        return True
-    if _local_voice_allowed(path, method):
         return True
     if path.startswith(DETAIL_READ_PREFIXES):
         return method in ('GET', 'HEAD') and '..' not in path

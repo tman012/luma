@@ -5,13 +5,14 @@ Luma is live and used daily by a household. Protect what works; change only what
 
 ## Layout
 - `app/` Flask server. `main.py` is a legacy hub: see "Where code goes".
-- `frontend/src/` React app. The phone and desktop layouts are separate files: check both.
-- `luma_voice/`, `luma_mcp/` separate services with their own images; they talk to Luma only through `/api`.
+- `frontend/src/` React app, installed on phones (PWA). One layout, the phone's, at every width: no desktop, tablet or
+  kiosk variants. SmartHome covers wall screens.
+- `luma_mcp/` a separate service with its own image (Home Assistant, AI clients); it talks to Luma only through `/api`.
 - `docs/` how trackers and file management work; `docs/design/` approved designs. README and DEPLOY: install and run.
 
 ## Before you write
 - Read the code you are changing and everything that calls it. Outside callers count: SmartHome, sports-hub, Home
-  Assistant, luma_mcp and luma_voice (`tests/test_external_clients.py` lists the routes that must stay).
+  Assistant and luma_mcp (`tests/test_external_clients.py` lists the routes that must stay).
 - Search for an existing helper, component, service or package before adding one. Start with `route_helpers.py`,
   `paths.py`, `settings_manager.py` and, in the web app, `src/utils`, `src/hooks` and `src/components`.
 - For a bug, find the cause and show the evidence first. No speculative fixes.

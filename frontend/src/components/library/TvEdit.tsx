@@ -1,5 +1,5 @@
 /** v158a (docs/design/tv-edit.md): the shared 560px modal frame, field rows, the 40x22 toggle and the glass
- * select; the Edit series modal (from a Series poster); TV quality profiles (Options) and their editor.
+ * select; the Edit series modal (from a show's page); TV quality profiles (Options) and their editor.
  * Sentence case, no helper text, nothing pinned to the bottom of the screen. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -85,10 +85,9 @@ export function Toggle({ id, on, onChange, label }: { id?: string; on: boolean; 
   );
 }
 
-export function Select<V extends string | number>({ id, value, options, onChange, testid, up = false }: {
+export function Select<V extends string | number>({ id, value, options, onChange, testid }: {
   id: string; value: V | null; options: { id: V; label: string }[]; onChange: (v: V) => void; testid?: string;
   /** v181: open upward (the bulk action bar at the bottom of the screen) */
-  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -120,7 +119,7 @@ export function Select<V extends string | number>({ id, value, options, onChange
       </button>
       {open && (
         <div role="listbox" aria-labelledby={`${id}-label`} data-testid={`${id}-menu`}
-          style={{ position: 'absolute', zIndex: 5, ...(up ? { bottom: 44 } : { top: 44 }), left: 0, right: 0, padding: 4, borderRadius: 8, maxHeight: 288, overflowY: 'auto',
+          style={{ position: 'absolute', zIndex: 5, top: 44, left: 0, right: 0, padding: 4, borderRadius: 8, maxHeight: 288, overflowY: 'auto',
             background: 'rgba(30,24,58,0.96)', border: '1px solid rgba(255,255,255,0.10)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)',
             boxShadow: '0 16px 40px rgba(0,0,0,.45)' }}>
           {options.map(o => {

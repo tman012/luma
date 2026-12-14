@@ -5,7 +5,7 @@ GET  /api/bot/watchlist   {movies: [...], shows: [...]}  watchlisted films, and 
 GET  /api/bot/recent      ?media_type=&limit=            newest additions to Plex
 
 A download is Luma's own: a film joins the native watchlist (the movie scanner searches it), a show joins Luma's TV
-and its monitored episodes are searched. Owner or service key only; the orb lets only the owner ask (local_voice).
+and its monitored episodes are searched. Owner or service key only.
 A request Luma understands but can't do answers 200 with success false and a sentence to read out.
 """
 from __future__ import annotations

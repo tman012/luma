@@ -234,7 +234,6 @@ export function MovieProfileEditor({ profile, qualities, onClose, onSaved }: {
   );
 }
 
-
 // ------------------------------------------------------------------ v220 Naming (v203 Import card minus Library path / Rename movies)
 // The library path and rename flag are left exactly as stored: the PUT carries only naming, with the stored rename echoed back
 // because the backend stores the naming object whole.

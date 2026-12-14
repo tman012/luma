@@ -16,7 +16,7 @@ none of the app's dependencies.
 | `find_title` | TMDb lookup by name, with `in_library` on the top hits | `GET /api/tmdb/match-search` |
 | `get_title_details` | Plot, cast, directors, runtime, genres, `in_library` | `GET /api/movie/<id>`, `/api/tv/<id>` |
 | `get_recently_added` | Newest additions to Plex | `GET /api/bot/recent` |
-| `get_library_titles` | Every title (title, year, type, rating_key), paged. Used by local voice for matching | `GET /api/library/search/fast` |
+| `get_library_titles` | Every title (title, year, type, rating_key), paged. For matching spoken titles | `GET /api/library/search/fast` |
 | `get_library_stats` | Movie and show counts | `GET /api/library/search/fast` |
 | `get_watchlist` | Movies Luma is looking for, and monitored shows that haven't premiered | `GET /api/bot/watchlist` |
 | `get_downloads` | Active qBittorrent torrents: progress, speed, ETA | `GET /api/downloads/queue` |

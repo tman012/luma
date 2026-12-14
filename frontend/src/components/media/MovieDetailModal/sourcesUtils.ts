@@ -2,7 +2,7 @@
  * sourcesUtils — pure utility functions for movie sources.
  *
  * Extracted from SourcesPanel.tsx so that component files contain only
- * presentation logic and other modules (ExpandedLayout, useMovieSourcesData)
+ * presentation logic and other modules (useMovieSourcesData)
  * don't need to import from a React component file.
  */
 

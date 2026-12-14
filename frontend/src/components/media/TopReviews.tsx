@@ -34,7 +34,6 @@ export interface TopReview {
   has_spoilers: boolean;
 }
 
-
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
@@ -218,7 +217,7 @@ function RatingLine({ review, starSize, fontSize, showScoreText }: { review: Top
 
 function ReviewCard({ review, onOpen }: { review: TopReview; onOpen: (r: TopReview) => void }) {
   const open = useCallback(() => onOpen(review), [onOpen, review]);
-  
+
   return (
     <button
       type="button"
@@ -278,22 +277,15 @@ function ReviewCard({ review, onOpen }: { review: TopReview; onOpen: (r: TopRevi
 export function TopReviewsRow({
   reviews,
   onOpen,
-  sidePadding,
-  last,
 }: {
   reviews: TopReview[];
- 
   onOpen: (r: TopReview) => void;
-  /** Horizontal inset matching the surrounding section (px). */
-  sidePadding?: number;
-  /** The row ends its section: no gap below it. */
-  last?: boolean;
 }) {
   if (reviews.length === 0) return null;
-  
-  const pad = sidePadding ?? 16;
+
+  const pad = 16;
   return (
-    <div data-reviews-section style={{ marginBottom: last ? 0 : 20, textAlign: 'left' }}>
+    <div data-reviews-section style={{ marginBottom: 20, textAlign: 'left' }}>
       <h2
         style={{
           fontSize: 18,

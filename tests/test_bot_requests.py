@@ -62,24 +62,6 @@ def test_a_signed_in_user_who_is_not_the_owner_cannot_download(minimal_app, bot)
     assert r.status_code == 403 and mw.tmdb_ids() == []
 
 
-def test_the_orb_says_who_is_the_owner(minimal_app, bot, monkeypatch):  # noqa: F811
-    import app.user_auth as ua
-    from types import SimpleNamespace
-    from app import local_voice
-    sent = []
-    monkeypatch.setenv('LUMA_LOCAL_VOICE_URL', 'http://voice.fake')
-    monkeypatch.setenv('LUMA_LOCAL_VOICE_KEY', 'k')
-    monkeypatch.setattr(local_voice.requests, 'post', lambda url, **k: sent.append(k['headers']['X-Voice-Owner'])
-                        or SimpleNamespace(status_code=200, json=lambda: {'ok': True}))
-    ua.create_user('guest', '4321', is_admin=False)
-    guest = minimal_app.test_client()
-    guest.post('/api/auth/login', json={'name': 'guest', 'pin': '4321'}, environ_base=REMOTE, headers=HDR)
-    for c in (bot.owner, guest):
-        r = c.post('/api/voice/local/text', json={'text': 'download alien'}, environ_base=REMOTE, headers=HDR)
-        assert r.status_code == 200, r.get_json()
-    assert sent == ['1', '0']
-
-
 def test_movie_joins_the_watchlist_and_asking_again_keeps_its_profile(bot):
     r = bot(body={'media_type': 'movie', 'tmdb_id': 348, 'title': ' Alien ', 'year': 1979}).get_json()
     assert r['success'] and r['already_exists'] is False and r['message'].startswith('Added Alien to the watchlist.')

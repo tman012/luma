@@ -1,6 +1,5 @@
-/** Settings > TV > Calendar (v1, desktop web): the week's episodes by TMDB air
- * date as an agenda (day headers, 72px rows), capped at 720px and centered.
- * A card opens the show's detail at that episode. The week toolbar: ‹ › (and Today) on the left, the range centered. */
+/** The TV calendar (Settings > TV > Calendar and Home's Calendar sheet): one day's episodes as glass cards by air
+ * time, a day header with ‹ ›. A card opens the show's page. */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ContentReveal } from '@/components/motion/ContentReveal';
 import { MOTION } from '@/theme/motion';
@@ -120,14 +119,14 @@ export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay,
 
   return (
     <div data-testid="tv-calendar" style={{ fontFamily: FONT, width: '100%', containerType: 'inline-size', containerName: 'tvcal' }}>
-      {/* v322 (TOKENS-C motion): phone keeps the day nav while loading; no placeholder cards (v301 skeletons retired) */}
+      {/* v322 (TOKENS-C motion): keeps the day nav while loading; no placeholder cards (v301 skeletons retired) */}
       <DayHeader day={day} today={today} onStep={step} />
       <MaybeReveal reveal={reveal} ready={settled.current}>
       <div style={{ marginTop: 18 }}>
         {failed === key ? (
           <div role="alert" style={emptyCard}>{"Couldn't load calendar"}</div>
         ) : loading ? (
-          // v325 (Taylor): no skeletons on phone or desktop. An empty, invisible reserve keeps the page's height
+          // v325 (Taylor): no skeletons. An empty, invisible reserve keeps the page's height
           // until the week arrives; the content then fades and rises in (MOTION.md §4 tokens), first load only.
           <div data-testid="tv-cal-loading-phone" aria-busy="true" style={{ minHeight: GLASS_CARD_MIN_H }} />
         ) : (
@@ -152,20 +151,8 @@ export function keepIfSame<T extends { key: string; cal: CalendarData }>(prev: T
 
 const epLine = (e: CalEpisode) => (e.title ? `${code(e.season, e.episode)} \u00b7 ${e.title}` : code(e.season, e.episode));
 export const tvCalendarCss = `
-@keyframes tvcRise{from{opacity:0;transform:translateY(var(--m-rise,6px))}to{opacity:1;transform:none}}
-@keyframes tvcFade{from{opacity:0}to{opacity:1}}
-.tvc-rise{animation:tvcRise var(--m-dur-standard) var(--m-ease-standard) both}
-.tvc-fade{animation:tvcFade var(--m-dur-fast) var(--m-ease-standard) both}
-@media (prefers-reduced-motion: reduce){.tvc-rise,.tvc-fade{animation:none!important}}
 :root{--tv-state-downloaded:#22c55e;--tv-state-missing:#ef4444;--tv-state-unaired:#3b82f6}
 .tvc-row:hover{background:rgba(255,255,255,.04)!important}
-.tvc-glass:hover{background:rgba(255,255,255,.10)!important}
-.tvc-card .tvc-bm{opacity:0;transition:opacity var(--m-dur-fast) var(--m-ease-standard)}
-.tvc-card:hover .tvc-bm,.tvc-card:focus-within .tvc-bm,.tvc-bm:focus-visible{opacity:1}
-.tvc-bm:hover{background:rgba(59,130,246,.35)!important}
-@media (hover:none){.tvc-card .tvc-bm{opacity:1}}
-@container tvcal (max-width: 999px){.tvc-card .tvc-bm{display:none!important}}
-@container tvcal (min-width: 1000px){.tvc-card [data-testid=tv-card-show]{padding-left:28px;padding-right:28px}}
 `;
 const one: React.CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 export const glassCard: React.CSSProperties = {

@@ -41,8 +41,8 @@ export function StoragePill() {
     }
   }, []);
 
-  // Poll while visible, pause while hidden, and refresh the moment the tab or
-  // kiosk comes back — otherwise an app left open overnight shows yesterday's
+  // Poll while visible, pause while hidden, and refresh the moment the
+  // app comes back — otherwise an app left open overnight shows yesterday's
   // free space after downloads have landed.
   useEffect(() => {
     void refresh();

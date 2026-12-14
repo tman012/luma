@@ -18,7 +18,6 @@ jobs:
         include:
           - { requirements: requirements.txt, python: '3.11' }
           - { requirements: luma_mcp/requirements.txt, python: '3.12' }
-          - { requirements: luma_voice/requirements.txt, python: '3.12' }
     steps:
       - uses: actions/checkout@v7
 

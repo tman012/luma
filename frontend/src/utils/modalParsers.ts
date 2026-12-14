@@ -7,8 +7,6 @@ export function inlineRatings(data: Record<string, unknown>): { ratings?: Rating
 
 // ---------------------------------------------------------------------------
 // Shared types, parsers, and constants for media detail modals.
-// Extracted from KioskMovieDetailModal and KioskTvDetailModal so the same
-// data-fetching logic can be reused by Web and Mobile modals.
 // ---------------------------------------------------------------------------
 
 import { posterUrl as tmdbPoster, backdropUrl as tmdbBackdrop, plexBackdrop, logoImg, castThumb } from '@/utils/image';
