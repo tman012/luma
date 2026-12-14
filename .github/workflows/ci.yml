@@ -11,13 +11,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0              # some tests compare with an earlier commit
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'          # as the image (Dockerfile)
+          node-version: '24'          # as the image (Dockerfile)
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -44,7 +44,7 @@ jobs:
           rm -rf static/spa
           cp -r frontend/dist static/spa
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'      # as the image (Dockerfile)
           cache: pip
@@ -74,9 +74,9 @@ jobs:
       matrix:
         service: [luma_mcp, luma_voice]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'      # as their images
           cache: pip
