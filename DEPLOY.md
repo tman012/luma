@@ -61,3 +61,12 @@ docker compose exec luma rm -rf /app/cache/hero && docker compose restart luma
 ```
 
 Back up the data folder (or the `luma-data` volume); the cache can be rebuilt.
+
+Luma tells the admins' phones when a backup failed, or when the last good one is more than two days old. Your backup job
+reports each run, and watching starts with the first report:
+
+```bash
+docker exec luma python3 -m app.backup_watch ok       # or: failed
+```
+
+To stop watching, delete `backup_status.json` from the data folder.

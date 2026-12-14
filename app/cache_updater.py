@@ -1,9 +1,12 @@
-"""Keeps the Plex ownership index warm in the background."""
+"""Keeps the Plex ownership index warm in the background, and looks after two small things on the same clock: the
+hourly resources line and the backup's state."""
 
 import logging
 import os
 import threading
 import time
+
+from app import backup_watch
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,10 @@ def start_ownership_warm(interval_s: int = OWNERSHIP_WARM_INTERVAL_S) -> bool:
                     logger.info('Resources: %s', resources())
                 except (OSError, KeyError, ValueError) as e:      # no /proc (a Mac): nothing to report
                     logger.debug('Resources unknown: %s', e)
+            try:
+                backup_watch.check()
+            except Exception as e:    # noqa: BLE001 - never ends the loop; looked at again next round
+                logger.warning('Backup check failed (%s)', type(e).__name__)
             rounds += 1
             time.sleep(interval_s)
 
