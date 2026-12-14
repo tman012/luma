@@ -1,0 +1,52 @@
+# Speed and size
+
+The limits fail the build. The speeds are for comparing by hand: GitHub's machines vary too much for a pass or fail.
+
+## Limits (compressed, checked by `frontend/check-start-size.sh`)
+
+| | December 2026 | Limit |
+|---|---|---|
+| Scripts at the start | 305 KB | 330 KB |
+| Styles | 10 KB | 11 KB |
+| Settings, loaded later | 85 KB | 92 KB |
+
+Raise one only on purpose, in its own commit that says what the extra weight buys.
+
+## Web app
+
+Measured with `tests/e2e/run.sh --measure` (needs the built app, about 15 minutes): a private Luma with 10,000 made-up
+movies and no internet, headless Chromium in Docker, 5 cores, an empty Home. Middle of 7 runs, December 14, 2026.
+
+| | Desktop | Phone size |
+|---|---|---|
+| First paint | 0.40 s | 0.14 s |
+| Ready, first visit | 1.95 s | 1.67 s |
+| Ready, reload | 1.80 s | 1.68 s |
+| Open search | 71 ms | 62 ms |
+| Typing to result (0.3 s is the wait for you to stop) | 0.81 s | 0.80 s |
+| Open a movie | 85 ms | 113 ms |
+| Open a show | 91 ms | 95 ms |
+| Open Settings | 0.44 s | 0.32 s |
+| Requests while idle, 90 s | 0 | 2 |
+
+Memory must be flat between the two `memory_after` lines. Compare runs from the same machine only, and measure the
+version before your change too.
+
+## Server
+
+Read-only calls against the live server, December 14, 2026.
+
+| | First | Repeat |
+|---|---|---|
+| Home rows `/api/home` | 6.4 s | 5.3 s, target under 1 s (the Watchlist row asked TMDb for every poster; fixed, not measured live yet) |
+| Home banner | 5.0 s | 7 ms |
+| TVs now playing | 5.0 s | 5 ms |
+| Movie details | 0.78 s | 36 ms |
+| Show details | 0.73 s | 9 ms |
+| Library search | 219 ms | 211 ms |
+| Biggest show's episodes (2,228), database only | | 6 ms |
+
+At rest: 9.3% of one core with the health check, 337 MB. Start: 2.5 s empty.
+
+Luma writes a line like `Resources: 337 MB, 41 threads, 60 open files` to its log about once an hour. Numbers that only climb, day
+after day, are a leak.

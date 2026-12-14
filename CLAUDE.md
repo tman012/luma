@@ -1,0 +1,55 @@
+# Luma: rules for coding agents
+
+Luma is live and used daily by a household. Protect what works; change only what was asked.
+(AGENTS.md holds one line pointing here, so every agent reads the same rules.)
+
+## Layout
+- `app/` Flask server. `main.py` is a legacy hub: see "Where code goes".
+- `frontend/src/` React app. The phone and desktop layouts are separate files: check both.
+- `luma_voice/`, `luma_mcp/` separate services with their own images; they talk to Luma only through `/api`.
+- `docs/` how trackers and file management work; `docs/design/` approved designs. README and DEPLOY: install and run.
+
+## Before you write
+- Read the code you are changing and everything that calls it. Outside callers count: SmartHome, sports-hub, Home
+  Assistant, luma_mcp and luma_voice (`tests/test_external_clients.py` lists the routes that must stay).
+- Search for an existing helper, component, service or package before adding one. Start with `route_helpers.py`,
+  `paths.py`, `settings_manager.py` and, in the web app, `src/utils`, `src/hooks` and `src/components`.
+- For a bug, find the cause and show the evidence first. No speculative fixes.
+
+## While you write
+- One source of truth per fact. Don't copy state into a second store and then keep the two in step.
+- Replacing something means deleting the old version in the same change, unless a named caller still needs it; then say
+  so in a comment with the condition for removing it.
+- No abstraction with one user, no fallback behind a fallback, no new dependency without saying why nothing existing fits.
+- A failed read is "unknown", never "empty": never save, delete or grab on the strength of one (`paths.read_store`).
+- Never hide an error to look stable. Catch what you can handle, log the rest (no keys or tokens in logs).
+- Every timer, listener, subscription, thread and request has an owner that ends it. Polling stops when nobody can see the
+  result (`document.hidden`, closed sheet). Prefer an event or a cached answer to a new poll.
+- A request handler never makes a row of outside calls one after another. Cache, batch or do it in the background.
+- Keep the look, the wording and the behaviour of everything outside the request.
+
+## Where code goes
+- No new routes or helpers in `app/main.py`. New work goes in a module with its own blueprint (pattern: `tv_library_routes.py`,
+  `tracker_routes.py`).
+- Changing a feature that lives in `main.py`: move that feature out first, as its own commit with no behaviour change.
+- Modules never import `app.main`. Three do today; that number only goes down, like main.py's line count
+  (`tests/test_architecture.py` holds both).
+- Never import `app.main` inside the live container: it starts a second set of background jobs.
+
+## Before you call it done
+- Remove what your change left unused: imports, styles, assets, functions, files, tests of deleted code.
+- No scratch files, reports, logs or backups in the repository.
+- Tests: add one that fails without your fix. Never loosen, skip or delete a test to get a pass. A flaky test is a bug.
+- Run: `npm test` and `npm run build` in `frontend/`; `pytest` (as a normal user, with git, Node and the built app present,
+  or tests skip silently); `ruff check .`; `npm run knip` in `frontend/`; `tests/e2e/run.sh` for anything visible. Then check
+  that GitHub Actions is green.
+- A change to the web app needs `python3 scripts/sw_stamp.py --bump`.
+- A `tv.db` schema change needs a backup step and a written way back: older builds refuse a newer schema.
+- Stay inside the size and speed budgets (`docs/performance.md`). Raise one only on purpose, in its own commit.
+- Say plainly what you did not or could not verify.
+
+## Needs the owner's approval each time
+Merging, pushing, deploying, deleting data or backups, changing Plex, Home Assistant, the tunnel or anything outside this
+repository.
+
+Leave the area you touched at least as clean as you found it.
