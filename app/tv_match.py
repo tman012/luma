@@ -37,7 +37,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
-from app import tv_tmdb
+from app import tv_release, tv_tmdb
 
 # The matcher rule's name. Convention: bump it with any change to how a folder is matched (v166a: the
 # similar-name rule, _could_be_short_for). It doesn't have to be bumped for Luma to notice, though:
@@ -130,17 +130,20 @@ def _own_words(title: Any) -> set:
 
 def aired_on(eps: Iterable[Dict[str, Any]], day: Optional[str], name: str) -> List[Dict[str, Any]]:
     """The episodes (season_number, episode_number, title, air_date) a release or file dated *day* and called
-    *name* can be, in order. A special never competes with a regular episode of that day. When several regular
-    episodes aired that day (Raw, Dec 14 2026: the weekly show and 'December 14, 2026 - John Cena Classic'):
-    the ones whose own title words are all in the name, else the ones titled only by date or number, else all."""
+    *name* can be, in order. Several that day (Raw, Dec 14 2026: the weekly show and the John Cena Classic):
+    the ones whose own title words (the show's name doesn't count) are all in the name, a regular episode
+    before a special. Else the regular ones titled only by date or number, else every regular one."""
     same = sorted((e for e in eps if day and e['air_date'] == day),
                   key=lambda e: (e['season_number'], e['episode_number']))
-    same = [e for e in same if e['season_number']] or same
     if len(same) < 2:
         return same
-    said = set(release_key(name).split())
-    own = [(e, _own_words(e['title'])) for e in same]
-    return [e for e, w in own if w and w <= said] or [e for e, w in own if not w] or same
+    said, show = set(release_key(name).split()), set(release_key(tv_release.parse(name).title).split())
+    own = [(e, _own_words(e['title']) - show) for e in same]
+    named = [e for e, w in own if w and w <= said]
+    if named:
+        return [e for e in named if e['season_number']] or named
+    regular = [e for e in same if e['season_number']] or same
+    return [e for e, w in own if not w and e in regular] or regular
 
 
 def _colons(s: str) -> str:

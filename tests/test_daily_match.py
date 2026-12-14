@@ -215,8 +215,10 @@ def test_a_special_on_the_same_date_does_not_stop_the_import(dl):
         sid = _double(conn)
     assert tv_downloads._episodes(sid, PLAIN + '.mkv', PLAIN + '.mkv') == (2, [3])
     assert tv_downloads._episodes(sid, CLASSIC + '.mkv', CLASSIC + '.mkv') == (2, [4])
+    _date(sid, 2, 4, None)                       # the event is only a special now (TMDB moved it that afternoon)
+    assert tv_downloads._episodes(sid, CLASSIC + '.mkv', CLASSIC + '.mkv') == (0, [3])
+    assert tv_downloads._episodes(sid, PLAIN + '.mkv', PLAIN + '.mkv') == (2, [3])
     _date(sid, 2, 3, None)
-    _date(sid, 2, 4, None)
     assert tv_downloads._episodes(sid, PLAIN + '.mkv', PLAIN + '.mkv') == (0, [3])          # only the special: it
 
 
@@ -233,6 +235,36 @@ def test_a_dated_release_is_grabbed_for_the_episode_its_name_says(dl):
         show, eps = tv_search._show(conn, sid), tv_search._episodes(conn, sid)
     assert tv_search.covers(PLAIN, show, eps) == (None, [e3], 2)
     assert tv_search.covers(CLASSIC, show, eps) == (None, [e4], 2)
+
+
+def test_a_special_is_grabbed_only_by_its_own_title(dl):
+    with tv_store.connect() as conn:
+        sid = _double(conn)
+    _date(sid, 2, 4, None)
+    e3, special = _ep_id(sid, 2, 3), _ep_id(sid, 0, 3)
+    with tv_store.write() as conn:
+        conn.execute('UPDATE episodes SET monitored = 1 WHERE id = ?', (special,))
+    assert _covers(sid, PLAIN) == [[e3]]
+    assert _covers(sid, CLASSIC) == [[special]]
+    with tv_store.write() as conn:                               # a title that is only the show's name says nothing
+        conn.execute("UPDATE episodes SET title = 'Severance 2031' WHERE id = ?", (special,))
+    assert _covers(sid, PLAIN) == [[e3]]
+    assert _covers(sid, CLASSIC) == [[e3]]
+
+
+def test_a_special_imports_and_links_as_the_special(dl):
+    with tv_store.connect() as conn:
+        sid = _double(conn)
+    _date(sid, 2, 4, None)
+    special = _ep_id(sid, 0, 3)
+    with tv_store.write() as conn:
+        conn.execute('UPDATE episodes SET monitored = 1 WHERE id = ?', (special,))
+    grab(dl, H1, CLASSIC, [CLASSIC + '.mkv'])
+    dl.q.torrents[0]['state'] = 'stalledUP'
+    _seed(sid, H1, CLASSIC, [special])
+    assert dl.tick() == {'checked': 1, 'imported': 1}, tv_downloads.status(H1)
+    assert [r['episode_id'] for r in rows('SELECT l.episode_id FROM episode_file_links l JOIN episodes e'
+            ' ON e.id = l.episode_id WHERE e.series_id = ? AND e.air_date = ?', sid, DAY)] == [special]
 
 
 @pytest.mark.parametrize('name, ep', [(PLAIN, 3), (CLASSIC, 4)])
