@@ -453,8 +453,10 @@ def classify(conn, sid: int, rel_in_show: str) -> Tuple[str, tv_release.Release,
         ids = _absolute(conn, sid, r.absolute)
         return ('linked', r, ids) if ids else ('mismatch', r, [])
     if r.kind == 'daily' and r.air_date:
-        row = conn.execute('SELECT id FROM episodes WHERE series_id = ? AND air_date = ?', (sid, r.air_date)).fetchone()
-        return ('linked', r, [row['id']]) if row else ('mismatch', r, [])
+        same = [dict(e) for e in conn.execute('SELECT id, season_number, episode_number, title, air_date FROM episodes'
+                                              ' WHERE series_id = ? AND air_date = ?', (sid, r.air_date))]
+        ids = [e['id'] for e in tv_match.aired_on(same, r.air_date, name)[:1]]
+        return ('linked', r, ids) if ids else ('mismatch', r, [])
     if tv_release.season_from_folder(rel_in_show) == 0:
         sp = _special_by_title(conn, sid, name)
         if sp:

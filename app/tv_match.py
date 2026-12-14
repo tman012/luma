@@ -119,6 +119,30 @@ def release_reading(rel: Any, names: Iterable[str]) -> Tuple[bool, Optional[int]
     return False, getattr(rel, 'year', None)
 
 
+_PLAIN_WORDS = frozenset('january february march april may june july august september october november december'
+                         ' episode'.split())
+
+
+def _own_words(title: Any) -> set:
+    """An episode title's words beyond a date or a number: none for 'December 14, 2026' or 'Episode 12'."""
+    return {w for w in release_key(title).split() if not w.isdigit() and w not in _PLAIN_WORDS}
+
+
+def aired_on(eps: Iterable[Dict[str, Any]], day: Optional[str], name: str) -> List[Dict[str, Any]]:
+    """The episodes (season_number, episode_number, title, air_date) a release or file dated *day* and called
+    *name* can be, in order. A special never competes with a regular episode of that day. When several regular
+    episodes aired that day (Raw, Dec 14 2026: the weekly show and 'December 14, 2026 - John Cena Classic'):
+    the ones whose own title words are all in the name, else the ones titled only by date or number, else all."""
+    same = sorted((e for e in eps if day and e['air_date'] == day),
+                  key=lambda e: (e['season_number'], e['episode_number']))
+    same = [e for e in same if e['season_number']] or same
+    if len(same) < 2:
+        return same
+    said = set(release_key(name).split())
+    own = [(e, _own_words(e['title'])) for e in same]
+    return [e for e, w in own if w and w <= said] or [e for e, w in own if not w] or same
+
+
 def _colons(s: str) -> str:
     """' - ', '- ' and ' -' between words read as ':'."""
     s = re.sub(r'\s+-\s+|(?<=\w)-\s+|\s+-(?=\w)', ': ', s)

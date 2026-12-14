@@ -363,7 +363,16 @@ def wanted(conn, sid: int, today: Optional[str] = None, ids: Optional[Iterable[i
         hm = usual_times(conn, [sid]).get(sid)
         for e in rows:
             e['usual_time'] = hm
-    return [e for e in rows if e['id'] not in got and (keep is None or e['id'] in keep)]
+    rows = [e for e in rows if e['id'] not in got and (keep is None or e['id'] in keep)]
+    days = {e['air_date'] for e in rows}
+    by_day: Dict[str, List[Dict[str, Any]]] = {}
+    for r in conn.execute('SELECT id, season_number, episode_number, title, air_date FROM episodes'
+                          ' WHERE series_id = ? AND air_date IS NOT NULL', (sid,)) if rows else ():
+        if r['air_date'] in days:
+            by_day.setdefault(r['air_date'], []).append(dict(r))
+    for e in rows:
+        e['same_day'] = by_day[e['air_date']]    # wanted or not: candidates() must not take one for another
+    return rows
 
 
 ET_ZONE = 'America/New_York'
@@ -465,7 +474,8 @@ def candidates(items: List[Dict[str, Any]], show: Dict[str, Any], want: List[Dic
     """Releases for *show* covering *want*, each {item, covers (episode ids), rank, why}. *no_packs*: the
     seasons whose season packs are skipped (short_seasons)."""
     by_se = {(e['season_number'], e['episode_number']): e for e in want}
-    by_date = {e['air_date']: e for e in want if e.get('air_date')}
+    by_id = {e['id']: e for e in want}
+    by_date = {e['air_date']: e.get('same_day') or [e] for e in want if e.get('air_date')}
     seasons: Dict[int, List[int]] = {}
     for e in want:
         seasons.setdefault(e['season_number'], []).append(e['id'])
@@ -496,7 +506,8 @@ def candidates(items: List[Dict[str, Any]], show: Dict[str, Any], want: List[Dic
         elif rel.kind == 'season' and rel.season in seasons and len(seasons[rel.season]) >= 2:
             covers = list(seasons[rel.season])
         elif rel.kind == 'daily' and rel.air_date in by_date:
-            covers = [by_date[rel.air_date]['id']]
+            # one dated release is one episode: the one its name says, else the day's first
+            covers = [e['id'] for e in tv_match.aired_on(by_date[rel.air_date], rel.air_date, title)[:1] if e['id'] in by_id]
         if not covers:
             _rej(title, 'not a wanted episode')
             continue
@@ -1169,7 +1180,7 @@ HARD = (WRONG_SHOW, WRONG_YEAR, NOT_TARGET, HAS_FILE, BLOCKLISTED)
 
 def _episodes(conn, sid: int) -> List[Dict[str, Any]]:
     return [dict(r) for r in conn.execute(
-        f'SELECT e.id, e.season_number, e.episode_number, e.air_date, e.airstamp, e.runtime, {tv_monitor._LINKED} AS has_file'
+        f'SELECT e.id, e.season_number, e.episode_number, e.title, e.air_date, e.airstamp, e.runtime, {tv_monitor._LINKED} AS has_file'
         ' FROM episodes e WHERE e.series_id = ? ORDER BY e.season_number, e.episode_number', (sid,))]
 
 
@@ -1188,7 +1199,7 @@ def covers(title: str, show: Dict[str, Any], eps: List[Dict[str, Any]]) -> Tuple
     elif rel.kind == 'season' and rel.season is not None:
         ids = [e['id'] for e in eps if e['season_number'] == rel.season]
     elif rel.kind == 'daily' and rel.air_date:
-        ids = [e['id'] for e in eps if e['air_date'] == rel.air_date]
+        ids = [e['id'] for e in tv_match.aired_on(eps, rel.air_date, title)]
     if not ids:
         return NOT_TARGET, [], None
     season = next(e['season_number'] for e in eps if e['id'] == ids[0])

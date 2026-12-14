@@ -43,8 +43,9 @@ NO_EPISODES = 'no episodes of this show in the download'
 #: the torrent's files are other episodes of the show than the ones it was grabbed for (a short season pack)
 WRONG_EPISODES = 'the download does not have the episodes it was grabbed for'
 #: bumped when episode matching learns a new kind of name: a torrent refused NO_EPISODES under an older
-#: matcher is looked at once more (v278: dated releases on standard shows, not only series_type=daily).
-MATCHER = 3
+#: matcher is looked at once more (v278: dated releases on standard shows, not only series_type=daily;
+#: 4: a special or a second episode on the same date).
+MATCHER = 4
 _DONE = ('imported', 'refused')
 _lock = threading.Lock()
 
@@ -148,7 +149,7 @@ def _episodes(sid: int, name: str, rel_path: str) -> Tuple[Optional[int], List[i
     if r.season is None and r.air_date and not r.episodes:
         # Dated release with no SxxExx: match by air date for any show type (SmackDown is standard).
         # _daily_episodes accepts only when the date maps to episode(s) in a single season.
-        return _daily_episodes(sid, r.air_date)
+        return _daily_episodes(sid, r.air_date, f'{os.path.basename(name)} {rel_path}')
     if r.season is None or not r.episodes:
         return None, []
     with tv_store.connect() as conn:
@@ -158,12 +159,14 @@ def _episodes(sid: int, name: str, rel_path: str) -> Tuple[Optional[int], List[i
     return (r.season, eps) if eps and len(eps) == len(r.episodes) else (None, [])
 
 
-def _daily_episodes(sid: int, air_date: str) -> Tuple[Optional[int], List[int]]:
-    """The episode(s) of *sid* that aired on *air_date* (tv.db air_date, exact). Same-day episodes in
-    one season are all matched; none, or the date spread over seasons, matches nothing."""
+def _daily_episodes(sid: int, air_date: str, name: str) -> Tuple[Optional[int], List[int]]:
+    """The episode(s) of *sid* that aired on *air_date* (tv.db air_date, exact) and that *name* can be
+    (tv_match.aired_on). Same-day episodes in one season the name can't tell apart are all matched; none, or
+    the date spread over regular seasons, matches nothing."""
     with tv_store.connect() as conn:
-        rows = conn.execute('SELECT season_number, episode_number FROM episodes WHERE series_id = ? AND air_date = ?'
-                            ' ORDER BY season_number, episode_number', (sid, air_date)).fetchall()
+        rows = tv_match.aired_on([dict(r) for r in conn.execute(
+            'SELECT season_number, episode_number, title, air_date FROM episodes WHERE series_id = ? AND air_date = ?',
+            (sid, air_date))], air_date, name)
     seasons = {x['season_number'] for x in rows}
     if len(seasons) != 1:
         return None, []
@@ -700,8 +703,14 @@ def _limit_plan(sid: int, plan: List[Tuple[Any, int, List[int]]], h: str, name: 
     kept = []
     blocked = named = False
     for item in plan:
-        _f, season, nums = item
+        f, season, nums = item
         ids = _ids(sid, season, nums)
+        if wanted is not None and len(ids) > 1 and set(ids) & wanted and not tv_release.parse_file(
+                os.path.basename(f.path), f.path).episodes:
+            # matched by date alone to several same-day episodes: it is the one it was grabbed for
+            nums = [n for n in nums if set(_ids(sid, season, [n])) & wanted]
+            ids = _ids(sid, season, nums)
+            item = (f, season, nums)
         named = named or wanted is None or bool(set(ids) & wanted)
         if wanted is not None and (not ids or not set(ids) <= wanted):
             continue

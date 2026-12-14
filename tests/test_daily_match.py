@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from app import tv_downloads, tv_release, tv_store
+from app import tv_downloads, tv_release, tv_search, tv_store
 from tests.test_tv_download_watch_v158a import H1, H2, dl, grab, _release_names  # noqa: F401
 from tests.test_file_management import store  # noqa: F401
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
@@ -182,3 +182,85 @@ def test_raw_2026_10_19_imports_from_the_refused_download(dl):
     assert out == {'checked': 1, 'imported': 1}, (tv_downloads.status(H1), tv_downloads._episodes(sid, RAW + '.mkv', RAW + '/' + RAW + '.mkv'))
     assert tv_downloads.status(H1)['episode_ids'] == [eid]
     assert rows('SELECT state FROM grabs WHERE hash = ?', H1)[0]['state'] == 'imported'
+
+
+# --------------------------------------------- two episodes and a special on one date (Raw, Dec 14 2026)
+
+DAY = '2031-01-02'
+PLAIN = 'Severance 2031 01 02 1080p WEB MULTi H 264-SkY'
+CLASSIC = 'Severance 2031 01 02 The John Cena Classic 1080p WEB h264-GRP'
+
+
+def _double(conn):
+    """S02E03 is the weekly show, S02E04 a titled event the same night, S00 has the event again."""
+    sid = _sev(conn)
+    with tv_store.write() as w:
+        w.execute('DELETE FROM episodes WHERE series_id = ? AND season_number = 0', (sid,))
+        w.execute("INSERT INTO episodes (series_id, season_number, episode_number, title, air_date, monitored)"
+                  " VALUES (?, 0, 3, 'John Cena Classic (2031)', ?, 0)", (sid, DAY))
+        for ep, title in ((3, 'January 2, 2031'), (4, 'January 2, 2031 - John Cena Classic')):
+            w.execute('UPDATE episodes SET title = ?, air_date = ? WHERE series_id = ? AND season_number = 2'
+                      ' AND episode_number = ?', (title, DAY, sid, ep))
+    return sid
+
+
+def _covers(sid, title):
+    with tv_store.connect() as conn:
+        show, want = tv_search._show(conn, sid), tv_search.wanted(conn, sid, today='2031-01-03')
+    return [c['covers'] for c in tv_search.candidates([{'title': title, 'seeders': 9, 'size': 10 ** 9}], show, want)]
+
+
+def test_a_special_on_the_same_date_does_not_stop_the_import(dl):
+    with tv_store.connect() as conn:
+        sid = _double(conn)
+    assert tv_downloads._episodes(sid, PLAIN + '.mkv', PLAIN + '.mkv') == (2, [3])
+    assert tv_downloads._episodes(sid, CLASSIC + '.mkv', CLASSIC + '.mkv') == (2, [4])
+    _date(sid, 2, 3, None)
+    _date(sid, 2, 4, None)
+    assert tv_downloads._episodes(sid, PLAIN + '.mkv', PLAIN + '.mkv') == (0, [3])          # only the special: it
+
+
+def test_a_dated_release_is_grabbed_for_the_episode_its_name_says(dl):
+    with tv_store.connect() as conn:
+        sid = _double(conn)
+    e3, e4 = _ep_id(sid, 2, 3), _ep_id(sid, 2, 4)
+    assert _covers(sid, PLAIN) == [[e3]]
+    assert _covers(sid, CLASSIC) == [[e4]]
+    _seed(sid, H1, PLAIN, [e3])                                  # the weekly show is on its way
+    assert _covers(sid, PLAIN) == []                             # so its other copies are not the event
+    assert _covers(sid, CLASSIC) == [[e4]]
+    with tv_store.connect() as conn:
+        show, eps = tv_search._show(conn, sid), tv_search._episodes(conn, sid)
+    assert tv_search.covers(PLAIN, show, eps) == (None, [e3], 2)
+    assert tv_search.covers(CLASSIC, show, eps) == (None, [e4], 2)
+
+
+@pytest.mark.parametrize('name, ep', [(PLAIN, 3), (CLASSIC, 4)])
+def test_same_day_releases_import_and_link_to_their_own_episode(dl, name, ep):
+    with tv_store.connect() as conn:
+        sid = _double(conn)
+    eid = _ep_id(sid, 2, ep)
+    grab(dl, H1, name, [name + '.mkv'])
+    dl.q.torrents[0]['state'] = 'stalledUP'
+    _seed(sid, H1, name, [eid])
+    assert dl.tick() == {'checked': 1, 'imported': 1}, tv_downloads.status(H1)
+    assert tv_downloads.status(H1)['episode_ids'] == [eid]
+    assert rows('SELECT state FROM grabs WHERE hash = ?', H1)[0]['state'] == 'imported'
+    linked = rows('SELECT l.episode_id FROM episode_file_links l JOIN episodes e ON e.id = l.episode_id'
+                  ' WHERE e.series_id = ? AND e.air_date = ?', sid, DAY)
+    assert [r['episode_id'] for r in linked] == [eid]
+
+
+def test_a_titled_same_day_pair_imports_the_one_it_was_grabbed_for(dl):
+    """Both episodes have real titles and the name says neither: the day's first is grabbed, and only it placed."""
+    with tv_store.connect() as conn:
+        sid = _sev(conn)
+    _date(sid, 2, 3, DAY)
+    _date(sid, 2, 4, DAY)
+    e3 = _ep_id(sid, 2, 3)
+    assert _covers(sid, PLAIN) == [[e3]]
+    grab(dl, H1, PLAIN, [PLAIN + '.mkv'])
+    dl.q.torrents[0]['state'] = 'stalledUP'
+    _seed(sid, H1, PLAIN, [e3])
+    assert dl.tick() == {'checked': 1, 'imported': 1}, tv_downloads.status(H1)
+    assert tv_downloads.status(H1)['episode_ids'] == [e3]
