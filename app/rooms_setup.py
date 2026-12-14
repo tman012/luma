@@ -360,7 +360,7 @@ def create(body: Any) -> Dict[str, Any]:
     return room
 
 
-def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:
+def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:  # noqa: C901
     if not isinstance(body, dict) or not body:
         raise Invalid({'_': 'Invalid'})
     allowed = {'name', 'player', 'wake', 'host', 'port', 'mac', 'harmony_hub', 'harmony_activity',

@@ -589,7 +589,7 @@ def current_scope() -> Optional[AddressScope]:
     return getattr(_scope, 'current', None)
 
 
-def request(method: str, url: str, *, headers: Optional[Dict[str, str]] = None,
+def request(method: str, url: str, *, headers: Optional[Dict[str, str]] = None,  # noqa: C901
             params: Any = None, data: Any = None, json: Any = None,
             timeout: Optional[tuple] = None, max_bytes: int = MAX_BYTES,
             follow_redirects: bool = True, session: Optional[requests.Session] = None) -> Response:

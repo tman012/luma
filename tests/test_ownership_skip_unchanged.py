@@ -149,3 +149,8 @@ def test_the_warm_loop_builds_once_then_uses_the_routine_refresh(monkeypatch):
     with pytest.raises(Stop):
         cache_updater.start_ownership_warm(1)
     assert calls == [('build', False), 'refresh', 'refresh']
+
+
+def test_the_hourly_resources_line_has_numbers():
+    import re
+    assert re.fullmatch(r'[1-9]\d* MB, [1-9]\d* threads, [1-9]\d* open files', cache_updater.resources())

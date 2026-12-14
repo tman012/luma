@@ -1162,7 +1162,7 @@ def _clear_coverage(pid: str) -> None:
         pass
 
 
-def scan_path(rec: Dict[str, Any], now: float, retry_unmatched: bool = True) -> Dict[str, int]:
+def scan_path(rec: Dict[str, Any], now: float, retry_unmatched: bool = True) -> Dict[str, int]:  # noqa: C901
     from app import file_management as fm
     root_real = os.path.realpath(rec['path'])
     if fm.blocked(root_real) or not os.path.isdir(root_real):

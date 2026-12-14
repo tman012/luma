@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "postbuild": "rm -rf ../static/spa && cp -r dist/ ../static/spa/ 2>/dev/null || true",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "knip": "knip --include files,dependencies,unlisted,unresolved,binaries"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "jsdom": "^29.1.1",
+    "knip": "^6.56.0",
     "tailwindcss": "^4.0.0",
     "typescript": "~5.7.0",
     "vite": "^6.0.0",

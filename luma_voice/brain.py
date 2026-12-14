@@ -365,7 +365,6 @@ class Brain:
     # ------------------------------------------------------------ library
 
     async def _have_reply(self, title: str, row: dict) -> Reply:
-        rows = self.rows_by_title.get(title) or [row]
         shown = match.split_title(title)
         vs = await self._copies(row)
         if vs:

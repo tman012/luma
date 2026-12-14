@@ -783,7 +783,7 @@ def handle_watch_channel(body: Dict[str, Any], luma_room: Dict[str, Any]) -> Tup
             "success": False,
             "status": "error",
             "room": room_name,
-            "message": f"I couldn't reach the TV rooms right now.",
+            "message": "I couldn't reach the TV rooms right now.",
         }, 502
     hub_rooms = hub_data.get("rooms") if isinstance(hub_data, dict) else hub_data
     if not isinstance(hub_rooms, list):

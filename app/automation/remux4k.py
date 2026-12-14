@@ -567,7 +567,7 @@ def _decide(rec: Dict[str, Any], decision: str, detail: Optional[str] = None) ->
     rec['reason'] = detail or REASONS.get(decision, decision)
 
 
-def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) -> Dict[str, Any]:
+def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) -> Dict[str, Any]:  # noqa: C901
     from app import movie_dupes
     res = _empty(cfg)
     res['dry'] = dry

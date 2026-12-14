@@ -662,7 +662,7 @@ def _requeue_mover(h: str, prior: Dict[str, Any], now: float) -> bool:
     return bool(fm.update(apply))
 
 
-def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dict[str, int]) -> None:
+def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dict[str, int]) -> None:  # noqa: C901
     from app import library_mover as mover
     name = t.get('name')
     j = data['jobs'].get(h)
@@ -921,7 +921,7 @@ def start() -> bool:
         while True:
             _wake.clear()
             try:
-                out = tick()
+                tick()
                 ok = bool(_last['reachable'])          # an empty list is not reachable (Reviewer)
                 if ok and not reachable:                # qBittorrent is back (restart/reboot): once more soon
                     _wake.set()

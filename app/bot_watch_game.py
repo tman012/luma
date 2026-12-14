@@ -474,7 +474,7 @@ def _team_schedule_games(team: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def handle_watch_game(body: Dict[str, Any], luma_room: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
+def handle_watch_game(body: Dict[str, Any], luma_room: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:  # noqa: C901
     room_name = (luma_room.get("name") or body.get("room") or "that room").strip()
     dry_run = bool(body.get("dry_run") or body.get("dryRun"))
     confirm = bool(body.get("confirm_ambiguous") if body.get("confirm_ambiguous") is not None else body.get("confirmAmbiguous"))

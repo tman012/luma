@@ -61,9 +61,6 @@ from app.imdb_ratings import enrich_imdb_ratings
 from app.settings_manager import SettingsManager, SettingsSaveError
 import app.user_auth as user_auth
 
-# Import indexer API
-from app.indexer_api import get_indexer_client
-
 # Load environment variables
 load_dotenv()
 
@@ -156,7 +153,6 @@ app.config['SPA_DIR'] = _resolve_spa_dir(static_folder)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or _INSTALL_SECRETS['flask_secret_key']
 
 # Initialize settings (needed for URL base resolution)
-from app.settings_manager import SettingsManager
 settings = SettingsManager()
 
 # Resolve URL base once at startup and store in app.config
@@ -2011,8 +2007,6 @@ def get_downloads_queue():
     ``unavailable`` is set when qBittorrent didn't answer, so an empty list
     then doesn't mean nothing is downloading.
     """
-    import requests as req
-
     # Micro-cache: this endpoint is polled by several always-mounted components
     # every 3-5s and signs in to qBit and lists every torrent per call. A short
     # shared cache collapses the concurrent-poller burst into one real computation.
@@ -2160,7 +2154,7 @@ def get_downloads_queue():
     return jsonify(payload)
 
 @app.route('/search')
-def search():
+def search():  # noqa: C901
     """Search endpoint for movies, TV shows, and people."""
     import concurrent.futures
 
@@ -2252,7 +2246,6 @@ def search():
     # dictionary. When neither the direct nor the dictionary-corrected results
     # read like the query, try one-letter word variants and keep the one TMDb
     # answers with a title that reads exactly like it.
-    direct_items = raw.get('multi', []) + raw.get('movies', []) + raw.get('tv_shows', [])
     corrected_items = corrected_raw.get('multi', []) + corrected_raw.get('movies', []) + corrected_raw.get('tv_shows', [])
     direct_strong = search_correct.strong(query, raw.get('people', [])) or \
         search_correct.strong(query, raw.get('multi', [])) or \
@@ -2580,7 +2573,7 @@ def movie_details(tmdb_id):
     return jsonify(_with_plex_owned(details, 'movie', tmdb_id))
 
 @app.route('/api/movie/<int:tmdb_id>/similar')
-def movie_similar(tmdb_id):
+def movie_similar(tmdb_id):  # noqa: C901
     """Similar movies split for the detail modal (cached 30m).
 
     Preferred UX:
@@ -3480,7 +3473,7 @@ def library_search_fast():
 
 
 @app.route('/api/library/search')
-def library_search():
+def library_search():  # noqa: C901
     """Search library for movies and TV shows with typo tolerance via fast_search index.
     Falls back to Plex API if index isn't ready."""
     query = request.args.get('q', '').strip()
@@ -3629,7 +3622,7 @@ def library_search():
 
 
 @app.route('/api/check-ownership-batch', methods=['POST'])
-def check_ownership_batch():
+def check_ownership_batch():  # noqa: C901
     """Check ownership for multiple movies/TV shows at once (HTTP API based)."""
     data = request.get_json()
     if not data or ('movies' not in data and 'tv' not in data):
@@ -3637,7 +3630,6 @@ def check_ownership_batch():
 
     movies_to_check = data.get('movies', [])
     tv_to_check = data.get('tv', [])
-    use_media_paths = data.get('use_media_paths', False)
 
     if not movies_to_check and not tv_to_check:
         return jsonify({'results': {}})
@@ -4820,7 +4812,7 @@ _tmdb_colors_cache: dict = {}   # tmdb_id → {colors, ts}
 _TMDB_COLORS_TTL = 24 * 3600   # 24 hours
 
 
-def _extract_colors_from_image(image_bytes: bytes) -> dict:
+def _extract_colors_from_image(image_bytes: bytes) -> dict:  # noqa: C901
     """Extract dominant palette colors from image bytes using Pillow.
 
     Uses median-cut quantization with hue-diversity selection: quantize to
@@ -5213,7 +5205,7 @@ def _warm_logos(pairs, logo_size: str = 'w300'):
 _hero_result_cache: dict = {}   # keyed by plex_url → {'movies': [...], 'boost': bool, 'ts': float}
 _HERO_RESULT_TTL = 120          # 2-minute cache — Plex data doesn't change rapidly
 
-def _build_hero_movies():
+def _build_hero_movies():  # noqa: C901
     """Core hero content logic — shared by /api/hero/content and screensaver.
 
     Returns (movies_list, boost_mode_bool).
@@ -5968,7 +5960,7 @@ if 'pytest' not in sys.modules and not os.environ.get('PYTEST_CURRENT_TEST') and
 
 # Playback Endpoints
 @app.route('/api/player/play', methods=['POST'])
-def player_play():
+def player_play():  # noqa: C901
     """Trigger Kodi playback on a room device.
 
     Resolves the target device + service from the v3 room hierarchy,
@@ -7321,7 +7313,7 @@ _sessions_cache: dict = {}  # {'data': response_dict, 'ts': float}
 _SESSIONS_CACHE_TTL = 1     # 1-second cache — prevents duplicate Plex API calls while keeping updates snappy
 
 @app.route('/api/plex/sessions/active')
-def plex_active_sessions():
+def plex_active_sessions():  # noqa: C901
     """Return rooms with matched Plex sessions for Now Playing / RoomsPage.
 
     Response: ``{rooms: [{roomId, roomName, deviceCount, session, activity}]}``
@@ -8395,8 +8387,6 @@ def remove_from_tracking(torrent_hash):
     the downloads-queue micro-cache so Activity refreshes immediately.
     """
     try:
-        import requests as req
-
         body = request.get_json(silent=True) or {} if request.method == 'POST' else {}
         raw = (
             request.args.get('deleteFiles')
@@ -8605,7 +8595,7 @@ def _downloads_add_tv(data):
 
 
 @app.route('/api/downloads/add', methods=['POST'])
-def add_torrent_to_qbittorrent():
+def add_torrent_to_qbittorrent():  # noqa: C901
     """Add a torrent to qBittorrent and track it.
 
     ROBUSTNESS CONTRACT (do not regress — see the "Obsession 2026" incident):
@@ -9253,7 +9243,7 @@ def _plex_tv_seasons(tmdb_id: int, light: bool = False) -> Optional[Dict]:
 
 
 @app.route('/api/tv/seasons/<int:tmdb_id>')
-def get_tv_seasons(tmdb_id):
+def get_tv_seasons(tmdb_id):  # noqa: C901
     """Get TV show seasons and episodes from TMDB (cached 1h).
 
     A single TV modal open triggers 1+N TMDb calls; caching avoids re-fetching
@@ -10024,7 +10014,7 @@ def _public_settings_room(r, default_id):
 
 
 @app.route('/api/room/<room_id>/remote', methods=['POST'])
-def room_remote(room_id):
+def room_remote(room_id):  # noqa: C901
     """Send a remote-control command to a room device.
 
     Routes commands through the appropriate backend:

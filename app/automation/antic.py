@@ -28,8 +28,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.automation import trakt_list
 from app.automation.store import get_meta as _meta, Invalid, open_db, set_meta as _set_meta, whole as _int
-# LANGUAGES and tv_profiles are for antic_routes
-from app.automation.trakt_list import (BUSY, HISTORY_KEPT, LANGUAGES, MONITOR, Busy, in_tv_db, langs as _langs, libraries,
+from app.automation.trakt_list import (  # noqa: F401 - LANGUAGES and tv_profiles are for antic_routes
+                                       BUSY, HISTORY_KEPT, LANGUAGES, MONITOR, Busy, in_tv_db, langs as _langs, libraries,
                                        on_off as _bool, plex_index, rule as _rule, trakt_client_id, tv_profiles)
 
 logger = logging.getLogger(__name__)

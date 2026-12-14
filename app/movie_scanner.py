@@ -406,7 +406,7 @@ def movie_dupes_is_4k(name: Any) -> bool:
     return movie_dupes.is_4k(name)
 
 
-def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] = None, session_factory=None,
+def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] = None, session_factory=None,  # noqa: C901
          fetch=None, movie: Optional[Dict[str, Any]] = None, pending: bool = True,
          scope: Optional[str] = None) -> Dict[str, Any]:
     """Send *item* to qBittorrent with the movie category and tag, through TV's client path. Never twice.

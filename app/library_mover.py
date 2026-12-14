@@ -1064,7 +1064,7 @@ def _downloads_root() -> str:
     return root
 
 
-def process(job: Dict[str, Any], torrent: Dict[str, Any], data: Dict[str, Any], now: float,
+def process(job: Dict[str, Any], torrent: Dict[str, Any], data: Dict[str, Any], now: float,  # noqa: C901
             list_files: Optional[Callable[[str], Optional[List[Dict[str, Any]]]]] = None) -> Dict[str, Any]:
     """File one completed movie. Returns the job fields to save. Raises
     Pending (try again next pass) or Refused (give up). *list_files(hash)*

@@ -697,7 +697,7 @@ class FastSearchIndex:
     # Search
     # ------------------------------------------------------------------
 
-    def search(self,
+    def search(self,  # noqa: C901
                q: Optional[str] = None,
                genre: Optional[str] = None,
                content_rating: Optional[str] = None,

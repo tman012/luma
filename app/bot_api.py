@@ -380,7 +380,7 @@ def _resolve_payload(
     return payload
 
 
-def register_bot_routes(app: Flask, session_cookie: str = "luma_session", install_secrets: dict = None) -> None:
+def register_bot_routes(app: Flask, session_cookie: str = "luma_session", install_secrets: dict = None) -> None:  # noqa: C901
     """Attach /api/bot/* routes onto the Flask app."""
     global _LUMA_SESSION_COOKIE, _INSTALL_SECRETS
     _LUMA_SESSION_COOKIE = session_cookie
@@ -450,7 +450,7 @@ def register_bot_routes(app: Flask, session_cookie: str = "luma_session", instal
         return jsonify(payload), http
 
     @app.route("/api/bot/play", methods=["POST"])
-    def bot_play():
+    def bot_play():  # noqa: C901
         """Play or shuffle media in a room — SPA-equivalent orchestration.
 
         Body:

@@ -8,7 +8,6 @@ import io
 import wave
 
 import numpy as np
-import pytest
 from starlette.testclient import TestClient
 
 from luma_voice.app import create_app

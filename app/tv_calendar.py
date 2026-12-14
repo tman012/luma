@@ -98,7 +98,6 @@ def _add_file_quality(conn, eps: List[Dict[str, Any]]) -> None:
     from episode_files resolution/source, or the release name for older scan rows); None when there's no file."""
     if not eps:
         return
-    from app import tv_monitor               # lazy: tv_monitor is the heavier module
     by_id = {e['episode_id']: e for e in eps}
     ids = list(by_id)
     for i in range(0, len(ids), 500):

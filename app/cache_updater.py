@@ -1,6 +1,7 @@
 """Keeps the Plex ownership index warm in the background."""
 
 import logging
+import os
 import threading
 import time
 
@@ -9,6 +10,14 @@ logger = logging.getLogger(__name__)
 
 _ownership_warm_started = False
 OWNERSHIP_WARM_INTERVAL_S = 600
+
+
+def resources() -> str:
+    """This process now, for the hourly log line: a leak shows as a number that only climbs (docs/performance.md)."""
+    with open('/proc/self/status') as f:
+        status = dict(line.split(':', 1) for line in f)
+    return (f"{int(status['VmRSS'].split()[0]) // 1024} MB, {status['Threads'].strip()} threads, "
+            f"{len(os.listdir('/proc/self/fd'))} open files")
 
 
 def start_ownership_warm(interval_s: int = OWNERSHIP_WARM_INTERVAL_S) -> bool:
@@ -21,17 +30,22 @@ def start_ownership_warm(interval_s: int = OWNERSHIP_WARM_INTERVAL_S) -> bool:
     _ownership_warm_started = True
 
     def loop():
-        first = True
+        rounds = 0
         while True:
             try:
                 from app.plex_service import plex_service
-                if first:
+                if rounds == 0:
                     plex_service.build_ownership_index()
                 else:
                     plex_service.refresh_ownership_index()
             except Exception as e:    # noqa: BLE001 - Plex may be down; try again next round
                 logger.warning('Ownership index warm-up failed (%s)', type(e).__name__)
-            first = False
+            if rounds % 6 == 0:
+                try:
+                    logger.info('Resources: %s', resources())
+                except (OSError, KeyError, ValueError) as e:      # no /proc (a Mac): nothing to report
+                    logger.debug('Resources unknown: %s', e)
+            rounds += 1
             time.sleep(interval_s)
 
     threading.Thread(target=loop, name='ownership-warm', daemon=True).start()

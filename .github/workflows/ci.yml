@@ -25,6 +25,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Unused files and packages
+        working-directory: frontend
+        run: npm run knip
+
       - name: Frontend unit tests
         working-directory: frontend
         run: npm test
@@ -36,7 +40,7 @@ jobs:
       - name: Check the SPA for hard-coded URLs
         run: bash frontend/check-hardcoded-urls.sh frontend/dist/assets frontend/src
 
-      - name: Check the size of the start
+      - name: Check the download sizes
         run: bash frontend/check-start-size.sh frontend/dist
 
       - name: Place the built SPA where Flask serves it
@@ -50,7 +54,10 @@ jobs:
           cache: pip
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt pytest pytest-randomly
+        run: pip install -r requirements.txt pytest pytest-randomly ruff==0.17.7
+
+      - name: Unused code and complexity
+        run: ruff check .
 
       - name: Run tests
         env:

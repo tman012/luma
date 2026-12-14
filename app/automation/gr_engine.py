@@ -212,7 +212,7 @@ def summary(r: Dict[str, Any]) -> str:
     return f"{verb} {int(r.get('grabbed') or 0)} of {int(r.get('wanted') or 0)}"
 
 
-def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:
+def _run(cfg, dry, kind, now, rng, run_id, sleep, clock) -> Dict[str, Any]:  # noqa: C901
     """v380: movies_per_night films at random from What you're missing's list (gr_select.list_films)."""
     now = time.time() if now is None else now
     started = clock()

@@ -514,9 +514,6 @@ def _strip_mask_values(data: dict, schema: dict) -> dict:
         elif isinstance(value, list):
             # Handle arrays -- strip SECRET_MASK from item dicts
             cleaned_list = []
-            items_schema = {}
-            if isinstance(schema_entry, dict):
-                items_schema = schema_entry.get("items", {}).get("properties", {})
             for item in value:
                 if isinstance(item, dict):
                     cleaned_item = {}

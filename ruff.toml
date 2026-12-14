@@ -1,0 +1,17 @@
+# Leftovers (unused imports, names and variables) and functions that grow too complex to follow.
+#   ruff check .
+# "noqa: C901" marks the functions that were over the limit when it was set (December 2026). Split one when you
+# change it and drop its mark; don't add new marks.
+target-version = "py311"
+exclude = ["frontend", "static"]
+
+[lint]
+select = ["F", "C901"]
+ignore = ["F402"]                       # a loop variable named like a module
+
+[lint.mccabe]
+max-complexity = 25
+
+[lint.per-file-ignores]
+"**/tests/**" = ["F811", "F401", "F841", "C901"]     # pytest fixtures are imported by name
+"tests/**" = ["F811", "F401", "F841", "C901"]

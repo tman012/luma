@@ -1,0 +1,37 @@
+# Known security problems in the packages Luma uses. On its own schedule, so a new one never blocks a fix.
+name: Advisories
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'              # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { requirements: requirements.txt, python: '3.11' }
+          - { requirements: luma_mcp/requirements.txt, python: '3.12' }
+          - { requirements: luma_voice/requirements.txt, python: '3.12' }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - run: pip install pip-audit && pip-audit -r ${{ matrix.requirements }}
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: npm audit
+        working-directory: frontend

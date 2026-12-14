@@ -507,7 +507,7 @@ def path_status(p: Dict[str, Any]) -> str:
 
 # --------------------------------------------------------------------------- rules
 
-def check_rules(body: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, str]]:
+def check_rules(body: Dict[str, Any], data: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, str]]:  # noqa: C901
     """Validate {rules, fallback_path_id}. Errors keyed 'rules.<i>.<field>'."""
     errors: Dict[str, str] = {}
     ids = {p['id'] for p in data['paths']}

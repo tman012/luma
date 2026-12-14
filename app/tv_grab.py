@@ -272,7 +272,7 @@ def grab(item: Dict[str, Any], series_id: int, season: Optional[int], episode_id
          fetch: Optional[Callable] = None, tokens_only: bool = False) -> Dict[str, Any]:
     """Send *item* (a search result: title, downloadUrl, indexerId, size, quality) to qBittorrent.
     {'ok': True, 'hash'} or {'ok': False, 'error'}. Never raises for an expected failure."""
-    from app import library_mover as mover, tracker_sources
+    from app import tracker_sources
     now = time.time() if now is None else now
     if origin not in ORIGINS:
         raise ValueError('origin')

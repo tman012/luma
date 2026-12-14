@@ -223,7 +223,7 @@ def _magnet_or_refuse(uri: Any, status: int = 502) -> Tuple[str, str]:
     return 'magnet', m
 
 
-def fetch_release(token: Optional[str], resolver=None, automatic: bool = False) -> Tuple[str, Any]:
+def fetch_release(token: Optional[str], resolver=None, automatic: bool = False) -> Tuple[str, Any]:  # noqa: C901
     """('magnet', uri) or ('torrent', bytes) for a release token.
 
     *automatic* (v158c, a TV grab Luma made on its own): charged as a background request, purpose

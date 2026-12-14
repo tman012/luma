@@ -376,7 +376,7 @@ def bhd_tmdb_param(tmdb_id: str, media_type: str) -> str:
     return f"{'movie' if media_type == 'movie' else 'tv'}/{int(tmdb_id)}"
 
 
-def beyondhd_search(cfg, query, categories, limit, request: Request = http_request, imdb_id='', tmdb_id='',
+def beyondhd_search(cfg, query, categories, limit, request: Request = http_request, imdb_id='', tmdb_id='',  # noqa: C901
                     media_type='', id_only: bool = False):
     """BHD's own API, text first exactly as before (the query as given),
     then, only while nothing was found: the punctuation-stripped text, for

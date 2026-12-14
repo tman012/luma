@@ -301,7 +301,7 @@ class TrackerStore:
 
     # ------------------------------------------------------------ validation
 
-    def _build(self, payload: Dict[str, Any], existing: Optional[Dict[str, Any]],
+    def _build(self, payload: Dict[str, Any], existing: Optional[Dict[str, Any]],  # noqa: C901
                others: List[Dict[str, Any]], blocked_urls: FrozenSet[str] = frozenset()
                ) -> Tuple[Dict[str, Any], Dict[str, str], Dict[str, Optional[str]]]:
         """Validate *payload* against the type schema.

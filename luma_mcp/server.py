@@ -138,7 +138,7 @@ def _clamp(n: int, lo: int, hi: int) -> int:
 LIBRARY_KEYS = ("rating_key", "title", "year", "media_type", "section_name", "genres", "content_rating")
 
 
-def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:
+def build_server(client: LumaClient, *, read_only: bool = False) -> MCPServer:  # noqa: C901
     mcp = MCPServer(
         name="luma",
         title="Luma",

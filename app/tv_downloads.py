@@ -822,7 +822,7 @@ def _notify_imported(res: Dict[str, Any]) -> None:
     )
 
 
-def tick(now: Optional[float] = None, session_factory: Callable = requests.Session) -> Dict[str, int]:
+def tick(now: Optional[float] = None, session_factory: Callable = requests.Session) -> Dict[str, int]:  # noqa: C901
     """One pass. Never contacts qBittorrent without a TV library or a downloads folder."""
     now = time.time() if now is None else now
     out = {'checked': 0, 'imported': 0}
