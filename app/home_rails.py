@@ -72,13 +72,12 @@ _ART_PATH = re.compile(r'/library/metadata/[0-9]+/art(?:/[0-9]+)?', re.ASCII)
 def init(*, get_plex: Callable[[], Any], get_current_user: Callable[[], Optional[dict]],
          trakt_connected: Callable[[], bool] = lambda: False,
          fetch_trakt: Optional[Callable[[str], List[Dict[str, Any]]]] = None,
-         fetch_poster: Optional[Callable[[int], Optional[str]]] = None,
          owned_lookup: Optional[Callable[[int, str], Optional[Dict[str, Any]]]] = None,
          logo_cached: Optional[Callable[[int, str], Any]] = None,
          logo_warm: Optional[Callable[..., Dict[Any, Any]]] = None,
          wl_annotate: Optional[Callable[..., None]] = None):
     _cfg.update(wl_annotate=wl_annotate, get_plex=get_plex, get_current_user=get_current_user,
-                trakt_connected=trakt_connected, fetch_trakt=fetch_trakt, fetch_poster=fetch_poster,
+                trakt_connected=trakt_connected, fetch_trakt=fetch_trakt,
                 owned_lookup=owned_lookup, logo_cached=logo_cached, logo_warm=logo_warm)
 
 
@@ -207,7 +206,7 @@ def _can_dismiss() -> bool:
 
 def watchlist_items() -> List[Dict[str, Any]]:
     """Prod's rail: soonest digital release first (none last), 25 max, the
-    digital-date label under the poster. Dates come from the native watchlist rows."""
+    digital-date label under the poster. The date and the poster come from the digital release cache."""
     try:
         from app import movie_watchlist, digital_release_cache as drc
         rows = movie_watchlist.movies()
@@ -216,16 +215,9 @@ def watchlist_items() -> List[Dict[str, Any]]:
         logger.warning('Watchlist rail failed: %s', type(e).__name__)
         return []
     rows.sort(key=lambda m: (m.get('digital_release_date') is None, m.get('digital_release_date') or ''))
-    poster_of = _cfg.get('fetch_poster')
     out = []
     for m in rows[:WATCHLIST_LIMIT]:
-        tid = m.get('tmdb_id')
-        poster = None
-        if poster_of:
-            try:
-                poster = poster_of(int(tid))
-            except Exception:  # noqa: BLE001
-                poster = None
+        tid, poster = m.get('tmdb_id'), m.get('poster_path')
         out.append({'key': f'watchlist-{tid}', 'type': 'movie', 'title': str(m.get('title') or ''),
                     'subtitle': str(m.get('year') or ''), 'label': m.get('digital_release_label') or None, 'tmdb_id': tid,
                     'poster': f'{TMDB_POSTER}{poster}' if isinstance(poster, str) and poster.startswith('/') else None})

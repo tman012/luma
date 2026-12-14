@@ -20,8 +20,7 @@ DATES = {1: None, 2: '2026-12-25', 3: '2026-11-03'}
 @pytest.fixture
 def wl(monkeypatch):
     monkeypatch.setattr(movie_watchlist, 'movies', lambda: [dict(r) for r in ROWS])
-    monkeypatch.setattr(drc, 'get_digital_dates', lambda ids, **k: {i: DATES.get(i) for i in ids})
-    monkeypatch.setitem(home_rails._cfg, 'fetch_poster', lambda t: f'/p{t}.jpg')
+    monkeypatch.setattr(drc, 'get_entries', lambda ids: {i: {'date': DATES.get(i), 'poster': f'/p{i}.jpg'} for i in ids})
     monkeypatch.setitem(home_rails._cfg, 'trakt_connected', lambda: False)
 
 

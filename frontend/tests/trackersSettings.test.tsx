@@ -28,6 +28,7 @@ function server() {
     const o = override && await override(url, method, body);
     if (o) return o;
     if (url.endsWith('/api/trackers/types')) return res({ types: TYPES });
+    if (url.endsWith('/api/trackers/search-settings')) return res({ movie_categories: '2000', known_categories: [2000] });
     if (url.endsWith('/api/trackers') && method === 'GET') return res({ trackers: db });
     if (url.endsWith('/api/trackers') && method === 'POST') {
       const r = rec({ ...(body as Rec), id: 100 + db.length, type: String(body!.type) });
@@ -83,7 +84,8 @@ describe('Trackers list', () => {
     const add = screen.getByRole('button', { name: 'Add tracker' });
     expect(add.style.height).toBe('40px');
     expect(add.style.background).toBe('var(--color-accent)');
-    expect(screen.getByTestId('trackers-section').textContent).toBe('TrackersAdd trackerNo trackers');
+    await screen.findByTestId('tracker-search-settings');         // the one part of the page that loads after the list
+    expect(screen.getByTestId('trackers-section').textContent).toBe('TrackersAdd trackerNo trackersSearchMovie categories');
     const card = screen.getByTestId('trackers-card');
     expect(card.style.borderRadius).toBe('16px');
   });

@@ -14,6 +14,12 @@ from tests.test_v255_home_trakt_rails import trakt  # noqa: F401
 TRAKT_IDS = [rid for rid, _, _, _ in home_rails.TRAKT_RAILS]
 
 
+@pytest.fixture(autouse=True)
+def no_logos(monkeypatch):
+    """Logos arrive from their own background lookups, in the middle of a test or not: these tests are about the cards."""
+    monkeypatch.setitem(home_rails._cfg, 'logo_cached', None)
+
+
 def _home(c):
     return {r['id']: r['items'] for r in c.get('/api/home', environ_base=REMOTE).get_json()['rails']}
 

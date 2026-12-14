@@ -28,8 +28,10 @@ class FakeAdb:
 
 def _run(monkeypatch, adb, sessions, **kw):
     monkeypatch.setattr('time.sleep', lambda s: None)
-    seq = iter(sessions)
-    monkeypatch.setattr(main, '_plex_session_on', lambda ip: next(seq, sessions[-1] if sessions else None))
+    # each look at the TV: nothing, one session, or everything Plex lists for it
+    looks = [s if isinstance(s, list) else [s] if s else [] for s in sessions]
+    seq = iter(looks)
+    monkeypatch.setattr(main, '_plex_sessions_on', lambda ip: next(seq, looks[-1]))
     with main.app.test_request_context():
         return main._plezy_play_deeplink(adb, '10.0.0.5:5555', '10.0.0.5', 'abc123', kw.pop('rk', '501'),
                                           'Family Room', **kw)
@@ -185,3 +187,26 @@ def test_a_shuffle_that_keeps_the_old_episode_playing_is_not_a_new_shuffle(monke
     _, code = _run(monkeypatch, FakeAdb(), [OPEN, OPEN, {**OPEN, 'viewOffset': 11000}], **kw)
     assert code == 409
     assert _run(monkeypatch, FakeAdb(), [OPEN, {**OPEN, 'sessionKey': '8'}], **kw).get_json()['success']
+
+
+def test_the_new_title_counts_while_plex_still_lists_the_old_one(monkeypatch):
+    """In either order: Plex lists a closed player's session for a while."""
+    new = {'ratingKey': '900', 'state': 'playing', 'title': 'Jaws', 'sessionKey': '8', 'viewOffset': 0}
+    for listed in ([OPEN, new], [new, OPEN]):
+        assert _run(monkeypatch, FakeAdb(), [OPEN, [OPEN], listed], rk='900').get_json()['start_title'] == 'Jaws'
+
+
+def test_a_new_shuffle_counts_while_plex_still_lists_the_old_episode(monkeypatch):
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: ({'501', '502'}, '77'))
+    new = {**OPEN, 'ratingKey': '502', 'title': 'Next', 'sessionKey': '8'}
+    j = _run(monkeypatch, FakeAdb(), [OPEN, [OPEN, new]], play_queue_id=55, source_rating_key='77').get_json()
+    assert j['success'] and j['start_title'] == 'Next'
+
+
+def test_every_session_on_the_tv_is_read_and_no_other(monkeypatch):
+    xml = '<MediaContainer>' + ''.join(
+        f'<Video sessionKey="{k}" ratingKey="{rk}" viewOffset="5"><Player address="{ip}" state="playing"/></Video>'
+        for k, rk, ip in (('1', '501', '10.0.0.5'), ('2', '7', '10.0.0.9'), ('3', '900', '10.0.0.5'))) + '</MediaContainer>'
+    monkeypatch.setattr(main.requests, 'get', lambda *a, **k: type('R', (), {'status_code': 200, 'content': xml.encode()}))
+    assert [s['ratingKey'] for s in main._plex_sessions_on('10.0.0.5')] == ['501', '900']
+    assert main._plex_session_of('10.0.0.5', 900)['sessionKey'] == '3' and main._plex_session_of('10.0.0.5', 7) is None

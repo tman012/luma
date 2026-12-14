@@ -24,7 +24,7 @@ def bot(minimal_app, scanned, monkeypatch, tmp_path):  # noqa: F811
     owner = _client(minimal_app)
     monkeypatch.setattr(app.main, '_SERVICE_API_KEY', KEY)
     monkeypatch.setitem(ms._cfg, 'db_path', str(tmp_path / 'movies.db'))
-    monkeypatch.setattr(drc, 'get_digital_dates', lambda ids: {2: '2026-12-20'})
+    monkeypatch.setattr(drc, 'get_entries', lambda ids: {2: {'date': '2026-12-20', 'poster': None}})
     kicked, searched = [], []
     monkeypatch.setattr(movie_scanner, 'on_watchlist_added', lambda tid, now=None: kicked.append(tid))
     monkeypatch.setattr(tv_search, 'run_plan', lambda sid, p, **k: searched.append([(x['season'], len(x['ids'])) for x in p]))

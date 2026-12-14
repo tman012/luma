@@ -1,9 +1,9 @@
-"""US digital (TMDb type-4) release dates for watchlist movies.
+"""US digital (TMDb type-4) release dates and posters for watchlist movies.
 
-Fetches GET /3/movie/{id}/release_dates, picks iso_3166_1 == "US" and
+Fetches GET /3/movie/{id} with its release_dates, picks iso_3166_1 == "US" and
 type == 4 (Digital), earliest date if multiple. Persists under
 data/digital_release_cache.json keyed by tmdb_id. Refreshes entries older
-than CACHE_TTL_SEC (daily). Used by /api/watchlist to enrich + sort.
+than CACHE_TTL_SEC (daily). Used by Home's Watchlist row and the voice watchlist.
 TV is out of scope — do not call for series.
 
 Stickiness: when TMDb has no US type-4 date (or the fetch fails) a previously
@@ -103,10 +103,11 @@ def _save_cache(data: Dict[str, Any]) -> None:
         _mem = data
 
 
-def _tmdb_release_dates(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
+def _tmdb_movie(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
     """TMDb's answer; None when it doesn't know the film. Raises when there was no usable answer."""
     def ask():
-        return requests.get(f"{TMDB_BASE}/movie/{tmdb_id}/release_dates", params={"api_key": api_key}, timeout=10)
+        return requests.get(f"{TMDB_BASE}/movie/{tmdb_id}", timeout=10,
+                            params={"api_key": api_key, "append_to_response": "release_dates"})
     resp = ask()
     if resp.status_code == 429:
         time.sleep(min(int(resp.headers.get("Retry-After", "2")), 15))
@@ -117,12 +118,12 @@ def _tmdb_release_dates(tmdb_id: int, api_key: str) -> Optional[Dict[str, Any]]:
     return resp.json()
 
 
-def _parse_us_digital(payload: Optional[Dict[str, Any]]) -> Optional[str]:
+def _parse_us_digital(movie: Optional[Dict[str, Any]]) -> Optional[str]:
     """Return earliest US Digital (type 4) date as YYYY-MM-DD, or None."""
-    if not payload:
+    if not movie:
         return None
     dates: List[str] = []
-    for country in payload.get("results") or []:
+    for country in (movie.get("release_dates") or {}).get("results") or []:
         if country.get("iso_3166_1") != "US":
             continue
         for rel in country.get("release_dates") or []:
@@ -152,14 +153,14 @@ def format_digital_label(iso_date: Optional[str]) -> Optional[str]:
         return None
     return f"{_MONTHS[dt.month - 1]} {dt.day}"
 
-def _fetch_one(tmdb_id: int, api_key: str) -> Tuple[int, Optional[str]]:
-    payload = _tmdb_release_dates(tmdb_id, api_key)
+def _fetch_one(tmdb_id: int, api_key: str) -> Tuple[Optional[str], Optional[str]]:
+    movie = _tmdb_movie(tmdb_id, api_key)
     time.sleep(REQUEST_PAUSE)
-    return tmdb_id, _parse_us_digital(payload)
+    return _parse_us_digital(movie), (movie or {}).get("poster_path")
 
 
-def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Dict[int, Optional[str]]:
-    """Return {tmdb_id: YYYY-MM-DD|None} for the given ids, using cache.
+def get_entries(tmdb_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+    """Return {tmdb_id: {date: YYYY-MM-DD|None, poster: path|None}} for the given ids, using cache.
 
     Stale or missing entries are fetched from TMDb in a small thread pool.
     "No date" is stored for a day too, so we do not re-hit every open; a lookup
@@ -172,25 +173,25 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
     cache = _load_cache()
     entries: Dict[str, Any] = cache.setdefault("entries", {})
     now = time.time()
-    result: Dict[int, Optional[str]] = {}
+    result: Dict[int, Dict[str, Any]] = {}
     to_fetch: List[int] = []
 
     for tid in ids:
         key = str(tid)
         ent = entries.get(key)
         if (
-            not force_refresh
-            and isinstance(ent, dict)
+            isinstance(ent, dict)
             and (now - float(ent.get("fetched_at") or 0)) < CACHE_TTL_SEC
             and "date" in ent
+            and "poster" in ent            # absent in files from before posters were kept
         ):
-            result[tid] = ent.get("date")  # may be None
+            result[tid] = ent
         else:
             to_fetch.append(tid)
 
     if to_fetch:
         api_key = _api_key()
-        fetched: Dict[int, Optional[str]] = {}
+        fetched: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
         if not api_key:
             # Still fall through to the known-date keep below.
             logger.warning("digital_release_cache: no TMDB API key")
@@ -200,16 +201,16 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
                 for fut in as_completed(futs):
                     tid = futs[fut]
                     try:
-                        _, date = fut.result()
-                        fetched[tid] = date
+                        fetched[tid] = fut.result()
                     except Exception as e:
                         logger.debug("digital_release_cache fetch %s: %s", tid, type(e).__name__)   # the text has the key
 
         for tid in to_fetch:
             prior = entries.get(str(tid))
             prior_date = prior.get("date") if isinstance(prior, dict) else None
+            prior_poster = prior.get("poster") if isinstance(prior, dict) else None
             answered = tid in fetched
-            tmdb_date = fetched.get(tid)
+            tmdb_date, poster = fetched.get(tid, (None, prior_poster))
             if tmdb_date:
                 date, source = tmdb_date, "tmdb"
             elif prior_date:
@@ -221,11 +222,11 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
                     "keeping known %s", tid, prior_date)
             else:
                 date, source = None, None
-            entry = {"date": date, "fetched_at": now if answered else now - CACHE_TTL_SEC + ERROR_RETRY_SEC}
+            entry = {"date": date, "poster": poster, "fetched_at": now if answered else now - CACHE_TTL_SEC + ERROR_RETRY_SEC}
             if source:
                 entry["source"] = source
             entries[str(tid)] = entry
-            result[tid] = date
+            result[tid] = entry
 
         if to_fetch:
             try:
@@ -237,16 +238,19 @@ def get_digital_dates(tmdb_ids: List[int], *, force_refresh: bool = False) -> Di
 
 
 def enrich_watchlist_items(items: List[Dict[str, Any]]) -> None:
-    """Mutate watchlist movie dicts with digital_release_date + label.
+    """Mutate watchlist movie dicts with digital_release_date + label and the poster.
 
     Adds:
       digital_release_date: ISO YYYY-MM-DD or None
       digital_release_label: human string or None
+      poster_path: TMDb poster path or None
     """
     ids = [m.get("tmdb_id") for m in items if m.get("tmdb_id")]
-    dates = get_digital_dates(ids)
+    entries = get_entries(ids)
     for m in items:
         tid = m.get("tmdb_id")
-        iso = dates.get(int(tid)) if tid else None
+        entry = (entries.get(int(tid)) if tid else None) or {}
+        iso = entry.get("date")
         m["digital_release_date"] = iso
         m["digital_release_label"] = format_digital_label(iso)
+        m["poster_path"] = entry.get("poster")

@@ -6568,16 +6568,17 @@ def _plex_session_matches(session, rating_key, play_queue_id=None, source_rating
 
 
 def _plezy_is_fresh(before, first, seen, shuffle):
-    """Whether *seen*, the item that was already on the TV before the launch, is really playing now and not the
-    old session Plex hasn't dropped yet: Plex gave it a new session, or (a single title) its position moved since
-    *first*, the first look after the launch. A shuffle that only keeps playing never took the new link."""
-    if (seen.get('sessionKey') or None) != (before.get('sessionKey') or None):
+    """Whether *seen* started with the launch and isn't an old session Plex hasn't dropped yet: an item that wasn't
+    on the TV *before* (its sessions then), a new session of the same item, or (a single title) its position moved
+    since *first*, the first look after the launch. A shuffle that only keeps playing never took the new link."""
+    old = [b for b in before if b.get('ratingKey') == seen.get('ratingKey')]
+    if not old or all(b.get('sessionKey') != seen.get('sessionKey') for b in old):
         return True
     return not shuffle and seen.get('state') == 'playing' and seen.get('viewOffset') != first.get('viewOffset')
 
 
-def _session_brief(s):
-    return f"rk={s.get('ratingKey')} {s.get('state')} at {s.get('viewOffset')} ms" if s else 'nothing'
+def _session_brief(sessions):
+    return ', '.join(f"rk={s.get('ratingKey')} {s.get('state')} at {s.get('viewOffset')} ms" for s in sessions) or 'nothing'
 
 
 def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, room_name,
@@ -6621,8 +6622,7 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
     shuffle = bool(play_queue_id)
     link_rk = str(source_rating_key or rating_key) if shuffle else str(rating_key)
     uri = _plezy_link(machine_id, link_rk, shuffle=shuffle)
-    before = _plex_session_on(device_ip)
-    before_rk = str((before or {}).get("ratingKey") or "")
+    before = _plex_sessions_on(device_ip)
 
     # Stop the Plex app so nothing keeps playing there.
     run_adb(["adb", "-s", target, "shell", "am", "force-stop", "com.plexapp.android"], timeout=5)
@@ -6646,20 +6646,17 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
                 "error": out[:300],
             }), 409
 
-    session = seen = first = None
+    # The TV's old session can stay listed for a while next to the new one, in any order: look at every one.
+    session, seen, first = None, [], {}
     for _ in range(35):
         _t.sleep(1)
-        seen = _plex_session_on(device_ip)
-        if not _plex_session_matches(
-            seen, rating_key, play_queue_id=play_queue_id, source_rating_key=source_rating_key,
-        ):
-            continue
-        if before_rk and str(seen.get("ratingKey") or "") == before_rk:
-            first = first or seen
-            if not _plezy_is_fresh(before, first, seen, shuffle):
-                continue
-        session = seen
-        break
+        seen = _plex_sessions_on(device_ip)
+        session = next((s for s in seen
+                        if _plezy_is_fresh(before, first.setdefault(s.get('sessionKey'), s), s, shuffle)
+                        and _plex_session_matches(s, rating_key, play_queue_id=play_queue_id,
+                                                  source_rating_key=source_rating_key)), None)
+        if session:
+            break
 
     if not session:
         logger.error("Plezy: nothing started rk=%s pq=%s on %s; Plex last saw %s (before the launch: %s)",
@@ -6694,8 +6691,8 @@ def _tcp_port_open(host, port, timeout=0.8):
         return False
 
 
-def _plex_session_on(device_ip):
-    """Return the Plex session dict playing on device_ip (by Player address), or None."""
+def _plex_sessions_on(device_ip):
+    """Every Plex session on device_ip (by Player address): a player that was closed can stay listed for a while."""
     plex_url = (settings.get('plex.url') or '').rstrip('/')
     plex_token = settings.get('plex.token') or ''
     try:
@@ -6705,26 +6702,28 @@ def _plex_session_on(device_ip):
             timeout=5,
         )
         if resp.status_code != 200:
-            return None
+            return []
         root = _safe_xml.fromstring(resp.content)
-        for v in root.findall('Video'):
-            p = v.find('Player')
-            if p is None or p.get('address') != device_ip:
-                continue
-            return {
-                'sessionKey': v.get('sessionKey'),
-                'title': v.get('title'),
-                'grandparentTitle': v.get('grandparentTitle'),
-                'parentTitle': v.get('parentTitle'),
-                'ratingKey': v.get('ratingKey'),
-                'parentRatingKey': v.get('parentRatingKey'),
-                'grandparentRatingKey': v.get('grandparentRatingKey'),
-                'state': p.get('state'),
-                'viewOffset': int(v.get('viewOffset') or 0),
-            }
+        return [{
+            'sessionKey': v.get('sessionKey'),
+            'title': v.get('title'),
+            'grandparentTitle': v.get('grandparentTitle'),
+            'parentTitle': v.get('parentTitle'),
+            'ratingKey': v.get('ratingKey'),
+            'parentRatingKey': v.get('parentRatingKey'),
+            'grandparentRatingKey': v.get('grandparentRatingKey'),
+            'state': p.get('state'),
+            'viewOffset': int(v.get('viewOffset') or 0),
+        } for v in root.findall('Video') for p in v.findall('Player') if p.get('address') == device_ip]
     except Exception as e:
         logger.debug("Plex session poll: %s", e)
-    return None
+    return []
+
+
+def _plex_session_of(device_ip, rating_key):
+    """The session of exactly this item on device_ip, or None."""
+    return next((s for s in _plex_sessions_on(device_ip) if str(s.get('ratingKey')) == str(rating_key)
+                 and s.get('state') in ('playing', 'buffering', 'paused')), None)
 
 
 def _plex_playqueue_start(play_queue_id, default_rk):
@@ -6837,16 +6836,15 @@ def _plex_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, offs
             attempts.append(f'{label}: am start failed')
             _t.sleep(2)
             continue
-        seen = None
         for _ in range(16):
             _t.sleep(1)
-            seen = _plex_session_on(device_ip)
-            if seen and str(seen.get('ratingKey')) == str(start_rk) and seen.get('state') in ('playing', 'buffering', 'paused'):
-                session = seen
+            session = _plex_session_of(device_ip, start_rk)
+            if session:
                 break
         if session:
             used = label
             break
+        seen = _session_brief(_plex_sessions_on(device_ip))
         attempts.append(f'{label}: no session (saw {seen})')
         logger.warning("Plex deep-link %s did not start rk=%s on %s (saw %s)", label, start_rk, device_ip, seen)
 
@@ -6866,7 +6864,7 @@ def _plex_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, offs
         resume_applied = int(session.get('viewOffset') or 0) >= offset_ms - 30000
         if not resume_applied:
             _t.sleep(4)
-            now = _plex_session_on(device_ip) or session
+            now = _plex_session_of(device_ip, start_rk) or session
             resume_applied = int(now.get('viewOffset') or 0) >= offset_ms - 30000
         logger.info("Plex deep-link resume: wanted %sms, applied=%s", offset_ms, resume_applied)
 
@@ -10564,14 +10562,6 @@ _qbit_owner.init(settings=settings)
 _library_mover.init(settings=settings)
 app.register_blueprint(_file_management.bp)
 
-def _watchlist_rail_poster(tmdb_id):
-    """Poster path for a native watchlist rail card from the /api/movie detail cache, else TMDB."""
-    with _tmdb_detail_cache_lock:
-        cached = _tmdb_detail_cache.get(f"movie:{tmdb_id}")
-    data = cached[1] if cached else (tmdb.get_movie_details(tmdb_id) or {})
-    return data.get('poster_path') if isinstance(data, dict) else None
-
-
 from app import hero_source as _hero_source  # noqa: E402  v237: Settings > Home screen hero
 from app import paths as _paths_v237  # noqa: E402
 _hero_source.init(settings=settings, get_plex=lambda: plex_service,   # v238: no request context in the rebuild thread
@@ -10584,7 +10574,6 @@ app.register_blueprint(_hero_source.bp)
 from app import home_rails as _home_rails
 _home_rails.init(get_plex=lambda: plex_service, get_current_user=_get_current_user,
                  trakt_connected=_connectors.trakt_connected, fetch_trakt=_fetch_trakt_rail,
-                 fetch_poster=_watchlist_rail_poster,
                  owned_lookup=lambda tid, kind: fast_search_index.find_by_tmdb(tid, kind),
                  logo_cached=_cached_logo, logo_warm=_warm_logos, wl_annotate=_wl_sync_and_annotate)
 app.register_blueprint(_home_rails.bp)
