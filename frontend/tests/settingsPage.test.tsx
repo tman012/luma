@@ -40,7 +40,7 @@ describe('Settings', () => {
   beforeEach(() => { auth.user.is_admin = true; plexOwner = true; plexConnected = false; });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it('computer: full page: logo, avatar, left list with Home screen active, the Libraries list', async () => {
+  it('computer: full page: logo, avatar, left list with iOS/Android active, the Libraries list', async () => {
     wide = true; stubMatchMedia();
     const fetchMock = api(); vi.stubGlobal('fetch', fetchMock);
     renderAt('/settings');
@@ -52,11 +52,11 @@ describe('Settings', () => {
     const nav = screen.getByTestId('settings-nav');
     expect(nav.querySelector('h1')!.textContent).toBe('Settings');
     expect(nav.style.width).toBe('220px');
-    const item = screen.getByRole('link', { name: 'Home screen' });
+    const item = screen.getByRole('link', { name: 'iOS/Android' });
     expect(item.getAttribute('aria-current')).toBe('page');
     expect(item.style.height).toBe('40px');
     expect(item.style.background).toBe('rgba(59, 130, 246, 0.14)');
-    expect(screen.getByRole('heading', { level: 2, name: 'Home screen' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'iOS/Android' })).toBeTruthy();
     expect((await screen.findAllByTestId('library-row')).map(r => r.textContent)).toEqual(['Movies', 'TV Shows']);
     expect(screen.queryByTestId('settings-sheet')).toBeNull();
     expect(screen.getByRole('button', { name: 'Account' }).style.width).toBe('48px');
@@ -79,13 +79,13 @@ describe('Settings', () => {
     expect(close.style.width).toBe('44px');
     expect((close.firstChild as HTMLElement).style.width).toBe('36px');
     const list = screen.getByTestId('settings-list');
-    expect([...list.querySelectorAll('a')].map(a => a.textContent)).toEqual(['Home screen']);
-    const row = screen.getByRole('link', { name: 'Home screen' });
+    expect([...list.querySelectorAll('a')].map(a => a.textContent)).toEqual(['iOS/Android']);
+    const row = screen.getByRole('link', { name: 'iOS/Android' });
     expect(row.style.height).toBe('56px');
     fireEvent.click(row);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
     await screen.findByTestId('libraries');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Home screen');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('iOS/Android');
     const libsHead = screen.getByRole('heading', { level: 2, name: 'Libraries' });
     expect(libsHead.style.fontSize).toBe('20px');
     expect(libsHead.style.fontWeight).toBe('700');
@@ -118,7 +118,7 @@ describe('Settings', () => {
     expect(screen.queryByTestId('setup-checklist')).toBeNull();
   });
 
-  it('an unknown section goes to Home screen', async () => {
+  it('an unknown section goes to iOS/Android', async () => {
     wide = true; stubMatchMedia(); vi.stubGlobal('fetch', api());
     renderAt('/settings/nope');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));
@@ -137,7 +137,7 @@ describe('Settings', () => {
     expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
   });
 
-  it('non-owners: no Plex or Connectors sub-item, and /settings/plex goes to Home screen', async () => {
+  it('non-owners: no Plex or Connectors sub-item, and /settings/plex goes to iOS/Android', async () => {
     wide = true; stubMatchMedia(); plexOwner = false; vi.stubGlobal('fetch', api());
     renderAt('/settings/plex');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/home-screen'));

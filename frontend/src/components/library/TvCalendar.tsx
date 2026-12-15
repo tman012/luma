@@ -49,14 +49,10 @@ export const POLL_MS = 60_000;
 const calCache = new Map<string, CalendarData>();
 export function _clearCalendarCache() { calCache.clear(); }
 
-export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay, onDay }: {
-  today: Day; week: Day; onWeek: (start: Day) => void; reload?: number;
-  /** In a sheet: the first load settles in one ContentReveal (no per-row rise or stagger). */
-  reveal?: { id: string; landMs: number };
-  /** Phone settings calendar: the selected day lives in the URL so Back can return to it. */
-  pickedDay?: Day;
-  onDay?: (day: Day, nextWeek?: Day) => void;
-}) {
+/** One week's calendar, kept fresh: the last answer for the week on frame 0, one quiet re-ask while air times are
+ *  fetched, and a quiet re-ask on focus and every POLL_MS while visible (a landed file shows without a reload).
+ *  `data.key` matches `key` once this week has loaded; `failed === key` when it couldn't. */
+export function useCalendarWeek(week: Day, reload = 0): { key: string; data: { key: string; cal: CalendarData } | null; failed: string } {
   const key = `${week}/${reload}`;
   const [data, setData] = useState<{ key: string; cal: CalendarData } | null>(() => {
     const c = calCache.get(week); return c ? { key, cal: c } : null;
@@ -97,6 +93,18 @@ export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay,
       window.removeEventListener('focus', quiet); document.removeEventListener('visibilitychange', onVis);
     };
   }, [week, key]);
+  return { key, data, failed };
+}
+
+export function TvCalendar({ today, week, onWeek, reload = 0, reveal, pickedDay, onDay }: {
+  today: Day; week: Day; onWeek: (start: Day) => void; reload?: number;
+  /** In a sheet: the first load settles in one ContentReveal (no per-row rise or stagger). */
+  reveal?: { id: string; landMs: number };
+  /** Phone settings calendar: the selected day lives in the URL so Back can return to it. */
+  pickedDay?: Day;
+  onDay?: (day: Day, nextWeek?: Day) => void;
+}) {
+  const { key, data, failed } = useCalendarWeek(week, reload);
   const [dayPick, setDayPick] = useState<Day>(today);
   const inWeek = (d: Day) => d >= week && d < addDays(week, 7);
   const chosen = onDay ? (pickedDay && inWeek(pickedDay) ? pickedDay : null) : dayPick;

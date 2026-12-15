@@ -16,8 +16,8 @@ const W95 = 'rgba(255,255,255,0.95)';
 const EPISODES = '20px 28px 32px minmax(0, 1fr) 190px 150px 100px 80px';
 const RELEASES = 'minmax(0, 1fr) 120px 80px 70px 100px 84px';
 
-export function ShowPage({ seriesId, say, onBack, onChanged }: {
-  seriesId: number; say: (msg: string) => void; onBack: () => void; onChanged: () => void;
+export function ShowPage({ seriesId, say, onBack, onChanged, backLabel = 'All shows' }: {
+  seriesId: number; say: (msg: string) => void; onBack: () => void; onChanged: () => void; backLabel?: string;
 }) {
   const show = useShowPage(seriesId, say, onChanged);
   const { view } = show;
@@ -44,7 +44,7 @@ export function ShowPage({ seriesId, say, onBack, onChanged }: {
     <div data-testid="show-page" style={{ display: 'flex', flexDirection: 'column', gap: 16, fontFamily: FONT }}>
       <style>{tvEditCss + monitorFlagCss + detailCss + showsCss}</style>
       <button type="button" className="lp-focus shows-text" data-testid="show-back" onClick={onBack}
-        style={{ alignSelf: 'flex-start', fontSize: 14, fontWeight: 600, color: '#60a5fa' }}>‹ All shows</button>
+        style={{ alignSelf: 'flex-start', fontSize: 14, fontWeight: 600, color: '#60a5fa' }}>‹ {backLabel}</button>
       {show.failed ? <div role="alert" style={{ fontSize: 15 }}>{"Couldn't load"}</div>
         : !view ? <div aria-busy="true" className="shows-card" style={{ height: 320 }} /> : (
           <>

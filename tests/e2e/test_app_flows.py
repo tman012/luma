@@ -37,7 +37,7 @@ def home(page):
 
 
 def settings_is_open(page):
-    page.get_by_text("Home screen", exact=True).first.wait_for()
+    page.get_by_text("iOS/Android", exact=True).first.wait_for()
     page.get_by_text("Connectors", exact=True).first.wait_for()
 
 
@@ -143,12 +143,12 @@ def test_a_computer_signs_in_to_settings_and_gets_nothing_else(computer):
     assert computer.url.endswith("/settings/home-screen")
     assert not computer.get_by_role("button", name="Search", exact=True).count()
     links = nav.get_by_role("link").all_inner_texts()
-    assert {"Home screen", "Connectors", "Library paths", "Trackers", "TV", "Rooms"} <= set(links)
+    assert {"iOS/Android", "Connectors", "Library paths", "Trackers", "TV", "Rooms"} <= set(links)
     for name in links:
         nav.get_by_role("link", name=name, exact=True).click()
         computer.get_by_test_id("settings-main").get_by_role("heading", name=name, exact=True).first.wait_for()
         computer.wait_for_timeout(700)
-        computer.screenshot(path=os.path.join(SHOTS, f"computer-{name.lower().replace(' ', '-')}.png"))
+        computer.screenshot(path=os.path.join(SHOTS, f"computer-{name.lower().replace(' ', '-').replace('/', '-')}.png"))
         assert computer.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -159,3 +159,4 @@ def test_a_computer_opens_settings_from_a_phone_address(computer):
         computer.get_by_test_id("settings-nav").wait_for()
         computer.wait_for_url(BASE + lands)
         computer.wait_for_function("!document.documentElement.hasAttribute('data-splash')")
+        assert computer.locator("#splash").count() == 0

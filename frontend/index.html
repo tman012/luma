@@ -81,6 +81,11 @@
     </div>
     <script>
       (function () {
+        // A computer (the setup and Settings site) has no splash: the page shows as soon as it is drawn.
+        if (window.matchMedia && window.matchMedia("(min-width: 1024px) and (hover: hover) and (pointer: fine)").matches) {
+          var s = document.getElementById("splash"); if (s) s.remove();
+          document.documentElement.removeAttribute("data-splash");
+        }
         var w = window, p = w.performance, m = w.__lumaSplash = {};
         function mark(n) { try { p.mark(n); } catch (e) {} }
         mark('luma-splash-parsed');

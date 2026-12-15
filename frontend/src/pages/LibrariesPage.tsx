@@ -37,7 +37,7 @@ import { RoomsSettings } from '@/components/rooms/RoomsSettings';
 import { SAVE_FAILED } from '@/utils/messages';
 
 export const SETTINGS_SECTIONS = [
-  { slug: 'home-screen', label: 'Home screen' },
+  { slug: 'home-screen', label: 'iOS/Android' },
   { slug: 'rooms', label: 'Rooms' },   // v224: owner only (Option A)
   { slug: 'connectors', label: 'Connectors' },   // owner only
   { slug: 'notifications', label: 'Notifications' },   // v280: owner only, Web Push (prod Services)
@@ -95,7 +95,7 @@ export function SettingsPage() {
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const admin = !!user?.is_admin;
   // /settings/tv is the calendar and the series on a phone; on a computer, the shows to edit, with a place of their own.
-  const title = known && (wide && tvViews ? 'TV shows' : known.label);
+  const title = known && (wide && tvViews ? (query.get('view') === 'calendar' ? 'TV calendar' : 'TV shows') : known.label);
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
       ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
@@ -137,7 +137,7 @@ export function SettingsPage() {
             <h1 style={navHeading}>Settings</h1>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
               {sections.flatMap(s => [
-                ...(s.slug === 'tv' ? [{ label: 'TV shows', to: '/settings/tv' }] : []), { label: s.label, to: sectionHref(s.slug) },
+                ...(s.slug === 'tv' ? [{ label: 'TV shows', to: '/settings/tv' }, { label: 'TV calendar', to: '/settings/tv?view=calendar' }] : []), { label: s.label, to: sectionHref(s.slug) },
               ]).map(s => {
                 const on = s.label === title;
                 return (

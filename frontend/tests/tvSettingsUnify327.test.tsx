@@ -163,7 +163,7 @@ describe('TV views (Home > Calendar)', () => {
       cleanup();
     }
   });
-  it.each(['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=calendar'])('a computer: %s is TV shows, beside TV in the sidebar, without the phone\'s tabs', async path => {
+  it.each(['/settings/tv', '/settings/tv?view=series'])('a computer: %s is TV shows, beside TV in the sidebar, without the phone\'s tabs', async path => {
     setup(true);
     at(path);
     await screen.findByTestId('shows');
@@ -171,6 +171,17 @@ describe('TV views (Home > Calendar)', () => {
     expect(within(nav).getByRole('link', { name: 'TV shows' }).getAttribute('aria-current')).toBe('page');
     expect(within(nav).getByRole('link', { name: 'TV' }).getAttribute('aria-current')).toBeNull();
     expect(screen.queryByTestId('tv-tabs')).toBeNull();
+  });
+  it('a computer: /settings/tv?view=calendar is TV calendar in the sidebar, the week grid, without the phone\'s tabs', async () => {
+    setup(true);
+    at('/settings/tv?view=calendar');
+    await screen.findByTestId('tv-calendar-desk');
+    const nav = screen.getByTestId('settings-nav');
+    expect(within(nav).getByRole('link', { name: 'TV calendar' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'TV shows' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'TV calendar' })).toBeTruthy();
+    expect(screen.queryByTestId('tv-tabs')).toBeNull();
+    expect(screen.getByTestId('shows').closest('[hidden]')).toBeTruthy();   // the table is kept, hidden
   });
 });
 

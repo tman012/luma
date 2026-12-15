@@ -22,6 +22,15 @@ export interface CalEpisode {
   /** v322: the newest grab of an episode without a file: open ('downloading') or 'failed' (failed / needs a manual import). */
   grab?: 'downloading' | 'failed' | null;
 }
+/** '9:00 PM': the start time in the viewer's zone (*timeZone* for tests); null without an airstamp. */
+export function airTime(airstamp: string | null | undefined, timeZone?: string): string | null {
+  if (!airstamp) return null;
+  const start = new Date(airstamp);
+  if (Number.isNaN(start.getTime())) return null;
+  const p = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(start);
+  const get = (t: string) => p.find(x => x.type === t)?.value ?? '';
+  return `${get('hour')}:${get('minute')} ${get('dayPeriod').toUpperCase()}`;
+}
 export interface CalendarData { start: string; days: number; episodes: CalEpisode[]; libraries: number; refreshed_at: number | null;
   /** a background refresh (air times, stale shows) started: ask again shortly */
   refreshing?: boolean }
@@ -175,11 +184,21 @@ export const weekday = (d: Day) => asDate(d).getUTCDay();
 /** The Sunday that starts d's week. */
 export const weekStart = (d: Day): Day => addDays(d, -weekday(d));
 export const isDay = (s: string | null | undefined): s is Day => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && fromDate(asDate(s)) === s;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Oct 12 – 18", or "Dec 28 – Jan 3" across months. */
+export function weekLabel(start: Day): string {
+  const a = asDate(start); const b = asDate(addDays(start, 6));
+  return a.getUTCMonth() === b.getUTCMonth()
+    ? `${MON[a.getUTCMonth()]} ${a.getUTCDate()} \u2013 ${b.getUTCDate()}`
+    : `${MON[a.getUTCMonth()]} ${a.getUTCDate()} \u2013 ${MON[b.getUTCMonth()]} ${b.getUTCDate()}`;
+}
 /** In Library (v325; was Downloaded): a file is linked. Missing: aired before today, no file. Upcoming: today or later. */
 export function episodeState(e: { downloaded: boolean; air_date: string | null }, today: Day): EpisodeState {
   if (e.downloaded) return 'downloaded';
   return e.air_date && e.air_date < today ? 'missing' : 'unaired';
 }
+export const STATE_WORD: Record<EpisodeState, string> = { downloaded: 'In Library', missing: 'Missing', unaired: 'Unaired' };
+export const STATE_HEX: Record<EpisodeState, string> = { downloaded: '#22c55e', missing: '#ef4444', unaired: '#3b82f6' };
 
 /** "S02E05". */
 export const code = (s: number, e: number) => `S${pad2(s)}E${pad2(e)}`;
