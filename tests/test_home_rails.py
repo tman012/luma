@@ -174,3 +174,45 @@ def test_minimal_mode_allows_home_with_auth(test_app, plex, monkeypatch, tmp_pat
     assert test_app.test_client().get('/api/home', environ_base=REMOTE).status_code in (401, 302)
     assert _client(test_app).get('/api/home', environ_base=REMOTE).status_code == 200
     assert _client(test_app).get('/settings/libraries', environ_base=REMOTE).status_code == 200
+
+
+def _unanswered_address():
+    """A port whose connects are never answered, like a switched-off Plex machine: its accept queue is full and the
+    kernel drops further connection attempts. Returns (url, sockets to close)."""
+    import socket
+    srv = socket.socket()
+    srv.bind(('127.0.0.1', 0))
+    srv.listen(0)
+    port = srv.getsockname()[1]
+    held = [srv]
+    for _ in range(8):       # fill the queue (never accepted)
+        c = socket.socket()
+        c.setblocking(False)
+        c.connect_ex(('127.0.0.1', port))
+        held.append(c)
+    return f'http://127.0.0.1:{port}', held
+
+
+def test_home_answers_within_the_connect_limit_when_plex_is_switched_off(test_app):
+    """Dec 2026: an unreachable Plex machine made every Home load wait 8 s, past the phone splash's 7 s cap."""
+    import time
+    from app import home_rails
+    from app.plex_service import PlexService
+    url, held = _unanswered_address()
+    old = dict(home_rails._cfg)
+    home_rails._cfg['get_plex'] = lambda: PlexService(url, 'token')
+    try:
+        t = time.monotonic()
+        r = _client(test_app).get('/api/home', environ_base=REMOTE)
+        took = time.monotonic() - t
+    finally:
+        home_rails._cfg.update(old)
+        for s in held:
+            s.close()
+    assert r.json == {'continue_watching': [], 'rails': [], 'plex': False}
+    assert took < home_rails.SECTIONS_TIMEOUT_S[0] + 1.5, took
+
+
+def test_a_reachable_but_slow_plex_keeps_the_whole_read_time():
+    from app import home_rails
+    assert home_rails.SECTIONS_TIMEOUT_S[1] >= 8
