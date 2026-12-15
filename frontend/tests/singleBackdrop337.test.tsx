@@ -171,11 +171,11 @@ describe('one backdrop per sheet open', () => {
     expect((phone.container.firstChild as HTMLElement).style.background).toBe('transparent');
   });
 
-  it('pending decode: cleanup clears the image src', () => {
+  it('pending decode: cleanup stops the image and settles its decode (cancelImage)', () => {
     const h = mount({ c: '/x.jpg', s: true, k: 'a' });
     h.unmount();
     expect(decodes.has('/x.jpg')).toBe(true);
-    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/im\.src = ''/);
+    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/cancelImage\(im\)/);
   });
 
   it('v340: nothing in the seeded sheet header (year included) is visible before the one reveal', async () => {
