@@ -1,7 +1,7 @@
 # Leftovers (unused imports, names and variables) and functions that grow too complex to follow.
 #   ruff check .
 # "noqa: C901" marks the functions that were over the limit when it was set (December 2026). Split one when you
-# change it and drop its mark; don't add new marks.
+# change it substantially and drop its mark; a small fix doesn't oblige a split. Don't add new marks.
 target-version = "py311"
 exclude = ["frontend", "static"]
 
