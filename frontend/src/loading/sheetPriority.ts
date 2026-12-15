@@ -72,10 +72,8 @@ function hold(img: HTMLImageElement, vis: boolean): void {
   img.setAttribute('fetchpriority', 'low');
   img.removeAttribute('srcset'); img.removeAttribute('src');
 }
-/** Off-page decodes of page images (Home's first-viewport posters, decodeAll): an open cancels the ones still
- *  downloading (src dropped, so the browser frees the connection) and starts them again after the reveal (v341l:
- *  on HTTP/1.1, in-flight posters held all 6 connections for 2.4-3.9 s). */
-const offPage = new Set<{ im: HTMLImageElement; cut: boolean }>();
+/** Off-page decodes of page images (Home's first-viewport posters, decodeAll): ones not started yet wait for an open's
+ *  window to end; ones already downloading finish (v341o: dropping them threw their bytes away). */
 export function pageDecode(url: string): Promise<void> {
   if (typeof Image === 'undefined') return Promise.resolve();
   return new Promise<void>((done) => {
@@ -83,12 +81,9 @@ export function pageDecode(url: string): Promise<void> {
       if (sheetOpening()) { afterSheetPriority(go); return; }
       const im = new Image();
       im.decoding = 'async';
-      const rec = { im, cut: false };
-      offPage.add(rec);
-      const fin = () => { offPage.delete(rec); if (rec.cut) afterSheetPriority(go); else done(); };
       im.src = url;
       // Without decode() (old engines, tests) nothing waits on it, as before.
-      if (typeof im.decode === 'function') im.decode().then(fin, fin); else fin();
+      if (typeof im.decode === 'function') im.decode().then(() => done(), () => done()); else done();
     };
     go();
   });
@@ -165,4 +160,4 @@ export function endSheetPriority(): void {
   const fns = Array.from(listeners); listeners.clear();
   resume(() => { for (const f of fns) { try { f(); } catch { /* a listener's error stays its own */ } } });
 }
-export function _resetSheetPriority(): void { if (typeof window !== 'undefined') restTimers.forEach((t) => window.clearTimeout(t)); restTimers.clear(); until = 0; listeners.clear(); paused.length = 0; lowered.length = 0; offPage.clear(); watcher?.disconnect(); watcher = null; }
+export function _resetSheetPriority(): void { if (typeof window !== 'undefined') restTimers.forEach((t) => window.clearTimeout(t)); restTimers.clear(); until = 0; listeners.clear(); paused.length = 0; lowered.length = 0; watcher?.disconnect(); watcher = null; }

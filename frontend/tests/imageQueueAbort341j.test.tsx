@@ -1,18 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { loadImage, isDecoded, _resetImageLoader } from '@/loading/imageLoader';
+import { CANCELLED_SRC, loadImage, isDecoded, _resetImageLoader } from '@/loading/imageLoader';
 import { beginSheetPriority, endSheetPriority, _resetSheetPriority } from '@/loading/sheetPriority';
 import { ownedKey, resolveOwnership } from '@/services/ownership';
 
-// Reviewer B1 repro: a fake Image whose decode() rejects when its src is removed (a browser's abort).
+// Reviewer B1 repro, with Chromium's rules (Dec 2026): removing src (or setting '') stops the download but leaves a
+// pending decode() pending for good; a new src rejects it. CANCELLED_SRC is a stopped image: no download.
 class FakeImage {
   static all: FakeImage[] = [];
   decoding = ''; fetchPriority = ''; onload: (() => void) | null = null; onerror: (() => void) | null = null;
-  url = ''; private res?: () => void; private rej?: () => void;
-  set src(v: string) { this.url = v; FakeImage.all.push(this); }
+  url = ''; pending = false; private res?: () => void; private rej?: () => void;
+  set src(v: string) {
+    if (this.pending) { this.pending = false; this.rej?.(); }
+    this.url = v === CANCELLED_SRC ? '' : v;
+    if (this.url) FakeImage.all.push(this);
+  }
   get src() { return this.url; }
-  removeAttribute(a: string) { if (a === 'src') { this.url = ''; this.rej?.(); } }
-  decode() { return new Promise<void>((res, rej) => { this.res = res; this.rej = rej; }); }
-  finish() { if (this.url) this.res?.(); }
+  removeAttribute(a: string) { if (a === 'src') this.url = ''; }
+  decode() { this.pending = true; return new Promise<void>((res, rej) => { this.res = res; this.rej = rej; }); }
+  finish() { if (this.url && this.pending) { this.pending = false; this.res?.(); } }
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 async function finishAll() { for (let k = 0; k < 6; k++) { for (const i of FakeImage.all) i.finish(); await flush(); } }
@@ -56,6 +61,23 @@ describe('v341j: Reviewer B1, the background art queue survives an open', () => 
       // Warm stays warm: a warmed image asked for again is served from memory (no new download).
       const before = FakeImage.all.length; await loadImage(`/s${n}-0`, 'high'); expect(FakeImage.all.length).toBe(before);
     }
+  });
+
+  it('every warm-up an open stops has its decode settled (Chromium held each one for good, Dec 2026)', async () => {
+    ['/a', '/b'].map((u) => loadImage(u, 'low'));
+    const started = [...FakeImage.all];
+    beginSheetPriority();
+    await flush();
+    expect(started.map((i) => i.pending)).toEqual([false, false]);
+    expect(started.map((i) => i.url)).toEqual(['', '']);             // stopped: nothing left downloading
+    endSheetPriority();
+  });
+
+  it('a warm-up the tap restarts at high has the dropped low image settled too', async () => {
+    void loadImage('/y', 'low');
+    const low = FakeImage.all[0]!;
+    void loadImage('/y', 'high');
+    expect(low.pending).toBe(false);
   });
 
   it('a tapped warm-up restarts at high once (the low one dropped), and settles from the live image', async () => {

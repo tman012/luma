@@ -15,7 +15,7 @@ import { tapElapsed } from '@/services/modalPrefetch';
 import type { TitleState } from '@/hooks/useTitleReveal';
 import { SURFACE_DEADLINE_MS } from '@/loading/revealGate';
 import { reuseLoad } from '@/hooks/useLoadedImage';
-import { isDecoded } from '@/loading/imageLoader';
+import { cancelImage, isDecoded } from '@/loading/imageLoader';
 
 export const BACKDROP_CAP_MS = SURFACE_DEADLINE_MS;
 /** A cold open's backdrop-only deadline (PM, v341): past BACKDROP_CAP_MS the whole reveal still waits up to this
@@ -42,7 +42,7 @@ function useDecoded(url: string | null): { url: string | null; ok: boolean } {
     // A decode error settles this URL too (ok: false): a backdrop would show at the cap anyway; a logo falls back to text.
     p.then(() => { if (live) setDone({ url, ok: true }); }, () => { if (live) setDone({ url, ok: false }); });
     // Drop the pending download too (a closed sheet or a new candidate), not just its result.
-    return () => { live = false; im.onload = null; im.onerror = null; im.src = ''; };
+    return () => { live = false; cancelImage(im); };
   }, [url]);
   return done;
 }

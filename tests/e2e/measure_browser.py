@@ -16,7 +16,10 @@ def ready(pg):
 def ctx_(b,vp,sw='allow'):
     c=b.new_context(viewport=VP[vp],is_mobile=True,has_touch=True,service_workers=sw); c.route('**/api/home',lambda r:r.fulfill(json={'rails':[]})); pg=c.new_page()
     assert pg.request.post(BASE+'/api/auth/login',data={'name':'qa','pin':'1234'}).ok; return c,pg
-def opensearch(pg): pg.get_by_role('button',name='Search',exact=True).first.click(); pg.locator('input[type=search]:visible').first.wait_for()
+# Waits without an element handle: a locator or selector wait keeps a DevTools handle on the element, which pins every
+# closed popup (about 165 nodes each) and makes the memory lines show a leak that isn't there.
+def owned(pg): pg.wait_for_function("!!document.querySelector('[data-owned-watch]')")
+def opensearch(pg): pg.get_by_role('button',name='Search',exact=True).first.click(); pg.wait_for_function("[...document.querySelectorAll('input[type=search]')].some(i=>i.offsetParent)")
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-proxy-server','--enable-precise-memory-info'])
     for vp in VP:
@@ -34,7 +37,7 @@ with sync_playwright() as p:
                 pg.goto(BASE+'/'); ready(pg); pg.wait_for_timeout(700)
                 t=time.perf_counter(); opensearch(pg); X.append((time.perf_counter()-t)*1e3)
                 pg.locator('input[type=search]:visible').first.fill(q); t=time.perf_counter(); r=pg.get_by_text(t_,exact=True).first; r.wait_for(); S.append((time.perf_counter()-t)*1e3)
-                pg.wait_for_timeout(400); pg.evaluate(FR); t=time.perf_counter(); r.click(); pg.locator('[data-owned-watch]').first.wait_for(state='attached'); M[t_].append((time.perf_counter()-t)*1e3)
+                pg.wait_for_timeout(400); pg.evaluate(FR); t=time.perf_counter(); r.click(); owned(pg); M[t_].append((time.perf_counter()-t)*1e3)
                 pg.wait_for_timeout(700); F+=pg.evaluate(FS)
         out(vp,'search_open',summ(X)); out(vp,'search_type_to_result',summ(S)); out(vp,'movie_detail_open',summ(M['Interstellar'])); out(vp,'tv_detail_open',summ(M['Breaking Bad']))
         out(vp,'frames_while_opening',{'frames':len(F),'over_25ms_pct':round(100*sum(f>25 for f in F)/len(F),1),'over_50ms':sum(f>50 for f in F),'worst_ms':round(max(F))})
@@ -49,7 +52,7 @@ with sync_playwright() as p:
             for _ in range(3): cd.send('HeapProfiler.collectGarbage')
             m={x['name']:x['value'] for x in cd.send('Performance.getMetrics')['metrics']}; return {'heap_mb':round(m['JSHeapUsedSize']/1e6,2),'nodes':int(m['Nodes']),'listeners':int(m['JSEventListeners'])}
         def once(q,t_):
-            opensearch(pg); pg.locator('input[type=search]:visible').first.fill(q); pg.get_by_text(t_,exact=True).first.click(); pg.locator('[data-owned-watch]').first.wait_for(state='attached'); pg.wait_for_timeout(150)
+            opensearch(pg); pg.locator('input[type=search]:visible').first.fill(q); pg.get_by_text(t_,exact=True).first.click(); owned(pg); pg.wait_for_timeout(150)
             pg.go_back(); pg.wait_for_timeout(350); pg.get_by_role('button',name='Close',exact=True).first.click()
             pg.wait_for_timeout(350)
             assert not pg.locator('[data-owned-watch]').count(),'detail did not close'
