@@ -3,6 +3,7 @@ import inspect
 import re
 
 import app.main as m
+from app import ultrablur_routes
 
 
 def test_the_oldest_entries_go_and_a_refreshed_one_stays():
@@ -15,6 +16,6 @@ def test_the_oldest_entries_go_and_a_refreshed_one_stays():
 
 
 def test_those_caches_are_only_written_through_the_limit():
-    src = inspect.getsource(m)
+    src = inspect.getsource(m) + inspect.getsource(ultrablur_routes)   # the colors cache moved there (Dec 15)
     for name in ('_person_credits_cache', '_tmdb_colors_cache', '_kodi_poster_cache', '_yt_thumb_cache'):
         assert not re.search(rf'{name}\[[^\]]+\] = ', src) and f'_cache_put({name}, ' in src
