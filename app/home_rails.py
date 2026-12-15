@@ -491,9 +491,15 @@ def _sections(plex) -> List[Dict[str, Any]]:
     return _sections_or_none(plex) or []
 
 
+# Connecting is quick on a LAN; only a switched-off or unplugged Plex machine never answers the connect. Without
+# its own short limit every Home load waited the full 8 s there (Dec 2026), past the phone splash's 7 s cap. A Plex
+# that is reachable but slow still gets the whole read time.
+SECTIONS_TIMEOUT_S = (2, 8)     # (connect, read), as requests takes it
+
+
 def _sections_or_none(plex) -> Optional[List[Dict[str, Any]]]:
     """None when Plex doesn't answer, so Home can say "Can't reach Plex"."""
-    root = plex._get('/library/sections', timeout=8)
+    root = plex._get('/library/sections', timeout=SECTIONS_TIMEOUT_S)
     if root is None:
         return None
     return [{'id': d.get('key', ''), 'title': d.get('title', ''), 'type': d.get('type', '')}

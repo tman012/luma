@@ -73,8 +73,8 @@ class PlexService:
     # ------------------------------------------------------------------
 
     def _get(self, path: str, params: Optional[dict] = None,
-             timeout: int = 15) -> Optional[ET.Element]:
-        """GET *path* from Plex and return parsed XML root, or None."""
+             timeout: float | tuple = 15) -> Optional[ET.Element]:
+        """GET *path* from Plex and return parsed XML root, or None. *timeout*: seconds, or (connect, read)."""
         if not self.is_configured:
             logger.warning('PlexService not configured (missing URL or token)')
             return None
