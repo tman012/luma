@@ -6,9 +6,9 @@ The limits fail the build. The speeds are for comparing by hand: GitHub's machin
 
 | | December 2026 | Limit |
 |---|---|---|
-| Scripts at the start | 230 KB | 250 KB |
+| Scripts at the start | 229 KB | 250 KB |
 | Styles | 7 KB | 9 KB |
-| Settings, loaded later | 84 KB | 92 KB |
+| Settings, loaded later | 92 KB (91,999 bytes: full, the next Settings feature needs the limit raised) | 92 KB |
 
 Raise one only on purpose, in its own commit that says what the extra weight buys.
 
@@ -38,7 +38,7 @@ Read-only calls against the live server, December 14, 2026.
 
 | | First | Repeat |
 |---|---|---|
-| Home rows `/api/home` | 6.4 s | 5.3 s, target under 1 s (the Watchlist row asked TMDb for every poster; fixed, not measured live yet) |
+| Home rows `/api/home` | 6.4 s before the fixes; not measured since | about 0.9 s after the fixes (was 5.3 s: the Watchlist row asked TMDb for every poster, 861c2e9, and decoded every stored watchlist image, b46d8e3); target under 1 s |
 | TVs now playing | 5.0 s | 5 ms |
 | Movie details | 0.78 s | 36 ms |
 | Show details | 0.73 s | 9 ms |
