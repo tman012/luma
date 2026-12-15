@@ -89,6 +89,7 @@ describe('the table', () => {
 
   it('edits several shows at once, sending only what was changed', async () => {
     await open();
+    await waitFor(() => expect(row(2).textContent).toContain('Ultra-HD'));         // the quality profiles are in
     expect(screen.queryByTestId('shows-picked-bar')).toBeNull();
     check(2);
     check(1, { shiftKey: true });                                                    // the range The Bear to Severance
