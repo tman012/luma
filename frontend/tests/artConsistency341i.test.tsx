@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { loadImage, _resetImageLoader, LOW_CAP } from '@/loading/imageLoader';
+import { CANCELLED_SRC, loadImage, _resetImageLoader, LOW_CAP } from '@/loading/imageLoader';
 import { beginSheetPriority, endSheetPriority, _resetSheetPriority } from '@/loading/sheetPriority';
 import { cardArt } from '@/components/home/Rails';
 
@@ -28,9 +28,10 @@ describe('v341i: art consistency and background art queue', () => {
     beginSheetPriority();
     void loadImage('/bg9.jpg', 'low');
     void loadImage('/tap.jpg', 'high');
-    expect(srcs).toEqual(['/tap.jpg']);
+    // The two in flight were stopped (CANCELLED_SRC fetches nothing); the tap's art is the only download.
+    expect(srcs).toEqual([CANCELLED_SRC, CANCELLED_SRC, '/tap.jpg']);
     endSheetPriority();
-    expect(srcs.slice(1)).toEqual(['/bg0.jpg', '/bg1.jpg']);
+    expect(srcs.slice(3)).toEqual(['/bg0.jpg', '/bg1.jpg']);
   });
 
   it('a queued warm-up of the tapped art starts at high priority (never refetched)', () => {
