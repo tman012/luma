@@ -6,7 +6,7 @@ import { useBodyScroll } from '@/hooks/useBodyScroll';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { FONT, NAVY_BG } from '@/components/start/StartUI';
 import { assetUrl } from '@/urlHelpers';
-import { HomeRails, WYM_RAIL_ID, cardArt, cardIds, cardLogoOf, railCss } from '@/components/home/Rails';
+import { HomeRails, WYM_RAIL_ID, cardArt, cardIds, cardColorsOf, cardLogoOf, railCss } from '@/components/home/Rails';
 import { StartupLoading } from '@/components/start/StartupLoading';
 import { releaseSplash, splashActive } from '@/startup/splash';
 import { runHomeGateRetrying } from '@/startup/homeGate';
@@ -49,7 +49,7 @@ export function MinimalHomePage() {
     // wl-images: a Watchlist rail card's stored images (the sheet uses them; phones get the server's phone copies).
     if (c.wl_images) setLocalArt(kind, tmdbId, parseWlImages(c.wl_images));
     const local = c.wl_images ? localArt(kind, tmdbId)?.backdrop : null;
-    void openWhenReady(kind, ratingKey, tmdbId, el ?? null, () => openDetail(modals, c), undefined, local ? [local] : cardArt(c), cardLogoOf(c, kind, tmdbId));
+    void openWhenReady(kind, ratingKey, tmdbId, el ?? null, () => openDetail(modals, c), undefined, local ? [local] : cardArt(c), cardLogoOf(c, kind, tmdbId), cardColorsOf(c, ratingKey));
   };
 
   const ready = !loading && authenticated && !startInProgress;

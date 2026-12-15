@@ -107,7 +107,7 @@ describe('one backdrop per sheet open', () => {
   it('preload at tap: the warm-up started by the tap downloads the same final image', () => {
     const s = src('services/modalPrefetch.ts');
     expect(s).toMatch(/preloadImage\(\(ratingKey && \(opts\.art \?\? \[\]\)\.find\(Boolean\)\) \|\| (localBackdropFor\(kind, tid\) \|\| )?finalBackdropUrl\(path \? tmdbBackdrop\(path\) : plexBackdrop\), opts\.open \? 'high' : 'low'\)/);
-    expect(s).toMatch(/tapAt = now\(\);[\s\S]*warmDetail\(kind, ratingKey, tmdbId, \{ open: true, art(, logo)? \}\)/);
+    expect(s).toMatch(/tapAt = now\(\);[\s\S]*warmDetail\(kind, ratingKey, tmdbId, \{ open: true, art(, logo)?(, colors)? \}\)/);
   });
 
   it('no seed frame: the sheets never hand the tapped poster or a second layer to the backdrop', () => {
@@ -164,9 +164,11 @@ describe('one backdrop per sheet open', () => {
     expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \? 'none' : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
   });
 
-  it('empty hero is charcoal APP_BG until its image has loaded', () => {
-    const r = render(<BackdropHero backdropUrl={null} posterUrl={null} effects={fx} phase="visible" instant />);
+  it('empty hero is charcoal APP_BG until its image has loaded; on the phone sheets (instant) it is clear over Plex\'s blur (Dec 15)', () => {
+    const r = render(<BackdropHero backdropUrl={null} posterUrl={null} effects={fx} phase="visible" />);
     expect((r.container.firstChild as HTMLElement).style.background).toMatch(/rgb\(17, 19, 24\)|#111318/);
+    const phone = render(<BackdropHero backdropUrl={null} posterUrl={null} effects={fx} phase="visible" instant />);
+    expect((phone.container.firstChild as HTMLElement).style.background).toBe('transparent');
   });
 
   it('pending decode: cleanup clears the image src', () => {

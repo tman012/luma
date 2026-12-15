@@ -1,8 +1,7 @@
 import { StagedProvider } from '@/components/motion/useStagedMount';
-import { sheetBase } from '@/utils/posterColors';
 import { ACTION_CIRCLE_SLOT, ACTION_LABEL_LINE, META_ROW, ratingsExpectedAtTap, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows } from '../sheetRows';
-import { APP_BG, SHEET_NEUTRAL } from '@/theme/motion';
-import { SheetFrame, SheetCard, SeedLayer, useSeededHero, useSheetPaletteAt, PaletteFade, SEEDED_WASH, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
+import { APP_BG } from '@/theme/motion';
+import { SheetFrame, SheetCard, SeedLayer, useSeededHero, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
 import { SURFACE_FADE } from '@/theme/motion';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { PhoneCastRow } from '@/components/media/PhoneCastRow';
@@ -19,7 +18,7 @@ import { SourcesPanel } from './SourcesPanel';
 import { TrailerModal } from '@/components/media/TrailerModal';
 import { MobilePlaybackSheet } from './MobilePlaybackSheet';
 import { MobileUpgradeSheet } from './MobileUpgradeSheet';
-import { UltraBlurOverlay } from '@/components/media/UltraBlurOverlay';
+import { PlexBlur } from '@/components/media/PlexBlur';
 import { SimilarPanel } from './SimilarPanel';
 import { useEffectiveRatingsState } from './effectiveRatings';
 import { RATINGS_SLOT_SM } from '@/components/media/RatingsBar';
@@ -40,6 +39,9 @@ import { TopReviewsRow, ReviewSheet, useTopReviews, type TopReview } from '@/com
 // ---------------------------------------------------------------------------
 // ActionButton — circular icon button with label underneath
 // ---------------------------------------------------------------------------
+
+/** The strip behind ✕ / ⓘ that fades in as the content scrolls (its own copy of Plex's blur draws only these rows). */
+const TOP_STRIP_H = 92;
 
 function ActionButton({
   icon,
@@ -149,7 +151,6 @@ export function CompactLayout(props: MovieModalViewProps) {
   const ownedKnown = !!liveDetail && (!!liveDetail.isOwned || !!liveDetail.ownershipSettled || !!liveDetail.ratingKey);
   const composed = detailSheetReady(loading, !!error, !!liveDetail, liveDetail?.title, sheetHero.state, ownedKnown);
   const hero = useSeededHero(composed, paletteColors);
-  const heroHold = hero.seeded ? false : titleState === 'hold';
   useEffect(() => {
     if (composed) window.dispatchEvent(new Event(REVEALED_EVENT));
   }, [composed]);
@@ -167,12 +168,9 @@ export function CompactLayout(props: MovieModalViewProps) {
     sheetHero.deadline, !!trailerKey, liveDetail?.isOwned ?? false, ownedKnown, sheetHero.artDeadline);
   // The revealed text stays for the open: a late TMDb answer changes nothing visible.
   const detail = useRevealFreeze(liveDetail, reveal.revealed, props.openKey, MOVIE_TEXT);
-  // v276 (Taylor): restore prod colorblur on phone movie sheets — never flatten to navy on minimal.
-  // The color blur and the sheet tint wait for the one reveal: before it the sheet stays plain dark (no gradient
-  // ahead of the backdrop); at the reveal they fade in with the backdrop and the content (Taylor 11/25).
-  const ultraBlurColors = reveal.revealed ? hero.colors : null;
-  const paletteAt = useSheetPaletteAt(ultraBlurColors);
-  const sheetBg = sheetBase(ultraBlurColors) ?? SHEET_NEUTRAL;
+  // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
+  // palette when it lands (it fades in then). The details, art and text still reveal together (useOneReveal).
+  const ultraBlurColors = hero.colors;
     // Known at tap time: a ratings source exists (Plex for a library title, OMDb/RT outside minimal builds). The seed
   // reserves the ratings row from it and the row keeps that box, so a late ratings fetch never moves the rows below.
   const ratingsExpected = useRef(ratingsExpectedAtTap(true)).current;
@@ -185,9 +183,7 @@ export function CompactLayout(props: MovieModalViewProps) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const topScrimRef = useRef<HTMLDivElement>(null);
-  const topTintRef = useRef<HTMLDivElement>(null);
   const topBackdropRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const [plotExpanded, setPlotExpanded] = useState(false);
 
@@ -259,32 +255,17 @@ export function CompactLayout(props: MovieModalViewProps) {
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
   const backdropEffects = useBackdropEffects();
 
-  // Parallax scroll handler (backdrop: translate up + fade out). The tint strip's size and offset come from a
-  // ResizeObserver, not from offsetHeight / offsetTop on every frame (those forced a layout after each style write).
+  // Parallax scroll handler (backdrop: translate up + fade out; the top strip fades in).
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     let rafId = 0;
-    let observed: HTMLElement | null = null;
-    const box = { h: 0, top: 0 };
-    let dirty = true;
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { dirty = true; });
     const handleScroll = () => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         const sc = topScrimRef.current;
         const scrollY = el.scrollTop;
         if (sc) sc.style.opacity = String(Math.min(1, Math.max(0, (scrollY - 24) / 96)));
-        // Keep the top tint's color layer aligned with the content's own UltraBlur,
-        // so the strip under ✕ / ⓘ shows exactly the movie color that's behind it.
-        const tint = topTintRef.current;
-        const ca = contentRef.current;
-        if (ca && ca !== observed) { ro?.disconnect(); ro?.observe(ca); observed = ca; dirty = true; }
-        if (tint && ca) {
-          if (dirty || !ro) { box.h = ca.offsetHeight; box.top = ca.offsetTop; dirty = false; }
-          tint.style.height = `${box.h}px`;
-          tint.style.transform = `translate3d(0, ${box.top - scrollY}px, 0)`;
-        }
         const bdTransform = `translate3d(0, ${-Math.min(scrollY * 0.4, 250)}px, 0)`;
         // Fade out backdrop over the first 300px of scroll
         const bdOpacity = String(Math.max(0, 1 - scrollY / 300));
@@ -299,7 +280,6 @@ export function CompactLayout(props: MovieModalViewProps) {
     return () => {
       el.removeEventListener('scroll', handleScroll);
       cancelAnimationFrame(rafId);
-      ro?.disconnect();
     };
   }, []);
 
@@ -371,28 +351,6 @@ export function CompactLayout(props: MovieModalViewProps) {
   const detailsIn = !loading && !error && !!detail;
   // Do not seed the tapped poster or rail art as a backdrop. The sheet stays dark until the latched hero is ready.
   const seedDone = detailsIn && reveal.revealed || (!loading && !!error);
-  const washEl = (
-<>{/* UltraBlur — scrolls with content, slides up over backdrop */}
-                {ultraBlurColors && (
-                  <div data-hero-keep=""
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      zIndex: 0,
-                      pointerEvents: 'none',
-                      opacity: 0.7,
-                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                      maskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                      ...(hero.seeded ? SEEDED_WASH : {}),
-                    }}
-                  >
-                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
-                  </div>
-                )}</>
-  );
   const titleEl = (<>
 {/* Clearlogo / Title */}
                 <div data-hero-keep="" data-title-box=""
@@ -440,7 +398,8 @@ export function CompactLayout(props: MovieModalViewProps) {
 
   return (
     <SheetFrame name="MovieDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
-      <SheetCard background={APP_BG} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>
+      <SheetCard background={APP_BG} hold={reveal.revealed}>
+        <PlexBlur colors={ultraBlurColors} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
         {/* Scrollable content */}
         <StagedProvider total={1} enabled={detailsIn && reveal.revealed} resetKey={props.openKey}>
@@ -469,7 +428,7 @@ export function CompactLayout(props: MovieModalViewProps) {
               placeholder is what the user sees for the first few hundred ms. */}
           <SeedLayer show={shellShown.current} ready={hero.seeded ? seedDone : composed} overlap={100} hero={hero.seeded ? {
             art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
-            wash: washEl, title: titleEl, fade: false } : undefined} rows={
+            title: titleEl, fade: false } : undefined} rows={
             <ReservedRows ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={
               <div data-action-row="" data-modal-actions="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', padding: '20px 16px', maxWidth: `${76 + 32}px`, margin: '0 auto', boxSizing: 'border-box' }}>
                 <ActionButton icon={<svg width="18" height="18" aria-hidden="true" />} label={'\u00a0'} onClick={() => {}} />
@@ -522,7 +481,7 @@ export function CompactLayout(props: MovieModalViewProps) {
               />
 
               {/* === CENTERED CONTENT AREA === */}
-              <div ref={contentRef} data-reveal={titleState !== 'hold' ? 'shown' : 'hold'} data-reveal-gate={reveal.revealed ? 'shown' : 'hold'} style={{
+              <div data-reveal={titleState !== 'hold' ? 'shown' : 'hold'} data-reveal-gate={reveal.revealed ? 'shown' : 'hold'} style={{
                 position: 'relative',
                 zIndex: 3,
                 textAlign: 'center',
@@ -531,7 +490,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                 // Details that replace the seed shell crossfade in.
                 animation: hero.seeded || !shellShown.current ? 'none' : SHELL_CROSSFADE,
               }}>
-                {washEl}
                 {titleEl}
 
                 {/* === Stage 3: Details — individually staggered cascade === */}
@@ -940,9 +898,9 @@ export function CompactLayout(props: MovieModalViewProps) {
         </StagedProvider>
 
         {/* Top strip — fades in as the content scrolls so text never sits visibly under ✕ / ⓘ.
-            It's a text-free replica of the sheet behind it: base color, the same backdrop art
-            (same parallax/fade) and the movie's UltraBlur aligned with the content layer — so
-            the top always shows the art or the movie's color, never a dark band. */}
+            It's a text-free replica of the sheet behind it: the sheet colour, Plex's blur (the same pixels as the
+            card's, which does not scroll) and the same backdrop art (same parallax/fade), so the top always shows
+            the art or the movie's colour, never a dark band. */}
         <div
           ref={topScrimRef}
           aria-hidden="true"
@@ -952,17 +910,18 @@ export function CompactLayout(props: MovieModalViewProps) {
             top: 0,
             left: 0,
             right: 0,
-            height: '92px',
+            height: `${TOP_STRIP_H}px`,
             zIndex: 10,
             pointerEvents: 'none',
             overflow: 'hidden',
-            backgroundColor: sheetBg,
+            backgroundColor: APP_BG,
             WebkitMaskImage: 'linear-gradient(to bottom, black 0px, black 34px, rgba(0,0,0,0.6) 58px, transparent 92px)',
             maskImage: 'linear-gradient(to bottom, black 0px, black 34px, rgba(0,0,0,0.6) 58px, transparent 92px)',
             opacity: 0,
             willChange: 'opacity',
           }}
         >
+          <PlexBlur colors={ultraBlurColors} rows={TOP_STRIP_H} />
           {/* Same backdrop art, mirrored from the scroll handler, so the strip shows the
               art right up to the rounded top while it's still behind it. */}
           {detailsIn && (
@@ -974,24 +933,6 @@ export function CompactLayout(props: MovieModalViewProps) {
               containerRef={topBackdropRef}
               hold={!reveal.revealed} instant
             />
-          )}
-          {ultraBlurColors && (
-            <div
-              ref={topTintRef}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: '100vh',
-                opacity: 0.7,
-                WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                maskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                willChange: 'transform',
-              }}
-            >
-              <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
-            </div>
           )}
         </div>
 

@@ -67,7 +67,7 @@ def test_unowned_plex_and_failing_lookups_are_unchanged(lookup, monkeypatch):
 def test_home_serves_cards_through_owned_card():
     import inspect
     src = inspect.getsource(home_rails)
-    assert 'items = [owned_card(c) for c in items]' in src
+    assert 'items = [with_colors(owned_card(c)) for c in items]' in src   # Dec 15: then Plex's colours (with_colors)
 
 
 def test_detail_answer_carries_plex_key_and_art(test_app, monkeypatch):

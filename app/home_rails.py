@@ -517,6 +517,54 @@ def _tmdb_hint(el: ET.Element, kind: str, show_key: Optional[str]) -> Optional[i
     return None
 
 
+_UB_KEYS = ('topLeft', 'topRight', 'bottomRight', 'bottomLeft')
+
+
+def _ultrablur_of(el: Optional[ET.Element]) -> Optional[Dict[str, str]]:
+    """Plex's four corner colours ('#rrggbb') from an <UltraBlurColors> element, or None unless all four are valid."""
+    if el is None:
+        return None
+    out = {}
+    for k in _UB_KEYS:
+        raw = el.get(k, '')
+        if not re.fullmatch(r'[0-9a-fA-F]{6}', raw):
+            return None
+        out[k] = f'#{raw.lower()}'
+    return out
+
+
+def with_colors(card: Dict[str, Any]) -> Dict[str, Any]:
+    """A card without Plex's colours gets the ones the server already holds for the title its tap opens (memory
+    only, never a request): Plex's for a library title, Plex's render of the TMDb backdrop for any other."""
+    if not isinstance(card, dict) or card.get('ultrablur'):
+        return card
+    from app import ultrablur_routes as ub
+    colors = None
+    rk = card.get('show_key') or card.get('rating_key') or (card.get('key') if str(card.get('key') or '').isdigit() else None)
+    if rk and str(rk).isdigit():
+        hit = ub._ultrablur_cache.get(int(rk))
+        if hit and time.time() - hit['ts'] < ub._ULTRABLUR_TTL:
+            colors = hit['colors']
+    elif card.get('tmdb_id'):
+        colors = ub.tmdb_colors_cached('movie' if card.get('type') == 'movie' else 'tv', card['tmdb_id'])
+    if not colors or not all(isinstance(colors.get(k), str) and re.fullmatch(r'#[0-9a-fA-F]{6}', colors[k]) for k in _UB_KEYS):
+        return card
+    return {**card, 'ultrablur': {k: colors[k].lower() for k in _UB_KEYS}}
+
+
+def _fill_missing_colors(cw_items: List[Dict[str, Any]], rails: List[Dict[str, Any]]) -> None:
+    """Library titles on Home whose colours the server doesn't hold (an episode's show, an owned TMDb card): read in
+    the background, for the next load."""
+    from app import ultrablur_routes as ub
+    keys = []
+    for c in [*cw_items, *(c for r in rails for c in r['items'])]:
+        if isinstance(c, dict) and not c.get('ultrablur'):
+            rk = c.get('show_key') or c.get('rating_key')
+            if rk:
+                keys.append(rk)
+    ub.fill_colors_later(keys)
+
+
 def _card(el: ET.Element, wide: bool = False) -> Optional[Dict[str, Any]]:
     """A rail card from a Plex <Video> or <Directory>."""
     kind = el.get('type', '')
@@ -557,6 +605,12 @@ def _card(el: ET.Element, wide: bool = False) -> Optional[Dict[str, Any]]:
     art_path = el.get('grandparentArt') if kind == 'episode' else (el.get('parentArt') if kind == 'season' else el.get('art'))
     if art_path and _ART_PATH.fullmatch(str(art_path)):
         card['art_path'] = art_path
+    # Plex's UltraBlurColors for the title the tap opens: the popup draws its blur from them on its first frame.
+    # A movie's or show's own only: an episode's or season's are its own art's, not its show's.
+    if kind in ('movie', 'show'):
+        ub = _ultrablur_of(el.find('UltraBlurColors'))
+        if ub:
+            card['ultrablur'] = ub
     if wide:
         card['art'] = _img(el.get('art') or el.get('grandparentArt'), WIDE_W)
         duration = int(el.get('duration') or 0)
@@ -702,7 +756,7 @@ def home():
         for l, f in rails:
             items = take(l['id'], f, l['source'])
             if items is not None:
-                items = [owned_card(c) for c in items]
+                items = [with_colors(owned_card(c)) for c in items]
                 rail = {'id': l['id'], 'title': l['title'], 'type': l['type'], 'items': items}
                 if l['source'] == 'wym' and items and _can_dismiss():
                     rail['dismiss'] = True
@@ -714,7 +768,8 @@ def home():
                  (': ' + ', '.join(dropped)) if dropped else '')
     if cw_items is None and not out_rails and dropped:
         return jsonify({'continue_watching': [], 'rails': [], 'plex': False})
-    cw_items = with_logos(cw_items or [], CW_LOGO_BUDGET_S)
+    cw_items = with_logos([with_colors(c) for c in cw_items or []], CW_LOGO_BUDGET_S)
+    _fill_missing_colors(cw_items, out_rails)
     for r in out_rails:
         r['items'] = with_logos(r['items'])
     resp = jsonify({'continue_watching': cw_items, 'rails': out_rails, 'plex': True})

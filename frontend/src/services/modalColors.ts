@@ -1,11 +1,12 @@
-/** Detail popup color blur (UltraBlur palette), fetched once and cached, so it can be warmed from a card hover/tap before the popup opens
- * and is ready when the backdrop fades in. TMDB colors (they match the HD
- * backdrop) win when they arrive within TMDB_PREFER_MS; else Plex's. */
+/** Detail popup color blur: Plex's UltraBlurColors, fetched once and cached, so a card can warm it before the popup
+ * opens. A library title (a Plex key) uses Plex's own colours for it (/api/plex/ultrablur); any other title uses
+ * Plex's colours for its TMDb backdrop (/api/tmdb/colors runs Plex's colour service on it). A Home card that carries
+ * Plex's colours primes them at the tap (primeModalColors), so the popup has them on its first render. */
 import { apiFetch } from '@/apiClient';
+import { withBase } from '@/urlHelpers';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 
 export type ColorKind = 'movie' | 'tv';
-export const TMDB_PREFER_MS = 400;
 const MAX_ENTRIES = 300;
 // Cached per source URL, so a card that only knows its Plex key (a TV show
 // before its TMDb id is known) still warms what the popup will ask for.
@@ -68,60 +69,48 @@ function cached(url: string): Promise<UltraBlurColors | null> {
 const tmdbUrl = (kind: ColorKind, id: number) => `/api/tmdb/colors/${id}${kind === 'tv' ? '?type=tv' : ''}`;
 const plexUrl = (rk: number) => `/api/plex/ultrablur/${rk}`;
 
-/** The palette for an item; null when neither source has one. */
+/** The one source of a title's palette: Plex's colours for a library title, else Plex's for its TMDb backdrop. */
+function sourceUrl(kind: ColorKind, ratingKey?: number, tmdbId?: number): string | null {
+  return ratingKey ? plexUrl(ratingKey) : tmdbId ? tmdbUrl(kind, tmdbId) : null;
+}
+
+/** The palette for an item; null when it has none. */
 export async function modalColors(kind: ColorKind, ratingKey?: number, tmdbId?: number): Promise<UltraBlurColors | null> {
-  const tmdbP = tmdbId ? cached(tmdbUrl(kind, tmdbId)) : Promise.resolve(null);
-  const plexP = ratingKey ? cached(plexUrl(ratingKey)) : Promise.resolve(null);
-  if (!tmdbId) return plexP;
-  if (!ratingKey) return tmdbP;
-  let timer = 0;
-  const early = await Promise.race([
-    tmdbP,
-    new Promise<undefined>(res => { timer = window.setTimeout(() => res(undefined), TMDB_PREFER_MS); }),
-  ]);
-  window.clearTimeout(timer);
-  if (early) return early;
-  const plex = await plexP;
-  if (plex) return plex;
-  return early === undefined ? tmdbP : null;
+  const url = sourceUrl(kind, ratingKey, tmdbId);
+  return url ? cached(url) : null;
 }
 
 /** The palette `modalColors` would answer right now without waiting, or undefined while it is still being fetched.
- *  Lets a sheet that opens after the warm-up finished start on the final palette, never on a placeholder. */
+ *  Lets a sheet that opens after the warm-up (or a primed tap) start on the final palette. */
 export function peekModalColors(kind: ColorKind, ratingKey?: number, tmdbId?: number): UltraBlurColors | null | undefined {
-  const tmdb = tmdbId ? answered.get(tmdbUrl(kind, tmdbId)) : undefined;
-  const plex = ratingKey ? answered.get(plexUrl(ratingKey)) : undefined;
-  if (!tmdbId) return ratingKey ? plex : undefined;
-  if (!ratingKey) return tmdb;
-  if (tmdb) return tmdb;
-  return tmdb === null ? plex : undefined;
+  const url = sourceUrl(kind, ratingKey, tmdbId);
+  return url ? answered.get(url) : undefined;
+}
+
+/** Plex's own render of a palette (the popup's background, PlexBlur); null without all four corners. */
+export function plexBlurUrl(c: UltraBlurColors | null | undefined): string | null {
+  const hex = (v: string | null | undefined) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.slice(1).toLowerCase() : null);
+  const tl = hex(c?.topLeft), tr = hex(c?.topRight), br = hex(c?.bottomRight), bl = hex(c?.bottomLeft);
+  if (!tl || !tr || !br || !bl) return null;
+  return withBase(`/api/plex/ultrablur/image?topLeft=${tl}&topRight=${tr}&bottomRight=${br}&bottomLeft=${bl}`);
+}
+
+/** A Home card's own Plex colours (the server's for the title it opens), as the answer the popup would fetch. */
+export function primeModalColors(kind: ColorKind, ratingKey: number | undefined, tmdbId: number | undefined, c: UltraBlurColors | null | undefined): void {
+  const url = sourceUrl(kind, ratingKey, tmdbId);
+  if (!url || !has(c) || answered.get(url)) return;
+  answered.set(url, c);
+  missAt.delete(url);
+  cache.set(url, Promise.resolve(c));
 }
 
 /** Warm the palette from a card (hover, focus, tap) before the popup opens. */
 export function prefetchModalColors(kind: ColorKind, ratingKey?: number, tmdbId?: number): void {
-  if (tmdbId) void cached(tmdbUrl(kind, tmdbId));
-  if (ratingKey) void cached(plexUrl(ratingKey));
-}
-
-// Poster-derived palettes set by the tap that opens a popup (phone), read by
-// the popup on its first render so its first paint is already the blur.
-const seeds = new Map<string, UltraBlurColors>();
-const seedKey = (kind: ColorKind, ratingKey?: number, tmdbId?: number) =>
-  ratingKey ? `${kind}:rk:${ratingKey}` : `${kind}:tmdb:${tmdbId}`;
-
-export function setSeedColors(kind: ColorKind, ratingKey: number | undefined, tmdbId: number | undefined, c: UltraBlurColors): void {
-  if (!ratingKey && !tmdbId) return;
-  seeds.set(seedKey(kind, ratingKey, tmdbId), c);
-  if (seeds.size > 50) seeds.delete(seeds.keys().next().value as string);
-}
-
-export function getSeedColors(kind: ColorKind, ratingKey?: number, tmdbId?: number): UltraBlurColors | null {
-  return (ratingKey && seeds.get(seedKey(kind, ratingKey))) || (tmdbId && seeds.get(seedKey(kind, undefined, tmdbId))) || null;
+  void modalColors(kind, ratingKey, tmdbId);
 }
 
 export function _resetModalColors(): void {
   cache.clear();
   missAt.clear();
   answered.clear();
-  seeds.clear();
 }

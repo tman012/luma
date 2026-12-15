@@ -1,6 +1,7 @@
 /** v365: the phone movie/TV sheet opens by sliding at once, its blur is the sheet's own backdrop (inside the sliding
- *  card), draws on one palette (neutral, then the final palette fades in once, never the poster seed), and costs no
- *  filter raster on the slide's frames. Close, drag-to-dismiss and the edge-swipe back keep their bytes. */
+ *  card), draws on one palette, and costs no filter raster on the slide's frames. Close, drag-to-dismiss and the
+ *  edge-swipe back keep their bytes. Dec 15, 2026: the palette is Plex's (the tapped card's own colours when it
+ *  carries them, never the poster's pixels) and the blur is Plex's own render of it (PlexBlur). */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, renderHook, act } from '@testing-library/react';
 import fs from 'node:fs';
@@ -10,30 +11,47 @@ import crypto from 'node:crypto';
 vi.mock('@/apiClient', () => ({
   apiFetch: () => new Promise((res) => setTimeout(() => res({ ok: true, json: () => Promise.resolve({ topLeft: '#112233', topRight: '#223344' }) }), 50)),
 }));
+const decoded = new Set<string>();
+vi.mock('@/loading/imageLoader', () => ({
+  decodedImage: (u: string) => (decoded.has(u) ? Object.assign(new Image(), { width: 48, height: 104 }) : null),
+  loadImage: (u: string) => new Promise<void>((res) => setTimeout(() => { decoded.add(u); res(); }, 30)),
+}));
 
-import { UltraBlurOverlay, blobGradient } from '@/components/media/UltraBlurOverlay';
-import { PaletteFade, useSheetPaletteAt } from '@/components/layout/SheetFrame';
-import { SHEET_NEUTRAL } from '@/theme/motion';
-import { modalColors, peekModalColors, _resetModalColors, setSeedColors } from '@/services/modalColors';
+import { GRAIN_STD, PlexBlur, grainNoise, _resetPlexBlur } from '@/components/media/PlexBlur';
+import { modalColors, peekModalColors, plexBlurUrl, primeModalColors, _resetModalColors } from '@/services/modalColors';
 import { useModalColors } from '@/hooks/useModalColors';
 
 const SRC = path.resolve(__dirname, '../src');
 const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
 
 const FINAL = { topLeft: '#3d7a1f', topRight: '#8cc22b', bottomRight: '#1f5a7a', bottomLeft: '#6b1f7a' };
-const SEED = { topLeft: '#808080', topRight: '#909090', bottomRight: '#707070', bottomLeft: '#606060' };
+const CARD = { topLeft: '#0a3245', topRight: '#1360a2', bottomRight: '#071932', bottomLeft: '#0d3044' };
+
+// jsdom has no 2D canvas: a stand-in that records what was painted.
+const drawImage = vi.fn();
+const ops: string[] = [];
+beforeEach(() => {
+  drawImage.mockClear(); ops.length = 0;
+  HTMLCanvasElement.prototype.getContext = vi.fn(function () {
+    const ctx = { drawImage, putImageData: vi.fn(), createPattern: vi.fn(() => ({})), imageSmoothingEnabled: true, imageSmoothingQuality: 'low',
+      globalCompositeOperation: 'source-over', fillStyle: null as unknown,
+      fillRect: vi.fn(() => { ops.push(ctx.globalCompositeOperation); }),
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) };
+    return ctx;
+  }) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+});
 
 describe('v365: the phone sheet draws one palette', () => {
-  beforeEach(() => { vi.useFakeTimers(); _resetModalColors(); });
+  beforeEach(() => { vi.useFakeTimers(); _resetModalColors(); _resetPlexBlur(); decoded.clear(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('the phone sheet gets the fetched palette alone, never the poster seed', async () => {
-    setSeedColors('movie', 9, 5, SEED);
-    const { result } = renderHook(() => useModalColors('movie', 9, 5));
-    expect(result.current.settled).toBe(true);
-    expect(result.current.fetched).toBeNull();
+  it('the phone sheet gets Plex\'s palette: the tapped card\'s colours at once, else the fetched one', async () => {
+    primeModalColors('movie', 9, 5, CARD);
+    expect(renderHook(() => useModalColors('movie', 9, 5)).result.current.fetched).toEqual(CARD);
+    const other = renderHook(() => useModalColors('movie', 10, 6));
+    expect(other.result.current.fetched).toBeNull();
     await act(async () => { vi.advanceTimersByTime(100); for (let i = 0; i < 6; i++) await Promise.resolve(); });
-    expect(result.current.fetched).toEqual({ topLeft: '#112233', topRight: '#223344' });
+    expect(other.result.current.fetched).toEqual({ topLeft: '#112233', topRight: '#223344' });
   });
 
   it('a palette that answered during the warm-up is there at the first render', async () => {
@@ -44,51 +62,70 @@ describe('v365: the phone sheet draws one palette', () => {
     expect(result.current.fetched).toEqual({ topLeft: '#112233', topRight: '#223344' });
   });
 
-  it('a palette present at the first render shows at once; one that lands later fades in once', () => {
-    const early = renderHook(({ c }) => useSheetPaletteAt(c), { initialProps: { c: FINAL as typeof FINAL | null } });
-    expect(early.result.current).toBe(-1);
-    const late = renderHook(({ c }) => useSheetPaletteAt(c), { initialProps: { c: null as typeof FINAL | null } });
-    expect(late.result.current).toBeNull();
-    late.rerender({ c: FINAL });
-    expect(late.result.current).toBeGreaterThanOrEqual(0);
-    const at = late.result.current;
-    late.rerender({ c: { ...FINAL, topLeft: '#000000' } });
-    expect(late.result.current).toBe(at);
+  it('a render decoded at the first frame shows at once; one that lands later fades in once', async () => {
+    decoded.add(plexBlurUrl(FINAL)!);
+    const early = render(<div data-sheet-card=""><PlexBlur colors={FINAL} /></div>);
+    const now = early.container.querySelector<HTMLCanvasElement>('canvas')!;
+    expect(now.dataset.plexBlur).toBe('shown');
+    expect(now.style.opacity).toBe('1');
+    expect(now.style.transition).toBe('none');
+    expect(drawImage).toHaveBeenCalledTimes(1);
 
-    const shown = render(<PaletteFade colors={FINAL} at={-1}><i /></PaletteFade>);
-    expect(shown.container.querySelector('[data-palette-fade]')).toBeNull();
-    const fading = render(<PaletteFade colors={FINAL} at={performance.now()}><i /></PaletteFade>);
-    const el = fading.container.querySelector<HTMLElement>('[data-palette-fade]')!;
-    expect(el.style.animation).toContain('m-crossfade');
-    const none = render(<PaletteFade colors={null} at={null}><i /></PaletteFade>);
-    expect(none.container.innerHTML).toBe('');
+    const late = render(<div data-sheet-card=""><PlexBlur colors={CARD} /></div>);
+    const el = late.container.querySelector<HTMLCanvasElement>('canvas')!;
+    expect(el.dataset.plexBlur).toBe('loading');
+    expect(el.style.opacity).toBe('0');
+    await act(async () => { vi.advanceTimersByTime(40); for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    expect(el.dataset.plexBlur).toBe('shown');
+    expect(el.style.opacity).toBe('1');
+    expect(el.style.transition).toContain('opacity');
+
+    expect(render(<PlexBlur colors={null} />).container.innerHTML).toBe('');
   });
 
-  it('the neutral is #15102a; both phone sheets open on APP_BG (Dec 15: they open on the tap) and fade the tint and blur in', () => {
-    expect(SHEET_NEUTRAL).toBe('#15102a');
+  it('both phone sheets open on APP_BG with Plex\'s blur in the card from the first render, not after the reveal', () => {
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       const s = read(f);
-      expect(s, f).toContain('<SheetCard background={APP_BG} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>');
-      expect(s, f).toContain('useSheetPaletteAt(ultraBlurColors)');
-      expect(s, f).toContain('<PaletteFade colors={ultraBlurColors} at={paletteAt}>');
-      expect(s, f).not.toContain('animationDelay={300}');
+      expect(s, f).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} />');
+      expect(s, f).toContain('const ultraBlurColors = hero.colors;');
+      expect(s, f).not.toContain('reveal.revealed ? hero.colors');
       expect(s, f).toMatch(/useSeededHero\(composed, (paletteColors|detailColors)\)/);
     }
-    expect(read('components/media/MovieDetailModal/CompactLayout.tsx')).toContain('sheetBase(ultraBlurColors) ?? SHEET_NEUTRAL');
   });
 });
 
 describe('v365: the phone blur costs no filter raster', () => {
-  it('the phone blur is one element of radial gradients, with no blur filter, no mask, no per-blob element', () => {
-    const { container } = render(<div style={{ width: 390, height: 844 }}><UltraBlurOverlay colors={FINAL} variant="mobile" /></div>);
-    const el = container.querySelector<HTMLElement>('[data-ultrablur-overlay]')!;
-    expect(el.hasAttribute('data-blur-flat')).toBe(true);
-    const g = blobGradient({ color: '#3d7a1f', x: 0.12, y: 0.2 } as Parameters<typeof blobGradient>[0], 65, 0.6, 1.4, 1.25);
-    expect(g).toMatch(/^radial-gradient\(ellipse calc\(32\.5% \+ 260px\)/);
-    expect(g).not.toMatch(/blur\(/);
-    expect(read('components/media/UltraBlurOverlay.tsx')).toContain('backgroundImage: layers');
-    expect(el.outerHTML).not.toMatch(/blur\(/);
-    expect(el.children.length).toBe(0);
+  it('the phone blur is one canvas painted once, with no blur filter and no mask', () => {
+    decoded.add(plexBlurUrl(FINAL)!);
+    const { container } = render(<div data-sheet-card=""><PlexBlur colors={FINAL} /></div>);
+    const el = container.querySelector<HTMLElement>('[data-plex-blur]')!;
+    expect(el.tagName).toBe('CANVAS');
+    expect(el.outerHTML).not.toMatch(/blur\(|mask/);
+    expect(read('components/media/PlexBlur.tsx')).not.toMatch(/filter:|blur\(/);
+    expect(drawImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('the grain is Plex\'s: 0.74 levels per channel, no shift in colour, added on the GPU once its tiles exist', () => {
+    const g = grainNoise(300_000);
+    let sum = 0, sq = 0;
+    for (const v of g) { sum += v; sq += v * v; }
+    const mean = sum / g.length;
+    expect(Math.abs(mean)).toBeLessThan(0.01);
+    expect(Math.abs(Math.sqrt(sq / g.length - mean * mean) - GRAIN_STD)).toBeLessThan(0.02);
+
+    vi.useFakeTimers();
+    try {
+      _resetPlexBlur();
+      decoded.add(plexBlurUrl(FINAL)!);
+      render(<div data-sheet-card=""><PlexBlur colors={FINAL} /></div>);
+      expect(ops).toEqual([]);                                  // first open: the render alone, at once
+      vi.advanceTimersByTime(1100);
+      expect(ops).toEqual(['difference', 'lighter']);           // then the grain, when idle
+      ops.length = 0;
+      decoded.add(plexBlurUrl(CARD)!);
+      render(<div data-sheet-card=""><PlexBlur colors={CARD} /></div>);
+      expect(ops).toEqual(['difference', 'lighter']);           // every later open: grain on its first frame
+    } finally { vi.useRealTimers(); }
   });
 });
 

@@ -1,9 +1,8 @@
 import { StagedProvider } from '@/components/motion/useStagedMount';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
-import { sheetBase } from '@/utils/posterColors';
 import { META_ROW, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows, ratingsExpectedAtTap } from '../sheetRows';
 import { APP_BG } from '@/theme/motion';
-import { SheetFrame, SheetCard, SeedLayer, useSeededHero, useSheetPaletteAt, PaletteFade, SEEDED_WASH, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
+import { SheetFrame, SheetCard, SeedLayer, useSeededHero, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { PhoneCastRow } from '@/components/media/PhoneCastRow';
 import { REVEALED_EVENT, tapShell } from '@/services/modalPrefetch';
@@ -20,7 +19,7 @@ import type {
 } from '@/services/tvApi';
 import { computeSeasonOwnership, episodeDot, seasonDot } from './episodeOwnership';
 import { isSeasonMonitored } from './tvSourcesUtils';
-import { UltraBlurOverlay } from '../UltraBlurOverlay';
+import { PlexBlur } from '../PlexBlur';
 import { useOneReveal, useEndPriorityOnError, useRevealFreeze, TV_TEXT } from '@/hooks/useOneReveal';
 import { BackdropHero } from '../BackdropHero';
 import { useBackdropEffects } from '@/hooks/useBackdropEffects';
@@ -175,7 +174,6 @@ export function CompactLayout(props: TvModalViewProps) {
   const posterFill = null;
   const composed = detailSheetReady(loading, !!error, !!liveShow, liveShow?.title, sheetHero.state, true);
   const hero = useSeededHero(composed, detailColors);
-  const heroHold = hero.seeded ? false : titleState === 'hold';
   useEffect(() => {
     if (composed) window.dispatchEvent(new Event(REVEALED_EVENT));
   }, [composed]);
@@ -192,10 +190,9 @@ export function CompactLayout(props: TvModalViewProps) {
     sheetHero.deadline, false, false, true, sheetHero.artDeadline);
   // The revealed text stays for the open: a late TMDb answer changes nothing visible.
   const show = useRevealFreeze(liveShow, reveal.revealed, props.openKey, TV_TEXT);
-  // The color blur and the sheet tint wait for the one reveal: before it the sheet stays plain dark (no gradient
-  // ahead of the backdrop); at the reveal they fade in with the backdrop and the content (Taylor 11/25).
-  const ultraBlurColors = reveal.revealed ? hero.colors : null;
-  const paletteAt = useSheetPaletteAt(ultraBlurColors);
+  // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
+  // palette when it lands (it fades in then). The details, art and text still reveal together (useOneReveal).
+  const ultraBlurColors = hero.colors;
     // Known at tap time: outside minimal builds the ratings row has a source (OMDb/RT); the seed reserves it and the
   // row keeps that box, so a late ratings fetch never moves the rows below.
   const ratingsExpected = useRef(ratingsExpectedAtTap(false)).current;
@@ -393,28 +390,6 @@ export function CompactLayout(props: TvModalViewProps) {
   const detailsIn = !loading && !error && !!show;
   // Do not seed the tapped poster or rail art as a backdrop. The sheet stays dark until the latched hero is ready.
   const seedDone = detailsIn && reveal.revealed || (!loading && !!error);
-  const washEl = (
-<>{/* UltraBlur — scrolls with content, slides up over backdrop */}
-                {ultraBlurColors && (
-                  <div data-hero-keep=""
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      zIndex: 0,
-                      pointerEvents: 'none',
-                      opacity: 0.7,
-                      WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                      maskImage: 'linear-gradient(to bottom, transparent 0%, black 80px)',
-                      ...(hero.seeded ? SEEDED_WASH : {}),
-                    }}
-                  >
-                    <PaletteFade colors={ultraBlurColors} at={paletteAt}><UltraBlurOverlay hold={heroHold} instant colors={ultraBlurColors} /></PaletteFade>
-                  </div>
-                )}</>
-  );
   const titleEl = (<>
 {/* Clearlogo / Title */}
                 <div data-hero-keep="" data-title-box=""
@@ -462,7 +437,8 @@ export function CompactLayout(props: TvModalViewProps) {
 
   return (
     <SheetFrame name="TvDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
-      <SheetCard background={APP_BG} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>
+      <SheetCard background={APP_BG} hold={reveal.revealed}>
+        <PlexBlur colors={ultraBlurColors} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
         {/* Scrollable content */}
         <StagedProvider total={1} enabled={detailsIn && reveal.revealed} resetKey={props.openKey}>
@@ -489,7 +465,7 @@ export function CompactLayout(props: TvModalViewProps) {
           {/* Loading */}
           <SeedLayer show={shellShown.current} ready={hero.seeded ? seedDone : composed} overlap={220} hero={hero.seeded ? {
             art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
-            wash: washEl, title: titleEl, fade: false } : undefined} rows={
+            title: titleEl, fade: false } : undefined} rows={
             <ReservedRows pillKept={seedOwned !== false} ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={
               <div data-modal-actions="" style={{ display: 'flex', justifyContent: 'center', gap: '18px', padding: '20px 16px' }}>
                 <span data-modal-keep="" style={{ display: 'contents' }}><ActionButton icon={<svg width="18" height="18" aria-hidden="true" />} label={'\u00a0'} onClick={() => {}} /></span>
@@ -551,7 +527,6 @@ export function CompactLayout(props: TvModalViewProps) {
                 // Details that replace the seed shell crossfade in.
                 animation: hero.seeded || !shellShown.current ? 'none' : SHELL_CROSSFADE,
               }}>
-                {washEl}
                 {titleEl}
 
                 {/* Season detail: season name (back handled by top-left chevron).

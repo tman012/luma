@@ -98,6 +98,12 @@ export function isDecoded(url: string | null | undefined): boolean {
   return !!url && !!entries.get(url)?.done;
 }
 
+/** The decoded image for `url`, once isDecoded (a canvas draws it: PlexBlur), else null. */
+export function decodedImage(url: string | null | undefined): HTMLImageElement | null {
+  const e = url ? entries.get(url) : undefined;
+  return e?.done ? e.img : null;
+}
+
 export function _resetImageLoader(): void {
   entries.clear(); lowQueue.length = 0; lowActive.clear(); lowByUrl.clear();
 }

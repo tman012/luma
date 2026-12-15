@@ -32,9 +32,9 @@ describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
   });
 });
 
-describe('v326 UltraBlur blobs are not composited layers', () => {
-  it('no will-change on the blurred blobs (a sheet slide re-blurred them every frame)', () => {
-    const s = readFileSync('src/components/media/UltraBlurOverlay.tsx', 'utf8');
-    expect(s).not.toMatch(/willChange: lite \? undefined : 'transform'/);
+describe('v326 the sheet blur is not a composited layer', () => {
+  it('no will-change on the blur (a sheet slide re-rastered it every frame); Plex\'s render since Dec 15', () => {
+    const s = readFileSync('src/components/media/PlexBlur.tsx', 'utf8');
+    expect(s).not.toMatch(/willChange/);
   });
 });

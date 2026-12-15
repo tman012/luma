@@ -448,13 +448,12 @@ export function useTvDetail(
   }, [resolvedTmdbId]);
 
   // -------------------------------------------------------------------------
-  // Color blur: cached per item, settled before the popup leaves its loading
-  // state. With only a rating key, wait for the show (its TMDb id) first so
-  // the palette is fetched once with the final ids.
+  // Color blur: Plex's palette, cached per item. A library show's is its own (the rating key alone, known at the
+  // tap); a show outside the library waits for its final TMDb id, so the palette is fetched once.
   // -------------------------------------------------------------------------
-  const colorsEnabled = !!tmdbId || (!loading && (!!show || error));
+  const colorsEnabled = !!ratingKey || !!tmdbId || (!loading && (!!show || error));
   const colorsTmdbId = ratingKey ? (plexTmdb === undefined ? tmdbId : (plexTmdb ?? undefined)) : resolvedTmdbId;
-  const { settled: colorsSettled, fetched: sheetColors } =
+  const { fetched: sheetColors } =
     useModalColors('tv', ratingKey, colorsTmdbId, colorsEnabled);
   // wl-images: a Watchlist open's server-stored backdrop / logo replace TMDb's (a failed one falls back: useLocalArt).
   const local = useLocalArt('tv', show?.tmdbId ?? tmdbId);
@@ -468,7 +467,7 @@ export function useTvDetail(
     // Once owned (Plex key, the server's answer, or the ownership check), never shown as unowned for this show.
     showOwned: showOwned || !!show?.isOwned,
     tvStatus,
-    loading: loading || (!colorsSettled && !error),
+    loading,
     error,
     seasonsLoading,
     trailerKey,

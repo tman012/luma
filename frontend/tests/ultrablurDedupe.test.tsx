@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { modalColors, prefetchModalColors, MISS_TTL_MS, _resetModalColors } from '@/services/modalColors';
+import { modalColors, peekModalColors, prefetchModalColors, MISS_TTL_MS, _resetModalColors } from '@/services/modalColors';
 import { useModalColors } from '@/hooks/useModalColors';
 import { warmDetail, _resetModalPrefetch } from '@/services/modalPrefetch';
 
@@ -18,7 +18,8 @@ describe('/api/plex/ultrablur is asked once per Plex open', () => {
     prefetchModalColors('movie', 41);
     await warmDetail('movie', 41);
     const { result } = renderHook(() => useModalColors('movie', 41, undefined));
-    await waitFor(() => expect(result.current.settled).toBe(true));
+    await waitFor(() => expect(peekModalColors('movie', 41)).toBeNull());
+    expect(result.current.fetched).toBeNull();
     expect(await modalColors('movie', 41)).toBeNull();
     expect(ultra(f)).toBe(1);
   });

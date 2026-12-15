@@ -366,7 +366,7 @@ export function useMovieDetail(
   // the popup leaves its loading state so it fades in with the backdrop.
   // With a Plex key, Plex's validated tmdb_id wins over the search hint.
   const effectiveTmdbId = ratingKey && detail ? (detail.tmdbId ?? undefined) : tmdbId;
-  const { settled: colorsSettled, fetched: sheetColors } = useModalColors('movie', ratingKey, effectiveTmdbId);
+  const { fetched: sheetColors } = useModalColors('movie', ratingKey, effectiveTmdbId);
 
   // -------------------------------------------------------------------------
   // Fetch clearlogo from TMDb — always prefer TMDb over Plex (Plex sometimes
@@ -456,7 +456,7 @@ export function useMovieDetail(
   return {
     detail: shown,
     ratings,
-    loading: loading || (!colorsSettled && !error),
+    loading,
     ratingsLoading,
     ratingsSettled,
     error,

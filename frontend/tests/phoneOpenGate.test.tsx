@@ -4,13 +4,9 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/utils/posterColors', async (orig) => ({
-  ...(await orig<typeof import('@/utils/posterColors')>()),
-  colorsFromImage: vi.fn(() => ({ topLeft: 'rgb(200, 40, 40)', topRight: 'rgb(180, 60, 20)', bottomLeft: 'rgb(90, 20, 20)', bottomRight: 'rgb(120, 30, 10)' })),
-}));
-
 import { openWhenReady, scheduleWarm, OPEN_CAP_MS, SHEET_MOVING_EVENT, WARM_CONCURRENCY, _resetModalPrefetch } from '@/services/modalPrefetch';
-import { getSeedColors, _resetModalColors } from '@/services/modalColors';
+import { peekModalColors, plexBlurUrl, _resetModalColors } from '@/services/modalColors';
+import { hasLoad } from '@/loading/imageLoader';
 import { useModalColors } from '@/hooks/useModalColors';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
@@ -57,14 +53,15 @@ describe('phone popup opens only when composed', () => {
     sheet.remove();
   });
 
-  it('a tapped poster seeds its color, so the sheet waits for no palette', async () => {
+  it('a tapped Home card\'s own Plex colours are the sheet\'s palette at once, and Plex\'s render of them loads from the tap', async () => {
     const card = document.createElement('button');
     card.appendChild(document.createElement('img'));
-    void openWhenReady('tv', 31, undefined, card, () => {});
-    const seed = getSeedColors('tv', 31);
-    expect(seed).toBeTruthy();
+    const CARD = { topLeft: '#0a3245', topRight: '#1360a2', bottomRight: '#071932', bottomLeft: '#0d3044' };
+    void openWhenReady('tv', 31, undefined, card, () => {}, undefined, undefined, undefined, CARD);
+    expect(peekModalColors('tv', 31)).toEqual(CARD);
+    expect(hasLoad(plexBlurUrl(CARD))).toBe(true);
     const { result } = renderHook(() => useModalColors('tv', 31, undefined));
-    expect(result.current.settled).toBe(true);
+    expect(result.current.fetched).toEqual(CARD);
     await act(async () => { await vi.advanceTimersByTimeAsync(OPEN_CAP_MS + 10); });
   });
 });
@@ -95,24 +92,22 @@ describe('phone sheet markup', () => {
       // No invisible-until-composed sheet; only the title holds for the logo.
       expect(s).not.toContain('cardOpacity');
       expect(s).not.toContain("opacity: titleState === 'hold' ? 0 : 1");
-      expect(s).toContain('hold={heroHold} instant');
-      expect(s).toContain("const heroHold = hero.seeded ? false : titleState === 'hold';");
       expect(s).toContain('ready={composed}');
-      expect(s).toContain('<SheetCard background={APP_BG} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>');
+      expect(s).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} />');
       expect(s).not.toContain('#15102a');
     });
   }
 });
 
 describe('blur crossfade', () => {
-  it('keeps the old palette under the new one while it fades in', async () => {
-    const { UltraBlurOverlay } = await import('@/components/media/UltraBlurOverlay');
-    const a = { topLeft: 'rgb(1, 2, 3)', topRight: 'rgb(1, 2, 3)', bottomLeft: 'rgb(1, 2, 3)', bottomRight: 'rgb(1, 2, 3)' };
-    const b = { topLeft: 'rgb(9, 8, 7)', topRight: 'rgb(9, 8, 7)', bottomLeft: 'rgb(9, 8, 7)', bottomRight: 'rgb(9, 8, 7)' };
-    const { container, rerender } = render(<div><UltraBlurOverlay colors={a as never} /></div>);
-    expect(container.querySelector('[data-blur-crossfade]')).toBeNull();
-    rerender(<div><UltraBlurOverlay colors={b as never} /></div>);
-    expect(container.querySelector('[data-blur-crossfade]')).toBeTruthy();
+  it('keeps the old render under the new one while it fades in, then drops it', async () => {
+    const { PlexBlur } = await import('@/components/media/PlexBlur');
+    const a = { topLeft: '#010203', topRight: '#010203', bottomLeft: '#010203', bottomRight: '#010203' };
+    const b = { topLeft: '#090807', topRight: '#090807', bottomLeft: '#090807', bottomRight: '#090807' };
+    const { container, rerender } = render(<div data-sheet-card=""><PlexBlur colors={a} /></div>);
+    expect(container.querySelectorAll('canvas').length).toBe(1);
+    rerender(<div data-sheet-card=""><PlexBlur colors={b} /></div>);
+    expect(container.querySelectorAll('canvas').length).toBe(2);
   });
 });
 

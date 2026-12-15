@@ -79,7 +79,8 @@ export function BackdropHero({
   // The one backdrop fades in softly when it paints (also on the composed phone sheet, `instant`); reduced motion: no fade.
   const fade: React.CSSProperties = { transition: reducedMotion() ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)' };
   return (
-    <div ref={containerRef} style={{ ...containerStyle, background: instant && loaded ? 'transparent' : APP_BG }} data-backdrop-loaded={loaded ? 'true' : 'false'}>
+    // The phone sheets (`instant`) draw Plex's blur behind the art: the box stays clear until the art paints over it.
+    <div ref={containerRef} style={{ ...containerStyle, background: instant ? 'transparent' : APP_BG }} data-backdrop-loaded={loaded ? 'true' : 'false'}>
       {backdropUrl ? (
         <img
           key={backdropUrl}

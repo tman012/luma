@@ -12,7 +12,7 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { APP_BG, MOTION, REVEAL_TRANSITION, SHEET_NEUTRAL, reducedMotion } from '@/theme/motion';
+import { APP_BG, MOTION, reducedMotion } from '@/theme/motion';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
 import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
@@ -53,43 +53,6 @@ export function useSeededHero(composed: boolean, colors: UltraBlurColors | null)
   const on = seeded.current === true;
   return { go: true, seeded: on, art: on ? tap!.poster : null, title: on ? tap!.title : '', colors };
 }
-
-/** When the sheet's palette arrived: null while it is not here, -1 when it was here at the sheet's first render (it
- *  shows at once, nothing fades), else the time it landed. The blur and the sheet's tint both start their one fade
- *  from it, so a wash that mounts later (the details under the seed) continues the same fade. */
-export function useSheetPaletteAt(colors: UltraBlurColors | null): number | null {
-  const first = useRef<boolean | null>(null);
-  if (first.current === null) first.current = !!colors;
-  const at = useRef<number | null>(null);
-  if (colors && at.current === null) at.current = first.current ? -1 : performance.now();
-  return at.current;
-}
-
-/** The sheet's palette blur fades in once, from the neutral sheet color, on the sheet itself (opacity only): a negative
- *  delay resumes the fade at its progress when this wrapper mounts after the palette landed. A palette that was there
- *  from the first render, or whose fade has run, draws at full opacity. */
-export function PaletteFade({ colors, at, children }: { colors: UltraBlurColors | null; at: number | null; children: ReactNode }) {
-  return colors ? <PaletteFadeIn at={at}>{children}</PaletteFadeIn> : null;
-}
-function PaletteFadeIn({ at, children }: { at: number | null; children: ReactNode }) {
-  const age = useRef(at === null || at < 0 ? null : Math.round(performance.now() - at)).current;
-  const fading = age !== null && age < MOTION.dur.reveal && !reducedMotion();
-  return (
-    <div data-palette-fade={fading ? '' : undefined}
-      style={{ position: 'absolute', inset: 0, pointerEvents: 'none',
-        ...(fading ? { animation: 'm-crossfade var(--m-dur-reveal) var(--m-ease-reveal) both', animationDelay: `${-age}ms` } : null) }}>
-      {children}
-    </div>
-  );
-}
-
-/** Seeded hero: the wash box has one fixed height in the seed and in the details (its blobs scale with the box),
- *  so both draw the same pixels; it fades out at the bottom instead of ending at the content's edge. */
-export const SEEDED_WASH: CSSProperties = {
-  bottom: 'auto', height: '100vh',
-  WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 80px, black calc(100% - 160px), transparent 100%)',
-  maskImage: 'linear-gradient(to bottom, transparent 0%, black 80px, black calc(100% - 160px), transparent 100%)',
-};
 
 export function SheetFrame({ name, variant = 'mobile', phase, composed, go = true, onScrimClick, children }: {
   name: string; variant?: string; phase: SheetPhase; composed: boolean; go?: boolean;
@@ -238,10 +201,8 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   );
 }
 
-export { SHEET_NEUTRAL };
-
 /** The sheet card: rounded top, full height under the safe area, slides with the frame. */
-export function SheetCard({ background, tint, hold = true, children }: { background: string; tint?: string | null; hold?: boolean; children: ReactNode }) {
+export function SheetCard({ background, hold = true, children }: { background: string; hold?: boolean; children: ReactNode }) {
   const ref = useContext(CardRef);
   const entering = useContext(Entering);
   // `hold`: while the card slides in, freeze the content as of the render that set it (same element identity, so
@@ -264,12 +225,8 @@ export function SheetCard({ background, tint, hold = true, children }: { backgro
     transform: 'translate3d(0, 0, 0)',
     backfaceVisibility: 'hidden',
   };
-  // The poster-derived base color is a layer that fades in (opacity, REVEAL token) when it arrives: the card's own
-  // color never changes, so a palette landing after the open can't flip the sheet's color in one frame.
   return (
     <div ref={ref} className="luma-bleed-down" data-sheet-card="" style={style}>
-      <div aria-hidden="true" data-sheet-tint="" style={{ position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: tint ?? 'transparent', opacity: tint ? 1 : 0, transition: REVEAL_TRANSITION }} />
       {snap.current}
     </div>
   );
@@ -277,7 +234,7 @@ export function SheetCard({ background, tint, hold = true, children }: { backgro
 
 /** The sheet's first frame while details load (MOTION.md §1.2-1.3): the final layout's top (backdrop box,
  *  title block, reserved rows) filled from what the tapped card showed; the details crossfade in over it. */
-export interface SeedHero { art: ReactNode; wash: ReactNode; title: ReactNode;
+export interface SeedHero { art: ReactNode; title: ReactNode;
   /** The seed's art is the tapped card's poster, not the details' own hero: it fades out over the details' reveal
    *  (SEED_HERO_FADE_OUT) instead of leaving at once. */
   fade?: boolean }
@@ -290,7 +247,7 @@ export function SeedShell({ overlap, rows, hero }: { overlap: number; rows?: Rea
     <div data-seed-shell="" data-seed-hero="" aria-busy="true">
       {hero.art}
       <div style={{ position: 'relative', zIndex: 3, marginTop: -overlap, textAlign: 'center' }}>
-        {hero.wash}{hero.title}
+        {hero.title}
         {/* ReservedRows' 24px top margin collapses with the title block's 24px bottom margin, as in the details. */}
         <div style={{ padding: '0 16px' }}>{rows}</div>
       </div>

@@ -3,10 +3,12 @@ import { ownedKey } from '@/services/ownership';
 import { CARD_SIZES, cardSrcSet, img, type Card, type Rail } from './homeApi';
 import { plexSheetArt, PLEX_ART_PATH } from '@/utils/image';
 import type { KnownLogo } from '@/services/modalPrefetch';
+import type { UltraBlurColors } from '@/utils/modalParsers';
 import { FONT } from '@/components/start/StartUI';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RailGate } from '@/startup/railGate';
-import { scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
+import { preloadImage, scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
+import { plexBlurUrl } from '@/services/modalColors';
 import { OwnedOrb, plexOwned, useRailOwnership, type CardOwnership } from './railOwnership';
 import { LONG_PRESS_STYLE, useLongPress } from './useLongPress';
 
@@ -38,6 +40,13 @@ export function cardIds(c: Card): { kind: 'movie' | 'tv'; ratingKey?: number; tm
   return c.tmdb_hint ? { kind, ratingKey, tmdbId: c.tmdb_hint } : { kind, ratingKey };
 }
 
+/** The card's own Plex colours for what its tap opens. Not when this phone alone matched a TMDb card to the library
+ *  (the server's colours are then for the TMDb backdrop, the popup's are the library title's). */
+export function cardColorsOf(c: Card, ratingKey?: number): UltraBlurColors | undefined {
+  if (c.tmdb_id && ratingKey && !Number(c.key) && !c.rating_key) return undefined;
+  return c.ultrablur;
+}
+
 /** The card's known logo answer for its TMDb id (primes the sheet's clearlogo lookup), or undefined. */
 export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): KnownLogo | undefined {
   if (!tmdbId) return undefined;
@@ -49,7 +58,7 @@ export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): Know
 /** Warm the detail popup (metadata, backdrop, logo, color blur). */
 export function warmCard(c: Card): Promise<void> {
   const { kind, ratingKey, tmdbId } = cardIds(c);
-  return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId) }).catch(() => {});
+  return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId), colors: cardColorsOf(c, ratingKey) }).catch(() => {});
 }
 
 /** The proxy's exact art pattern (app/main.py _PLEX_IMG_PATH, art only). */
@@ -73,7 +82,8 @@ export function warmKey(c: Card): string {
 type OnOpen = ((card: Card, el?: HTMLElement | null) => void) | undefined;
 
 /** Cards on or near the screen get warmed (4 at a time); one that scrolls
- *  away before its turn is dropped. */
+ *  away before its turn is dropped. Plex's render of the card's colours (about 4 KB, the popup's background) loads
+ *  when the card first comes near the screen, outside the warm-up's cap, so the popup draws it on its first frame. */
 function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card, on: boolean): void {
   useEffect(() => {
     const el = ref.current;
@@ -82,6 +92,7 @@ function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       cancel();
+      if (e?.isIntersecting) void preloadImage(plexBlurUrl(cardColorsOf(card, cardIds(card).ratingKey)), 'low');
       cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP) : () => {};
     }, { rootMargin: '150px' });
     io.observe(el);

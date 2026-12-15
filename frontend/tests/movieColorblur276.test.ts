@@ -1,7 +1,7 @@
 /**
  * v276 (Taylor): phone movie sheets keep poster colorblur on minimal (:5002).
  * v207 had wrongly nulled ultraBlurColors when isMinimal() — flat navy behind title.
- * Prod 1b4ea74 always uses paletteColors → sheetBase / UltraBlurOverlay.
+ * Prod 1b4ea74 always uses paletteColors; since Dec 15, 2026 the sheets draw them as Plex's own render (PlexBlur).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,13 +15,12 @@ describe('v276 movie phone colorblur (prod match)', () => {
     expect(t).not.toMatch(/isMinimal\(\)\s*\?\s*null/);
     expect(t).not.toMatch(/import \{ isMinimal \} from '@\/minimal'/);
     expect(t).toMatch(/useSeededHero\(composed, paletteColors\)/);
-    expect(t).toMatch(/const ultraBlurColors = reveal\.revealed \? hero\.colors : null/);
-    expect(t).toMatch(/sheetBase\(ultraBlurColors\)/);
-    expect(t).toMatch(/<UltraBlurOverlay[^>]*colors=\{ultraBlurColors\}/);
+    expect(t).toMatch(/const ultraBlurColors = hero\.colors;/);
+    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} \/>/);
   });
   it('TV CompactLayout was never gated (still uses palette)', () => {
     const t = readFileSync(join(SRC, 'components/media/TvDetailModal/CompactLayout.tsx'), 'utf8');
     expect(t).not.toMatch(/isMinimal\(\)\s*\?\s*null/);
-    expect(t).toMatch(/sheetBase\(ultraBlurColors\)/);
+    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} \/>/);
   });
 });

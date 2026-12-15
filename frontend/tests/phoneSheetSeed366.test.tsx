@@ -87,8 +87,8 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
     expect(all).not.toMatch(/filter: ?['"`]?blur/);
   });
 
-  it('the phone blur stays one gradient element inside the card (no filter raster, from SW 365)', () => {
-    expect(read('components/media/UltraBlurOverlay.tsx')).toContain('backgroundImage: layers');
+  it('the phone blur stays one element inside the card (no filter raster, from SW 365; Plex\'s render since Dec 15)', () => {
+    expect(read('components/media/PlexBlur.tsx')).toContain('<canvas');
     for (const f of LAYOUTS) expect(read(f), f).toContain('<SheetCard background={APP_BG}');
   });
 });

@@ -18,7 +18,7 @@ const SCOPE = [
   'components/layout/SheetFrame.tsx',
   'components/motion/useSurfacePresence.ts',
   'components/media/BackdropHero.tsx',
-  'components/media/UltraBlurOverlay.tsx',
+  'components/media/PlexBlur.tsx',
   'components/media/PersonDetailModal.tsx',
   'hooks/useSheetBackdrop.ts',
   'hooks/useOneReveal.ts',

@@ -1,3 +1,4 @@
+import type { UltraBlurColors } from '@/utils/modalParsers';
 import { parseWlImages } from '@/services/localArt';
 import { apiFetch } from '@/apiClient';
 import { tmdbImg } from '@/utils/image';
@@ -22,6 +23,8 @@ export interface Card {
   label?: string | null;
   /** wl-images: Watchlist rail cards' stored sheet images ({backdrop, logo, backdrop_textless}). */
   wl_images?: unknown;
+  /** Plex's UltraBlurColors for the title the tap opens ('#rrggbb' corners): the popup's blur from its first frame. */
+  ultrablur?: UltraBlurColors;
 }
 export interface Rail {
   id: string; title: string; type: string; items: Card[];

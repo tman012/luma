@@ -3,7 +3,7 @@
  *  A tapped movie/TV sheet starts its open motion on its first render, whatever is loaded. A title the warm-up
  *  already fetched reveals within a few frames, during the slide; any other opens on a neutral dark card (never the
  *  purple sheet color, APP_BG) with every row's box reserved, and its details, backdrop, logo or title, meta and
- *  buttons reveal into it in one fade when they land (useOneReveal); the palette fades in on its own (PaletteFade).
+ *  buttons reveal into it in one fade when they land (useOneReveal); Plex's colour blur is there from the first frame, or fades in on its own when it lands (PlexBlur).
  *  Nothing waits on the network before the sheet moves. (Nov 25 to Dec 15 a sheet was held hidden until its reveal,
  *  up to 1.2 s, plus up to 250 ms for its palette: a title the warm-up had not fetched, any rail past the first
  *  screen on an iPhone, showed nothing for about a second.)

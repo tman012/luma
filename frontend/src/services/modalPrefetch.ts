@@ -9,12 +9,12 @@ import { _resetSheetPriority, afterSheetPriority, beginSheetPriority, endSheetPr
 import { SHEET_OPEN_BOUND_MS } from '@/loading/sheetOpenGate';
 import { apiFetch } from '@/apiClient';
 import { backdropUrl as tmdbBackdrop, logoImg } from '@/utils/image';
-import { colorsFromImage } from '@/utils/posterColors';
 import { yieldToMain } from '@/utils/scheduling';
 import { finalBackdropUrl, plexSheetArt } from '@/utils/image';
 import { localBackdropFor, localLogoFor } from '@/services/localArt';
 import { parsePlexResponse, parsePlexTvResponse } from '@/utils/modalParsers';
-import { dropOtherColors, getSeedColors, modalColors, prefetchModalColors, setSeedColors } from '@/services/modalColors';
+import { dropOtherColors, modalColors, plexBlurUrl, prefetchModalColors, primeModalColors } from '@/services/modalColors';
+import type { UltraBlurColors } from '@/utils/modalParsers';
 
 /** The sheet's ratings requests (the detail hooks read them through detailFetch, so a warm-up serves them). */
 export function plexRatingsPath(ratingKey: number | string): string {
@@ -183,9 +183,12 @@ function flushSkippedWarms(): void {
 }
 export async function warmDetail(
   kind: 'movie' | 'tv', ratingKey?: number, tmdbId?: number,
-  opts: { images?: boolean; open?: boolean; search?: boolean; art?: (string | null | undefined)[]; logo?: KnownLogo } = {},
+  opts: { images?: boolean; open?: boolean; search?: boolean; art?: (string | null | undefined)[]; logo?: KnownLogo;
+    /** The card's own Plex colours (Home): primed as the popup's palette, its blur image loaded with the art. */
+    colors?: UltraBlurColors | null } = {},
 ): Promise<void> {
   if (!ratingKey && !tmdbId) return;
+  primeModalColors(kind, ratingKey, tmdbId, opts.colors);
   // cw-logo: a logo the card already names seeds the lookup (any warm-up; nothing is fetched for it here).
   primeClearlogo(opts.logo);
   // A background warm-up (hover, row focus) never starts while a sheet opens: the open's art and details own the
@@ -248,8 +251,8 @@ export async function warmDetail(
     // wl-images v350: stored art in place of TMDb's (never both); after a drop (error / wait) TMDb's again.
     preloadImage((ratingKey && (opts.art ?? []).find(Boolean)) || localBackdropFor(kind, tid) || finalBackdropUrl(path ? tmdbBackdrop(path) : plexBackdrop), opts.open ? 'high' : 'low'),
     preloadImage(localLogoFor(kind, tid) || logoImg((logo?.clearlogo_url as string | undefined) ?? null), opts.open ? 'high' : 'low'),
-    // With a poster-derived seed the palette never gates the reveal.
-    getSeedColors(kind, ratingKey, tmdbId) ? Promise.resolve(null) : modalColors(kind, ratingKey, tmdbId),
+    // Plex's palette, and Plex's render of it (the popup's background, about 4 KB).
+    modalColors(kind, ratingKey, tmdbId).then((c) => preloadImage(plexBlurUrl(c), opts.open ? 'high' : 'low')),
   ]);
 }
 
@@ -482,7 +485,7 @@ if (typeof window !== 'undefined' && !(window as { __lumaPress?: boolean }).__lu
 export async function openWhenReady(
   kind: 'movie' | 'tv', ratingKey: number | undefined, tmdbId: number | undefined,
   card: HTMLElement | null, open: () => void, onClosed?: () => void, art?: (string | null | undefined)[],
-  logo?: KnownLogo,
+  logo?: KnownLogo, colors?: UltraBlurColors | null,
 ): Promise<void> {
   // A sheet already on screen ignores further taps. One that is closing does not: its exit plays on while this
   // tap opens the next title (A→B→C must not let an older title reveal: each open supersedes the last).
@@ -503,8 +506,9 @@ export async function openWhenReady(
   beginSheetPriority();
   dropOtherWarms([ratingKey, tmdbId]);
   const img = card?.querySelector('img') ?? null;
-  const seed = colorsFromImage(img);
-  if (seed) setSeedColors(kind, ratingKey, tmdbId, seed);
+  // The card's own Plex colours: the popup's palette from its first render, and Plex's render of it loading now.
+  primeModalColors(kind, ratingKey, tmdbId, colors);
+  void preloadImage(plexBlurUrl(colors), 'high');
   shell = card ? { title: tapTitle(card), year: tapYear(card), poster: img?.currentSrc || img?.src || null, at: now(), owned: tapOwned(card, ratingKey), plex: !!ratingKey } : null;
   const cardWasConnected = !!card?.isConnected;
   if (card) { if (pressed && pressed !== card) release(); pressed = card; card.setAttribute('data-pressed', 'true'); holdFor(card, SHEET_OPEN_BOUND_MS); }
@@ -513,7 +517,7 @@ export async function openWhenReady(
   // The sheet then opens one task hop later (a MessageChannel yield: no timer, no network), so the press and warm-up
   // and the sheet's first render never share a task (at 4x CPU that single task was over 100 ms).
   for (const u of (art ?? [])) if (u) void preloadImage(u, 'high');
-  void warmDetail(kind, ratingKey, tmdbId, { open: true, art, logo }).catch(() => {});
+  void warmDetail(kind, ratingKey, tmdbId, { open: true, art, logo, colors }).catch(() => {});
   await yieldToMain();
   if (mine !== openGen) return;
   // The tapped row left the page (back, unmount) during the art tick: do not open it later.
