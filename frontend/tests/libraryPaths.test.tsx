@@ -447,7 +447,7 @@ describe('Settings wiring for Library paths', () => {
   it('minimal build, owner: after Trackers, before TV; the section loads', async () => {
     renderAt('/settings/library-paths');
     const nav = screen.getByTestId('settings-nav');
-    await waitFor(() => expect(within(nav).getAllByRole('link').map(a => a.textContent).slice(-4)).toEqual(['Library paths', 'Movies', 'TV', 'Automation']));
+    await waitFor(() => expect(within(nav).getAllByRole('link').map(a => a.textContent).slice(-5)).toEqual(['Library paths', 'Movies', 'TV shows', 'TV', 'Automation']));
     expect(within(nav).getByRole('link', { name: 'Library paths' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('heading', { level: 2, name: 'Library paths' })).toBeTruthy();
     expect(await screen.findByTestId('library-paths-section')).toBeTruthy();
