@@ -91,10 +91,8 @@ export const SEEDED_WASH: CSSProperties = {
   maskImage: 'linear-gradient(to bottom, transparent 0%, black 80px, black calc(100% - 160px), transparent 100%)',
 };
 
-export function SheetFrame({ name, variant = 'mobile', phase, composed, go = true, present = true, onScrimClick, children }: {
+export function SheetFrame({ name, variant = 'mobile', phase, composed, go = true, onScrimClick, children }: {
   name: string; variant?: string; phase: SheetPhase; composed: boolean; go?: boolean;
-  /** False while the sheet is held (useSheetPresent): mounted and loading, but hidden, with no scrim and no slide. */
-  present?: boolean;
   onScrimClick?: () => void; children: ReactNode;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -110,7 +108,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
 
   // Scroll lock + app background paint, from the frame the sheet is actually shown until unmount.
   useLayoutEffect(() => {
-    if (!go || !present) return;
+    if (!go) return;
     const prevOverflow = document.body.style.overflow;
     const h = document.documentElement;
     const n = Number(h.dataset.lumaSheet || 0) + 1;   // index.css: html[data-luma-sheet] paints #111318
@@ -121,7 +119,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
       const left = Number(h.dataset.lumaSheet || 1) - 1;
       if (left > 0) h.dataset.lumaSheet = String(left); else delete h.dataset.lumaSheet;
     };
-  }, [go, present]);
+  }, [go]);
 
   useLayoutEffect(() => {
     if (!go) {
@@ -133,11 +131,10 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     const card = cardRef.current;
     const scrim = scrimRef.current;
     if (!card || !scrim || typeof card.animate !== 'function') { setEntering(false); return; }
-    // Held off-screen until it can show composed: no frame is drawn before the slide.
+    // Held off-screen while `go` is false: no frame is drawn before the slide.
     // Closed during the hold and the details landed later: it never entered, so there is no exit to play.
-    if ((!go || !present || phase === 'exiting') && !entered.current) {
-      // Held (not present): hidden, and the root lets taps through to the screen under it (a tap on another title
-      // supersedes this open; useSheetPresent).
+    if ((!go || phase === 'exiting') && !entered.current) {
+      // Held: hidden, with no scrim and no slide.
       card.style.visibility = 'hidden'; scrim.style.opacity = '0';
       rootRef.current?.setAttribute(SHEET_HELD_ATTR, '');
       prevPhase.current = phase;
@@ -216,7 +213,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     enter.finished.then(finish, () => { window.clearTimeout(fallback); setEntering(false); });
     };
     start();
-  }, [phase, go, present]);
+  }, [phase, go]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).
   // `entered` must reset or the next open skips its slide and a held reload stays on screen.
@@ -228,9 +225,9 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
       data-variant={variant}
       data-composed={composed ? 'true' : 'false'}
       data-phase={phase}
-      style={{ position: 'fixed', inset: 0, zIndex: MOTION.z.sheet, pointerEvents: phase === 'exiting' || (!present && !entered.current) ? 'none' : undefined,
+      style={{ position: 'fixed', inset: 0, zIndex: MOTION.z.sheet, pointerEvents: phase === 'exiting' ? 'none' : undefined,
         // Held: nothing inside may paint (a child's own visibility or a reveal fade can't show through opacity 0).
-        opacity: !entered.current && (!present || phase === 'exiting') ? 0 : undefined }}
+        opacity: !entered.current && phase === 'exiting' ? 0 : undefined }}
     >
       <div ref={scrimRef} data-sheet-scrim="" aria-hidden="true"
         onClick={entering ? undefined : onScrimClick}

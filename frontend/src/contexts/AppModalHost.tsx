@@ -93,7 +93,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
       if (replaceStack) { backHandlersRef.current.clear(); return [entry]; }
       // A person opened over a person replaces it; everything else stacks on what is open.
       const replacedPerson = layer.kind === 'person' && top?.kind === 'person' ? top.uid : null;
-      // A detail sheet still held hidden (useSheetPresent: it never showed) is superseded by the next title's open.
+      // A detail sheet still held hidden (SheetFrame: it never showed) is superseded by the next title's open.
       const replacedHeld = layer.kind !== 'person' && top && top.kind !== 'person' && heldSheetMounted() ? top.uid : null;
       if (replacedHeld !== null) backHandlersRef.current.delete(replacedHeld);
       return [...prev.filter((l) => l.uid !== replacedPerson && l.uid !== replacedHeld), entry];

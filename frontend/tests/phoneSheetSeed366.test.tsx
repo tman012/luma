@@ -1,7 +1,7 @@
 /** v366: the phone movie/TV sheet rises carrying the tapped card's poster and title, from the slide's first frame, on
  *  every open path (Home rails in the full app, the Libraries grid, search), so the list is never followed by an empty
  *  blur. Nothing but the frame, the opacity-only scrim and the sliding card is ever full-viewport. Close, drag-to-dismiss
- *  and the edge-swipe back keep their SW 365 bytes. */
+ *  and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame). */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import fs from 'node:fs';
@@ -89,15 +89,15 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
 
   it('the phone blur stays one gradient element inside the card (no filter raster, from SW 365)', () => {
     expect(read('components/media/UltraBlurOverlay.tsx')).toContain('backgroundImage: layers');
-    for (const f of LAYOUTS) expect(read(f), f).toContain('<SheetCard background={sheetPresent.early ? APP_BG : SHEET_NEUTRAL}');
+    for (const f of LAYOUTS) expect(read(f), f).toContain('<SheetCard background={APP_BG}');
   });
 });
 
-describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes', () => {
+describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame)', () => {
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (frame, scrim, card)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const body = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card')).replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('aba74b5135e20f23e6ed3e8d7dddb003a000b077ed512d53f87e55436bc50d1c');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('cea6fc911d406666432346f356c4cf980e82b254f6f968afd938208f77cd1df1');
   });
 });
 

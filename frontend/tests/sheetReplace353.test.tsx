@@ -9,7 +9,6 @@ import { useModalHost } from '@/contexts/ModalHostContext';
 import { SHEET_MOTION } from '@/theme/motion';
 import { _resetImageLoader } from '@/loading/imageLoader';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
-import { SHEET_READY_HOLD_MS } from '@/loading/sheetPresent';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ implicit: false, authenticated: true, loading: false, user: { id: 1, username: 't', isAdmin: true, is_admin: true }, isAdmin: true }),
@@ -82,7 +81,7 @@ describe('modal host', () => {
     host();
     fireEvent.click(screen.getByText('Open A'));
     const [parent] = sheets();
-    await tick(SHEET_READY_HOLD_MS + 50);   // the parent is on screen (a held sheet is superseded instead)
+    await tick(50);   // the parent is on screen (it opens on the tap)
     fireEvent.click(screen.getByText('Open B'));
     expect(sheets()).toHaveLength(2);
     expect(sheets()[0]).toBe(parent);
@@ -95,7 +94,7 @@ describe('modal host', () => {
   it('only the top sheet answers Escape; the parent under it stays open', async () => {
     host();
     fireEvent.click(screen.getByText('Open A'));
-    await tick(SHEET_READY_HOLD_MS + 50);
+    await tick(50);
     fireEvent.click(screen.getByText('Open B'));
     fireEvent.keyDown(window, { key: 'Escape' });
     await tick(900);

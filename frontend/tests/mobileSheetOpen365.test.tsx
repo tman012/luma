@@ -64,11 +64,11 @@ describe('v365: the phone sheet draws one palette', () => {
     expect(none.container.innerHTML).toBe('');
   });
 
-  it('the neutral is #15102a and both phone sheets start on it and fade the tint and blur in', () => {
+  it('the neutral is #15102a; both phone sheets open on APP_BG (Dec 15: they open on the tap) and fade the tint and blur in', () => {
     expect(SHEET_NEUTRAL).toBe('#15102a');
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       const s = read(f);
-      expect(s, f).toContain('<SheetCard background={sheetPresent.early ? APP_BG : SHEET_NEUTRAL} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>');
+      expect(s, f).toContain('<SheetCard background={APP_BG} tint={sheetBase(ultraBlurColors)} hold={reveal.revealed}>');
       expect(s, f).toContain('useSheetPaletteAt(ultraBlurColors)');
       expect(s, f).toContain('<PaletteFade colors={ultraBlurColors} at={paletteAt}>');
       expect(s, f).not.toContain('animationDelay={300}');
@@ -93,10 +93,10 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364', () => {
+  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));
     const body = frame.replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('aba74b5135e20f23e6ed3e8d7dddb003a000b077ed512d53f87e55436bc50d1c');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('cea6fc911d406666432346f356c4cf980e82b254f6f968afd938208f77cd1df1');
   });
 });

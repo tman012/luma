@@ -98,7 +98,7 @@ export function useSheetHero(art: string | null | undefined, artSettled: boolean
     if (cur.title) return;
     if (!present || !artSettled) return;
     // Only a successful decode counts; a 404 or corrupt image is settled as absent (text title / no art).
-    // A timer does not settle either: the sheet stays closed until this decision is real.
+    // A timer does not settle either: the hero stays hidden until this decision is real.
     const logoIn = !!logo && logoOk.url === logo && logoOk.ok;
     const logoBad = !!logo && logoOk.url === logo && !logoOk.ok;
     const logoKnownAbsent = !logo && logoSettled;

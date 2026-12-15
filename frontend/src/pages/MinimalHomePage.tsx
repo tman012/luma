@@ -43,8 +43,7 @@ export function MinimalHomePage() {
   // v254 What you're missing: prod's long-press dismiss (MobileHomePage confirmDismissMissing).
   const [dismissTarget, setDismissTarget] = useState<Card | null>(null);
   const [wymOverride, setWymOverride] = useState<Card[] | null>(null);
-  // Phone rails: the popup opens only once it can show fully composed (the
-  // tapped poster shows a pressed state meanwhile, 600 ms cap).
+  // Phone rails: the popup starts opening on the tap (loading/sheetPresent.ts); its details reveal into it.
   const openCard = (c: Card, el?: HTMLElement | null) => {
     const { kind, ratingKey, tmdbId } = cardIds(c);
     // wl-images: a Watchlist rail card's stored images (the sheet uses them; phones get the server's phone copies).
