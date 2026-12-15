@@ -203,6 +203,6 @@ describe('Settings > TV', () => {
     await act(async () => { page('/settings/tv/settings'); });   // on a computer TV shows sits just above TV
     const nav = screen.getByTestId('settings-nav');
     await waitFor(() => expect(Array.from(nav.querySelectorAll('a')).map(a => a.textContent))
-      .toEqual(['iOS/Android', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV shows', 'TV calendar', 'TV', 'Automation']));
+      .toEqual(['iOS/Android', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV shows', 'TV', 'Automation']));
   });
 });

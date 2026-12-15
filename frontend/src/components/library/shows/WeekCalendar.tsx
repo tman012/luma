@@ -1,7 +1,7 @@
-/** TV calendar on a computer (Settings > TV calendar): one week, Sunday first, seven columns of text cards with a
+/** TV calendar on a computer (TV shows > Calendar): one week, Sunday first, seven columns of text cards with a
  * state edge (green in the library, red missing, blue not aired yet). A card opens the show's page; its bookmark
  * stops monitoring that episode. Unmonitored episodes are not listed. No pictures. Same data as the phone calendar. */
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { ChevronIcon, ChevronLeftIcon } from '@/components/nav/AppNav';
 import { SURFACE_FADE } from '@/theme/motion';
@@ -16,8 +16,10 @@ const W95 = 'rgba(255,255,255,0.95)';
 const HideContext = createContext<((id: number, hidden: boolean) => void) | null>(null);
 const OpenContext = createContext<((seriesId: number) => void) | null>(null);
 
-export function WeekCalendar({ today, week, reload = 0, onWeek, onOpen }: {
+export function WeekCalendar({ today, week, reload = 0, onWeek, onOpen, actions }: {
   today: Day; week: Day; reload?: number; onWeek: (start: Day) => void; onOpen: (seriesId: number) => void;
+  /** The List | Calendar switch, at the right end of the toolbar. */
+  actions?: ReactNode;
 }) {
   const { key, data, failed } = useCalendarWeek(week, reload);
   const loading = data?.key !== key && failed !== key;
@@ -41,6 +43,7 @@ export function WeekCalendar({ today, week, reload = 0, onWeek, onOpen }: {
         )}
         <span style={{ flex: 1 }} />
         {!loading && failed !== key && <Counts eps={eps} today={today} />}
+        {actions}
       </div>
       {failed === key ? (
         <div role="alert" style={emptyCard}>{"Couldn't load calendar"}</div>

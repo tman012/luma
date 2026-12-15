@@ -20,6 +20,7 @@ import { TvCalendar, tvCalendarCss } from './TvCalendar';
 import { TvSeries } from './TvSeries';
 import { ShowsTable } from './shows/ShowsTable';
 import { WeekCalendar } from './shows/WeekCalendar';
+import { ViewSwitch } from './shows/ViewSwitch';
 import { ShowPage } from './shows/ShowPage';
 import { QualityProfiles, glassBtn } from './TvEdit';
 import { SEARCH_LIST_ID, SEARCH_MIN, TV_POPOVER_SURFACE, TvOwnedSearch, searchRowId, tvSearchCss, type SearchKeys } from './TvSearch';
@@ -272,6 +273,9 @@ export function TvLibrarySettings({ options, mode = 'views', wide = false }: { w
   if (wide) {
     const showPage = showId > 0 && view !== 'import';
     const calendar = params.get('view') === 'calendar';
+    // List | Calendar (pushed, so Back returns to the other view); the list keeps its search, filter and place
+    const viewSwitch = <ViewSwitch value={calendar ? 'calendar' : 'list'}
+      onPick={v => go(v === 'calendar' ? { view: 'calendar' } : { view: null, week: null })} />;
     return (
       <WideCtx.Provider value>
       <section data-testid="tv-shows-desk" style={{ fontFamily: FONT }}>
@@ -287,11 +291,12 @@ export function TvLibrarySettings({ options, mode = 'views', wide = false }: { w
             {showPage && <ShowPage key={showId} seriesId={showId} say={say} onChanged={changed}
               backLabel={fromCalendar ? 'Calendar' : 'All shows'}
               onBack={() => { if (fromCalendar) navigate(-1); else go({ view: null, show: null, episode: null }); }} />}
-            {calendar && !showPage && <WeekCalendar today={today} week={week} reload={reload} onWeek={onWeek} onOpen={openPhoneSeries} />}
+            {calendar && !showPage && <WeekCalendar today={today} week={week} reload={reload} onWeek={onWeek} onOpen={openPhoneSeries} actions={viewSwitch} />}
             {/* kept while a show is open, so its search, filter, order and place are there on the way back */}
             <KeepPlace hidden={showPage || calendar}>
               <ShowsTable shows={lib ? lib.shows : null} say={say} onOpen={openShow} onChanged={changed} actions={(
                 <>
+                  {viewSwitch}
                   <button type="button" className="lp-focus tve-glass" data-testid="shows-import" onClick={() => go({ view: 'import' })} style={glassBtn}>Import</button>
                   <AddSeriesButton paths={settingsView.paths} onAdded={changed} />
                 </>

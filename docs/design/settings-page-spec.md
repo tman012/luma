@@ -7,7 +7,8 @@ TV shows (/settings/tv, just above TV in the list) is where shows are managed, t
 a table of every show to search, filter (monitored, continuing, ended, missing episodes) and sort; Shift picks a range;
 Edit changes the picked shows at once (monitored, monitor episodes, new seasons, quality profile, type, season folders).
 A show's page has its seasons and episodes to monitor (one, a range or a season), search, and pick a release by hand;
-Add series and Import sit over the table. TV calendar (/settings/tv?view=calendar, below TV shows) is one week in seven
+Add series and Import sit over the table. A List | Calendar switch (as Sonarr's) sits in the toolbar of both views; the
+calendar (/settings/tv?view=calendar, still TV shows in the sidebar) is one week in seven
 columns, Sunday first, text cards with a state edge (green in the library, red missing, blue not aired yet) and the week's
 counts; a card opens the show's page ("‹ Calendar" goes back), its bookmark stops monitoring that episode.
 On a phone /settings/tv stays the Series | Calendar | Import views.

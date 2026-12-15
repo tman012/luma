@@ -88,6 +88,21 @@ describe('TV calendar on a computer', () => {
     expect(screen.getByTestId('where').textContent).toBe('/settings/tv?view=calendar&week=2025-01-12');
   });
 
+  it('the List | Calendar switch moves between the shows table and the calendar', async () => {
+    open();
+    await screen.findAllByTestId('tv-agenda-row');
+    expect(screen.getByTestId('shows-view-calendar').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('shows-view-list'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/tv'));
+    expect(screen.queryByTestId('tv-calendar-desk')).toBeNull();
+    expect(screen.getByTestId('shows').closest('[hidden]')).toBeNull();
+    const toCal = within(screen.getByTestId('shows')).getByTestId('shows-view-calendar');
+    expect(toCal.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toCal);
+    await screen.findByTestId('tv-calendar-desk');
+    expect(screen.getByTestId('where').textContent).toBe('/settings/tv?view=calendar');
+  });
+
   it('a bookmark stops monitoring that episode only, and the card leaves the week', async () => {
     open();
     await screen.findAllByTestId('tv-agenda-row');
