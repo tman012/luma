@@ -46,13 +46,52 @@ http://. No compose, entrypoint or Caddy change is needed. When Luma itself
 serves HTTPS (a certificate is set) the check is off. Luma never sends
 Strict-Transport-Security; keep it that way.
 
-## First deploy / upgrade
+## First deploy
 
 ```bash
 GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build
 ```
 
 `GIT_SHA` is baked into the image and reported by `/api/version`.
+
+## Updating
+
+Run from the folder that holds `docker-compose.yml`, with the source checked out in `src/`:
+
+```bash
+src/scripts/deploy.sh <commit>
+```
+
+It stops at the first thing that is wrong, and changes the running app only after every check before it passed:
+
+1. The commit must be `origin/main` as fetched now.
+2. GitHub's `test` and `luma-mcp` checks for it must have passed. If one failed, it stops. `--allow-red "<reason>"`
+   deploys anyway, writes the reason in `deploy.log`, and is the owner's call only.
+3. The image is built from that commit's files alone (`git archive`), never from the working tree, and `GIT_SHA` is set by
+   the script.
+4. The running image is kept as `luma:rollback-pre-<commit>-<time>`, and the tv.db schema of both is compared.
+5. The new image starts. It must turn healthy, report the commit on `/api/version`, serve that commit's web app version in
+   `/sw.js`, and answer 200 on every address in `LUMA_CHECK_URLS`.
+6. If step 5 fails, the previous image is started again automatically. When the schema changed it is not: see below.
+
+Settings go in `deploy.env` beside `docker-compose.yml` (see the top of the script), for example
+`LUMA_CHECK_URLS="https://luma.example.com/health https://192.168.1.10/health"`. Once the repository is private, put a
+read-only GitHub token in `.github-token` (mode 600) so the script can read the checks.
+
+## Going back
+
+Same schema (the usual case): the script does it. By hand:
+
+```bash
+docker tag luma:rollback-pre-<commit>-<time> luma:main && docker compose up -d --no-build luma
+```
+
+After a tv.db schema change, older builds refuse the newer database, so the image alone can't go back. Before migrating,
+Luma saves the old database as `tv.db.bak-v<old version>` in the data folder. Stop Luma, move `tv.db` aside, copy
+`tv.db.bak-v<old version>` to `tv.db` (owned by the container user), then start the rollback image as above. TV show
+changes made since the update are lost.
+
+## Backups
 
 Back up the data folder (or the `luma-data` volume); the cache can be rebuilt.
 
