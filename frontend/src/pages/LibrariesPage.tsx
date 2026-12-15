@@ -88,14 +88,14 @@ export function SettingsPage() {
   }
   const tvSettings = known?.slug === 'tv' && sub === 'settings';
   const tvViews = known?.slug === 'tv' && !tvSettings;
-  // The TV views (Series, Calendar, Import) belong to the phone app; on a computer TV is its settings.
-  if (wide && tvViews) return <Navigate to={TV_SETTINGS_PATH} replace />;
   const sectionHref = (slug: string) => (slug === 'tv' ? TV_SETTINGS_PATH : `/settings/${slug}`);
   if (section && !known) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const ownerOnly = (slug: string) => slug === 'connectors' || slug === 'notifications' || slug === 'library-paths' || slug === 'tv' || slug === 'movies' || slug === 'rooms' || slug === 'automation';
   if (known && ownerOnly(known.slug) && owner === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   if (known?.slug === 'trackers' && trackersOk === false) return <Navigate to={`/settings/${DEFAULT_SECTION}`} replace />;
   const admin = !!user?.is_admin;
+  // /settings/tv is the calendar and the series on a phone; on a computer, the shows to edit, with a place of their own.
+  const title = known && (wide && tvViews ? 'TV shows' : known.label);
   const sections = SETTINGS_SECTIONS.filter(s => (s.slug === 'trackers' ? trackersOk : !ownerOnly(s.slug) || owner));
   const content = (slug: string) => slug === 'connectors'
       ? (owner ? <ConnectorsSettings initial={connectorFromHash(hash)} onInitialClosed={() => navigate('/settings/connectors', { replace: true })} /> : null)
@@ -136,11 +136,13 @@ export function SettingsPage() {
           <nav aria-label="Settings" data-testid="settings-nav" style={{ width: NAV_W, flex: 'none' }}>
             <h1 style={navHeading}>Settings</h1>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {sections.map(s => {
-                const on = s.slug === known.slug;
+              {sections.flatMap(s => [
+                ...(s.slug === 'tv' ? [{ label: 'TV shows', to: '/settings/tv' }] : []), { label: s.label, to: sectionHref(s.slug) },
+              ]).map(s => {
+                const on = s.label === title;
                 return (
-                  <li key={s.slug}>
-                    <Link to={sectionHref(s.slug)} className="luma-section-item" aria-current={on ? 'page' : undefined}
+                  <li key={s.to}>
+                    <Link to={s.to} className="luma-section-item" aria-current={on ? 'page' : undefined}
                       style={{ ...navItem, ...(on ? navItemOn : null) }}>
                       {on && <span style={bar} aria-hidden="true" />}
                       {s.label}
@@ -150,8 +152,8 @@ export function SettingsPage() {
               })}
             </ul>
           </nav>
-          <main data-testid="settings-main" style={{ flex: 1, minWidth: 0, maxWidth: known.slug === 'rooms' ? undefined : known.slug === 'automation' ? 1120 : 720 }}>
-            {!ownChrome && <h2 style={deskTitle}>{known.label}</h2>}
+          <main data-testid="settings-main" style={{ flex: 1, minWidth: 0, maxWidth: known.slug === 'rooms' || tvViews ? undefined : known.slug === 'automation' ? 1120 : 720 }}>
+            {!ownChrome && <h2 style={deskTitle}>{title}</h2>}
             {known.slug === DEFAULT_SECTION && <div style={setup}><SetupChecklist owner={admin && !implicit} /></div>}
             {content(known.slug)}
           </main>

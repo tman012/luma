@@ -393,7 +393,7 @@ export function ShowPicker({ anchor, initial, year, suggestions, current, onPick
       <div className="luma-fullscreen luma-bleed" data-testid="tv-picker-sheet-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.45)' }}>
         <div className="luma-bleed-panel" ref={panel} role="dialog" aria-label="Choose show" data-testid="tv-picker"
           style={{
-            position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '70vh', display: 'flex', flexDirection: 'column', gap: 12,
+            position: 'absolute', left: 0, right: 0, bottom: 0, maxWidth: 640, margin: '0 auto', maxHeight: '70vh', display: 'flex', flexDirection: 'column', gap: 12,
             padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', boxSizing: 'border-box',
             borderRadius: '20px 20px 0 0', background: NAVY_GLASS_POPOVER, border: NAVY_GLASS_BORDER, borderBottom: 'none',
             backdropFilter: 'blur(24px) saturate(160%)', WebkitBackdropFilter: 'blur(24px) saturate(160%)',

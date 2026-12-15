@@ -123,6 +123,19 @@ export const getSeriesByTmdb = (tmdbId: number) =>
 export const saveSeries = (id: number, body: SeriesEdit) => call<SeriesView>(`${TV_URL}/shows/${id}`, jsonInit('PUT', body), d => typeof d.id === 'number');
 export const deleteSeries = (id: number, deleteFiles: boolean) =>
   call<{ ok: true }>(`${TV_URL}/shows/${id}${deleteFiles ? '?delete_files=1' : ''}`, { method: 'DELETE' }, d => d.ok === true);
+/** Every Monitor option, in Sonarr's order (the bulk editor). */
+export const MONITOR_OPTIONS: { id: MonitorOption; label: string }[] = [
+  { id: 'all', label: 'All episodes' }, { id: 'future', label: 'Future episodes' }, { id: 'missing', label: 'Missing episodes' },
+  { id: 'existing', label: 'Existing episodes' }, { id: 'recent', label: 'Recent episodes' }, { id: 'pilot', label: 'Pilot episode' },
+  { id: 'first_season', label: 'First season' }, { id: 'last_season', label: 'Last season' }, { id: 'none', label: 'None' },
+];
+/** What the bulk editor can change. The server saves it to every show at once and never searches. */
+export interface BulkChanges {
+  monitored?: boolean; monitor?: MonitorOption; monitor_new_seasons?: 'all' | 'none';
+  profile_id?: number; series_type?: SeriesType; season_folder?: boolean;
+}
+export const bulkEditShows = (ids: number[], changes: BulkChanges) =>
+  call<{ ok: true; updated: number; not_found: number[] }>(`${TV_URL}/shows/bulk`, jsonInit('PUT', { ids, changes }), d => d.ok === true);
 /** v181: monitor or unmonitor the selected episodes of one show (never a search). */
 export const setEpisodesMonitored = (seriesId: number, episodeIds: number[], monitored: boolean) =>
   call<SeriesView & { updated: number }>(`${TV_URL}/shows/${seriesId}/episodes/monitored`, jsonInit('PUT', { episode_ids: episodeIds, monitored }),

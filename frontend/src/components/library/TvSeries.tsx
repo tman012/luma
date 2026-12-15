@@ -1,7 +1,6 @@
 /** Settings > TV > Series: every library show, A–Z ignoring punctuation and a leading The/A/An, as glass rows with a
  * downloaded-share bar, and an A–Z scrub rail. A row opens the show's page. */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ShowSheet } from './TvBulk';
 import { FONT } from '@/components/start/StartUI';
 import { posterUrl } from '@/utils/image';
 import type { Show } from './tvLibraryApi';
@@ -25,15 +24,13 @@ export const letterOf = (title: string) => {
 export const sortShows = (shows: Show[]) =>
   [...shows].sort((a, b) => cmp(sortKey(a.title), sortKey(b.title)) || (a.year ?? 0) - (b.year ?? 0));
 
-export function TvSeries({ shows, onChanged, onOpen, add }: {
-  shows: Show[] | null; onChanged?: () => void;
-  /** v182: the Add series button (its own flow), at the end of the bar row */
+export function TvSeries({ shows, onOpen, add }: {
+  shows: Show[] | null;
+  /** v182: the Add series button (its own flow), offered while there are no shows */
   add?: React.ReactNode;
-  /** v182: open the show's detail page (else a poster opens Edit and a list title the show sheet) */
-  onOpen?: (s: Show) => void;
+  onOpen: (s: Show) => void;
 }) {
   const sorted = useMemo(() => (shows ? sortShows(shows) : []), [shows]);
-  const [sheet, setSheet] = useState<Show | null>(null);
 
   if (shows === null) {
     return (
@@ -53,15 +50,11 @@ export function TvSeries({ shows, onChanged, onOpen, add }: {
       </div>
     ) : empty;
   }
-  const sheetEl = sheet && (
-    <ShowSheet seriesId={sheet.id} title={sheet.title} onClose={() => setSheet(null)} onChanged={() => onChanged?.()} />
-  );
   return (
-      <div data-testid="tv-series-wrap" data-layout="phone" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: FONT }}>
-        <PhoneSeriesList shows={sorted} onOpen={onOpen || setSheet} />
-        {sheetEl}
-      </div>
-    );
+    <div data-testid="tv-series-wrap" data-layout="phone" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontFamily: FONT }}>
+      <PhoneSeriesList shows={sorted} onOpen={onOpen} />
+    </div>
+  );
 }
 const grid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: 16 };
 const emptyCard: React.CSSProperties = {

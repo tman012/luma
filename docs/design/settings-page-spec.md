@@ -1,7 +1,13 @@
 # Settings page + user menu (no hamburger, no app sidebar)
 
 On a computer (a window of 1024px or more with a mouse) this page is the whole app: "/" opens it, and there is no Home,
-search, TV view or title popup. Every other screen, tablets included, gets the phone layout.
+search, calendar or title popup. Every other screen, tablets included, gets the phone layout.
+
+TV shows (/settings/tv, just above TV in the list) is where shows are managed, the way Sonarr does it, with no pictures:
+a table of every show to search, filter (monitored, continuing, ended, missing episodes) and sort; Shift picks a range;
+Edit changes the picked shows at once (monitored, monitor episodes, new seasons, quality profile, type, season folders).
+A show's page has its seasons and episodes to monitor (one, a range or a season), search, and pick a release by hand;
+Add series and Import sit over the table. On a phone /settings/tv stays the Series | Calendar | Import views.
 
 ## User menu (computer: avatar, top-right)
 - Dropdown 8px below avatar, right-aligned, min-width 200px, padding 6px.

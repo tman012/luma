@@ -18,7 +18,9 @@ import {
 import { ImportSection, ReviewSection, ShowPicker, FADE_MS, importCss, initialReview, type ReviewState } from './TvImport';
 import { TvCalendar, tvCalendarCss } from './TvCalendar';
 import { TvSeries } from './TvSeries';
-import { QualityProfiles } from './TvEdit';
+import { ShowsTable } from './shows/ShowsTable';
+import { ShowPage } from './shows/ShowPage';
+import { QualityProfiles, glassBtn } from './TvEdit';
 import { SEARCH_LIST_ID, SEARCH_MIN, TV_POPOVER_SURFACE, TvOwnedSearch, searchRowId, tvSearchCss, type SearchKeys } from './TvSearch';
 import { TvSeriesDetail } from './TvSeriesDetail';
 import { NamingSettings } from './TvNaming';
@@ -47,7 +49,7 @@ export { TV_SETTINGS_PATH, TV_SETTINGS_VIEWS } from './tvSettingsRoutes';
 export type TvView = typeof TV_VIEWS[number]['id'];
 export const tvView = (v: string | null): TvView => (TV_VIEWS.find(x => x.id === v)?.id ?? 'calendar');
 
-/** mode 'views': Series | Calendar | Import (Home > Calendar). mode 'settings': Settings > TV, Library options then Options. */
+/** mode 'views': Series | Calendar | Import (Home > Calendar); on a computer (wide) the shows to edit, and Import. mode 'settings': Settings > TV, Library options then Options. */
 export function TvLibrarySettings({ options, mode = 'views', wide = false }: { wide?: boolean; options?: ReactNode; mode?: 'views' | 'settings' }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -237,27 +239,7 @@ export function TvLibrarySettings({ options, mode = 'views', wide = false }: { w
     );
   }
 
-  let body: ReactNode;
-  if (view === 'calendar') {
-    body = noLibraries ? noLibs : (
-      <OpenShowContext.Provider value={openPhoneSeries}>
-        <TvCalendar today={today} week={week} reload={reload} onWeek={onWeek}
-          pickedDay={phoneDay} onDay={onPhoneDay} />
-      </OpenShowContext.Provider>
-    );
-  } else if (view === 'series') {
-    const epId = Number(params.get('episode')) || 0;
-    body = noLibraries ? noLibs : showId && epId ? (
-      // v201 (Taylor's pick E2): on a phone an episode opens its own page
-      <TvEpisodePage key={`${showId}/${epId}`} seriesId={showId} episodeId={epId} onChanged={changed}
-        onBack={() => { if (window.history.length > 1) window.history.back(); else go({ episode: null }); }} />
-    ) : showId ? (
-      <TvSeriesDetail key={showId} seriesId={showId} episodeId={Number(params.get('episode')) || null}
-        onBack={() => { if (fromCalendar) { navigate(-1); return; } go({ show: null, episode: null }); }} onChanged={changed} say={say} />
-    ) : <TvSeries shows={lib ? lib.shows : null} onChanged={changed} onOpen={s => openDetail(s.id)}
-      add={<AddSeriesButton paths={settingsView.paths} onAdded={changed} />} />;
-  } else if (view === 'import') {
-    body = (
+  const importBody = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: SECTION_GAP }}>
         {noLibraries ? noLibs : (
           <ImportSection running={importing} error={importError} lastImport={lib?.scan.last_scan ?? null}
@@ -285,9 +267,59 @@ export function TvLibrarySettings({ options, mode = 'views', wide = false }: { w
           </div>
         )}
       </div>
+  );
+  if (wide) {
+    const showPage = showId > 0 && view !== 'import';
+    return (
+      <WideCtx.Provider value>
+      <section data-testid="tv-shows-desk" style={{ fontFamily: FONT }}>
+        <style>{libraryPathsCss + importCss + tvSearchCss + tabsCss}</style>
+        {toast && <NoticeToast key={toast + seq.current} text={toast} onDone={() => setToast('')} />}
+        {noLibraries ? noLibs : view === 'import' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 800 }}>
+            <button type="button" className="lp-focus" data-testid="shows-import-back" onClick={() => go({ view: null })} style={{ ...linkBtn, alignSelf: 'flex-start' }}>‹ All shows</button>
+            {importBody}
+          </div>
+        ) : (
+          <>
+            {showPage && <ShowPage key={showId} seriesId={showId} say={say} onBack={() => go({ view: null, show: null, episode: null })} onChanged={changed} />}
+            {/* kept while a show is open, so its search, filter, order and place are there on the way back */}
+            <KeepPlace hidden={showPage}>
+              <ShowsTable shows={lib ? lib.shows : null} say={say} onOpen={openShow} onChanged={changed} actions={(
+                <>
+                  <button type="button" className="lp-focus tve-glass" data-testid="shows-import" onClick={() => go({ view: 'import' })} style={glassBtn}>Import</button>
+                  <AddSeriesButton paths={settingsView.paths} onAdded={changed} />
+                </>
+              )} />
+            </KeepPlace>
+          </>
+        )}
+      </section>
+      </WideCtx.Provider>
     );
+  }
+
+  let body: ReactNode;
+  if (view === 'calendar') {
+    body = noLibraries ? noLibs : (
+      <OpenShowContext.Provider value={openPhoneSeries}>
+        <TvCalendar today={today} week={week} reload={reload} onWeek={onWeek}
+          pickedDay={phoneDay} onDay={onPhoneDay} />
+      </OpenShowContext.Provider>
+    );
+  } else if (view === 'series') {
+    const epId = Number(params.get('episode')) || 0;
+    body = noLibraries ? noLibs : showId && epId ? (
+      // v201 (Taylor's pick E2): on a phone an episode opens its own page
+      <TvEpisodePage key={`${showId}/${epId}`} seriesId={showId} episodeId={epId} onChanged={changed}
+        onBack={() => { if (window.history.length > 1) window.history.back(); else go({ episode: null }); }} />
+    ) : showId ? (
+      <TvSeriesDetail key={showId} seriesId={showId} episodeId={Number(params.get('episode')) || null}
+        onBack={() => { if (fromCalendar) { navigate(-1); return; } go({ show: null, episode: null }); }} onChanged={changed} say={say} />
+    ) : <TvSeries shows={lib ? lib.shows : null} onOpen={s => openDetail(s.id)}
+      add={<AddSeriesButton paths={settingsView.paths} onAdded={changed} />} />;
   } else {
-    body = null;
+    body = importBody;
   }
 
   return (
@@ -309,6 +341,19 @@ export function TvLibrarySettings({ options, mode = 'views', wide = false }: { w
 }
 
 // ---------------------------------------------------------------- frame
+
+/** Hides its children without unmounting them, and returns the page to where it was when they show again. */
+function KeepPlace({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const y = useRef(0);
+  useLayoutEffect(() => {
+    if (hidden) { window.scrollTo(0, 0); return undefined; }
+    if (y.current) window.scrollTo(0, y.current);
+    const save = () => { y.current = pageScroll(); };
+    document.addEventListener('scroll', save, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', save, { capture: true });
+  }, [hidden]);
+  return <div hidden={hidden}>{children}</div>;
+}
 
 /** v226 (Taylor's S1) the phone tab icons, 18px line icons as the mock. */
 const PHONE_TAB_ICONS: Record<TvView, ReactNode> = {

@@ -163,11 +163,13 @@ describe('TV views (Home > Calendar)', () => {
       cleanup();
     }
   });
-  it.each(['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=import', '/settings/tv?view=series&show=1'])('a computer has no TV views: %s is Settings > TV', async path => {
+  it.each(['/settings/tv', '/settings/tv?view=series', '/settings/tv?view=calendar'])('a computer: %s is TV shows, beside TV in the sidebar, without the phone\'s tabs', async path => {
     setup(true);
     at(path);
-    await screen.findByTestId('tv-settings');
-    expect(loc).toBe(TV_SETTINGS_PATH);
+    await screen.findByTestId('shows');
+    const nav = screen.getByTestId('settings-nav');
+    expect(within(nav).getByRole('link', { name: 'TV shows' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'TV' }).getAttribute('aria-current')).toBeNull();
     expect(screen.queryByTestId('tv-tabs')).toBeNull();
   });
 });

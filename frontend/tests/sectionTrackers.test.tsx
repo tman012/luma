@@ -200,9 +200,9 @@ describe('Settings > TV', () => {
       if (url.includes('/api/settings/sections/tv/trackers')) return res({ section: 'tv', trackers: [] });
       return res({}, 404);
     }));
-    await act(async () => { page('/settings/tv/settings'); });   // v327: the TV views have no Settings nav; Settings > TV does
+    await act(async () => { page('/settings/tv/settings'); });   // on a computer TV shows sits just above TV
     const nav = screen.getByTestId('settings-nav');
     await waitFor(() => expect(Array.from(nav.querySelectorAll('a')).map(a => a.textContent))
-      .toEqual(['Home screen', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV', 'Automation']));
+      .toEqual(['Home screen', 'Rooms', 'Connectors', 'Notifications', 'Trackers', 'Library paths', 'Movies', 'TV shows', 'TV', 'Automation']));
   });
 });

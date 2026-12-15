@@ -154,7 +154,7 @@ def test_a_computer_signs_in_to_settings_and_gets_nothing_else(computer):
 
 def test_a_computer_opens_settings_from_a_phone_address(computer):
     assert computer.request.post(f"{BASE}/api/auth/login", data={"name": USER, "pin": PIN}).ok
-    for path, lands in (("/", "/settings/home-screen"), ("/settings/tv?view=calendar", "/settings/tv/settings")):
+    for path, lands in (("/", "/settings/home-screen"), ("/settings/tv?view=calendar", "/settings/tv?view=calendar")):
         computer.goto(BASE + path)
         computer.get_by_test_id("settings-nav").wait_for()
         computer.wait_for_url(BASE + lands)

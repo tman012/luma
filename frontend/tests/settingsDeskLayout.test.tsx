@@ -59,7 +59,7 @@ describe('desktop Settings layout', () => {
     expect([page.style.maxWidth, page.style.margin]).toEqual(['', '']);
   });
 
-  it('content follows at the same 40px gap; Settings > TV is a normal 720 page; so is the address of a TV view', async () => {
+  it('content follows at the same 40px gap; Settings > TV is a normal 720 page; TV shows takes the freed width', async () => {
     setup(true);
     const v = at('/settings/tv/settings');   // v327: Settings > TV, Movies' shell
     const nav = await screen.findByTestId('settings-nav');
@@ -73,10 +73,10 @@ describe('desktop Settings layout', () => {
     expect(page.style.alignItems).toBe('');
     expect(main.querySelectorAll('h2')).toHaveLength(1);
     v.unmount();
-    const s = at('/settings/tv?view=series');   // the TV views are the phone's: Settings > TV
+    const s = at('/settings/tv?view=series');   // the shows to edit: a table
     await screen.findByTestId('tv-stub');
-    expect(screen.getByTestId('settings-nav')).toBeTruthy();
-    expect(screen.getByTestId('settings-main').style.maxWidth).toBe('720px');
+    expect(screen.getByRole('heading', { level: 2, name: 'TV shows' })).toBeTruthy();
+    expect(screen.getByTestId('settings-main').style.maxWidth).toBe('');
     s.unmount();
     at('/settings/library-paths');
     await waitFor(() => expect(screen.getByTestId('settings-main').style.maxWidth).toBe('720px'));

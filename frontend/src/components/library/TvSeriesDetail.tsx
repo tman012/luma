@@ -6,7 +6,7 @@
  * no checkmarks), the monitored bookmark, Search and Interactive search (v184: no checkboxes).
  * Search and Interactive search are the owner's own: their grabs may go past the 24 h floor; an episode that
  * has a file is still refused, and monitor switches never search. */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { TvSeriesHero, heroEditBtn } from './TvSeriesHero';
 import { EditSeriesModal, glassBtn, primaryBtn } from './TvEdit';
@@ -15,14 +15,9 @@ import { MonitorFlag, monitorFlagCss } from './TvMonitorFlag';
 /** v185 (Designer): the poster's bookmark chip and glyph */
 export const POSTER_FLAG = 40;
 export const POSTER_GLYPH = 22;
-import { useMonitorSearch } from './TvMonitorSearch';
-import { seasonName } from './TvBulk';
+import { releaseKey, useReleases, useShowPage, type GrabState } from './tvShowData';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
-import {
-  getDetail, grabRelease, interactiveSearch, searchOutcome, searchShow, setEpisodeMonitored,
-  setSeasonMonitored, setSeriesMonitored,
-  type DetailEpisode, type DetailState, type DetailView, type InteractiveResult, type Release, type SearchTarget,
-} from './tvCalendarApi';
+import type { DetailEpisode, DetailState, DetailView, InteractiveResult, Release, SearchTarget } from './tvCalendarApi';
 import { W50, W70 } from '@/theme/tokens';
 
 const W95 = 'rgba(255,255,255,0.95)';
@@ -72,6 +67,7 @@ export function bytes(n: number | null | undefined): string {
   if (v >= 1024) return `${Math.round(v / 1024)} KB`;
   return `${v} B`;
 }
+export const seasonName = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
 export const code = (s: number, e: number) => `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
 
 /** v184 (Taylor): the page's content width, centered */
@@ -80,24 +76,14 @@ export const DETAIL_MAX = 1200;
 export function TvSeriesDetail({ seriesId, episodeId, onBack, onChanged, say }: {
   seriesId: number; episodeId?: number | null; onBack: () => void; onChanged?: () => void; say: (msg: string) => void;
 }) {
-  const [view, setView] = useState<DetailView | null>(null);
-  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<Set<number> | null>(null);
-  const [busy, setBusy] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState(false);
   // r2: Edit lives on the banner when one is shown; the narrow layouts keep their own Edit only without art
   const [onArt, setOnArt] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [interactive, setInteractive] = useState<{ target: SearchTarget; label: string; epTitle?: string } | null>(null);
-  const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
-  const [onSearch, searchAsk] = useMonitorSearch(say);
-
-  const load = useCallback(() => getDetail(seriesId).then(r => {
-    if (!live.current) return;
-    if (r.ok) { setView(r.data); setFailed(false); } else setFailed(true);
-  }), [seriesId]);
-  useEffect(() => { setView(null); setOpen(null); void load(); }, [load]);
+  const { view, failed, busy, changed, monitorShow, monitorSeason, monitorEpisode, search, searchAsk } = useShowPage(seriesId, say, onChanged);
+  useEffect(() => setOpen(null), [seriesId]);
   // the newest season starts open (or the season of the episode the page was opened at); derived in the
   // render, so the first paint with the data already has it open
   const startOpen = (v: DetailView): Set<number> => {
@@ -112,41 +98,6 @@ export function TvSeriesDetail({ seriesId, episodeId, onBack, onChanged, say }: 
     scrolled.current = true;
     document.querySelector(`[data-episode-id="${episodeId}"]`)?.scrollIntoView?.({ block: 'center' });
   }, [view, episodeId]);
-
-  const changed = () => { void load(); onChanged?.(); };
-  const toggleBusy = (k: string, on: boolean) => setBusy(b => { const n = new Set(b); if (on) n.add(k); else n.delete(k); return n; });
-
-  // monitor switches: tv.db only, never a search (the server answer wins)
-  const monitorShow = async (on: boolean) => {
-    setView(v => (v ? { ...v, monitored: on } : v));
-    let r: Awaited<ReturnType<typeof setSeriesMonitored>>;
-    try { r = await setSeriesMonitored(seriesId, on); } catch { setView(v => (v ? { ...v, monitored: !on } : v)); say("Couldn't save"); return; }
-    if (!r.ok) say(r.error); else onSearch(seriesId, null, r.data.search);
-    changed();
-  };
-  const monitorSeason = async (n: number, on: boolean) => {
-    setView(v => (v ? { ...v, seasons: v.seasons.map(s => (s.season === n ? { ...s, monitored: on } : s)),
-      episodes: v.episodes.map(e => (e.season === n ? { ...e, monitored: on } : e)) } : v));
-    const r = await setSeasonMonitored(seriesId, n, on);
-    if (!r.ok) say(r.error); else onSearch(seriesId, n, r.data.search);
-    changed();
-  };
-  const monitorEpisode = async (id: number, on: boolean) => {
-    setView(v => (v ? { ...v, episodes: v.episodes.map(e => (e.id === id ? { ...e, monitored: on } : e)) } : v));
-    const r = await setEpisodeMonitored(id, on);
-    if (!r.ok) say(r.error); else onSearch(seriesId, null, r.data.search);
-    changed();
-  };
-  const search = async (target: SearchTarget, label: string) => {
-    const k = 'season' in target ? `s${target.season}` : `e${target.episode_id}`;
-    if (busy.has(k)) return;
-    toggleBusy(k, true);
-    const r = await searchShow(seriesId, target);
-    if (!live.current) return;
-    toggleBusy(k, false);
-    say(`${label}: ${searchOutcome(r)}`);
-    changed();
-  };
 
   if (failed) return <div role="alert" data-testid="tv-detail-failed" style={{ fontSize: 15, color: W70, fontFamily: FONT }}>{"Couldn't load"}</div>;
   if (!view) return <div data-testid="tv-detail-loading" aria-busy="true" style={{ height: 320, borderRadius: 16, background: GLASS }} />;
@@ -256,7 +207,7 @@ const BackChevron = () => (
     data-testid="tv-detail-back-chevron"><path d="M15 18l-6-6 6-6" /></svg>
 );
 
-function IconBtn({ kind, label, onClick, busy = false, testid }: {
+export function IconBtn({ kind, label, onClick, busy = false, testid }: {
   kind: 'search' | 'interactive'; label: string; onClick: () => void; busy?: boolean; testid: string;
 }) {
   return (
@@ -309,30 +260,10 @@ function EpisodeRow({ e, onMenu, focus, onMonitor }: {
   );
 }
 
-type GrabState = { busy?: boolean; done?: boolean; error?: string };
-
 export function InteractiveModal({ seriesId, target, title, epTitle, onClose, onGrabbed }: {
   seriesId: number; target: SearchTarget; title: string; epTitle?: string; onClose: () => void; onGrabbed: () => void;
 }) {
-  const [res, setRes] = useState<InteractiveResult | null>(null);
-  const [error, setError] = useState('');
-  const [grabs, setGrabs] = useState<Record<string, GrabState>>({});
-  const key = JSON.stringify(target);
-  useEffect(() => {
-    let live = true;
-    void interactiveSearch(seriesId, target).then(r => {
-      if (!live) return;
-      if (r.ok) { setRes(r.data); setError(r.data.error || ''); } else setError(r.error);
-    });
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seriesId, key]);
-  const grab = async (r: Release, k: string) => {
-    setGrabs(g => ({ ...g, [k]: { busy: true } }));
-    const out = await grabRelease(seriesId, r);
-    if (out.ok && out.data.ok && out.data.grabbed !== false) { setGrabs(g => ({ ...g, [k]: { done: true } })); onGrabbed(); onClose(); return; }
-    setGrabs(g => ({ ...g, [k]: { error: out.ok ? out.data.error || 'Not grabbed' : out.error } }));
-  };
+  const { res, error, grabs, grab } = useReleases(seriesId, target, () => { onGrabbed(); onClose(); });
   const list = res?.releases ?? [];
   const off = res ? !res.grabs_allowed : false;
   return (
@@ -442,7 +373,7 @@ function PhoneInteractive({ heading, title, res, error, off, grabs, onClose, onG
         ) : (
           <div role="list" aria-label="Releases" data-testid="tv-interactive-list">
             {list.map((r, i) => {
-              const k = `${r.tracker}|${r.title}|${r.size}`;
+              const k = releaseKey(r);
               const g = grabs[k] || {};
               const open = openK === k;
               const can = r.grabbable && !g.done && !g.busy;

@@ -87,7 +87,6 @@ export function Toggle({ id, on, onChange, label }: { id?: string; on: boolean; 
 
 export function Select<V extends string | number>({ id, value, options, onChange, testid }: {
   id: string; value: V | null; options: { id: V; label: string }[]; onChange: (v: V) => void; testid?: string;
-  /** v181: open upward (the bulk action bar at the bottom of the screen) */
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);

@@ -27,12 +27,12 @@ describe('Series grid', () => {
   });
 
   it('loading: 2:3 glass .04 tiles; empty: No shows', () => {
-    render(<TvSeries shows={null} />);
+    render(<TvSeries shows={null} onOpen={() => {}} />);
     const loading = screen.getByTestId('tv-series-loading');
     expect(loading.children).toHaveLength(12);
     expect((loading.firstElementChild as HTMLElement).style.aspectRatio).toBe('2 / 3');
     cleanup();
-    render(<TvSeries shows={[]} />);
+    render(<TvSeries shows={[]} onOpen={() => {}} />);
     expect(screen.getByTestId('tv-series-empty').textContent).toBe('No shows');
   });
 });
