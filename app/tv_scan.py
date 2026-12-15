@@ -315,6 +315,26 @@ def _store_episodes(conn, sid: int, seasons: Dict[int, Dict[str, Any]]) -> None:
                  ep.get('air_date') if isinstance(ep.get('air_date'), str) else None,
                  ep.get('runtime') if isinstance(ep.get('runtime'), int) else None,
                  _image_path(ep.get('still_path'))))
+        _drop_unlisted(conn, sid, n, s.get('episodes'))
+
+
+def _drop_unlisted(conn, sid: int, season: int, eps: Any) -> None:
+    """Episodes TMDB no longer lists in a season it did list, with no file and no group numbering, go (Raw,
+    Dec 2026: the John Cena Classic moved from S34E51 to the specials, so S34E53 was left over, a copy of E52).
+    An empty or missing list is unknown, never "the season has no episodes"."""
+    listed = {e.get('episode_number') for e in eps or [] if isinstance(e, dict)}
+    if not listed:
+        return
+    rows = conn.execute('SELECT id, episode_number FROM episodes WHERE series_id = ? AND season_number = ?'
+                        ' AND id NOT IN (SELECT episode_id FROM episode_file_links)'
+                        ' AND id NOT IN (SELECT episode_id FROM episode_numbering WHERE series_id = ?)',
+                        (sid, season, sid)).fetchall()
+    gone = [r for r in rows if r['episode_number'] not in listed]
+    for r in gone:
+        conn.execute('DELETE FROM episodes WHERE id = ?', (r['id'],))
+    if gone:
+        logger.info('TV: series %s season %s: %s no longer on TMDB, removed', sid, season,
+                 ', '.join(f"E{r['episode_number']:02d}" for r in gone))
 
 
 def _image_path(v: Any) -> Optional[str]:

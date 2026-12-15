@@ -82,8 +82,8 @@ def episodes(maze_id: int) -> Dict[tuple, Dict[str, Any]]:
 def store(sid: int, tmdb_id: int, maze_id: Optional[int], eps: Dict[tuple, Dict[str, Any]], now: float,
           banner: Optional[str] = None) -> bool:
     """Write one show's air times, only if row *sid* still holds *tmdb_id* (same transaction). What this answer
-    doesn't have (TVmaze has no images; TheTVDB may have no air time) keeps the saved value: an air time only
-    while it still fits the episode's date (a rematch starts with new episode rows)."""
+    doesn't have (TVmaze has no images; TheTVDB may have no air time) keeps the saved value: an air time, new or
+    saved, only while it fits the episode's date (a rematch starts with new episode rows)."""
     with tv_store.write() as conn:
         if not conn.execute('SELECT 1 FROM series WHERE id = ? AND tmdb_id = ?', (sid, tmdb_id)).fetchone():
             return False
@@ -91,11 +91,15 @@ def store(sid: int, tmdb_id: int, maze_id: Optional[int], eps: Dict[tuple, Dict[
         if banner:                                 # a banner once found stays when TVDB is later unreachable
             conn.execute('UPDATE series SET banner_url = ? WHERE id = ?', (banner, sid))
         for (s, n), v in eps.items():
-            conn.execute('UPDATE episodes SET airstamp = COALESCE(?, CASE WHEN ABS(julianday(date(airstamp))'
-                         ' - julianday(air_date)) <= 1 THEN airstamp END), air_runtime = COALESCE(?, air_runtime),'
-                         ' tvdb_image = COALESCE(?, tvdb_image)'
+            # a time that doesn't fit the episode's date is another episode's (Raw, Dec 2026: TMDB renumbered
+            # season 34 before TVmaze did, so E51 got the Dec 14 show's time): it never replaces anything
+            conn.execute('UPDATE episodes SET airstamp = CASE WHEN ? IS NOT NULL AND (air_date IS NULL'
+                         ' OR ABS(julianday(date(?)) - julianday(air_date)) <= 1) THEN ?'
+                         ' WHEN ABS(julianday(date(airstamp)) - julianday(air_date)) <= 1 THEN airstamp END,'
+                         ' air_runtime = COALESCE(?, air_runtime), tvdb_image = COALESCE(?, tvdb_image)'
                          ' WHERE series_id = ? AND season_number = ? AND episode_number = ?',
-                         (v.get('airstamp'), v.get('runtime'), v.get('image'), sid, s, n))
+                         (v.get('airstamp'), v.get('airstamp'), v.get('airstamp'), v.get('runtime'), v.get('image'),
+                          sid, s, n))
     return True
 
 
