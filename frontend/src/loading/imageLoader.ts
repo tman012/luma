@@ -4,6 +4,18 @@ export const IMAGE_LOADER_MAX = 150;
 
 import { afterSheetPriority, onSheetPriority, sheetOpening } from './sheetPriority';
 
+/** An image's src once it was stopped: an empty data URL, so nothing is fetched. */
+export const CANCELLED_SRC = 'data:,';
+/** Stops an off-page image's download and settles its pending decode(). Chromium keeps an image whose src was removed
+ *  (or set to '') with its decode() pending for good, so the image and the decode's callbacks were never freed: one per
+ *  popup open whose art had failed (Dec 2026). A new src rejects a pending decode at once (the HTML rule for a changed
+ *  src). Its handlers are cleared first: the stopped image's error is nobody's result. */
+export function cancelImage(img: HTMLImageElement): void {
+  img.onload = null;
+  img.onerror = null;
+  img.src = CANCELLED_SRC;
+}
+
 /** Background (low priority) art: at most LOW_CAP downloads at once, none while a sheet opens; an open drops the
  *  ones in flight (requeued), so the tapped title's art never waits behind a warm-up. */
 export const LOW_CAP = 2;
@@ -25,8 +37,8 @@ function pumpLow(): void {
 onSheetPriority(() => {
   for (const l of Array.from(lowActive).reverse()) {
     lowActive.delete(l);
-    // Dropping src cancels the download; the warm-up goes back to the queue's front.
-    if (l.img) { l.img.onload = null; l.img.removeAttribute('src'); l.img = undefined; }
+    // Stopping it cancels the download; the warm-up goes back to the queue's front.
+    if (l.img) { cancelImage(l.img); l.img = undefined; }
     lowQueue.unshift(l);
   }
   afterSheetPriority(pumpLow);
@@ -48,7 +60,7 @@ export function loadImage(url: string | null | undefined, priority?: 'high' | 'l
     touch(url, hit);
     // A queued or in-flight warm-up asked for now (the tap): it starts at once, at high priority.
     const l = lowByUrl.get(url);
-    if (l && l.entry === hit && priority !== 'low') { const q = lowQueue.indexOf(l); if (q >= 0) lowQueue.splice(q, 1); lowActive.delete(l); lowByUrl.delete(url); if (l.img) { l.img.onload = null; l.img.removeAttribute('src'); l.img = undefined; } l.start('high'); pumpLow(); }
+    if (l && l.entry === hit && priority !== 'low') { const q = lowQueue.indexOf(l); if (q >= 0) lowQueue.splice(q, 1); lowActive.delete(l); lowByUrl.delete(url); if (l.img) { cancelImage(l.img); l.img = undefined; } l.start('high'); pumpLow(); }
     return hit.ready;
   }
   const entry: Entry = { img: new Image(), ready: Promise.resolve(), done: false };
