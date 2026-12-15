@@ -59,4 +59,7 @@ Luma is live and used daily by a household. Protect what works; change only what
 Merging, pushing, deploying, deleting data or backups, changing Plex, Home Assistant, the tunnel or anything outside this
 repository.
 
+Deploy only with `scripts/deploy.sh <commit>` (DEPLOY.md), never with a hand-typed build: it refuses anything but
+`origin/main` with passed checks and rolls back a failed start. `--allow-red` is the owner's call, never yours.
+
 Leave the area you touched at least as clean as you found it.
