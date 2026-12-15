@@ -3974,7 +3974,7 @@ def security_put():
 # ---------------------------------------------------------------------------
 
 
-# ── App version endpoint (used by KioskHub wrapper for auto-reload) ──────────
+# ── App version endpoint (kept for outside callers: tests/test_external_clients.py) ──
 _app_version = None
 
 def _get_app_version():
@@ -4002,8 +4002,7 @@ def _build_info_sha():
 
 @app.route('/api/version')
 def api_version():
-    """Lightweight version endpoint for KioskHub auto-reload.
-    Returns a version that changes on each deploy/restart."""
+    """Lightweight version endpoint: a version that changes on each deploy/restart."""
     version = _get_app_version()
     if _get_current_user():
         resp = jsonify({
@@ -8043,9 +8042,9 @@ def add_torrent_to_qbittorrent():  # noqa: C901
 
 
 # ── Home Assistant: smart-home panel endpoints ────────────────────────────
-# Used by the kiosk smart-home modal. All endpoints gate on HA being
-# configured in settings; when it isn't, they respond with enabled=false so
-# the UI can hide itself silently instead of erroring out.
+# sports-hub turns room devices on through /api/ha/service. It is gated on HA
+# being configured in settings; when it isn't, it answers ok=false instead of
+# erroring out.
 
 def _ha_creds():
     """Return (url, token) or (None, None) if HA isn't configured."""
@@ -8925,11 +8924,6 @@ def _plex_deeplink_args(target, uri, start_playback=False):
                           'com.plexapp.android')]
 
 
-# =============================================================================
-# Screensaver API - Movie Orb Screensaver data
-# =============================================================================
-
-
 # Static file serving — Flask's built-in handler at /static/ does the heavy
 # lifting. The after_request hook (above) sets Cache-Control headers.
 # Only manifest.json needs a custom route (served at root /manifest.json).
@@ -9002,11 +8996,11 @@ def spa_fonts(filename):
 
 @app.route('/api/settings/rooms', methods=['GET'])
 def get_rooms():
-    """Return rooms in the nested shape expected by PlaybackModal + defaultPlaybackTarget.
+    """Return rooms in the nested shape the phone playback sheet (MobilePlaybackSheet) and SmartHome expect.
 
     Rooms may already be stored in the full nested format (with ``devices`` array)
     from the frontend RoomsPage, or in the older flat format (``ip``, ``adb_port``).
-    This endpoint normalises both into the shape PlaybackModal expects.
+    This endpoint normalises both into that shape.
     """
     # Admins use global rooms; non-admin users fall back to per-user rooms
     user = _get_current_user()
@@ -9084,7 +9078,7 @@ def get_rooms():
                     'serviceId': svcs[0].get('id', '') if svcs else '',
                 }
         if not is_admin:
-            # v231e (Reviewer): non-admins get only what PlaybackModal needs to pick a room; player/play
+            # v231e (Reviewer): non-admins get only what the playback sheet needs to pick a room; player/play
             # resolves the host from the room id on the server. No host, port, MAC, Harmony or Kodi details.
             frontend_rooms = [_public_settings_room(r, default_target['roomId']) for r in frontend_rooms]
         return jsonify({'rooms': frontend_rooms, 'defaultPlaybackTarget': default_target,

@@ -1,7 +1,10 @@
-"""Endpoints external clients call keep working with the same access rules.
+"""Endpoints Luma's outside callers use keep working with the same access rules.
 
-Inventory (from the alfred agent source, the Android kiosk app and the
-routes the PM asked to keep). Each entry: method, example path, caller.
+The callers (Dec 2026): SmartHome (~/smarthome/lib/luma.js), sports-hub (app/lib/luma.js), Home Assistant's
+rest_commands (play, watch-game, watch-channel, search, downloads/add) and luma_mcp (luma_mcp/server.py). Each sends
+the service key as X-API-Key. Before removing or restricting a route, check these callers; when one of them starts or
+stops using a route, change this list. (The Alfred agent and the Android kiosk app are retired: their routes are gone.
+SmartHome's /api/library/browse calls are a fallback it never takes while its own Plex is set; Luma removed them in v385.)
 """
 
 import pytest
@@ -9,74 +12,69 @@ import requests
 
 import app.main
 
-ALFRED = 'alfred'
-KIOSK = 'android-kiosk'
+SMARTHOME = 'smarthome'
+SPORTS_HUB = 'sports-hub'
+HOME_ASSISTANT = 'home-assistant'
+MCP = 'luma_mcp'
 KEEP = 'keep (PM list)'
 
 ENDPOINTS = [
-    # alfred agent (agent.py, handlers/*, openclaw fallback)
-    ('GET', '/api/activity', ALFRED),
-    ('GET', '/api/adb/shield_activity', ALFRED),
-    ('GET', '/api/downloads/history', ALFRED),
-    ('GET', '/api/explore/top', ALFRED),
-    ('GET', '/api/ha/area/kitchen/entities', ALFRED),
-    ('GET', '/api/ha/areas', ALFRED),
-    ('GET', '/api/in-theaters', ALFRED),
-    ('GET', '/api/kiosk/settings', ALFRED),
-    ('GET', '/api/library/episodes', ALFRED),
-    ('GET', '/api/library/recent', ALFRED),
-    ('GET', '/api/library/stats/cached', ALFRED),
-    ('GET', '/api/library/vibe-engine', ALFRED),
-    ('GET', '/api/movie/603', ALFRED),
-    ('GET', '/api/news', ALFRED),
-    ('POST', '/api/pending-request', ALFRED),
-    ('POST', '/api/player/play', ALFRED),
-    ('GET', '/api/plex/clients', ALFRED),
-    ('GET', '/api/plex/continue_watching', ALFRED),
-    ('POST', '/api/plex/playback/control', ALFRED),
-    ('POST', '/api/plex/playback/seek', ALFRED),
-    ('POST', '/api/plex/playback/stop', ALFRED),
-    ('POST', '/api/plex/playback/subtitles', ALFRED),
-    ('GET', '/api/plex/sessions/active', ALFRED),
-    ('GET', '/api/popular', ALFRED),
-    ('GET', '/api/radarr/movie/releases', ALFRED),
-    ('POST', '/api/search/natural', ALFRED),
-    ('GET', '/api/settings/rooms', ALFRED),
-    ('GET', '/api/sonarr/calendar', ALFRED),
-    ('GET', '/api/trending', ALFRED),
-    ('GET', '/api/tv/1399', ALFRED),
-    ('GET', '/api/tv/ownership/121361/cached', ALFRED),
-    ('POST', '/api/tv/watchlist', ALFRED),
-    ('GET', '/api/watchlist', ALFRED),
-    ('POST', '/api/watchlist', ALFRED),
-    ('DELETE', '/api/watchlist/603', ALFRED),
-    ('GET', '/api/weather', ALFRED),
-    # Android kiosk app
-    ('GET', '/api/version', KIOSK),
-    # Kept on request (legacy pages, voice, Alfred bridge)
+    # SmartHome (lib/luma.js)
+    ('GET', '/api/clearlogo/603', SMARTHOME),
+    ('GET', '/api/downloads/history?limit=30', SMARTHOME),
+    ('GET', '/api/downloads/queue', SMARTHOME),
+    ('POST', '/api/downloads/add', SMARTHOME),
+    ('GET', '/api/home', SMARTHOME),
+    ('GET', '/api/home/libraries', SMARTHOME),
+    ('GET', '/api/library/search?q=example', SMARTHOME),
+    ('GET', '/api/movie/603', SMARTHOME),
+    ('GET', '/api/movies/watchlist/tmdb-ids', SMARTHOME),
+    ('POST', '/api/movies/watchlist', SMARTHOME),
+    ('DELETE', '/api/movies/watchlist/603', SMARTHOME),
+    ('POST', '/api/player/play', SMARTHOME),
+    ('POST', '/api/plex/playqueue', SMARTHOME),
+    ('GET', '/api/plex/movie/123', SMARTHOME),
+    ('GET', '/api/plex/resume_info/123', SMARTHOME),
+    ('GET', '/api/plex/tv/123', SMARTHOME),
+    ('GET', '/api/plex/tv/123/seasons', SMARTHOME),
+    ('GET', '/api/rails/what-youre-missing/all', SMARTHOME),
+    ('GET', '/api/reviews/top?title=Example', SMARTHOME),
+    ('GET', '/api/rt/reviews?title=Example', SMARTHOME),
+    ('GET', '/api/settings/rooms', SMARTHOME),
+    ('GET', '/api/settings/tv/calendar?start=2026-12-01&days=62', SMARTHOME),
+    ('POST', '/api/settings/tv/shows', SMARTHOME),
+    ('POST', '/api/settings/tv/grab', SMARTHOME),
+    ('GET', '/api/sources/all-results?tmdb_id=603', SMARTHOME),
+    ('GET', '/api/tv/1399', SMARTHOME),
+    ('GET', '/api/tv/episodes?show_rating_key=1&season=1&episode=1', SMARTHOME),
+    ('GET', '/api/tv/ownership/121361?title=Example', SMARTHOME),
+    ('GET', '/api/tv/seasons/1399', SMARTHOME),
+    # sports-hub (app/lib/luma.js)
+    ('POST', '/api/ha/service', SPORTS_HUB),
+    # Home Assistant rest_commands
+    ('POST', '/api/bot/play', HOME_ASSISTANT),
+    ('POST', '/api/bot/watch-game', HOME_ASSISTANT),
+    ('POST', '/api/bot/watch-channel', HOME_ASSISTANT),
+    ('GET', '/api/bot/search?title=Example', HOME_ASSISTANT),
+    # luma_mcp (server.py)
+    ('POST', '/api/bot/download', MCP),
+    ('GET', '/api/bot/recent', MCP),
+    ('GET', '/api/bot/rooms', MCP),
+    ('GET', '/api/bot/watchlist', MCP),
+    ('GET', '/api/library/search/fast?q=example', MCP),
+    ('DELETE', '/api/movies/watchlist/603', MCP),
+    ('GET', '/api/plex/file-info/123', MCP),
+    ('GET', '/api/tmdb/match-search?q=example', MCP),
+    # Kept on request
+    ('GET', '/api/version', KEEP),
     ('GET', '/api/tv/show?title=Example', KEEP),
-    ('GET', '/api/tv/episodes?title=Example&season=1', KEEP),
-    ('GET', '/api/player/status/123', KEEP),
-    ('GET', '/api/library/stats', KEEP),
-    ('POST', '/api/adb/control', KEEP),
     ('GET', '/api/plex/ratings/resolve?tmdb_id=603', KEEP),
     ('GET', '/api/plex/ultrablur/resolve?tmdb_id=603', KEEP),
-    ('GET', '/api/plex/episode_libraries/123', KEEP),
-    ('GET', '/api/tmdb/discover', KEEP),
-    ('POST', '/api/alfred/command', KEEP),
-    ('GET', '/api/alfred/health', KEEP),
-    ('POST', '/api/alfred/reset', KEEP),
-    ('POST', '/api/voice/command', KEEP),
-    ('POST', '/api/voice/tts', KEEP),
-    ('POST', '/api/voice/transcribe', KEEP),
-    ('POST', '/api/upgrades/auto-grab', KEEP),
 ]
-# v385: only routes Luma still serves (the allowlist); the rest of this old inventory belonged to retired clients.
 from app import minimal as _minimal  # noqa: E402
-ENDPOINTS = [e for e in ENDPOINTS if _minimal.path_allowed(e[1].split('?')[0], e[0])]
 
 IDS = [f'{m} {p}' for m, p, _ in ENDPOINTS]
-LOCAL = {'REMOTE_ADDR': '127.0.0.1'}         # alfred runs with host networking
+LOCAL = {'REMOTE_ADDR': '127.0.0.1'}
 LAN = {'REMOTE_ADDR': '192.168.1.40'}
 REMOTE = {'REMOTE_ADDR': '203.0.113.7'}
 
@@ -102,6 +100,12 @@ def client(test_app, monkeypatch):
 def _call(client, method, path, env, headers=None):
     return client.open(path, method=method, json={}, environ_base=env,
                        headers={'Host': 'localhost:5001', **(headers or {})})
+
+
+@pytest.mark.parametrize('method,path,who', ENDPOINTS, ids=IDS)
+def test_route_is_served(method, path, who):
+    """A listed route the server stopped serving fails here; it is never quietly dropped from the list."""
+    assert _minimal.path_allowed(path.split('?')[0], method), (path, who)
 
 
 @pytest.mark.parametrize('method,path,who', ENDPOINTS, ids=IDS)

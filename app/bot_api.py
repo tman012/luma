@@ -134,7 +134,7 @@ def _fuzzy_room(rooms: List[Dict], name: str) -> Optional[Dict]:
 
 
 def _prefer_plex_target(room: Dict) -> Tuple[Optional[Dict], Optional[Dict]]:
-    """Match SPA PlaybackModal preference: device with a plex service."""
+    """Match the phone playback sheet's preference: device with a plex service."""
     devices = room.get("devices") or []
     for dev in devices:
         if not isinstance(dev, dict):
