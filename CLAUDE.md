@@ -7,7 +7,7 @@ Luma is live and used daily by a household. Protect what works; change only what
 - `app/` Flask server. `main.py` is a legacy hub: see "Where code goes".
 - `frontend/src/` React app, installed on phones (PWA). On a computer it is only the place to set Luma up and run it (Get
   Started, sign-in, Settings, and TV shows, a list or a calendar, to manage like Sonarr, no startup splash; `hooks/useDesktop.ts` decides): no Home, posters or popups there. Tablets get the phone
-  layout. Only Settings has a wide layout; SmartHome covers wall screens.
+  layout. Only Settings and TV shows have a wide layout; SmartHome covers wall screens.
 - `luma_mcp/` a separate service with its own image (Home Assistant, AI clients); it talks to Luma only through `/api`.
 - `docs/` how trackers and file management work; `docs/design/` approved designs. README and DEPLOY: install and run.
 
@@ -29,13 +29,15 @@ Luma is live and used daily by a household. Protect what works; change only what
   result (`document.hidden`, closed sheet). Prefer an event or a cached answer to a new poll.
 - A request handler never makes a row of outside calls one after another. Cache, batch or do it in the background.
 - Keep the look, the wording and the behaviour of everything outside the request.
+- Durations and easings come only from `theme/motion.ts` (and its CSS twins). There is one motion system: extend it,
+  never start a second one.
 
 ## Where code goes
 - No new routes or helpers in `app/main.py`. New work goes in a module with its own blueprint (pattern: `tv_library_routes.py`,
   `tracker_routes.py`).
 - Changing a feature that lives in `main.py`: move that feature out first, as its own commit with no behaviour change.
-- Modules never import `app.main`. Three do today; that number only goes down, like main.py's line count
-  (`tests/test_architecture.py` holds both).
+- Modules never import `app.main`. Three do today; that number only goes down, like the number of routes in main.py
+  (`tests/test_architecture.py` holds both). A bug fix may add lines to main.py: never squeeze or split code to fit a number.
 - Never import `app.main` inside the live container: it starts a second set of background jobs.
 
 ## Before you call it done
@@ -47,7 +49,10 @@ Luma is live and used daily by a household. Protect what works; change only what
   that GitHub Actions is green.
 - A change to the web app needs `python3 scripts/sw_stamp.py --bump`.
 - A `tv.db` schema change needs a backup step and a written way back: older builds refuse a newer schema.
-- Stay inside the size and speed budgets (`docs/performance.md`). Raise one only on purpose, in its own commit.
+- Stay inside the size and speed budgets (`docs/performance.md`). A warning level asks for a look, not a rewrite; raise a
+  limit only on purpose, in its own commit that says what the extra weight buys. Correct, readable code comes before a number.
+- Browser memory checks: wait with `page.wait_for_function`, not locator or selector waits. Those keep DevTools handles that
+  pin closed sheets and look like a leak.
 - Say plainly what you did not or could not verify.
 
 ## Needs the owner's approval each time

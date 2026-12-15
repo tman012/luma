@@ -4,13 +4,14 @@ The limits fail the build. The speeds are for comparing by hand: GitHub's machin
 
 ## Limits (compressed, checked by `frontend/check-start-size.sh`)
 
-| | December 2026 | Limit |
-|---|---|---|
-| Scripts at the start | 229 KB | 250 KB |
-| Styles | 7 KB | 9 KB |
-| Settings, loaded later | 92 KB (91,999 bytes: full, the next Settings feature needs the limit raised) | 92 KB |
+| | December 2026 | Warning | Limit |
+|---|---|---|---|
+| Scripts at the start | 227 KB | 240 KB | 260 KB |
+| Styles | 7 KB | 9 KB | 11 KB |
+| Loaded later (Settings, TV shows, calendar) | 91 KB | 100 KB | 110 KB |
 
-Raise one only on purpose, in its own commit that says what the extra weight buys.
+Past a warning the build still passes and GitHub shows a note: check the growth is intended. Past a limit it fails. Raise a
+limit only on purpose, in its own commit that says what the extra weight buys.
 
 ## Web app
 
