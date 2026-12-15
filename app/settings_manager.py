@@ -138,21 +138,6 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "client_secret": {"type": "string",  "default": "",    "sensitive": True,  "description": "Trakt API client secret (optional)"},
             "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Client ID saved in Settings > Connectors (minimal builds use only that one)"},
         },
-        "elevenlabs": {
-            "_type": "object",
-            "api_key":  {"type": "string",  "default": "",    "sensitive": True,  "description": "ElevenLabs API key"},
-            "voice_id": {"type": "string",  "default": "",    "sensitive": False, "description": "ElevenLabs voice ID"},
-            "model_id": {"type": "string",  "default": "eleven_multilingual_v2", "sensitive": False, "description": "ElevenLabs model ID"},
-            "stability":    {"type": "number", "default": 0.5, "sensitive": False, "description": "Voice stability (0.0-1.0)"},
-            "similarity":   {"type": "number", "default": 0.75, "sensitive": False, "description": "Similarity boost (0.0-1.0)"},
-        },
-        "alfred": {
-            "_type": "object",
-            "enabled":  {"type": "boolean", "default": False,  "sensitive": False, "description": "Enable Alfred agent for complex voice commands"},
-            "base_url": {"type": "string",  "default": "", "sensitive": False, "description": "Alfred API base URL"},
-            "api_key":  {"type": "string",  "default": "",     "sensitive": True,  "description": "Alfred API key (optional)"},
-            "timeout":  {"type": "integer", "default": 90,     "sensitive": False, "description": "Request timeout in seconds"},
-        },
     },
     "setup": {
         "_type": "object",
@@ -979,24 +964,20 @@ def _migrate_remove_features(data: dict) -> bool:
     return False
 
 
-def _migrate_remove_twilio(data: dict) -> bool:
-    """Remove the retired 'twilio' sub-key from apis."""
-    apis = data.get("apis")
-    if isinstance(apis, dict) and "twilio" in apis:
-        del apis["twilio"]
-        logger.info("Removed retired 'apis.twilio' from settings")
-        return True
-    return False
+# apis.* sections of integrations Luma no longer has (twilio, fanart; ElevenLabs and the Alfred agent went with the
+# voice service and the computer screens, Dec 2026). Nothing reads them; a saved file loses them on its next load.
+RETIRED_APIS = ('twilio', 'fanart', 'elevenlabs', 'alfred')
 
 
-def _migrate_remove_fanart(data: dict) -> bool:
-    """Remove the retired 'fanart' sub-key from apis."""
+def _migrate_remove_retired_apis(data: dict) -> bool:
+    """Remove the retired apis.* sections (RETIRED_APIS)."""
     apis = data.get("apis")
-    if isinstance(apis, dict) and "fanart" in apis:
-        del apis["fanart"]
-        logger.info("Removed retired 'apis.fanart' from settings")
-        return True
-    return False
+    gone = [k for k in RETIRED_APIS if isinstance(apis, dict) and k in apis]
+    for k in gone:
+        del apis[k]
+    if gone:
+        logger.info("Removed retired settings: %s", ', '.join(f'apis.{k}' for k in gone))
+    return bool(gone)
 
 
 def _migrate_remove_dead_plex_fields(data: dict) -> bool:
@@ -1348,8 +1329,7 @@ def _run_all_migrations(data: dict, data_dir=None, existing: bool = False) -> bo
     changed |= _migrate_media_types_from_paths(data)
     changed |= _migrate_plex_services_to_kodi(data)
     changed |= _migrate_remove_features(data)
-    changed |= _migrate_remove_twilio(data)
-    changed |= _migrate_remove_fanart(data)
+    changed |= _migrate_remove_retired_apis(data)
     changed |= _migrate_remove_dead_plex_fields(data)
     changed |= _migrate_genre_roulette_block(data)
     changed |= _migrate_legacy_request_excludes(data, existing)

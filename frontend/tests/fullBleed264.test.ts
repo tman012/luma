@@ -4,16 +4,13 @@
  * stay clipped on a real iPhone PWA. Full-screen fixed layers use .luma-fullscreen
  * (height: var(--luma-screen-h) = 100lvh/100dvh). Scroll content ends with --luma-end-pad.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..', 'src');
 /** file -> reason a fixed full-screen layer there needs no fullscreen/bleed class. */
 const ALLOW: Record<string, string> = {
-  'components/screensaver/DidYouKnowScreensaver.tsx': 'wall kiosk screensaver',
-  'components/libraries/LibrariesSheet.tsx': 'transparent tap-catcher behind a filter menu',
-  'components/search/KioskSearch.tsx': 'wall kiosk search',
   // LibrariesPage phone Settings is in-flow like Home (no fixed root) — v276
   'components/calendar/TvCalendarSheet.tsx': 'uses className luma-fullscreen (style top/left/right)',
   'components/layout/SimpleSheet.tsx': 'the root takes luma-fullscreen / luma-bleed from its owner (rootClassName)',
@@ -112,6 +109,9 @@ describe('v266 full-bleed phone surfaces (Home match)', () => {
   });
   it('every fixed full-screen layer carries luma-fullscreen, luma-bleed-down, or luma-bleed', () => {
     expect(missing()).toEqual([]);
+  });
+  it('every allowed exception is a file that still exists', () => {
+    expect(Object.keys(ALLOW).filter((f) => !existsSync(join(SRC, f)))).toEqual([]);
   });
   it('the search list and the detail cards run under the home indicator and end with --luma-end-pad', () => {
     const s = readFileSync(join(SRC, 'components/search/SearchShelf.tsx'), 'utf8');

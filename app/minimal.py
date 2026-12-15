@@ -113,7 +113,7 @@ DETAIL_READ_PREFIXES = (
     '/api/reviews/top', '/api/rt/reviews',
 )
 # v219 (PM): prod 1b4ea74's playback (Play/Watch in the movie and TV popups, the TV
-# Shuffle). Exactly the routes PlaybackModal / MobilePlaybackSheet call, each on
+# Shuffle). Exactly the routes MobilePlaybackSheet calls, each on
 # its one method. None of them writes to the Plex library: rooms and resume info
 # are reads, the play queue is a Plex playback object, and /api/player/play sends
 # a play command to the room device the user picked. Room edits stay closed.
