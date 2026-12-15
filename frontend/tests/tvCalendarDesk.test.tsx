@@ -91,8 +91,9 @@ describe('TV calendar on a computer', () => {
   it('the List | Calendar switch moves between the shows table and the calendar', async () => {
     open();
     await screen.findAllByTestId('tv-agenda-row');
-    expect(screen.getByTestId('shows-view-calendar').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByTestId('shows-view-list'));
+    const desk = screen.getByTestId('tv-calendar-desk');
+    expect(within(desk).getByTestId('shows-view-calendar').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(desk).getByTestId('shows-view-list'));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/settings/tv'));
     expect(screen.queryByTestId('tv-calendar-desk')).toBeNull();
     expect(screen.getByTestId('shows').closest('[hidden]')).toBeNull();
