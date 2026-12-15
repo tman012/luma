@@ -17,6 +17,19 @@ from tests.test_downloads_add_ssrf import (  # noqa: F401  (fixtures)
 PK = 'pk9f8e7d6c5b4a39281706f5e4d3c2b1a0'
 
 
+@pytest.fixture
+def own_addresses_known():
+    """The tests below make every name resolve to PUBLIC. With this host's own-address cache cold (a fresh run, or 5
+    minutes since it was filled) the host's own name resolved to PUBLIC too, so PUBLIC was "this host" and the fetch was
+    refused: the test failed in some orders only. Fill the cache with the real resolver first (as in
+    test_downloads_add_ssrf, v175)."""
+    from app import tracker_http
+    tracker_http.reset_own_addresses_cache()
+    tracker_http.own_addresses()
+    yield
+    tracker_http.reset_own_addresses_cache()
+
+
 # ── passkey redaction in every URL field ────────────────────────────────
 
 
@@ -76,7 +89,7 @@ def test_add_uses_configured_category_and_optional_paused(client, net, qbit, pau
 
 # ── outbound_guard total deadline ───────────────────────────────────────
 
-def test_default_total_deadline_is_capped_at_30s(monkeypatch):
+def test_default_total_deadline_is_capped_at_30s(monkeypatch, own_addresses_known):
     seen = {}
 
     def fake_open(scheme, ip, port, host, target, headers, timeout, max_bytes, deadline=None):
@@ -89,7 +102,7 @@ def test_default_total_deadline_is_capped_at_30s(monkeypatch):
     assert 25 < seen['left'] <= og.TOTAL_TIMEOUT == 30.0
 
 
-def test_deadline_already_spent_on_a_redirect_hop_stops(monkeypatch):
+def test_deadline_already_spent_on_a_redirect_hop_stops(monkeypatch, own_addresses_known):
     import time
     clock = iter([0.0, 1.0, 100.0, 100.0, 100.0])
     monkeypatch.setattr(og.time, 'monotonic', lambda: next(clock))
