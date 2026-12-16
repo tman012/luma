@@ -2,7 +2,7 @@
  * phone header, dialogs and the top toast (docs: settings-page-spec.md,
  * "Settings > Trackers"). Self-contained so the section drops into any
  * Settings shell. */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type React from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { T } from '@/theme/tokens';
@@ -152,10 +152,12 @@ export function PhoneHeader({ title, onBack, action }: {
 
 // ---------------------------------------------------------------- dialogs
 
+/** Esc closes the dialog from its first frame: the listener is attached with the dialog (a layout effect), not after it
+ *  has painted. Dec 16: an Esc pressed as the dialog appeared was lost (trackersSettings' Esc test failed on loaded CI). */
 function useEscape(onEscape: () => void) {
   const ref = useRef(onEscape);
   ref.current = onEscape;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); ref.current(); } };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
