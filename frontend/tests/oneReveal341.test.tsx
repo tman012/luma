@@ -48,8 +48,8 @@ describe('v341: one reveal for the whole sheet', () => {
     }
     const css = src('index.css');
     // Dec 16: the details fade a step after the title, on the popups' gentler reveal (SHEET_REVEAL)
-    expect(css).toMatch(/\[data-reveal-gate\] > :not\(\[data-hero-keep\]\)\{transition:opacity var\(--m-dur-sheet-reveal\) var\(--m-ease-sheet-reveal\)\}/);
-    expect(css).toMatch(/\[data-reveal-gate="hold"\] > :not\(\[data-hero-keep\]\)\{opacity:0\}/);
+    expect(css).toMatch(/\[data-reveal-gate\] > :not\(\[data-hero-keep\]\)\{transition:opacity var\(--m-dur-sheet-reveal\) var\(--m-ease-sheet-reveal\),transform var\(--m-dur-sheet-reveal\) var\(--m-ease-sheet-reveal\)\}/);
+    expect(css).toMatch(/\[data-reveal-gate="hold"\] > :not\(\[data-hero-keep\]\)\{opacity:0;transform:translate3d\(0,var\(--m-sheet-reveal-rise\),0\)\}/);
     expect(src('hooks/useSheetBackdrop.ts')).toMatch(/HERO_FADE = SHEET_REVEAL_TRANSITION;/);
   });
 });

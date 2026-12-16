@@ -22,8 +22,11 @@ export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' }
 /** The movie and TV popups' content arriving into Plex's blur (Dec 16, the owner: "gently fade into the colorblur",
  *  then "no flashing, no staggered loading, smooth clean opening"). The sheet slides up on the blur alone; once it has
  *  settled and the content is ready, everything (art, title, details, and a blur that was not there at the tap) fades
- *  in together, once. No steps. Late details use the same reveal. */
-export const SHEET_REVEAL = { ms: 450, ease: 'cubic-bezier(0.25,0.1,0.25,1)' } as const;
+ *  in together, once. No steps. Late details use the same reveal.
+ *  Dec 16 (restored server CPU, the owner: a ~200-300 ms reveal, 4-6 px of movement, no abrupt first frames): the ease
+ *  starts slowly (the old `ease` curve put 43% opacity on screen in the first fifth) and lands softly; the title and
+ *  details settle up `risePx` as they fade, the lower sections `sectionRisePx`; art and blur only fade. */
+export const SHEET_REVEAL = { ms: 300, ease: 'cubic-bezier(0.33,0,0.2,1)', risePx: 6, sectionRisePx: 4 } as const;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
@@ -117,9 +120,10 @@ export const motionCss = (): string => `:root{--m-sheet-enter:${SHEET_MOTION.ent
   + `--m-ease-modal-enter:${MODAL_MOTION.enterEase};--m-ease-modal-exit:${MODAL_MOTION.exitEase};`
   + `--m-dur-reveal:${REVEAL_MOTION.ms}ms;--m-ease-reveal:${REVEAL_MOTION.ease};`
   + `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms;--m-ease-sheet-reveal:${SHEET_REVEAL.ease};`
+  + `--m-sheet-reveal-rise:${SHEET_REVEAL.risePx}px;--m-sheet-section-rise:${SHEET_REVEAL.sectionRisePx}px;`
   + `--m-dur-hover:${STATE_MOTION.hoverMs}ms;--m-dur-selected:${STATE_MOTION.selectedMs}ms}`
   + `@media (prefers-reduced-motion: reduce){:root{--m-sheet-enter:${MOTION.dur.fast}ms;--m-dur-sheet-enter:${MOTION.dur.fast}ms;--m-sheet-exit:${MOTION.dur.fast}ms;--m-dur-sheet-exit:${MOTION.dur.fast}ms;`
-  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
+  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-reveal-rise:0px;--m-sheet-section-rise:0px;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
 if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-motion')) {
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);

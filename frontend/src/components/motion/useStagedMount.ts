@@ -5,7 +5,7 @@
  *  - `StagedProvider` owns the stage: 0 until `enabled` and the surface is no longer entering or exiting, then one more
  *    per frame-and-task (utils/scheduling) until `total`. A key change (another title in the same sheet) starts over.
  *  - `StagedBox at={N}` renders its content once the stage reaches N. Until then it holds its reserved box, so nothing
- *    moves when the content arrives, and the content fades in (opacity only, the REVEAL token).
+ *    moves when the content arrives, and the content fades in with the popups' reveal (STAGED_REVEAL).
  *  - Outside a provider every box renders at once (a layout under test, or any use that doesn't stage). */
 import { createContext, createElement, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSheetEntering } from '@/components/layout/SheetFrame';
@@ -29,8 +29,9 @@ export function StagedProvider({ total, enabled, entering = false, resetKey, chi
 
 export const useStage = (): number => useContext(Stage);
 
-/** Opacity-only reveal for content that mounts after its box (the REVEAL token; reduced motion shortens it). */
-export const STAGED_REVEAL = 'm-crossfade var(--m-dur-reveal) var(--m-ease-reveal) both';
+/** Reveal for content that mounts after its box: the popups' one reveal (SHEET_REVEAL) with a small settle, so a lower
+ *  section reads as part of the same open (reduced motion: a quick fade, no movement). */
+export const STAGED_REVEAL = 'm-sheet-section var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) both';
 
 /** The box of a staged section: `reserve` px tall until its content mounts (then the content sets the height). */
 export function StagedBox({ at, reserve, style, children }: { at: number; reserve: number; style?: CSSProperties; children: ReactNode }) {

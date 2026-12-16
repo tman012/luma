@@ -85,6 +85,7 @@ describe('Phase 1 motion tokens', () => {
       `--m-dur-hover:${STATE_MOTION.hoverMs}ms`, `--m-dur-selected:${STATE_MOTION.selectedMs}ms`,
       `--m-sheet-enter:${SHEET_MOTION.enterMs}ms`,
       `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms`, `--m-ease-sheet-reveal:${SHEET_REVEAL.ease}`,
+      `--m-sheet-reveal-rise:${SHEET_REVEAL.risePx}px`, `--m-sheet-section-rise:${SHEET_REVEAL.sectionRisePx}px`,
     ]) expect(css).toContain(v);
     expect(MOTION.dur.sheetReveal).toBe(SHEET_REVEAL.ms);
     expect(MOTION.dur.reveal).toBe(REVEAL_MOTION.ms);
@@ -115,6 +116,8 @@ describe('Phase 1 reduced motion', () => {
     expect(reduced).toContain(`--m-dur-modal-exit:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-reveal:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-sheet-reveal:${MOTION.dur.fast}ms`);
+    expect(reduced).toContain('--m-sheet-reveal-rise:0px');      // no movement, only a quick fade
+    expect(reduced).toContain('--m-sheet-section-rise:0px');
     expect(css).not.toContain('sheet-reveal-step');   // Dec 16: one fade, no steps
     expect(reduced).toContain('--m-dur-hover:0ms');
   });
@@ -137,5 +140,16 @@ describe('Phase 1 shared states', () => {
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       expect(read(f), f).toContain('className="m-interactive"');
     }
+  });
+});
+
+describe('toasts enter calmly (Dec 16: no bounce)', () => {
+  it('the popup toast rises and fades with no scale and no overshoot past its resting place', () => {
+    const css = read('index.css');
+    const kf = css.slice(css.indexOf('@keyframes mobileToastEnter'), css.indexOf('}', css.indexOf('to {', css.indexOf('@keyframes mobileToastEnter'))) + 1);
+    expect(kf).toContain('translateY(8px)');
+    expect(kf).not.toMatch(/scale\(/);
+    expect(kf).not.toMatch(/translateY\(-/);
+    expect(kf).not.toMatch(/\d+%\s*\{/);    // two keyframes only: nothing passes the end and comes back
   });
 });

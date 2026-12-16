@@ -2,7 +2,7 @@
  *  loading"). Measured before in a browser: title, details and buttons faded together over ~0.27 s while the sheet was
  *  still sliding, so they arrived with it. Now the sheet slides up on Plex's blur alone (SheetFrame marks it
  *  data-sheet-entering, index.css holds the content), and once it has settled the art, the title and the details
- *  fade in, a step apart, on SHEET_REVEAL. */
+ *  fade in together on SHEET_REVEAL, the text settling up a few px. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
@@ -46,8 +46,13 @@ describe('the popups slide up on the blur alone, then their content fades in', (
     const scope = ':is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])';
     expect(css).toContain(`${scope}[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
     expect(css).toContain(`${scope}[data-sheet-entering] [data-blur-late]{opacity:0 !important}`);
-    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer],[data-title-box]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
-    expect(css).toContain('[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}');
+    const both = 'transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal),transform var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)';
+    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
+    expect(css).toContain(`${scope} [data-title-box]{${both}}`);
+    expect(css).toContain(`[data-reveal-gate] > :not([data-hero-keep]){${both}}`);
+    // The title and details settle up as they fade; the art never moves (only the text boxes take the rise).
+    expect(css).toContain(`${scope}[data-sheet-entering] :is([data-title-box],[data-reveal-gate] > :not([data-hero-keep])){transform:translate3d(0,var(--m-sheet-reveal-rise),0)}`);
+    expect(css).toContain('[data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0;transform:translate3d(0,var(--m-sheet-reveal-rise),0)}');
     expect(css).not.toMatch(/sheet-reveal-step/);   // Dec 16: "no staggered loading"
     // Plex's blur is outside every held box: it is on the sheet from the first frame.
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
@@ -56,10 +61,14 @@ describe('the popups slide up on the blur alone, then their content fades in', (
     }
   });
 
-  it('one gentle fade for everything (Dec 16: "no flashing, no staggered loading")', () => {
-    expect(SHEET_REVEAL.ms).toBeGreaterThanOrEqual(400);
-    expect(SHEET_REVEAL.ms).toBeLessThanOrEqual(500);
-    expect(Object.keys(SHEET_REVEAL)).toEqual(['ms', 'ease']);
+  it('one gentle fade for everything (Dec 16: "no flashing, no staggered loading"; then ~200-300 ms, 4-6 px)', () => {
+    expect(SHEET_REVEAL.ms).toBeGreaterThanOrEqual(200);
+    expect(SHEET_REVEAL.ms).toBeLessThanOrEqual(320);
+    expect(Object.keys(SHEET_REVEAL)).toEqual(['ms', 'ease', 'risePx', 'sectionRisePx']);
+    for (const px of [SHEET_REVEAL.risePx, SHEET_REVEAL.sectionRisePx]) { expect(px).toBeGreaterThanOrEqual(4); expect(px).toBeLessThanOrEqual(6); }
+    // No abrupt first frames: the curve leaves zero with a flat tangent (first control point's y is 0), unlike `ease`.
+    const [, y1] = SHEET_REVEAL.ease.match(/cubic-bezier\(([^)]+)\)/)![1]!.split(',').map(Number);
+    expect(y1).toBe(0);
     expect(SHEET_REVEAL_TRANSITION).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
   });
 });
