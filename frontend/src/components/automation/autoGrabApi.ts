@@ -3,9 +3,9 @@
 import { jsonInit } from '@/services/requestJson';
 import { call } from './genreRouletteApi';
 
-/** enabled, min_seeders, max_age_hours, scan_interval_minutes, and the job's one choice (plex_4k_section_id or
- *  profile_id). */
-export type AgSettings = { enabled: boolean; min_seeders: number; max_age_hours: number; scan_interval_minutes: number } & Record<string, number | boolean>;
+/** enabled, min_seeders, max_age_hours, scan_interval_minutes, and the job's own: 4K Remux's plex_4k_section_id;
+ *  Latest's release filters (resolutions, sources, x265, english_only, max_size_gb). */
+export type AgSettings = { enabled: boolean; min_seeders: number; max_age_hours: number; scan_interval_minutes: number } & Record<string, number | boolean | string[]>;
 export interface AgRelease {
   release: string; tracker: string | null; seeders: number; size: number | null; age_hours: number | null;
   decision: string | null; reason: string | null; tmdb_id?: number; title?: string; year?: number | null;
@@ -26,8 +26,8 @@ export interface AgView {
   settings: AgSettings; status: AgStatus; history: AgRun[]; grabs: AgGrab[];
   /** 4K Remux: the Plex movie libraries. */
   libraries?: { id: number; title: string }[];
-  /** Latest auto-grab: Settings > Movies' profiles. */
-  profiles?: { id: number; name: string; is_default: boolean }[];
+  /** Latest auto-grab: whether 4K Remux has its 4K Plex library (a 2160p pick needs it). */
+  has_4k_library?: boolean;
 }
 export interface AgLive { status: AgStatus; history: AgRun[]; preview: AgPreview }
 

@@ -11,23 +11,28 @@ after 4K Remux's so the two never queue on one tracker):
   spacing, the daily cap, backoff and the 120/h total all apply; a tracker the guard holds past a short wait is
   skipped this cycle, never pushed). The movie feed can't do this: it returns each release once, when new, before it
   has its seeders;
-* keep releases with at least min_seeders seeders, published within max_age_hours, that the chosen movie profile
-  allows (quality, size per minute: movie_scanner.candidates) and that match a TMDb movie (the tracker's IMDb id,
+* keep releases with at least min_seeders seeders, published within max_age_hours, that pass the release filters
+  (resolutions, sources, x265, English only, largest size: matches(); the defaults are the original's standard rule,
+  ported verbatim, so out of the box it grabs what prod grabbed) and that match a TMDb movie (the tracker's IMDb id,
   else title and year within one);
-* skip a release this job already tried and a movie it already grabbed; one release per movie (the profile's best);
-* skip a movie in any Plex movie library but the 4K one (4K Remux's setting: a film only in 4K still gets its
-  standard copy, as on prod); when Plex can't be read the cycle refuses to grab;
+* skip a release this job already tried and a movie it already grabbed; one release per movie (the most seeded, as
+  on prod);
+* a 1080p or 720p pick: skip a movie in any Plex movie library but the 4K one (4K Remux's setting: a film only in 4K
+  still gets its standard copy, as on prod). A 2160p pick (Dec 16, the owner: "if the user wants the latest hot 4K
+  Remuxes they can just enable that"): skip a movie already in the 4K library, and grab with 4K Remux's scope.
+  When Plex can't be read the cycle refuses to grab;
 * grab every other one through movie_scanner.grab into qBittorrent (which also skips a copy already on disk or in
   qBittorrent) with a movie_grabs row; movie_import files it under Movies.
 
 Prod's settings.json block (automation.latest_auto_grab) is read once, at first load: on, 200 seeders, 24 hours,
-every 15 minutes, profile 7 (TFlix) here. Preview runs the same cycle without grabbing or recording.
+every 15 minutes (its Radarr profile is the default filters). Preview runs the same cycle without grabbing or recording.
 """
 from __future__ import annotations
 
 import json
 import logging
 import math
+import re
 import sqlite3
 import threading
 import time
@@ -47,18 +52,21 @@ TRIED_KEPT = 5000
 RELEASES_SHOWN = 200
 LEGACY = 'automation.latest_auto_grab'
 
+RESOLUTIONS = ('720p', '1080p', '2160p')
+SOURCES = ('WEB-DL', 'WEBRip', 'BluRay', 'Remux')
 DEFAULTS: Dict[str, Any] = {'enabled': False, 'min_seeders': 200, 'max_age_hours': 24, 'scan_interval_minutes': 15,
-                            'profile_id': 0}
+                            'resolutions': ['720p', '1080p'], 'sources': ['WEB-DL', 'WEBRip', 'BluRay'],
+                            'x265': False, 'english_only': True, 'max_size_gb': 0}
+_CHOICES = {'resolutions': RESOLUTIONS, 'sources': SOURCES}
 #: 15 minutes at the shortest: one page per tracker four times an hour, inside the guard's 20/h movie bucket with
 #: room left for 4K Remux and the movie searches that share it.
 LIMITS = {'min_seeders': (1, 5000), 'max_age_hours': (1, 168), 'scan_interval_minutes': (15, 240),
-          'profile_id': (0, 1000000)}
-_LEGACY_KEYS = {'quality_profile_id': 'profile_id'}
+          'max_size_gb': (0, 500)}
 
 REASONS = {
     'would_grab': 'Would grab', 'grabbed': 'Grabbed', 'seeders': 'Below minimum seeders',
     'age': 'Older than max age', 'no_date': 'No publish date', 'tried': 'Already tried',
-    'profile': 'Not allowed by the profile', 'no_tmdb': 'No TMDb match', 'tmdb_error': "TMDb couldn't be reached",
+    'filtered': 'Not a release the filters allow', 'no_tmdb': 'No TMDb match', 'tmdb_error': "TMDb couldn't be reached",
     'already_grabbed': 'Already grabbed', 'same_movie': 'Another release of this movie is better',
     'in_plex': 'Already in Plex', 'refused': "Plex couldn't be read", 'duplicate': 'Already have it',
     'link': "Couldn't fetch the release", 'rejected': 'Grab refused', 'stopped': 'Not tried: grabs stopped',
@@ -103,7 +111,14 @@ def check(body: Any, cur: Dict[str, Any]) -> Dict[str, Any]:
     for k, v in body.items():
         if k not in DEFAULTS:
             continue
-        if k == 'enabled':
+        if k in _CHOICES:
+            ok = isinstance(v, list) and v and all(isinstance(x, str) and x in _CHOICES[k] for x in v)
+            if ok:
+                out[k] = [x for x in _CHOICES[k] if x in v]
+            else:
+                errors[k] = 'Choose at least one of ' + ', '.join(_CHOICES[k])
+            continue
+        if k in ('enabled', 'x265', 'english_only'):
             if isinstance(v, bool):
                 out[k] = v
             else:
@@ -124,18 +139,16 @@ def check(body: Any, cur: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _legacy() -> Dict[str, Any]:
-    """Prod's settings.json block, read once at first load (its quality_profile_id is the profile); bad keys dropped.
-    Prod's movie profiles were seeded into Luma's with their ids, so 7 is still TFlix."""
+    """Prod's settings.json block, read once at first load; bad keys dropped."""
     try:
         from app.settings_manager import SettingsFile
         s = SettingsFile()
-        raw = {k: s.get(f'{LEGACY}.{k}', None) for k in list(DEFAULTS) + list(_LEGACY_KEYS)}
+        raw = {k: s.get(f'{LEGACY}.{k}', None) for k in ('enabled', 'min_seeders', 'max_age_hours', 'scan_interval_minutes')}
     except Exception:                                   # noqa: BLE001
         return {}
     out: Dict[str, Any] = {}
     for k, v in raw.items():
-        k = _LEGACY_KEYS.get(k, k)
-        if v is None or k not in DEFAULTS:
+        if v is None:
             continue
         try:
             out[k] = check({k: v}, DEFAULTS)[k]
@@ -199,9 +212,11 @@ def _mark_tried(guids: List[str], now: float) -> None:
         _set_meta(conn, 'lg_state', st)
 
 
-def grabbed_ids() -> Set[int]:
+def grabbed_ids() -> Set[Tuple[int, bool]]:
+    """(tmdb id, 2160p?) of every grab: a movie grabbed standard can still get its 4K copy, and the other way."""
     with connect() as conn:
-        return {int(r['tmdb_id']) for r in conn.execute('SELECT tmdb_id FROM lg_grabs')}
+        return {(int(r['tmdb_id']), resolution(r['release']) == '2160p')
+                for r in conn.execute('SELECT tmdb_id, release FROM lg_grabs')}
 
 
 def grabs(limit: int = 50) -> List[Dict[str, Any]]:
@@ -267,6 +282,65 @@ def history(limit: int = 30) -> List[Dict[str, Any]]:
     return out
 
 
+# ------------------------------------------------------------------ the original's release rules
+# Ported verbatim from the original Luma (media-search-app 38429c0: indexer_api._parse_title, main._FOREIGN_LANG_TAGS,
+# latest_auto_grab._matches_standard). The owner wants exactly the original's behaviour.
+
+_RES_RE = re.compile(r'(2160p|1080p|720p|480p)', re.IGNORECASE)
+_SOURCE_RE = re.compile(
+    r'(REMUX|WEB-DL|WEB\.DL|WEBDL|WEBRip|WEB(?=[\s\.])|BluRay|Blu-Ray|BDRip|BRRip|HDRip|DVDRip|HDTV)', re.IGNORECASE)
+_X265_RE = re.compile(r'(x\.?\s?265|h\.?\s?265|hevc)', re.IGNORECASE)
+_FOREIGN_RE = re.compile(
+    r'\b(GERMAN|FRENCH|SPANISH|ITALIAN|RUSSIAN|POLISH|TURKISH|DUTCH|DANISH|'
+    r'SWEDISH|NORWEGIAN|FINNISH|HINDI|TAMIL|TELUGU|BENGALI|MARATHI|PUNJABI|'
+    r'ARABIC|JAPANESE|KOREAN|CHINESE|MANDARIN|CANTONESE|PORTUGUESE|HEBREW|'
+    r'CZECH|HUNGARIAN|ROMANIAN|GREEK|UKRAINIAN|BULGARIAN|CROATIAN|SERBIAN|'
+    r'SLOVAK|SLOVENIAN|MULTI|MULTi|DUAL|VOSTFR|TRUEFRENCH)\b', re.IGNORECASE)
+
+
+def _res_source(name: str) -> Tuple[str, str]:
+    m = _RES_RE.search(name)
+    res = m.group(1).lower() if m else ''
+    if 'REMUX' in name.upper():
+        return res, 'REMUX'
+    m = _SOURCE_RE.search(name)
+    if not m:
+        return res, ''
+    raw = m.group(1)
+    up = raw.upper().replace('.', '-')
+    if up in ('WEBDL', 'WEB-DL', 'WEB'):
+        return res, 'WEB-DL'
+    if up in ('BLURAY', 'BLU-RAY', 'BDRIP', 'BRRIP'):
+        return res, 'BluRay'
+    return res, raw
+
+
+_SOURCE_KEY = {'WEBDL': 'WEB-DL', 'WEBRIP': 'WEBRip', 'BLURAY': 'BluRay', 'REMUX': 'Remux'}
+
+
+def resolution(name: str) -> str:
+    return _res_source(str(name or ''))[0]
+
+
+def matches(name: str, size: Optional[int], cfg: Dict[str, Any]) -> Tuple[bool, str]:
+    """(eligible, reason) under the release filters. With the defaults this is the original's _matches_standard plus
+    its foreign-language filter, check for check: English, 720p/1080p, WEB-DL/WEBRip/BluRay, not a remux, not x265."""
+    name = str(name or '')
+    if cfg['english_only'] and _FOREIGN_RE.search(name):
+        return False, 'foreign-language'
+    res, source = _res_source(name)
+    src = _SOURCE_KEY.get(source.upper().replace(' ', '').replace('-', ''), '')
+    if res not in cfg['resolutions']:
+        return False, f"{res or '?'} (only {'/'.join(cfg['resolutions'])})"
+    if src not in cfg['sources']:
+        return False, f"{source or '?'} (only {'/'.join(cfg['sources'])})"
+    if not cfg['x265'] and _X265_RE.search(name):
+        return False, 'x265/HEVC'
+    if cfg['max_size_gb'] and size and size > cfg['max_size_gb'] * 1024 ** 3:
+        return False, f"{size / 1024 ** 3:.1f} GB (over {cfg['max_size_gb']} GB)"
+    return True, ''
+
+
 # ------------------------------------------------------------------ outside calls (tests swap these)
 
 def tracker_list() -> List[Dict[str, Any]]:
@@ -281,27 +355,6 @@ def search(cfg: Dict[str, Any], now: float) -> Tuple[List[Dict[str, Any]], List[
                                     categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION)
 
 
-def profiles() -> List[Dict[str, Any]]:
-    """[{id, name, is_default}] of Settings > Movies' profiles."""
-    from app import movie_settings
-    return [{'id': int(p['id']), 'name': str(p['name']), 'is_default': bool(p.get('is_default'))}
-            for p in movie_settings.profiles()]
-
-
-def profile(pid: int) -> Optional[Dict[str, Any]]:
-    """The chosen movie profile, else the default one."""
-    from app import movie_scanner
-    from app import movie_settings as ms
-    with ms.connect() as conn:
-        return movie_scanner._profile(conn, pid or None)
-
-
-def allowed(items: List[Dict[str, Any]], movie: Dict[str, Any], prof: Optional[Dict[str, Any]],
-            order: List[int]) -> List[Dict[str, Any]]:
-    from app import movie_scanner
-    return movie_scanner.candidates(items, movie, prof, None, order)
-
-
 def plex_index() -> Optional[Dict[str, Any]]:
     from app.automation import gr_select
     return gr_select.plex_index()
@@ -312,9 +365,11 @@ def grabs_allowed() -> bool:
     return instance.writes_allowed(movie_scanner.JOB) and instance.native_allowed(JOB)
 
 
-def grab(item: Dict[str, Any], tmdb_id: int, movie: Dict[str, Any], now: float) -> Dict[str, Any]:
+def grab(item: Dict[str, Any], tmdb_id: int, movie: Dict[str, Any], now: float, uhd: bool = False) -> Dict[str, Any]:
+    """*uhd*: a 2160p release, judged as 4K Remux judges its grabs (only a 4K copy on disk or in qBittorrent is a
+    duplicate)."""
     from app import movie_scanner
-    return movie_scanner.grab(item, tmdb_id, ORIGIN, now, movie=movie, pending=False)
+    return movie_scanner.grab(item, tmdb_id, ORIGIN, now, movie=movie, pending=False, scope='4k' if uhd else None)
 
 
 def note_origin(h: str, item: Dict[str, Any], c: Dict[str, Any]) -> None:
@@ -326,9 +381,11 @@ def note_origin(h: str, item: Dict[str, Any], c: Dict[str, Any]) -> None:
         logger.debug('Latest auto-grab: origin note failed', exc_info=True)
 
 
-def plex_owned(section_4k: int) -> Optional[Tuple[Set[int], Set[Tuple[str, Optional[int]]]]]:
-    """(tmdb ids, (normalized title, year)) in every Plex movie library but *section_4k*; None when Plex can't be
-    read or reads empty (the cycle refuses then, never grabs blind)."""
+def plex_owned(section_4k: int, uhd: bool = False) -> Optional[Tuple[Set[int], Set[Tuple[str, Optional[int]]]]]:
+    """(tmdb ids, (normalized title, year)) in every Plex movie library but *section_4k*, or with *uhd* in that one
+    alone; None when Plex can't be read, reads empty or (*uhd*) there's no 4K library: the cycle refuses then."""
+    if uhd and not section_4k:
+        return None
     try:
         idx = plex_index() or {}
     except Exception:                                   # noqa: BLE001
@@ -338,7 +395,10 @@ def plex_owned(section_4k: int) -> Optional[Tuple[Set[int], Set[Tuple[str, Optio
     names: Set[Tuple[str, Optional[int]]] = set()
     for entries in (idx.get('movies_by_title') or {}).values():
         for e in entries or []:
-            if not isinstance(e, dict) or (section_4k and str(e.get('library_section_id')) == str(section_4k)):
+            if not isinstance(e, dict):
+                continue
+            in_4k = bool(section_4k) and str(e.get('library_section_id')) == str(section_4k)
+            if in_4k != uhd:
                 continue
             if str(e.get('tmdb_id') or '').isdigit():
                 ids.add(int(e['tmdb_id']))
@@ -388,17 +448,12 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
         res['error'] = 'Tracker limits reached; the next scan tries again' if paced else "Trackers couldn't be searched"
         return res
     res['checked'] = len(items)
-    prof = profile(cfg['profile_id'])
-    if prof is None:
-        res['error'] = 'Choose a movie profile'
-        return res
-    order = [int(t['id']) for t in trackers if str(t.get('id', '')).isdigit()]
     tried = _tried()
     mine = grabbed_ids()
     st = state()
     cache = st.get('tmdb') if isinstance(st.get('tmdb'), dict) else {}
     recs: List[Dict[str, Any]] = []
-    best: Dict[int, Tuple[Dict[str, Any], Dict[str, Any], Tuple[Any, ...]]] = {}
+    best: Dict[Tuple[int, bool], Tuple[Dict[str, Any], Dict[str, Any]]] = {}
     max_age_s = cfg['max_age_hours'] * 3600
     tmdb_down = False
     seen: Set[str] = set()
@@ -421,6 +476,10 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
         if rec['guid'] and rec['guid'] in tried:
             _decide(rec, 'tried')
             continue
+        ok_rel, why = matches(rec['release'], rec['size'], cfg)
+        if not ok_rel:
+            _decide(rec, 'filtered', f'Not allowed by the filters: {why}')
+            continue
         name, year = remux4k._parse(rec['release'])
         if tmdb_down:
             _decide(rec, 'tmdb_error')
@@ -434,24 +493,17 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
         if not m:
             _decide(rec, 'no_tmdb')
             continue
-        rec.update({'tmdb_id': m['tmdb_id'], 'title': m['title'], 'year': m['year']})
-        # The profile judges the release under its own name (matched to TMDb above, maybe by IMDb id under another
-        # title): quality, size per minute (TMDb runtime unknown here: the scanner's default), the tracker order.
-        ok = allowed([it], {'title': name, 'year': year}, prof, order)
-        if not ok:
-            _decide(rec, 'profile')
-            continue
-        if m['tmdb_id'] in mine:
+        uhd = resolution(rec['release']) == '2160p'
+        rec.update({'tmdb_id': m['tmdb_id'], 'title': m['title'], 'year': m['year'], 'uhd': uhd})
+        if (m['tmdb_id'], uhd) in mine:
             _decide(rec, 'already_grabbed')
             continue
-        rank = ok[0]['key']
-        held = best.get(m['tmdb_id'])
-        if held is not None and held[2] <= rank:
+        # One release per movie and kind (a 4K copy and a standard one are different wants): the most seeded, as on
+        # prod; releases come here most seeded first, so the first one holds.
+        if (m['tmdb_id'], uhd) in best:
             _decide(rec, 'same_movie')
             continue
-        if held is not None:
-            _decide(held[0], 'same_movie')
-        best[m['tmdb_id']] = (rec, it, rank)
+        best[(m['tmdb_id'], uhd)] = (rec, it)
     cache = {k: v for k, v in cache.items()
              if isinstance(v, dict) and now - float(v.get('ts') or 0) < remux4k.TMDB_TTL_S}
     _put_state(tmdb=cache)
@@ -459,16 +511,19 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
     res['releases'] = recs[:RELEASES_SHOWN]
     if not best:
         return res
-    owned = plex_owned(int(remux4k.settings().get('plex_4k_section_id') or 0))
-    if owned is None:
-        res['error'] = "Couldn't read Plex"
-        for rec, _, _ in best.values():
+    section_4k = int(remux4k.settings().get('plex_4k_section_id') or 0)
+    owned = plex_owned(section_4k) if any(not k[1] for k in best) else (set(), set())
+    owned_4k = plex_owned(section_4k, uhd=True) if any(k[1] for k in best) else (set(), set())
+    if owned is None or owned_4k is None:
+        res['error'] = ('Choose the 4K Plex library (Automation > 4K Remux) to grab 2160p'
+                        if owned_4k is None and not section_4k else "Couldn't read Plex")
+        for rec, _ in best.values():
             _decide(rec, 'refused', res['error'])
         return res
     todo = []
     done: List[str] = []
-    for rec, it, _ in sorted(best.values(), key=lambda b: -b[0]['seeders']):
-        if remux4k.owned_in(owned, rec):
+    for rec, it in sorted(best.values(), key=lambda b: -b[0]['seeders']):
+        if remux4k.owned_in(owned_4k if rec['uhd'] else owned, rec):
             _decide(rec, 'in_plex')
             res['skipped_in_plex'] += 1
             res['skipped_in_plex_titles'].append(f"{rec['title']} ({rec['year']})" if rec.get('year') else rec['title'])
@@ -485,7 +540,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
             _decide(rec, 'stopped', f'Not tried: {stop}')
             continue
         try:
-            g = grab(it, rec['tmdb_id'], {'title': rec['title'], 'year': rec['year']}, time.time())
+            g = grab(it, rec['tmdb_id'], {'title': rec['title'], 'year': rec['year']}, time.time(), uhd=rec['uhd'])
         except Exception:                               # noqa: BLE001
             logger.exception('Latest auto-grab: grab failed for %s', label)
             g = {'ok': False, 'error': 'Grab failed', 'client': True}

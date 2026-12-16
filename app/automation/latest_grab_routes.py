@@ -1,7 +1,7 @@
 """Settings > Automation > Latest auto-grab routes (owner only; changes, runs and previews need the signed-in owner:
 the implicit LAN owner gets 401).
 
-GET  /api/settings/automation/latest-grab           {settings, profiles, status, history, grabs}
+GET  /api/settings/automation/latest-grab           {settings, has_4k_library, status, history, grabs}
 PUT  /api/settings/automation/latest-grab           partial settings -> the same view (400 {errors})
 GET  /api/settings/automation/latest-grab/status    {status, history, preview}
 POST /api/settings/automation/latest-grab/run       scan and grab now, even when switched off -> 202
@@ -33,16 +33,18 @@ def _out(body: Any, status: int = 200):
     return movie_settings._out(body, status)
 
 
-def _profiles():
+def _has_4k_library() -> bool:
+    """A 2160p pick needs 4K Remux's Plex 4K library (where a 4K copy is owned); the card says so when it's unset."""
+    from app.automation import remux4k
     try:
-        return latest_grab.profiles()
+        return bool(remux4k.settings().get('plex_4k_section_id'))
     except Exception:                                    # noqa: BLE001
-        logger.exception('Latest auto-grab: movie profiles unreadable')
-        return []
+        logger.exception('Latest auto-grab: 4K Remux settings unreadable')
+        return False
 
 
 def view() -> Dict[str, Any]:
-    return {'settings': latest_grab.settings(), 'profiles': _profiles(), 'status': latest_grab.status(),
+    return {'settings': latest_grab.settings(), 'has_4k_library': _has_4k_library(), 'status': latest_grab.status(),
             'history': latest_grab.history(), 'grabs': latest_grab.grabs(20)}
 
 

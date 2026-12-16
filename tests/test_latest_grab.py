@@ -1,15 +1,16 @@
 """Settings > Automation > Latest auto-grab, native (Dec 16: prod's latest_auto_grab.py without Prowlarr or Radarr).
-Trackers, TMDb, Plex and the grab path are replaced here; the movie profile check is the scanner's own."""
+Trackers, TMDb, Plex and the grab path are replaced here; the release filters are the module's own."""
 import time
 
 import pytest
 
-from app import movie_import, tv_monitor
+from app import movie_import
 from app.automation import gr_store, latest_grab, remux4k
 
 H = 3600
-WEB1080 = tv_monitor.quality_of('X.2025.1080p.WEB-DL.H264-G')
-PROFILE = {'items': [{'id': WEB1080, 'allowed': True}], 'min_mb_per_min': None, 'max_mb_per_min': None}
+PROD = {'enabled': True, 'min_seeders': 200, 'max_age_hours': 24, 'scan_interval_minutes': 15}
+FILTERS = {'resolutions': ['720p', '1080p'], 'sources': ['WEB-DL', 'WEBRip', 'BluRay'], 'x265': False,
+           'english_only': True, 'max_size_gb': 0}
 
 
 def item(title, seeders=300, age_h=2.0, tracker='IPT', guid=None, now=None):
@@ -33,21 +34,19 @@ class World:
 @pytest.fixture
 def w(tmp_path, monkeypatch):
     monkeypatch.setitem(gr_store._cfg, 'db_path', str(tmp_path / 'automation.db'))
-    monkeypatch.setattr(latest_grab, '_legacy', lambda: {'enabled': True, 'min_seeders': 200, 'max_age_hours': 24,
-                                                         'scan_interval_minutes': 15, 'profile_id': 7})
+    monkeypatch.setattr(latest_grab, '_legacy', lambda: dict(PROD))
     world = World()
 
     def search(cfg, now):
         world.searches.append(cfg['name'])
         return list(world.items[cfg['name']]), [{'name': cfg['name'], 'status': 'ok'}]
 
-    def grab(it, tmdb_id, movie, now):
-        world.grabs.append((it['title'], tmdb_id))
+    def grab(it, tmdb_id, movie, now, uhd=False):
+        world.grabs.append((it['title'], tmdb_id) if not uhd else (it['title'], tmdb_id, '4k'))
         return {'ok': True, 'hash': f'h{len(world.grabs)}'}
 
     monkeypatch.setattr(latest_grab, 'tracker_list', lambda: [{'id': 1, 'name': 'IPT'}, {'id': 2, 'name': 'BHD'}])
     monkeypatch.setattr(latest_grab, 'search', search)
-    monkeypatch.setattr(latest_grab, 'profile', lambda pid: PROFILE)
     monkeypatch.setattr(latest_grab, 'plex_index', lambda: world.plex)
     monkeypatch.setattr(latest_grab, 'grabs_allowed', lambda: True)
     monkeypatch.setattr(latest_grab, 'grab', grab)
@@ -70,14 +69,13 @@ def decisions(res):
 
 
 def test_prods_settings_come_back_and_the_interval_is_never_under_15_minutes(w):
-    assert latest_grab.settings() == {'enabled': True, 'min_seeders': 200, 'max_age_hours': 24,
-                                      'scan_interval_minutes': 15, 'profile_id': 7}
+    assert latest_grab.settings() == {**PROD, **FILTERS}       # prod's numbers; its Radarr profile = the default filters
     with pytest.raises(latest_grab.Invalid) as e:
         latest_grab.save({'scan_interval_minutes': 14})
     assert 'scan_interval_minutes' in e.value.errors
 
 
-def test_legacy_reads_prods_block_and_its_radarr_profile_id(monkeypatch):
+def test_legacy_reads_prods_block(monkeypatch):
     from app import settings_manager
     block = {'enabled': True, 'max_age_hours': 24, 'min_seeders': 200, 'quality_profile_id': 7,
              'scan_interval_minutes': 15, 'plex_4k_section_id': 0}
@@ -86,11 +84,10 @@ def test_legacy_reads_prods_block_and_its_radarr_profile_id(monkeypatch):
         def get(self, key, default=None):
             return block.get(key.rsplit('.', 1)[1], default)
     monkeypatch.setattr(settings_manager, 'SettingsFile', Fake)
-    assert latest_grab._legacy() == {'enabled': True, 'min_seeders': 200, 'max_age_hours': 24,
-                                     'scan_interval_minutes': 15, 'profile_id': 7}
+    assert latest_grab._legacy() == PROD
 
 
-def test_a_run_grabs_new_high_seeded_movies_the_profile_allows_and_plex_lacks(w):
+def test_a_run_grabs_new_high_seeded_movies_the_filters_allow_and_plex_lacks(w):
     movie(w, 'hot movie', 1, 'Hot Movie')
     movie(w, 'owned movie', 900, 'Owned Movie')
     movie(w, 'only in 4k', 901, 'Only In 4K')
@@ -108,7 +105,7 @@ def test_a_run_grabs_new_high_seeded_movies_the_profile_allows_and_plex_lacks(w)
     d = decisions(res)
     assert d['Owned.Movie.2025.1080p.WEB-DL.H264-A'] == 'in_plex'
     assert d['Old.Movie.2025.1080p.WEB-DL.H264-A'] == 'age'
-    assert d['UHD.Only.2025.2160p.WEB-DL.DV-A'] == 'profile'
+    assert d['UHD.Only.2025.2160p.WEB-DL.DV-A'] == 'filtered'          # 2160p is off by default, as on prod
     assert d['Hot.Movie.2025.1080p.WEB-DL.H264-B'] == 'same_movie'
     assert 'Quiet.Movie.2025.1080p.WEB-DL.H264-A' not in d          # under the seeders: counted, not listed
     assert res['checked'] == 7 and res['grabbed'] == 2
@@ -148,3 +145,77 @@ def test_its_search_is_the_guarded_automatic_movie_search(monkeypatch):
     assert args[:4] == ('', tv_search.AUTOMATION, None, False)
     assert kw == {'categories': movie_scanner.MOVIE_CATEGORIES, 'section': movie_scanner.SECTION}
     assert latest_grab.FIRST_RUN_S - remux4k.FIRST_RUN_S >= 60     # never queued on a tracker behind 4K Remux
+
+
+def ok(name, size=None, **cfg):
+    return latest_grab.matches(name, size, {**FILTERS, **cfg})
+
+
+def test_the_default_filters_are_the_originals_standard_rule():
+    """The original's _matches_standard and foreign-language filter, ported verbatim (checked against the original's
+    own code on 158 live release names, Dec 16)."""
+    assert ok('Hot.Movie.2025.1080p.WEB-DL.H264-A')[0] and ok('Hot.Movie.2025.720p.BluRay.x264-A')[0]
+    assert ok('Hot.Movie.2025.1080p.WEB.h264-ELEVATE')[0] and ok('Hot Movie 2025 1080p WEBRip x264')[0]
+    assert ok('Hot.Movie.2025.1080p.WEB.x265-A') == (False, 'x265/HEVC')
+    assert ok('Hot.Movie.2025.1080p.BluRay.HEVC-A') == (False, 'x265/HEVC')
+    assert ok('Hot.Movie.2025.1080p.BluRay.REMUX.AVC-A') == (False, 'REMUX (only WEB-DL/WEBRip/BluRay)')
+    assert ok('Hot.Movie.2025.2160p.WEB-DL.DV-A') == (False, '2160p (only 720p/1080p)')
+    assert ok('Hot.Movie.2025.1080p.HDTV.x264-A') == (False, 'HDTV (only WEB-DL/WEBRip/BluRay)')
+    assert ok('Hot.Movie.2025.FRENCH.1080p.WEB.H264-A') == (False, 'foreign-language')
+    assert ok('Hot.Movie.2025.MULTi.1080p.BluRay.x264-A') == (False, 'foreign-language')
+
+
+def test_the_filters_choose_4k_remuxes_web_dl_only_x265_and_a_size_cap():
+    remux = 'Hot.Movie.2025.2160p.UHD.BluRay.REMUX.DV.HEVC-A'
+    assert not ok(remux)[0]
+    assert ok(remux, resolutions=['2160p'], sources=['Remux'], x265=True)[0]
+    assert ok(remux, resolutions=['2160p'], sources=['Remux']) == (False, 'x265/HEVC')
+    assert not ok('Hot.Movie.2025.2160p.WEB-DL.DV-A', resolutions=['2160p'], sources=['Remux'])[0]
+    assert not ok('Hot.Movie.2025.1080p.BluRay.x264-A', sources=['WEB-DL'])[0]
+    assert ok('Hot.Movie.2025.FRENCH.1080p.WEB.H264-A', english_only=False)[0]
+    assert ok('Hot.Movie.2025.1080p.WEB-DL.H264-A', 70 * 1024 ** 3, max_size_gb=60) == (False, '70.0 GB (over 60 GB)')
+    assert ok('Hot.Movie.2025.1080p.WEB-DL.H264-A', 7 * 1024 ** 3, max_size_gb=60)[0]
+
+
+def test_filter_settings_are_checked(w):
+    assert latest_grab.save({'resolutions': ['2160p', '1080p'], 'sources': ['Remux'], 'x265': True})['resolutions'] \
+        == ['1080p', '2160p']
+    for bad in ({'resolutions': []}, {'sources': ['DVD']}, {'x265': 1}, {'max_size_gb': 501}):
+        with pytest.raises(latest_grab.Invalid):
+            latest_grab.save(bad)
+
+
+def test_a_run_skips_what_the_filters_skip(w):
+    movie(w, 'hot movie', 1, 'Hot Movie')
+    w.items['IPT'] = [item('Hot.Movie.2025.1080p.WEB.x265-A', seeders=900)]
+    res = latest_grab.run('manual')
+    assert not w.grabs and decisions(res)['Hot.Movie.2025.1080p.WEB.x265-A'] == 'filtered'
+
+
+def test_a_4k_pick_is_judged_against_the_4k_library_and_grabbed_as_4k(w):
+    """'Only In 4K' (in the 4K library) is owned for a 2160p pick; 'Owned Movie' (only standard) gets its 4K copy,
+    and a movie can have both a standard and a 4K grab."""
+    latest_grab.save({'resolutions': ['1080p', '2160p'], 'sources': ['WEB-DL', 'Remux'], 'x265': True})
+    movie(w, 'owned movie', 900, 'Owned Movie')
+    movie(w, 'only in 4k', 901, 'Only In 4K')
+    movie(w, 'hot movie', 1, 'Hot Movie')
+    w.items['IPT'] = [item('Owned.Movie.2025.2160p.BluRay.REMUX.HEVC-A', seeders=900),
+                      item('Only.In.4K.2025.2160p.BluRay.REMUX.HEVC-A', seeders=800),
+                      item('Hot.Movie.2025.2160p.BluRay.REMUX.HEVC-A', seeders=700),
+                      item('Hot.Movie.2025.1080p.WEB-DL.H264-A', seeders=600)]
+    res = latest_grab.run('manual')
+    assert sorted(w.grabs) == [('Hot.Movie.2025.1080p.WEB-DL.H264-A', 1),
+                               ('Hot.Movie.2025.2160p.BluRay.REMUX.HEVC-A', 1, '4k'),
+                               ('Owned.Movie.2025.2160p.BluRay.REMUX.HEVC-A', 900, '4k')]
+    assert decisions(res)['Only.In.4K.2025.2160p.BluRay.REMUX.HEVC-A'] == 'in_plex'
+    w.items['IPT'] = [item('Hot.Movie.2025.2160p.BluRay.REMUX.HEVC-B', seeders=990)]
+    assert decisions(latest_grab.run('manual'))['Hot.Movie.2025.2160p.BluRay.REMUX.HEVC-B'] == 'already_grabbed'
+
+
+def test_a_4k_pick_without_the_4k_library_refuses(w, monkeypatch):
+    monkeypatch.setattr(remux4k, 'settings', lambda: {'plex_4k_section_id': 0})
+    latest_grab.save({'resolutions': ['2160p'], 'sources': ['Remux'], 'x265': True})
+    movie(w, 'hot movie', 1, 'Hot Movie')
+    w.items['IPT'] = [item('Hot.Movie.2025.2160p.BluRay.REMUX.HEVC-A', seeders=900)]
+    res = latest_grab.run('manual')
+    assert not w.grabs and res['error'].startswith('Choose the 4K Plex library')

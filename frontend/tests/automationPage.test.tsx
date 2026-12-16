@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { AutomationReveal, CardLoading, REVEAL_CAP_MS } from '@/components/automation/CardLoading';
 import { AutoGrabCard, counts } from '@/components/automation/AutoGrabCard';
@@ -46,22 +46,61 @@ describe('Settings > Automation shows its cards together (Dec 16: they trickled 
 });
 
 describe('Latest auto-grab card', () => {
-  const view = {
-    settings: { enabled: true, min_seeders: 200, max_age_hours: 24, scan_interval_minutes: 15, profile_id: 7 },
-    profiles: [{ id: 4, name: 'HD-1080p', is_default: false }, { id: 7, name: 'TFlix', is_default: true }],
+  const settings = { enabled: true, min_seeders: 200, max_age_hours: 24, scan_interval_minutes: 15,
+    resolutions: ['720p', '1080p'], sources: ['WEB-DL', 'WEBRip', 'BluRay'], x265: false, english_only: true, max_size_gb: 0 };
+  const view = (s: Record<string, unknown> = {}, has4k = true) => ({
+    settings: { ...settings, ...s }, has_4k_library: has4k,
     status: { running: false, enabled: true, next_run: null, last_run: null, last_kind: null, last_result: null, grabbed_total: 0 },
     history: [], grabs: [],
-  };
+  });
+  /** fetch answers *first* on load and echoes each PUT back as the saved settings; the PUT bodies are kept. */
+  function serve(first: ReturnType<typeof view>) {
+    const puts: Record<string, unknown>[] = [];
+    let cur = first;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { const b = JSON.parse(String(init.body)); puts.push(b); cur = { ...cur, settings: { ...cur.settings, ...b } }; }
+      return new Response(JSON.stringify(String(u).endsWith('/status') ? { status: cur.status, history: [], preview: null } : cur), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    return puts;
+  }
+  const chip = (group: string, name: string) => screen.getByRole('group', { name: group }).querySelector(`[aria-label^="${name}"]`) as HTMLElement;
 
-  it('loads its own routes and offers the movie profiles', async () => {
-    const urls: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (u: string) => { urls.push(String(u)); return new Response(JSON.stringify(view), { status: 200, headers: { 'Content-Type': 'application/json' } }); }));
+  it('shows the release filters, the original standard rule chosen', async () => {
+    serve(view());
     render(<AutoGrabCard spec={LATEST_GRAB} />);
-    await waitFor(() => expect(screen.getByTestId('latest-grab')).toBeTruthy());
-    expect(urls[0]).toContain('/api/settings/automation/latest-grab');
-    const select = document.getElementById('lg-choice') as HTMLElement;
-    expect(select).toBeTruthy();
-    expect(document.body.textContent).toContain('Latest auto-grab');
+    await waitFor(() => expect(screen.getByTestId('lg-filters')).toBeTruthy());
+    fireEvent.click(document.getElementById('lg-fold') as HTMLElement);     // the settings are in the fold
+    expect(chip('Resolution', '1080p').dataset.state).toBe('on');
+    expect(chip('Resolution', '2160p').dataset.state).toBe('off');
+    expect(chip('Source', 'Remux').dataset.state).toBe('off');
+    expect(chip('Quick picks', 'Standard 720p/1080p').dataset.state).toBe('on');
+    expect(document.getElementById('lg-choice')).toBeNull();              // no movie profile any more
+  });
+
+  it('the 4K Remux pick saves 2160p remuxes with HEVC allowed', async () => {
+    const puts = serve(view());
+    render(<AutoGrabCard spec={LATEST_GRAB} />);
+    await waitFor(() => expect(screen.getByTestId('lg-filters')).toBeTruthy());
+    fireEvent.click(document.getElementById('lg-fold') as HTMLElement);     // the settings are in the fold
+    fireEvent.click(chip('Quick picks', '4K Remux'));
+    await waitFor(() => expect(puts).toContainEqual({ resolutions: ['2160p'], sources: ['Remux'], x265: true, english_only: true }));
+    await waitFor(() => expect(chip('Quick picks', '4K Remux').dataset.state).toBe('on'));
+  });
+
+  it('a chip adds or removes one choice, never the last one', async () => {
+    const puts = serve(view({ resolutions: ['1080p'] }));
+    render(<AutoGrabCard spec={LATEST_GRAB} />);
+    await waitFor(() => expect(screen.getByTestId('lg-filters')).toBeTruthy());
+    fireEvent.click(document.getElementById('lg-fold') as HTMLElement);     // the settings are in the fold
+    fireEvent.click(chip('Resolution', '1080p'));
+    fireEvent.click(chip('Source', 'Remux'));
+    await waitFor(() => expect(puts).toEqual([{ sources: ['WEB-DL', 'WEBRip', 'BluRay', 'Remux'] }]));
+  });
+
+  it('says 2160p needs the 4K library when it is not chosen', async () => {
+    serve(view({ resolutions: ['2160p'] }, false));
+    render(<AutoGrabCard spec={LATEST_GRAB} />);
+    await waitFor(() => expect(screen.getByTestId('lg-needs-4k')).toBeTruthy());
   });
 
   it('names what each job skips as owned in its last-run line', () => {

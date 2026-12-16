@@ -3,6 +3,7 @@
  * release settings and the status with what it grabbed in the fold; Preview lists every release the scan judged.
  * Owner only; changes, Run now and Preview need the signed-in owner. Settings save as they change. */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type React from 'react';
 import { FONT } from '@/components/start/StartUI';
 import { Modal, Select, Toggle, SAVE_ERROR, glassBtn, primaryBtn, tvEditCss } from '@/components/library/TvEdit';
 import { Field, NumField, grCss, stamp, when } from './GenreRouletteSettings';
@@ -14,7 +15,7 @@ import { CardLoading } from './CardLoading';
 
 const GREEN = '#4ade80';
 
-/** What makes one auto-grab card: its API, its words and its one choice (a library or a profile). */
+/** What makes one auto-grab card: its API, its words and its settings (4K Remux: a library; Latest: release filters). */
 export interface AutoGrabSpec {
   /** id and test id prefix: 'fk' (4K Remux), 'lg' (Latest). */
   prefix: string;
@@ -24,8 +25,10 @@ export interface AutoGrabSpec {
   /** The server's LIMITS for the three numbers. */
   limits: Record<NumKey, readonly [number, number]>;
   defaults: AgSettings;
-  /** The one select above the numbers: its setting, label and options from the view. */
-  choice: { key: string; label: string; options: (d: AgView) => { id: number; label: string }[] };
+  /** A select above the numbers: its setting, label and options from the view. */
+  choice?: { key: string; label: string; options: (d: AgView) => { id: number; label: string }[] };
+  /** More settings under the numbers (Latest's release filters); *put* saves a change. */
+  extra?: (d: AgView, put: (patch: Partial<AgSettings>) => void) => React.ReactNode;
   /** The skipped-as-owned count of a run, as the last-run line names it ("already 4K", "in Plex"). */
   owned: (r: Partial<AgResult>) => [string, number] | null;
   /** The preview's line when the scan kept no release. */
@@ -176,7 +179,7 @@ export function AutoGrabCard({ spec, wide = true }: { spec: AutoGrabSpec; wide?:
   };
   const running = d.status.running;
   const sub = d.status.next_run && d.status.enabled ? `Next scan ${when(new Date(d.status.next_run * 1000))}` : '';
-  const options = spec.choice.options(d);
+  const choice = spec.choice;
   const num = (k: NumKey) => {
     const [lo, hi] = spec.limits[k];
     return <NumField id={`${p}-${k}`} value={Number(s[k])} grouped={k === 'min_seeders'} onCommit={v => (v >= lo && v <= hi ? put({ [k]: v }) : setError(`Must be ${lo} to ${hi}`))} />;
@@ -205,12 +208,13 @@ export function AutoGrabCard({ spec, wide = true }: { spec: AutoGrabSpec; wide?:
       <div className="gr-grid gr-hgrid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <section aria-label="Releases" data-testid={`${p}-settings`} style={{ ...panel, padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <Field id={`${p}-choice`} label={spec.choice.label}><Select id={`${p}-choice`} value={Number(s[spec.choice.key] ?? 0)} options={options} onChange={v => put({ [spec.choice.key]: Number(v) })} /></Field>
+            {choice && <Field id={`${p}-choice`} label={choice.label}><Select id={`${p}-choice`} value={Number(s[choice.key] ?? 0)} options={choice.options(d)} onChange={v => put({ [choice.key]: Number(v) })} /></Field>}
             <div className="gr-f3">
               <Field id={`${p}-min_seeders`} label="Minimum seeders">{num('min_seeders')}</Field>
               <Field id={`${p}-max_age_hours`} label="Max age (hours)">{num('max_age_hours')}</Field>
               <Field id={`${p}-scan_interval_minutes`} label="Scan interval (minutes)">{num('scan_interval_minutes')}</Field>
             </div>
+            {spec.extra?.(d, put)}
           </section>
         </div>
         <StatusPanel spec={spec} status={d.status} grabs={d.grabs} />
