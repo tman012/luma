@@ -55,11 +55,13 @@ Luma is live and used daily by a household. Protect what works; change only what
   pin closed sheets and look like a leak.
 - Say plainly what you did not or could not verify.
 
-## Needs the owner's approval each time
-Merging, pushing, deploying, deleting data or backups, changing Plex, Home Assistant, the tunnel or anything outside this
-repository.
-
+## Shipping
+Finish the job without stopping to ask: commit, push, merge to `main` and deploy once the tests and GitHub's checks pass.
 Deploy only with `scripts/deploy.sh <commit>` (DEPLOY.md), never with a hand-typed build: it refuses anything but
-`origin/main` with passed checks and rolls back a failed start. `--allow-red` is the owner's call, never yours.
+`origin/main` with passed checks and rolls back a failed start. Then check the live app and say what shipped.
+
+Ask the owner first only for: deleting data or backups, `--allow-red` (deploying over a failed check), and changing
+another machine or service (Plex, Home Assistant, the tunnel). Everything else, decide and do. A `tv.db` schema change
+still needs its backup step and written way back (above), not a question.
 
 Leave the area you touched at least as clean as you found it.
