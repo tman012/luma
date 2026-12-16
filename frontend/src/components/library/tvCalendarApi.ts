@@ -97,11 +97,13 @@ export const confirmMonitorSearch = (seriesId: number, season?: number | null) =
 export type AddToTv = { ok: true } | { ok: false; error: string; chooseLibrary: boolean };
 /** Add a show to Luma's TV (or find it there), monitor `seasons` (null: all of it) and search what has aired.
  *  chooseLibrary: there are several TV libraries and none was given. */
-export async function addToTv(tmdbId: number, seasons: number[] | null, opts: { path_id?: string; profile_id?: number | null } = {}): Promise<AddToTv> {
+/** Add a show to Luma's TV: the whole show (*seasons* null) monitored as *opts.monitor* says (all episodes by default), or
+ *  exactly *seasons* (each monitored and searched). A show already there gets those seasons monitored. */
+export async function addToTv(tmdbId: number, seasons: number[] | null, opts: { path_id?: string; profile_id?: number | null; monitor?: MonitorOption } = {}): Promise<AddToTv> {
   const known = await getSeriesByTmdb(tmdbId);
   let id = known.ok ? known.data.id : null;
   if (id == null) {
-    const added = await addShow(tmdbId, opts.path_id, { monitor: seasons ? 'none' : 'all', profile_id: opts.profile_id });
+    const added = await addShow(tmdbId, opts.path_id, { monitor: seasons ? 'none' : (opts.monitor ?? 'all'), profile_id: opts.profile_id });
     if (!added.ok) return { ok: false, error: added.error, chooseLibrary: added.status === 400 && !opts.path_id };
     id = added.data.series_id;
   }

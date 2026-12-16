@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { addToTv, loadProfiles, type Profile } from '@/components/library/tvCalendarApi';
+import { ADD_MONITOR, addToTv, loadProfiles, type MonitorOption, type Profile } from '@/components/library/tvCalendarApi';
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { loadTv } from '@/components/library/tvLibraryApi';
 
@@ -98,7 +98,9 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
   const [profileId, setProfileId] = useState<number | null>(null);
   const [libraries, setLibraries] = useState<LibPath[]>([]);
   const [libraryId, setLibraryId] = useState<string | null>(null);
-  const [openMenu, setOpenMenu] = useState<null | 'profile' | 'seasons' | 'library'>(null);
+  // What the whole show monitors (Luma's TV Add): every episode by default, as before. Chosen seasons monitor just those.
+  const [monitor, setMonitor] = useState<MonitorOption>('all');
+  const [openMenu, setOpenMenu] = useState<null | 'profile' | 'seasons' | 'library' | 'monitor'>(null);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState(false);
@@ -147,7 +149,7 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
     setError(false);
     // The whole show, or exactly the chosen seasons.
     const result = await addToTv(tmdbId, allSelected || allSeasonNumbers.length === 0 ? null : chosenSeasons,
-      { profile_id: profileId, ...(libraryId ? { path_id: libraryId } : {}) });
+      { profile_id: profileId, monitor, ...(libraryId ? { path_id: libraryId } : {}) });
     if (result.ok) {
       setAdded(true);
       setTimeout(() => { onAdded(); onClose(); }, 1500);
@@ -222,6 +224,31 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
           )}
         </div>
 
+        {/* Monitor — what the whole show watches for; chosen seasons are monitored as chosen */}
+        <div style={{ marginBottom: '24px', position: 'relative' }}>
+          <label style={fieldLabelStyle}>Monitor</label>
+          {allSelected || allSeasonNumbers.length === 0 ? (
+            <>
+              <DropdownTrigger
+                value={ADD_MONITOR.find((m) => m.id === monitor)?.label ?? 'All episodes'}
+                open={openMenu === 'monitor'}
+                onToggle={() => setOpenMenu((m) => (m === 'monitor' ? null : 'monitor'))}
+              />
+              {openMenu === 'monitor' && (
+                <div style={panelStyle} data-testid="tv-add-monitor">
+                  {ADD_MONITOR.map((m) => (
+                    <DropdownOption key={m.id} label={m.label} active={monitor === m.id}
+                      onSelect={() => { setMonitor(m.id); setOpenMenu(null); }} />
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div data-testid="tv-add-monitor-chosen" style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.7)', fontSize: '15px', fontWeight: 600 }}>
+              The chosen seasons
+            </div>
+          )}
+        </div>
         {/* TV library — only when there is a choice */}
         {libraries.length > 1 && (
           <div style={{ marginBottom: '24px', position: 'relative' }}>

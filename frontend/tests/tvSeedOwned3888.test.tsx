@@ -1,6 +1,6 @@
 /** Reviewer B1 (3888ffe8): the tap-time ownership seed only stands in until the TV details load. A stale
  *  "owned" card orb must not keep Watch in place of Add once the details say the show isn't owned. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { is_admin: true } }) }));
@@ -40,5 +40,18 @@ describe('TV phone sheet: the ownership seed yields to the loaded details', () =
     render(<CompactLayout {...(base({ show: { ...base({}).show, isOwned: true, ratingKey: '5' } }) as any)} />);
     expect(document.querySelector('[data-owned-watch]')).not.toBeNull();
     expect(screen.queryByTestId('tv-add-watchlist')).toBeNull();
+  });
+  it('a show in Plex that Luma\'s TV does not monitor offers Watchlist beside Watch (Dec 16)', () => {
+    const setShowAddShow = vi.fn();
+    const owned = { ...base({}).show, isOwned: true, ratingKey: '5' };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<CompactLayout {...(base({ show: owned, setShowAddShow }) as any)} />);
+    expect(document.querySelector('[data-owned-watch]')).not.toBeNull();
+    fireEvent.click(screen.getByText('Watchlist'));
+    expect(setShowAddShow).toHaveBeenCalledWith(true);
+    cleanup();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<CompactLayout {...(base({ show: owned, tvStatus: { exists: true, enabled: true } }) as any)} />);
+    expect(screen.queryByTestId('tv-owned-watchlist')).toBeNull();       // already monitored: no second add
   });
 });

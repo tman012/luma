@@ -89,6 +89,28 @@ describe('the dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to watchlist' }));
     await waitFor(() => expect(sent[0]?.[1]).toMatchObject({ path_id: 'p2' }));
   });
+  it('the whole show monitors what Monitor says (Dec 16: "add a show to our watchlist as monitored")', async () => {
+    open();
+    await screen.findByText('TFlix');
+    fireEvent.click(screen.getByText('All episodes'));
+    fireEvent.click(screen.getByText('Future episodes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+    await screen.findByText('Added!');
+    expect(sent).toEqual([[`POST ${TV}/shows`, { tmdb_id: 83867, monitor: 'future', profile_id: 2 }]]);
+  });
+  it('one season chosen: Monitor says the chosen seasons, and only that season is monitored', async () => {
+    open();
+    await screen.findByText('TFlix');
+    fireEvent.click(screen.getByText('All seasons'));                 // opens the season menu (all chosen)
+    fireEvent.click(screen.getByText('Season 1'));                    // leaves only Season 2
+    expect(screen.getByTestId('tv-add-monitor-chosen').textContent).toBe('The chosen seasons');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+    await screen.findByText('Added!');
+    expect(sent).toEqual([
+      [`POST ${TV}/shows`, { tmdb_id: 83867, monitor: 'none', profile_id: 2 }],
+      [`PUT ${TV}/shows/7/seasons/2/monitored`, { monitored: true }],
+    ]);
+  });
   it('a failed add never says Added', async () => {
     replies[`POST ${TV}/shows`] = [502, { error: 'TMDB is down' }];
     open();

@@ -776,6 +776,29 @@ export function CompactLayout(props: TvModalViewProps) {
                         </span>
                       )}
 
+                      {/* Watchlist (owner) for a show or season already in Plex: the main button is Watch there, so
+                          this is the way to monitor it in Luma's TV (Dec 16, the owner: "TV shows currently do not have
+                          an option to add to Watchlist"). The dialog asks seasons, monitoring and quality profile. */}
+                      {isOwner && !!resolvedTmdbId && (activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && !(activeSeasonData
+                        ? addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!)
+                        : tvStatus?.exists || showAddedThisSession) && (
+                        <span data-testid="tv-owned-watchlist" style={{ display: 'contents' }}>
+                        <ActionButton
+                          icon={
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                              <line x1="12" y1="5" x2="12" y2="19" />
+                              <line x1="5" y1="12" x2="19" y2="12" />
+                            </svg>
+                          }
+                          label={activeSeasonData ? 'Monitor' : 'Watchlist'}
+                          onClick={() => {
+                            if (activeSeasonData) handleAddSeasonToWatchlist(seasonDetailMode!);
+                            else setShowAddShow(true);
+                          }}
+                        />
+                        </span>
+                      )}
+
                       {/* Seasons / Episodes toggle — show as soon as we know
                           the show has seasons (numberOfSeasons from show detail
                           or light seasons summary). Do not wait on full episode
