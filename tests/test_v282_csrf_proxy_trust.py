@@ -75,5 +75,5 @@ def test_empty_trusted_proxies_keeps_http_scheme_behind_caddy_headers(test_app):
 def test_sw_is_v282_or_above():
     import re
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 282

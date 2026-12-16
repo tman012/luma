@@ -28,7 +28,7 @@ describe('v219 playback in minimal builds', () => {
     expect(read('index.css')).toContain(':not([data-modal-sources]):not([data-modal-keep])');
   });
   it('SW is v230 or later', () => {
-    const m = /const CACHE_VERSION = 'media-kiosk-v(\d+)';/.exec(readFileSync(resolve(__dirname, '../../static/sw.js'), 'utf8'));
+    const m = /const CACHE_VERSION = 'luma-v(\d+)';/.exec(readFileSync(resolve(__dirname, '../../static/sw.js'), 'utf8'));
     expect(Number(m![1])).toBeGreaterThanOrEqual(230);
   });
 });

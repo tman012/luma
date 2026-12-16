@@ -323,7 +323,7 @@ export function TopReviewsRow({
 }
 
 // ---------------------------------------------------------------------------
-// Full review sheet (Luma theme: kiosk-black sheet)
+// Full review sheet (Luma theme: luma navy sheet)
 // ---------------------------------------------------------------------------
 
 export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: () => void }) {
@@ -443,7 +443,7 @@ export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: (
         {...dragHandlers}
         style={{
           maxHeight: 'calc(100% - max(env(safe-area-inset-top, 0px), 20px) - 24px)',
-          display: 'flex', flexDirection: 'column', background: 'var(--color-kiosk-black, #111318)',
+          display: 'flex', flexDirection: 'column', background: 'var(--color-luma-navy, #111318)',
           borderRadius: '20px 20px 0 0', boxShadow: '0 -12px 40px rgba(0,0,0,0.45), var(--luma-bleed-shadow)', overflow: 'hidden',
           transform: `translateY(${dismissing ? '100%' : entered ? `${dragOffset}px` : '100%'})`,
           transition: dragOffset > 0 ? 'none' : 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)',

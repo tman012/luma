@@ -154,7 +154,7 @@ export function PinPad({ value, onChange, onComplete, shake, disabled, compact }
 export const NAVY_BG = 'radial-gradient(ellipse at 50% 30%, #262a66 0%, #15102a 55%, #0a0818 100%)';
 
 /** Flat base under the glow, the gradient's middle stop: the theme token
- * (--color-kiosk-black, #15102a), not a literal. */
+ * (--color-luma-navy, #15102a), not a literal. */
 export const NAVY_BASE = T.navyBase;
 
 /** The navy glow as one fixed, viewport-sized layer. Long pages scroll over it

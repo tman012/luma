@@ -104,7 +104,7 @@ def test_gr_movie_import_push_has_movie_name(env, monkeypatch):
 
 def test_sw_is_v296_or_newer():
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 296
     stamp = (ROOT / 'static/sw-stamp.json').read_text()
-    assert re.search(r'media-kiosk-v\d+', stamp)
+    assert re.search(r'luma-v\d+', stamp)

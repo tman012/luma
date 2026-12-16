@@ -95,7 +95,7 @@ LOGIN_PAGE_HTML = '''<!DOCTYPE html>
         /* Mirrors the SPA theme tokens in frontend/src/index.css (@theme);
            tests/test_login_theme_tokens.py keeps them in sync. */
         :root {
-            --color-kiosk-black: #15102a;
+            --color-luma-navy: #15102a;
             --color-glass-10: rgb(255 255 255 / 0.10);
             --color-glass-20: rgb(255 255 255 / 0.20);
             --color-accent: #3b82f6;
@@ -110,9 +110,9 @@ LOGIN_PAGE_HTML = '''<!DOCTYPE html>
             --field-border: rgb(255 255 255 / 0.14);
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { background: var(--color-kiosk-black); }
+        html, body { background: var(--color-luma-navy); }
         body {
-            background: var(--navy-bg) fixed var(--color-kiosk-black);
+            background: var(--navy-bg) fixed var(--color-luma-navy);
             font-family: var(--font-luma);
             min-height: 100vh;
             min-height: 100dvh;

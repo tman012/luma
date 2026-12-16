@@ -448,7 +448,7 @@ describe('the native launch matches the splash', () => {
     expect(manifest.theme_color).toBe(SPLASH_MOTION.bg);
     expect(html).toContain(`<meta name="theme-color" content="${SPLASH_MOTION.bg}">`);
     expect(html).toMatch(/#splash-bg \{[^}]*background: #15102a/);
-    expect(read('src/index.css')).toContain('--color-kiosk-black: #15102a');
+    expect(read('src/index.css')).toContain('--color-luma-navy: #15102a');
   });
 
   it('the inline CSS repeats the motion tokens exactly', () => {

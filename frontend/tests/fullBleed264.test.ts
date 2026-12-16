@@ -83,7 +83,7 @@ describe('v266 full-bleed phone surfaces (Home match)', () => {
     const page = lib.match(/const sheetPage:[\s\S]*?};/)?.[0] ?? '';
     expect(page).toMatch(/minHeight:\s*'calc\(100dvh \+ var\(--luma-screen-gap, 0px\)\)'/);
     expect(page).toMatch(/position:\s*'relative'/);
-    expect(page).toMatch(/background:\s*'var\(--color-kiosk-black\)'/);
+    expect(page).toMatch(/background:\s*'var\(--color-luma-navy\)'/);
     expect(page).not.toMatch(/position:\s*'fixed'/);
     expect(page).not.toMatch(/backgroundAttachment/);
     const sheet = lib.match(/const sheet: React\.CSSProperties = \{[\s\S]*?\n\};/)?.[0] ?? '';

@@ -251,7 +251,7 @@ describe('one color from the OS launch screen to Home', () => {
     expect(manifest.background_color).toBe(c);
     expect(read('index.html')).toContain(`<meta name="theme-color" content="${c}">`);
     expect(read('index.html')).toContain(`html, body, #root { margin: 0; background: ${c}; }`);
-    expect(read('src/index.css')).toContain(`--color-kiosk-black: ${c}`);
+    expect(read('src/index.css')).toContain(`--color-luma-navy: ${c}`);
     expect(readFileSync(root('app/settings_manager.py'), 'utf8')).toContain(`_STARTUP_THEME_COLOR = "${c}"`);
   });
 });

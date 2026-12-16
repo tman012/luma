@@ -9,7 +9,7 @@ const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, head
 beforeEach(() => {
   posted.length = 0; deleted.length = 0; localStorage.clear();
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: { postMessage: (m: unknown) => posted.push(m) } } });
-  vi.stubGlobal('caches', { keys: async () => ['media-kiosk-v126', 'media-kiosk-immutable'], delete: async (n: string) => { deleted.push(n); return true; } });
+  vi.stubGlobal('caches', { keys: async () => ['luma-v126', 'luma-immutable'], delete: async (n: string) => { deleted.push(n); return true; } });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -24,7 +24,7 @@ describe('shared device: caches are cleared on sign-out and account switch', () 
     posted.length = 0; deleted.length = 0;
     await act(async () => { await api!.logout(); });
     expect(posted).toContain('CLEAR_ALL_CACHES');
-    await waitFor(() => expect(deleted).toEqual(['media-kiosk-v126', 'media-kiosk-immutable']));
+    await waitFor(() => expect(deleted).toEqual(['luma-v126', 'luma-immutable']));
   });
 
   it('a different account signing in clears what the previous one left; the same account does not', async () => {

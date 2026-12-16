@@ -50,6 +50,6 @@ def test_plain_static_responses_are_still_stored():
 
 
 def test_clear_all_caches_drops_every_cache():
-    names = ['media-kiosk-v126', 'media-kiosk-immutable', 'notification-deeplink']
+    names = ['luma-v126', 'luma-immutable', 'notification-deeplink']
     r = _sw([], message='CLEAR_ALL_CACHES', caches=names)
     assert set(names) <= set(r['deleted'])

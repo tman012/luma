@@ -135,7 +135,7 @@ def test_install_never_saves_sign_in_or_redirect(spec):
 
 def test_sw_version_bumped():
     src = (ROOT / 'static/sw.js').read_text()
-    n = int(re.search(r"media-kiosk-v(\d+)", src).group(1))
+    n = int(re.search(r"luma-v(\d+)", src).group(1))
     from scripts.sw_stamp import LAST_SHIPPED
     assert n > LAST_SHIPPED
 

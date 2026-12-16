@@ -368,14 +368,14 @@ const deskTitle: React.CSSProperties = {
   margin: '0 0 8px', fontSize: 20, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)', lineHeight: '40px',
 };
 /** v276 (Taylor): copy Home's phone shell (MinimalHomePage `page`) — in-flow minHeight
- * 100dvh, flat kiosk-black, document scroll. Do not use position:fixed or overflowY:auto
+ * 100dvh, flat luma navy, document scroll. Do not use position:fixed or overflowY:auto
  * on the page/sheet (iOS clips fixed overflow at the home indicator → dark band).
  * Do not spread homePage (backgroundAttachment:fixed seam). SHEET_SCROLL_PAD stays in
  * scroll content only; never on the wrapper. */
 const sheetPage: React.CSSProperties = {
   minHeight: 'calc(100dvh + var(--luma-screen-gap, 0px))',
   position: 'relative',
-  background: 'var(--color-kiosk-black)',
+  background: 'var(--color-luma-navy)',
   color: '#fff',
   fontFamily: FONT,
   WebkitFontSmoothing: 'antialiased',
@@ -386,8 +386,8 @@ const sheet: React.CSSProperties = {
   // In-flow under the status bar; background runs to the page bottom (Home match).
   marginTop: 'calc(env(safe-area-inset-top) + 8px)',
   minHeight: 'calc(100dvh - env(safe-area-inset-top) - 8px + var(--luma-screen-gap, 0px))',
-  // App navy token (#15102a = --color-kiosk-black) + white 4% + the StartUI navy glow at top.
-  backgroundColor: 'var(--color-kiosk-black)',
+  // App navy token (#15102a = --color-luma-navy) + white 4% + the StartUI navy glow at top.
+  backgroundColor: 'var(--color-luma-navy)',
   backgroundImage: `linear-gradient(rgba(255,255,255,0.04), rgba(255,255,255,0.04)), ${NAVY_BG}`,
   borderRadius: '20px 20px 0 0',
   fontFamily: FONT, color: '#fff',

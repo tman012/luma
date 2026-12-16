@@ -90,5 +90,5 @@ def test_notify_failure_does_not_fail_import(env, monkeypatch):
 def test_sw_is_v283_or_newer():
     import re
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 283

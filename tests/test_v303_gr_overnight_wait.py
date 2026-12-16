@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_sw_is_v303():
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 303
     stamp = (ROOT / 'static/sw-stamp.json').read_text()
     assert int(re.search(r'v(\d+)', stamp).group(1)) >= 303

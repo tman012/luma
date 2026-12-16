@@ -167,7 +167,7 @@ function StorageSheet({ open, usage, onClose, onUsageChange }: {
     <SimpleSheet name="StorageSheet" onClosed={onClose} guard={busy}
       rootClassName="luma-fullscreen luma-bleed" panelClassName="luma-bleed-panel"
       panelStyle={{
-        background: 'var(--color-kiosk-black)',
+        background: 'var(--color-luma-navy)',
         borderRadius: '20px 20px 0 0',
         borderTop: '1px solid rgba(255,255,255,0.08)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)',

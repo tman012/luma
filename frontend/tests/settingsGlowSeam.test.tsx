@@ -10,8 +10,8 @@ afterEach(cleanup);
 
 describe('settings background', () => {
   it('the page is flat navy (theme token, #15102a) in its own stacking context, never a fixed gradient', () => {
-    expect(NAVY_BASE).toBe('var(--color-kiosk-black)');           // Reviewer: a token, not a literal
-    expect(readFileSync(`${process.cwd()}/src/index.css`, 'utf8')).toContain('--color-kiosk-black: #15102a;');
+    expect(NAVY_BASE).toBe('var(--color-luma-navy)');           // Reviewer: a token, not a literal
+    expect(readFileSync(`${process.cwd()}/src/index.css`, 'utf8')).toContain('--color-luma-navy: #15102a;');
     expect(settingsPage.background).toBe(NAVY_BASE);
     expect(settingsPage.backgroundAttachment).toBeUndefined();
     expect(settingsPage.isolation).toBe('isolate');

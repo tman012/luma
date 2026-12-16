@@ -13,7 +13,7 @@ describe('v259 phone header matches prod', () => {
   })
   it('is a solid fixed bar at z-index 50 with a 56px row', () => {
     expect(src).toMatch(/phoneBar[^}]*position: 'fixed'[^}]*zIndex: 50/s)
-    expect(src).toMatch(/phoneBar[^}]*background: 'var\(--color-kiosk-black\)'/s)
+    expect(src).toMatch(/phoneBar[^}]*background: 'var\(--color-luma-navy\)'/s)
     expect(src).toMatch(/phoneRow[^}]*height: 56/s)
     expect(src).toContain("paddingTop: 'calc(56px + env(safe-area-inset-top, 0px) + 16px)'")
   })

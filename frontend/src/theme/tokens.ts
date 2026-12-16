@@ -1,9 +1,9 @@
 /** Theme tokens for inline styles: CSS variables from index.css (@theme),
  * so inline-style screens follow the same palette as Tailwind ones. */
 export const T = {
-  navy: 'var(--color-kiosk-black)',
+  navy: 'var(--color-luma-navy)',
   /** The flat navy page base (#15102a), the glow's middle stop. */
-  navyBase: 'var(--color-kiosk-black)',
+  navyBase: 'var(--color-luma-navy)',
   accent: 'var(--color-accent)',
   accentHover: 'var(--color-accent-hover)',
   danger: 'var(--color-danger)',

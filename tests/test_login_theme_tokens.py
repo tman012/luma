@@ -34,8 +34,8 @@ def test_login_color_tokens_match_spa():
 
 
 def test_login_background_is_luma_purple():
-    assert _login_root()['--color-kiosk-black'] == '#15102a'
-    assert 'background: var(--color-kiosk-black)' in LOGIN_PAGE_HTML
+    assert _login_root()['--color-luma-navy'] == '#15102a'
+    assert 'background: var(--color-luma-navy)' in LOGIN_PAGE_HTML
 
 
 def test_login_uses_the_spa_navy_and_fields():
@@ -47,7 +47,7 @@ def test_login_uses_the_spa_navy_and_fields():
     assert theme.NAVY_BG == navy and theme.NAVY == '#15102a'
     ui_btn = (ROOT / 'frontend/src/ui/lumaButton.ts').read_text()
     assert f"LUMA_BLUE = '{theme.LUMA_BLUE}'" in ui_btn
-    assert 'background: var(--navy-bg) fixed var(--color-kiosk-black);' in LOGIN_PAGE_HTML
+    assert 'background: var(--navy-bg) fixed var(--color-luma-navy);' in LOGIN_PAGE_HTML
     field = re.search(r"export const fieldInput[^{]*\{(.*?)\};", ui, re.S).group(1)
     assert "rgba(255,255,255,0.08)" in field.replace(' ', '') and root['--field-bg'] == 'rgb(255 255 255 / 0.08)'
     assert root['--field-border'] == 'rgb(255 255 255 / 0.14)'

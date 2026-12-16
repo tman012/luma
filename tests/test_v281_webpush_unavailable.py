@@ -27,5 +27,5 @@ def test_push_hook_sync_capability_avoids_stuck_unsupported():
 def test_sw_is_v281_or_above():
     import re
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 281

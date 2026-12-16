@@ -22,10 +22,10 @@
 
 // BUILD_ID is replaced at build time or bumped manually per deploy.
 // When sw.js byte-content changes, the browser installs a new SW.
-const CACHE_VERSION = 'media-kiosk-v407';
+const CACHE_VERSION = 'luma-v408';
 
 // Separate cache for large immutable assets — purged when version bumps
-const IMMUTABLE_CACHE = 'media-immutable-v24';
+const IMMUTABLE_CACHE = 'luma-immutable-v24';
 
 // URL base without a trailing slash: '' at the root, '/luma' under /luma.
 const BASE = new URL(self.registration.scope).pathname.replace(/\/+$/, '');

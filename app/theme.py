@@ -1,5 +1,5 @@
 """Luma's shared colors for server-rendered pages. Mirrors the SPA:
-NAVY_BG is StartUI NAVY_BG, NAVY is --color-kiosk-black, LUMA_BLUE is
+NAVY_BG is StartUI NAVY_BG, NAVY is --color-luma-navy, LUMA_BLUE is
 ui/lumaButton LUMA_BLUE (tests keep them in sync)."""
 
 NAVY = '#15102a'

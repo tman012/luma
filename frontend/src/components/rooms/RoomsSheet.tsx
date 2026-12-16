@@ -448,7 +448,7 @@ export function RoomsSheet({ open, onClose }: RoomsSheetProps) {
         panelStyle={{
           height: 'calc(100% - env(safe-area-inset-top, 0px) - 6px)',
           display: 'flex', flexDirection: 'column',
-          background: 'var(--color-kiosk-black)',
+          background: 'var(--color-luma-navy)',
           borderRadius: '20px 20px 0 0',
           overflow: 'hidden',
         }}>

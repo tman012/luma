@@ -12,9 +12,9 @@ def test_sw_v291_or_newer():
     root = os.path.join(os.path.dirname(__file__), '..')
     sw = open(os.path.join(root, 'static', 'sw.js')).read()
     stamp = open(os.path.join(root, 'static', 'sw-stamp.json')).read()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 291
-    assert f'"cache_version": "media-kiosk-v{m.group(1)}"' in stamp
+    assert f'"cache_version": "luma-v{m.group(1)}"' in stamp
 
 
 def test_idle_timeout_raised():

@@ -591,7 +591,7 @@ export function PhoneSourcesSheet<R extends SheetRelease>({
           maxHeight: COMPACT_SOURCES_SHEET_MAX_HEIGHT,
           display: 'flex',
           flexDirection: 'column',
-          background: 'var(--color-kiosk-black)',
+          background: 'var(--color-luma-navy)',
           borderRadius: '20px 20px 0 0',
           overflow: 'hidden',
           transform: `translateY(${sheetTranslate})`,
@@ -788,7 +788,7 @@ export function PhoneSourcesSheet<R extends SheetRelease>({
         {!flatOverride && !loading && !error && releases.length > 0 && step === 'resolution' && (
           <>
             {scopes && (
-              <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-kiosk-black)' }}>
+              <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-luma-navy)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '8px' }}>
                   <SourcesBack onClick={() => { setSelectedScope(null); setStep('scope'); }} />
                   <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>
@@ -894,7 +894,7 @@ export function PhoneSourcesSheet<R extends SheetRelease>({
         {/* === See-all results for one type === */}
         {!flatOverride && !loading && !error && releases.length > 0 && step === 'results' && (
           <>
-            <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-kiosk-black)' }}>
+            <div style={{ flexShrink: 0, padding: '4px 12px 0', background: 'var(--color-luma-navy)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '8px' }}>
                 <SourcesBack onClick={() => setStep('type')} />
                 <span style={{ flex: 1, fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', textAlign: 'center' }}>

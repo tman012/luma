@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_sw_is_v287_or_newer():
     sw = (ROOT / 'static' / 'sw.js').read_text()
     stamp = (ROOT / 'static' / 'sw-stamp.json').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 287
-    assert f'"cache_version": "media-kiosk-v{m.group(1)}"' in stamp
+    assert f'"cache_version": "luma-v{m.group(1)}"' in stamp
 
 
 def test_phone_header_is_fixed_outside_ptr_shell():

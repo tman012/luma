@@ -279,7 +279,7 @@ export function PersonDetailModal({
         style={{
           ...cardStyle,
           overflow: 'hidden',
-          backgroundColor: 'var(--color-kiosk-black)',
+          backgroundColor: 'var(--color-luma-navy)',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -731,7 +731,7 @@ export function PersonDetailModal({
               WebkitOverflowScrolling: 'touch',
               overscrollBehavior: 'contain',
               touchAction: 'pan-y',
-              backgroundColor: 'var(--color-kiosk-black)',
+              backgroundColor: 'var(--color-luma-navy)',
               borderRadius: '20px',
               padding: '28px 24px',
               boxShadow: '0 32px 100px rgba(0,0,0,0.6)',

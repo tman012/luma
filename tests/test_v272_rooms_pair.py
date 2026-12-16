@@ -81,5 +81,5 @@ def test_entrypoint_starts_adb_when_commands_set_and_never_connects_at_boot():
 def test_sw_v272():
     sw = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'sw.js')).read()
     import re
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 274

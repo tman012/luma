@@ -2,7 +2,7 @@
 
 @theme {
   /* The app navy (the name is from the first, wall-mounted Luma) */
-  --color-kiosk-black: #15102a;
+  --color-luma-navy: #15102a;
   --color-glass-5: rgb(255 255 255 / 0.05);
   --color-glass-10: rgb(255 255 255 / 0.10);
   --color-glass-20: rgb(255 255 255 / 0.20);
@@ -73,19 +73,19 @@
 html {
   height: 100%;
   min-height: calc(100dvh + var(--luma-screen-gap, 0px));
-  background: var(--color-kiosk-black);
+  background: var(--color-luma-navy);
 }
 body,
 #root {
   min-height: calc(100dvh + var(--luma-screen-gap, 0px));
-  background: var(--color-kiosk-black);
+  background: var(--color-luma-navy);
 }
 /* The Libraries/Upgrades sheets: an empty reserved box, then the content fades and rises in (Home keeps its skeletons, Taylor 10/30 11:31 PM). */
 .luma-fade-in{animation:lumaFadeIn var(--m-dur-standard) var(--m-ease-standard) both}
 @keyframes lumaFadeIn{from{opacity:0;transform:translateY(var(--m-rise))}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.luma-fade-in{animation:none}}
 /* MOTION §7 #12: while a sheet is open the page paints #111318 (scoped; the
-   app-wide --color-kiosk-black token is unchanged). */
+   app-wide --color-luma-navy token is unchanged). */
 html[data-luma-sheet],
 html[data-luma-sheet] body {
   /* background-color, not the background shorthand: switching the root's shorthand restyled the whole document (22 ms at 4x CPU) on every sheet open. */
@@ -135,7 +135,7 @@ html[data-luma-sheet] body {
    Those keep their own top + bottom:0. Full-viewport roots use .luma-fullscreen. */
 /* Clipped bottom-sheet cards (not viewport roots): hard shadow in their color. */
 .luma-bleed-panel {
-  --luma-bleed-shadow: 0 var(--luma-bleed) 0 0 var(--luma-panel-bg, var(--color-kiosk-black));
+  --luma-bleed-shadow: 0 var(--luma-bleed) 0 0 var(--luma-panel-bg, var(--color-luma-navy));
   box-shadow: var(--luma-bleed-shadow);
 }
 

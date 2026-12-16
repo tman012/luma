@@ -21,6 +21,6 @@ def test_v322_phone_loading_has_no_skeletons():
 def test_sw_v301():
     sw = (ROOT / 'static/sw.js').read_text()
     stamp = (ROOT / 'static/sw-stamp.json').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 301
-    assert f"media-kiosk-v{m.group(1)}" in stamp
+    assert f"luma-v{m.group(1)}" in stamp

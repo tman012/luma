@@ -174,8 +174,8 @@ const panel: React.CSSProperties = {
   position: 'absolute', top: 0, right: 0, width: '82vw', maxWidth: 340, boxSizing: 'border-box',
   display: 'flex', flexDirection: 'column', fontFamily: FONT, color: '#fff',
   padding: 'env(safe-area-inset-top) 24px var(--luma-end-pad)', bottom: 0,
-  // App navy only (navy-audit.md): the --color-kiosk-black base with the NAVY_BG glow, plus white 4%.
-  backgroundColor: 'var(--color-kiosk-black)',
+  // App navy only (navy-audit.md): the --color-luma-navy base with the NAVY_BG glow, plus white 4%.
+  backgroundColor: 'var(--color-luma-navy)',
   backgroundImage: `linear-gradient(rgba(255,255,255,0.04), rgba(255,255,255,0.04)), ${NAVY_BG}`,
   borderLeft: '1px solid rgba(255,255,255,0.08)', transition: `transform ${MS}ms ${EASE}`,
 };

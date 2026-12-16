@@ -338,7 +338,7 @@ export const homePage: React.CSSProperties = {
   background: NAVY_BG, backgroundAttachment: 'fixed',
 };
 /** v213 (Designer): the home page behind the rails is prod 1b4ea74's flat navy, no glow (settings keep homePage's). */
-const page: React.CSSProperties = { ...homePage, background: 'var(--color-kiosk-black)', backgroundAttachment: undefined };
+const page: React.CSSProperties = { ...homePage, background: 'var(--color-luma-navy)', backgroundAttachment: undefined };
 /** v259: prod 1b4ea74's first phone rail starts at the content offset (no top margin). */
 const phoneFirstRailCss = '[data-phone-rails] > section:first-child, [data-phone-rails] > * > section:first-child, [data-phone-rails] > * > * > section:first-child, [data-phone-rails] .luma-skel-out > * > section:first-child { margin-top: 0 !important; }';
 /** v259: prod 1b4ea74's phone TopBar (AuthenticatedHomePage.tsx:394-428): fixed, z 50, solid kiosk black, the safe
@@ -346,7 +346,7 @@ const phoneFirstRailCss = '[data-phone-rails] > section:first-child, [data-phone
 export const phoneBar: React.CSSProperties = {
   position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, margin: 0,
   paddingTop: 'env(safe-area-inset-top, 0px)',
-  background: 'var(--color-kiosk-black)',
+  background: 'var(--color-luma-navy)',
 };
 const phoneRow: React.CSSProperties = { height: 56, display: 'flex', alignItems: 'center', paddingLeft: 6, paddingRight: 12 };
 /** Prod's text logo: luma_text.webp, 100 px tall in the 56 px row, 2 px up. */

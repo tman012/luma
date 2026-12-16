@@ -44,5 +44,5 @@ def test_sw_is_above_v279():
     """v280 tip asserted v280; v281+ keeps SW above the pre-subscribe baseline."""
     import re
     sw = (ROOT / 'static/sw.js').read_text()
-    m = re.search(r"CACHE_VERSION = 'media-kiosk-v(\d+)'", sw)
+    m = re.search(r"CACHE_VERSION = 'luma-v(\d+)'", sw)
     assert m and int(m.group(1)) >= 280

@@ -134,7 +134,7 @@ def _sw(urls, spec):
 
 def test_sw_version_bumped():
     import re
-    m = re.search(r"const CACHE_VERSION = 'media-kiosk-v(\d+)';", (ROOT / 'static/sw.js').read_text())
+    m = re.search(r"const CACHE_VERSION = 'luma-v(\d+)';", (ROOT / 'static/sw.js').read_text())
     from scripts.sw_stamp import LAST_SHIPPED   # each frontend change bumps it (tests/test_sw_stamp.py)
     assert m and int(m.group(1)) > LAST_SHIPPED
 
