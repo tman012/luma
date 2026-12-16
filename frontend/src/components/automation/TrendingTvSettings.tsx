@@ -11,6 +11,7 @@ import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
 import { RED, W95, arr, isObj, panel, pill } from './automationStyles';
 import { Languages, Rule, ScheduleSection, StatusPanel, normHistory, useTraktAdder } from './traktAdder';
+import { CardLoading } from './CardLoading';
 
 const css = '@media (max-width:599px){.ttv-rules{grid-template-columns:minmax(0,1fr)!important}}';
 
@@ -38,7 +39,7 @@ export function TrendingTvSettings({ wide = true }: { wide?: boolean } = {}) {
   const [open, setOpen] = useState(false);
 
   if (failed) return <div role="alert" style={{ ...panel, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W50 }}>{"Couldn't load"}</div>;
-  if (!d) return <div aria-busy="true" style={{ ...panel, height: 120 }} />;
+  if (!d) return <CardLoading />;
   const s = d.settings;
   const running = d.status.running;
   const sub = d.status.next_run && d.status.enabled ? `Next run ${when(new Date(d.status.next_run * 1000))}` : '';

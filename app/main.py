@@ -9712,6 +9712,8 @@ from app.automation import ttv_routes as _ttv_routes  # noqa: E402  v279: Settin
 app.register_blueprint(_ttv_routes.bp)
 from app.automation import remux4k_routes as _remux4k_routes  # noqa: E402  v359: Settings > Automation > 4K Remux auto-grab
 app.register_blueprint(_remux4k_routes.bp)
+from app.automation import latest_grab_routes as _latest_grab_routes  # noqa: E402  Dec 16: Latest auto-grab
+app.register_blueprint(_latest_grab_routes.bp)
 from app.automation import wym_routes as _wym_routes  # noqa: E402  v254: What you're missing (rail + Settings > Automation)
 app.register_blueprint(_wym_routes.bp)
 from app.automation import dg_routes as _dg_routes  # noqa: E402  v260: Settings > Automation > Downloads guard
@@ -9801,6 +9803,11 @@ try:
             _remux4k.start()           # v359: 4K Remux auto-grab (native, no Radarr)
         except Exception:
             logger.exception('4K Remux auto-grab scheduler did not start')
+        try:
+            from app.automation import latest_grab as _latest_grab
+            _latest_grab.start()       # Dec 16: Latest auto-grab (prod's, native: high-seeded new movies)
+        except Exception:
+            logger.exception('Latest auto-grab scheduler did not start')
 except Exception as _e:  # noqa: BLE001
     logger.error('TV search not started: %s', type(_e).__name__)
 from app import tv_scan as _tv_scan_boot  # noqa: E402

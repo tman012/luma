@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 JOBS = {'app.library_mover': 'start', 'app.movie_import': 'start', 'app.import_reconciler': 'start',
         'app.tv_downloads': 'start', 'app.tv_search': 'start', 'app.movie_scanner': 'start',
         'app.automation.gr_scheduler': 'start', 'app.automation.antic': 'start', 'app.automation.ttv': 'start',
-        'app.automation.remux4k': 'start', 'app.downloads_guard': 'start_downloads_guard_thread'}
+        'app.automation.remux4k': 'start', 'app.automation.latest_grab': 'start',
+        'app.downloads_guard': 'start_downloads_guard_thread'}
 
 
 @pytest.mark.parametrize('disabled', [True, False])

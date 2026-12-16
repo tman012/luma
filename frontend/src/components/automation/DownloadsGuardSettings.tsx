@@ -16,6 +16,7 @@ import {
 } from './downloadsGuardApi';
 import { W50, W70 } from '@/theme/tokens';
 import { W95, RED, panel, group, tile, pill } from './automationStyles';
+import { CardLoading } from './CardLoading';
 
 const AMBER = '#fcd34d';
 const GREEN = '#4ade80';
@@ -283,7 +284,7 @@ export function DownloadsGuardSettings({ wide = true }: { wide?: boolean } = {})
   useEffect(() => { if (!running) started.current = false; }, [running]);
 
   if (failed) return <div role="alert" style={{ ...panel, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W50 }}>{"Couldn't load"}</div>;
-  if (!d) return <div aria-busy="true" style={{ ...panel, height: 120 }} />;
+  if (!d) return <CardLoading />;
   const s = d.settings;
 
   const goSignIn = () => navigate('/login', { state: { from: location.pathname + location.search, signIn: true } });

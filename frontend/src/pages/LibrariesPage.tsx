@@ -26,13 +26,7 @@ import { SectionTrackersList } from '@/components/settings/SectionTrackersList';
 import { TvLibrarySettings } from '@/components/library/TvLibrarySettings';
 import { TV_SETTINGS_PATH, TV_SETTINGS_VIEWS } from '@/components/library/tvSettingsRoutes';
 import { MoviesSettings } from '@/components/movies/MoviesSettings';
-import { GenreRouletteSettings } from '@/components/automation/GenreRouletteSettings';
-import { AnticipatedSettings } from '@/components/automation/AnticipatedSettings';
-import { WhatsMissingSettings } from '@/components/automation/WhatsMissingSettings';
-import { WymListSettings } from '@/components/automation/WymListSettings';
-import { DownloadsGuardSettings } from '@/components/automation/DownloadsGuardSettings';
-import { TrendingTvSettings } from '@/components/automation/TrendingTvSettings';
-import { Remux4kSettings } from '@/components/automation/Remux4kSettings';
+import { AutomationPage } from '@/components/automation/AutomationPage';
 import { RoomsSettings } from '@/components/rooms/RoomsSettings';
 import { SAVE_FAILED } from '@/utils/messages';
 
@@ -108,7 +102,7 @@ export function SettingsPage() {
           : slug === 'movies'
             ? (owner ? <MoviesSettings wide={wide} /> : null)
           : slug === 'automation'
-            ? (owner ? <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}><GenreRouletteSettings wide={wide} /><AnticipatedSettings wide={wide} /><TrendingTvSettings wide={wide} /><WhatsMissingSettings wide={wide} /><WymListSettings wide={wide} /><DownloadsGuardSettings wide={wide} /><section aria-labelledby="auto-4k-group" data-testid="auto-4k-group" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}><h2 id="auto-4k-group" style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: '0.02em', color: '#a5b4fc' }}>4K &amp; upgrades</h2><Remux4kSettings wide={wide} /></section></div> : null)
+            ? (owner ? <AutomationPage wide={wide} /> : null)
           : slug === 'rooms'
             ? (owner ? <RoomsSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
           : slug === 'tv'

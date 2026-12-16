@@ -11,6 +11,7 @@ import { loadWymList, refreshWymList, saveWymList, type WymListSettings as S, ty
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
 import { W95, RED, panel, group, pill } from './automationStyles';
+import { CardLoading } from './CardLoading';
 
 
 export function listSub(v: WymListView): string {
@@ -37,7 +38,7 @@ export function WymListSettings({ wide = true }: { wide?: boolean } = {}) {
   }, [!!d, fast, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed && !d) return <div role="alert" style={{ ...panel, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W50 }}>{"Couldn't load"}</div>;
-  if (!d) return <div aria-busy="true" style={{ ...panel, height: 120 }} />;
+  if (!d) return <CardLoading />;
   const s = d.settings;
   const L = d.limits;
 

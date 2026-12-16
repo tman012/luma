@@ -277,7 +277,11 @@ def _watch(tmdb_id: int) -> Optional[Dict[str, Any]]:
     if hit:
         return hit
     from app.automation import remux4k        # v359: nor is a 4K Remux auto-grab
-    return remux4k.title_for(tmdb_id)
+    hit = remux4k.title_for(tmdb_id)
+    if hit:
+        return hit
+    from app.automation import latest_grab    # Dec 16: nor is a Latest auto-grab
+    return latest_grab.title_for(tmdb_id)
 
 
 def _is_4k_grab(h: str) -> bool:

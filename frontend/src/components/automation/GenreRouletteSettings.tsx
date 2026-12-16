@@ -12,6 +12,7 @@ import {
 import { FoldDetails, FoldTitle, onFoldBarClick } from './AutomationFold';
 import { W50, W70 } from '@/theme/tokens';
 import { W95, RED, panel, group, tile, pill, arr, isObj } from './automationStyles';
+import { CardLoading } from './CardLoading';
 
 const ET = 'America/New_York';
 const lab: CSSProperties = { display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 500, color: W70 };
@@ -366,7 +367,7 @@ export function GenreRouletteSettings({ wide = true }: { wide?: boolean } = {}) 
   }, [!!d, fast, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed) return <div role="alert" style={{ ...panel, height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: W50 }}>{"Couldn't load"}</div>;
-  if (!d) return <div aria-busy="true" style={{ ...panel, height: 120 }} />;
+  if (!d) return <CardLoading />;
   const s = d.settings;
 
   const put = (patch: Partial<GrSettings>) => {

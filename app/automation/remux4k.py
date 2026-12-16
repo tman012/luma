@@ -338,7 +338,7 @@ def published(v: Any) -> Optional[float]:
     return d.timestamp()
 
 
-def _imdb(v: Any) -> Optional[str]:
+def imdb_id(v: Any) -> Optional[str]:
     s = str(v or '').strip().lower()
     if s.startswith('tt'):
         s = s[2:]
@@ -468,7 +468,7 @@ def tmdb_match(name: str, year: Optional[int], imdb: Optional[str]) -> Optional[
     return None
 
 
-def _cached_match(cache: Dict[str, Any], name: str, year: Optional[int], imdb: Optional[str],
+def cached_match(cache: Dict[str, Any], name: str, year: Optional[int], imdb: Optional[str],
                   now: float) -> Optional[Dict[str, Any]]:
     k = f'{imdb or ""}|{name}|{year or ""}'
     c = cache.get(k)
@@ -501,7 +501,7 @@ def plex_4k(section_id: int) -> Optional[Tuple[Set[int], Set[Tuple[str, Optional
     return (ids, names) if names else None
 
 
-def _owned(owned: Tuple[Set[int], Set[Tuple[str, Optional[int]]]], c: Dict[str, Any]) -> bool:
+def owned_in(owned: Tuple[Set[int], Set[Tuple[str, Optional[int]]]], c: Dict[str, Any]) -> bool:
     ids, names = owned
     if c['tmdb_id'] in ids:
         return True
@@ -523,16 +523,18 @@ def _empty(cfg: Dict[str, Any]) -> Dict[str, Any]:
             'section_4k_id': cfg['plex_4k_section_id']}
 
 
-def _search_all(trackers: List[Dict[str, Any]], res: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """One '2160p REMUX' search per tracker. A tracker the guard paces is waited for only when its slot opens within
-    the guard's spacing (+5 s); else it is skipped this cycle with the guard's status (the guard is never bent)."""
+def search_all(trackers: List[Dict[str, Any]], res: Dict[str, Any],
+               search_fn: Optional[Callable[..., Any]] = None) -> List[Dict[str, Any]]:
+    """One search per tracker (*search_fn*, default this job's '2160p REMUX'; Latest auto-grab passes its own). A
+    tracker the guard paces is waited for only when its slot opens within the guard's spacing (+5 s); else it is
+    skipped this cycle with the guard's status (the guard is never bent)."""
     items: List[Dict[str, Any]] = []
     gap = spacing_s()
     for cfg in trackers:
         st: Dict[str, Any] = {'status': 'none'}
         got: List[Dict[str, Any]] = []
         for attempt in range(PACE_TRIES + 1):
-            got, sts = search(cfg, time.time())
+            got, sts = (search_fn or search)(cfg, time.time())
             st = sts[0] if sts else {'status': 'none'}
             if st.get('status') == 'ok' or not paced_status(st) or attempt == PACE_TRIES:
                 break
@@ -578,7 +580,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
     if not trackers:
         res['error'] = 'No movie trackers are on'
         return res
-    items = _search_all(trackers, res)
+    items = search_all(trackers, res)
     if not any(t['status'] == 'ok' for t in res['trackers']):
         paced = all(paced_status(t) for t in res['trackers'])
         res['error'] = 'Tracker limits reached; the next scan tries again' if paced else "Trackers couldn't be searched"
@@ -621,7 +623,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
             _decide(rec, 'tmdb_error')
             continue
         try:
-            m = _cached_match(cache, name, year, _imdb(it.get('imdbId')), now)
+            m = cached_match(cache, name, year, imdb_id(it.get('imdbId')), now)
         except TmdbDown:
             tmdb_down = True
             _decide(rec, 'tmdb_error')
@@ -652,7 +654,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
     todo = []
     done: List[str] = []
     for rec, it, m in best.values():
-        if _owned(owned, rec):
+        if owned_in(owned, rec):
             _decide(rec, 'in_4k')
             res['skipped_in_4k'] += 1
             res['skipped_in_4k_titles'].append(f"{rec['title']} ({rec['year']})" if rec.get('year') else rec['title'])
