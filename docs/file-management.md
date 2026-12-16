@@ -107,9 +107,10 @@ read-only and as a separate mount from `/media`, that is always the case
   (`app/unpack.py`; movies, TV and the movie import): the video members go to
   `<LUMA_DOWNLOADS_ROOT>/.luma-unpack/<hash>/`, one archive at a time in the background, after a free-space check
   (size + 1 GB), each checked by its CRC before it is renamed into place. The download keeps seeding untouched. The
-  unpacked copy is deleted once the import succeeds; one left behind is swept after two days. Only stored archives
-  (the scene's usual) can be unpacked: a compressed or password-protected archive, a missing volume or a bad CRC
-  fails the import with that reason, retried after 10 minutes by the usual retries. With the remote mover the
+  unpacked copy is deleted once the import succeeds; one left behind is swept after two days. Stored archives (the
+  scene's usual) are read by rarfile itself, compressed ones (RAR 4 or 5) through `unrar`, which the image installs
+  (Debian non-free; the build fails without it). A password-protected archive, a missing volume or a bad CRC fails
+  the import with that reason, retried after 10 minutes by the usual retries. With the remote mover the
   unpacking still runs in Luma, over the downloads mount (an 8 GB release reads and writes 8 GB on it).
   The downloads folder stays read-only; `.luma-unpack` is the one writable spot in it, a mount of its own
   (`LUMA_UNPACK_DIR` in docker-compose.yml; with a remote mover it must sit inside the download share, so the

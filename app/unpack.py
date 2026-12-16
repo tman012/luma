@@ -10,13 +10,13 @@ doesn't have, then gave up with "no video files". Now, when a finished download 
 * in the background, one archive at a time (an 8 GB release reads and writes 8 GB), after a free-space check; each
   file is written to a temporary name and renamed when rarfile has checked its CRC;
 * a finished folder carries DONE_MARK, so a restart doesn't unpack it again;
-* only stored archives (scene's -m0) are read: rarfile reads them itself. A compressed or password-protected archive,
-  a missing volume or a bad CRC fails with the reason, which the importer shows; a failure is retried after
-  FAILED_HOLD_S (the importers' own retries);
+* stored archives (scene's -m0) rarfile reads itself; compressed ones go through unrar, installed in the image (the
+  Docker build fails without it). A password-protected archive, a missing volume or a bad CRC fails with the reason,
+  which the importer shows; a failure is retried after FAILED_HOLD_S (the importers' own retries);
 * the folder goes once its import succeeded (remove()), and sweep() clears any left for SWEEP_AFTER_S.
 
-rarfile (pure Python, ISC licence) is the one new dependency: nothing in the image reads RAR, and the free tools
-that could (bsdtar, unar) read stored volumes no better than rarfile does on its own.
+rarfile (pure Python, ISC licence) reads the archives and checks every file's CRC; unrar (RARLAB's freeware, Debian
+non-free) does the decompressing for it, the reference tool for RAR 4 and 5 and multi-volume sets.
 """
 
 from __future__ import annotations
@@ -159,7 +159,7 @@ def _reason(e: Exception) -> str:
     if isinstance(e, Unusable):
         return str(e)
     if isinstance(e, rarfile.RarCannotExec):
-        return 'compressed RAR archive (only stored archives can be unpacked)'
+        return 'compressed RAR archive and no unrar in this install (it comes in the Luma image)'
     if isinstance(e, rarfile.NeedFirstVolume):
         return 'first RAR volume missing'
     if isinstance(e, rarfile.BadRarFile):

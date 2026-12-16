@@ -5,6 +5,7 @@ The archives are written here by rar4_volumes(): RAR 4 volumes with stored membe
 release was checked against rarfile separately (8.2 GB, CRC OK).
 """
 import os
+import re
 import struct
 import time
 import zlib
@@ -106,7 +107,7 @@ def test_first_volumes_picks_each_archive_start():
 @pytest.mark.parametrize('case, reason', [
     ('crc', 'damaged RAR archive'),
     ('password', 'password-protected RAR archive'),
-    ('compressed', 'compressed RAR archive (only stored archives can be unpacked)'),
+    ('compressed', 'compressed RAR archive and no unrar in this install'),
     ('no-video', 'no video in the RAR archive'),
     ('space', 'not enough space in the downloads folder to unpack'),
     ('read-only', "can't write the .luma-unpack folder in the downloads folder"),
@@ -234,3 +235,12 @@ def test_an_item_queued_as_the_worker_leaves_gets_a_new_worker(tmp_path, monkeyp
     vols3 = rar4_volumes(str(tmp_path), 'c', [('C.mkv', MOVIE)])
     unpack.ensure('ef' * 20, str(tmp_path), vols3, is_video)
     assert starts == [1, 1]                               # it left, so a new worker starts
+
+
+def test_the_image_installs_unrar_and_the_build_checks_it():
+    """Compressed RAR releases need unrar: the image installs it and its build fails without it (Dec 16, the owner:
+    'a PERMANENT solution')."""
+    dockerfile = open(os.path.join(os.path.dirname(__file__), '..', 'Dockerfile')).read()
+    assert re.search(r'^\s+unrar \\$', dockerfile, re.M)
+    assert 'Components: main non-free' in dockerfile
+    assert 'rarfile.tool_setup(unar=False, bsdtar=False, sevenzip=False, sevenzip2=False)' in dockerfile

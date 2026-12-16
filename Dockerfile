@@ -14,11 +14,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     APP_HOME=/app
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
+# Install system dependencies. unrar (RARLAB's, in Debian's non-free section) unpacks compressed RAR releases for
+# import (app/unpack.py); stored ones rarfile reads itself.
+RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y \
     curl \
     sqlite3 \
     adb \
+    unrar \
     && rm -rf /var/lib/apt/lists/*
 
 # Create app directory
@@ -29,6 +32,8 @@ COPY requirements.txt .
 # Compiled here because the container can't write (PYTHONDONTWRITEBYTECODE): without it every start, and every
 # health check, compiles all of it again.
 RUN pip install --no-cache-dir -r requirements.txt && python -m compileall -q /usr/local/lib/python3.11
+# The build fails without a RAR tool rarfile can use, so compressed releases can't quietly stop importing.
+RUN python -c "import rarfile; rarfile.tool_setup(unar=False, bsdtar=False, sevenzip=False, sevenzip2=False)"
 
 # Copy application code
 COPY app/ ./app/
