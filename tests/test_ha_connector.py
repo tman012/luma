@@ -10,6 +10,7 @@ import requests as _rq
 import app.main
 from app import ha_connector, ha_service
 from tests.test_home_rails import REMOTE, _client
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
 API = '/api/settings/connectors/homeassistant'
@@ -20,7 +21,6 @@ URL = 'http://ha.example:8123'
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
@@ -95,10 +95,8 @@ def _set(url=URL, token=TOKEN):
 
 
 def test_paths_allowlisted_in_minimal_and_not_signed_out():
-    from app import minimal
     for p in (API, API + '/test'):
-        assert minimal.path_allowed(p, 'PUT') and minimal.path_allowed(p, 'POST')
-        assert p not in minimal.SIGNED_OUT_PATHS
+        assert p not in _SIGNED_OUT_PATHS
 
 
 def test_owner_only(minimal, fake):

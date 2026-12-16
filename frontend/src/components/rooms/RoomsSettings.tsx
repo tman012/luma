@@ -893,11 +893,14 @@ function PickStep({ cta, current, error, onPick }: { cta: string; current?: stri
           })}
         </div>
       )}
-      <button type="button" data-testid="room-by-ip" onClick={() => setByIp(b => !b)} className="lp-focus tve-glass" style={{ ...glassBtn, width: '100%', marginTop: 12 }}>
-        {byIp ? 'Choose a player' : 'Add by IP'}
-      </button>
       {error && <div role="alert" style={{ color: '#fca5a5', fontSize: 13, marginTop: 8 }}>{error}</div>}
-      <button type="button" data-testid="room-pick-go" disabled={!can} onClick={go} className="lp-focus tve-primary" style={{ ...primaryBtn(can), width: '100%', marginTop: 12 }}>{cta}</button>
+      {/* Compact, to the right (Dec 16, the owner: no giant buttons). */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
+        <button type="button" data-testid="room-by-ip" onClick={() => setByIp(b => !b)} className="lp-focus tve-glass" style={glassBtn}>
+          {byIp ? 'Choose a player' : 'Add by IP'}
+        </button>
+        <button type="button" data-testid="room-pick-go" disabled={!can} onClick={go} className="lp-focus tve-primary" style={primaryBtn(can)}>{cta}</button>
+      </div>
     </div>
   );
 }

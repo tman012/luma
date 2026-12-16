@@ -1,4 +1,4 @@
-/** Main screen of a LUMA_MINIMAL build: the phone-first Home (#11). */
+/** Main screen: the phone-first Home (#11). */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,12 +21,12 @@ import { LUMA_BLUE } from '@/ui/lumaButton';
 import { dismissMissing, fetchHome, type HomeData } from '@/components/home/homeApi';
 import { DismissMissingSheet } from '@/features/home/DismissMissingSheet';
 import { UserMenu } from '@/components/nav/UserMenu';
-import { openSearch } from '@/components/search/MinimalSearchHost';
+import { openSearch } from '@/components/search/SearchHost';
 import { HomePills } from '@/components/home/HomePills';
 import { MobilePushBanner } from '@/components/mobile/MobilePushBanner';
 import { SetupChecklist } from '@/components/home/SetupChecklist';
 
-export function MinimalHomePage() {
+export function HomePage() {
   const { authenticated, loading, needsStart, startInProgress, pinUnlock, user, implicit, logout } = useAuth();
   const navigate = useNavigate();
   useBodyScroll(true);

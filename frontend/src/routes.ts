@@ -1,7 +1,6 @@
-/** The page routes of a LUMA_MINIMAL build. MinimalApp (App.tsx) renders exactly these and sends every
- * other path Home, and the server (app/minimal.py) serves the app page only for them. */
+/** Luma's page routes. App.tsx renders exactly these and sends every other path Home. */
 
-export const MINIMAL_ROUTES = {
+export const ROUTES = {
   home: '/',
   login: '/login',
   start: '/start',

@@ -59,7 +59,6 @@ def _grab(c):
 
 
 def test_minimal_grab_is_tagged_and_goes_to_the_library_mover(env, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     r = _grab(_client(env.app))
     assert r.status_code == 200, r.get_json()
@@ -70,7 +69,6 @@ def test_minimal_grab_is_tagged_and_goes_to_the_library_mover(env, monkeypatch):
 def test_minimal_regrab_of_an_existing_torrent_is_tracked_not_retagged(env, monkeypatch):
     """Already in the shared client (perhaps production's): tracked here, but
     the mover only copies it if it already carries this install's tag."""
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     env.torrents.append({'hash': H, 'added_on': 1})
     r = _grab(_client(env.app))
     assert r.status_code == 200 and r.get_json()['message'] == 'Already downloading'

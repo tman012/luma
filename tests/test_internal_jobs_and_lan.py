@@ -36,13 +36,16 @@ def _get(test_app, peer, host, headers=None):
     ('127.0.0.1', '192.168.1.62', {'X-Forwarded-For': '192.168.1.95'}),       # LAN via Caddy
     ('::1', '192.168.1.62', {'X-Forwarded-For': '192.168.1.95'}),
 ])
-def test_lan_gets_open_access(test_app, peer, host, headers):
+def test_lan_still_signs_in(test_app, peer, host, headers):
+    # Everyone signs in (access.should_authenticate): a LAN address, even with the old disabled_local setting, gets
+    # no implicit owner. (Until Dec 16 this asserted open access and passed only on the removed gate's 404.)
     user_auth.create_user('Owner', 'x-pass-1', is_admin=True)
     _prod_like()
     r = _get(test_app, peer, host, headers)
-    assert r.status_code == 200, r.get_data(as_text=True)
-    r = test_app.test_client().get('/api/watchlist', base_url='http://' + host,
+    assert r.status_code == 200, r.get_data(as_text=True)          # /api/auth/me answers signed out
+    assert r.json.get('authenticated') is False
+    r = test_app.test_client().get('/api/movies/watchlist/tmdb-ids', base_url='http://' + host,
                                    headers=headers, environ_base={'REMOTE_ADDR': peer})
-    assert r.status_code != 401
+    assert r.status_code == 401
 
 

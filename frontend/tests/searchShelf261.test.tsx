@@ -5,7 +5,7 @@ const host = { openMovie: vi.fn(), openTv: vi.fn(), openPerson: vi.fn(), close: 
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => host }));
 
 import { SearchShelf } from '@/components/search/SearchShelf';
-import { MinimalSearchHost, openSearch } from '@/components/search/MinimalSearchHost';
+import { SearchHost, openSearch } from '@/components/search/SearchHost';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 /** v325: the popup is shown (a sheet in the DOM + the reveal event), so search UIs under it may go. */
 function revealSheet() {
@@ -127,7 +127,7 @@ describe('v261 phone search is prod 1b4ea74 SearchShelf', () => {
 
   it('the phone host mounts the shelf on open-search; a cast tap with only a name reopens it pre-filled', async () => {
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
-    render(<MinimalSearchHost />);
+    render(<SearchHost />);
     expect(screen.queryByTestId('search-shelf')).toBeNull();
     act(() => openSearch());
     expect(screen.getByTestId('search-shelf')).toBeTruthy();

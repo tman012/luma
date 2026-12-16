@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from app import adb_utils, minimal, rooms_setup
+from app import adb_utils, rooms_setup
 from tests.test_v224_rooms_setup import API, _add, rs  # noqa: F401
 from tests.test_v182_series_detail import _req
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
@@ -68,16 +68,6 @@ def test_pair_is_signed_in_owner_only_and_404s(rs, monkeypatch):
     assert _req(c, 'post', f'{API}/nope/connect').status_code == 404
     monkeypatch.setitem(rooms_setup._cfg, 'signed_in_owner', lambda: (None, ({'error': 'Sign in first'}, 401)))
     assert _req(c, 'post', f'{API}/{rid}/connect').status_code == 401
-
-
-def test_minimal_routes():
-    assert minimal.path_allowed('/api/rooms/abc/connect', 'POST')
-    for p in ('/api/rooms/abc/test', '/api/rooms/abc/pair', '/api/rooms/a/devices/b/test', '/api/rooms/a/devices/b/pair'):
-        assert not minimal.path_allowed(p, 'POST'), p
-    assert minimal.path_allowed('/api/plex/sessions/active', 'GET')
-    assert not minimal.path_allowed('/api/plex/sessions/active', 'POST')
-    assert minimal.path_allowed('/api/room/abc/remote', 'POST')
-    assert not minimal.path_allowed('/api/room/abc/remote', 'GET')
 
 
 # ---------------------------------------------------------------- adb_utils (subprocess mocked)

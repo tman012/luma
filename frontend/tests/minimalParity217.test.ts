@@ -19,7 +19,7 @@ describe('minimal builds match prod 1b4ea74 (v217)', () => {
     expect(s).toMatch(/if \(missingRtCritic \|\| missingRtAudience\) \{/);
     expect(s).not.toMatch(/omdbPromise|\/api\/ratings\//);
   });
-  it('phone TV Episodes / Seasons are kept', () => {
-    expect(read('components/media/TvDetailModal/CompactLayout.tsx')).toMatch(/<span data-modal-keep="" style=\{\{ display: 'contents' \}\}>\{activeSeasonData \? \(/);
+  it('phone TV Episodes / Seasons are in the action row', () => {
+    expect(read('components/media/TvDetailModal/CompactLayout.tsx')).toMatch(/> 0\) && \(\s*<>\{activeSeasonData \? \(/);
   });
 });

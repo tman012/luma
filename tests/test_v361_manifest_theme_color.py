@@ -13,15 +13,13 @@ BG = '#15102a'
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
 
 
-def _manifest(test_app, monkeypatch, tmp_path, ui=None, minimal=True):
+def _manifest(test_app, monkeypatch, tmp_path, ui=None):
     from app import main
     from app.settings_manager import SettingsManager
     path = tmp_path / 'settings.json'
     if ui is not None:
         path.write_text(json.dumps({'ui': ui}))
     monkeypatch.setattr(main, 'SettingsManager', lambda: SettingsManager(str(path)))
-    if minimal:
-        monkeypatch.setenv('LUMA_MINIMAL', '1')
     r = test_app.test_client().get('/manifest.json', environ_base=LAN)
     assert r.status_code == 200
     return r.json, path
@@ -34,9 +32,8 @@ def _html_colors():
     return meta, splash
 
 
-@pytest.mark.parametrize('minimal', [True, False])
-def test_installs_holding_the_retired_default_serve_the_splash_color(test_app, monkeypatch, tmp_path, minimal):
-    body, path = _manifest(test_app, monkeypatch, tmp_path, ui={'theme_color': '#0a0a0a'}, minimal=minimal)
+def test_installs_holding_the_retired_default_serve_the_splash_color(test_app, monkeypatch, tmp_path):
+    body, path = _manifest(test_app, monkeypatch, tmp_path, ui={'theme_color': '#0a0a0a'})
     meta, splash = _html_colors()
     assert body['theme_color'] == body['background_color'] == BG
     assert meta == splash == body['theme_color']

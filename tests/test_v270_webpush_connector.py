@@ -11,7 +11,6 @@ API = '/api/settings/connectors/webpush'
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
@@ -25,11 +24,6 @@ def minimal(test_app, monkeypatch, tmp_path):
     yield test_app
     app.main.settings.update({'notifications': {'web_push': saved}})
     webpush_connector._tests.clear()
-
-
-def test_paths_allowlisted():
-    from app import minimal
-    assert minimal.path_allowed(API, 'PUT') and minimal.path_allowed(API + '/test', 'POST')
 
 
 def test_save_enabled_and_email(minimal):

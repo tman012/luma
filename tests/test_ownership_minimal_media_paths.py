@@ -40,7 +40,6 @@ def _ask(test_app):
 
 
 def test_minimal_ignores_legacy_media_paths(legacy, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     before = json.dumps(app.main.settings.get('media.paths'), sort_keys=True)
     r = _ask(legacy)
     assert r.status_code == 200, r.get_data()

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 // v259: the phone header is copied from prod 1b4ea74's AuthenticatedHomePage TopBar.
-const src = readFileSync(resolve(__dirname, '../src/pages/MinimalHomePage.tsx'), 'utf8')
+const src = readFileSync(resolve(__dirname, '../src/pages/HomePage.tsx'), 'utf8')
 const menu = readFileSync(resolve(__dirname, '../src/components/nav/UserMenu.tsx'), 'utf8')
 
 describe('v259 phone header matches prod', () => {

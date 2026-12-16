@@ -7,6 +7,7 @@ import pytest
 import app.main
 from app import qbit_connector, route_helpers
 from tests.test_home_rails import REMOTE, _client
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
 API = '/api/settings/connectors/qbittorrent'
@@ -15,7 +16,6 @@ PW = 'pw-' + 'x' * 13   # test-only value
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     # The owner is the first admin each test creates (no Start-flow state left from other tests).
@@ -103,10 +103,8 @@ def _get(c):
 # ------------------------------------------------------------------ access
 
 def test_paths_allowlisted_in_minimal_and_not_signed_out():
-    from app import minimal
     for p in (API, API + '/test'):
-        assert minimal.path_allowed(p, 'PUT') and minimal.path_allowed(p, 'POST')
-        assert p not in minimal.SIGNED_OUT_PATHS
+        assert p not in _SIGNED_OUT_PATHS
 
 
 def test_owner_only(minimal, qbit):

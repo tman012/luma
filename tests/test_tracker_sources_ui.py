@@ -110,12 +110,11 @@ def _read(rel):
 LAYOUTS = ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']
 
 
-def test_every_details_modal_has_a_marked_sources_button():
+def test_every_details_modal_has_a_sources_button_for_the_owner():
     for f in LAYOUTS:
         src = _read(f)
-        m = re.search(r'<span data-modal-sources="" style=\{\{ display: \'contents\' \}\}>(.*?)</span>', src, re.S)
-        assert m, f
-        assert 'label="Sources"' in m.group(1), f
+        i = src.index('label="Sources"')
+        assert src.rfind('{isOwner && (', 0, i) > i - 1500, f
 
 
 def test_tv_sources_open_without_a_tvdb_id():

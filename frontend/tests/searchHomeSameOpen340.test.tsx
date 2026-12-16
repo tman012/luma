@@ -3,7 +3,7 @@ import { render, cleanup, fireEvent } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { resultIds, openIds } from '@/services/searchApi';
-import { openDetail } from '@/pages/MinimalHomePage';
+import { openDetail } from '@/pages/HomePage';
 import { BackdropHero } from '@/components/media/BackdropHero';
 import type { BackdropEffects } from '@/hooks/useBackdropEffects';
 import type { SearchMovie } from '@/services/searchApi';

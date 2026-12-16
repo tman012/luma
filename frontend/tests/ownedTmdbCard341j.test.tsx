@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { cardIds, cardArt } from '@/components/home/Rails';
 import { plexOwned } from '@/components/home/railOwnership';
-import { openDetail } from '@/pages/MinimalHomePage';
+import { openDetail } from '@/pages/HomePage';
 import { plexArtFromPath } from '@/utils/image';
 
 const tulsa = { key: 'tmdb-show-153312', type: 'show', title: 'Tulsa King', subtitle: '2022', tmdb_id: 153312,

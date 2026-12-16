@@ -222,7 +222,7 @@ export async function batchCheckOwnership(
 // Re-export helpers for use in components
 // ---------------------------------------------------------------------------
 
-/** Home's ids (MinimalHomePage openDetail): a known TMDb id opens by that id alone, else the Plex key. */
+/** Home's ids (HomePage openDetail): a known TMDb id opens by that id alone, else the Plex key. */
 export function openIds(tmdb: unknown, rk: unknown): { ratingKey?: number; tmdbId?: number } {
   const t = Number(tmdb) || undefined;
   // An owned show also carries its Plex key (the Home card's path): the sheet opens over the Plex art, and a slow or
@@ -257,7 +257,7 @@ function warmResult(item: SearchMovie, opts?: { images?: boolean; search?: boole
   return warmDetail(kind, ratingKey, tmdbId, { ...opts, art: resultArt(item) }).catch(() => {});
 }
 
-/** A result tap opens its popup exactly like a Home card tap (MinimalHomePage openCard): openWhenReady with
+/** A result tap opens its popup exactly like a Home card tap (HomePage openCard): openWhenReady with
  *  the tapped element, then `open`. The search UI stays mounted under the sheet; `onClosed` runs when the
  *  sheet closes (MOTION.md §3). */
 export function openResult(item: SearchMovie, el: HTMLElement | null | undefined, open: () => void,

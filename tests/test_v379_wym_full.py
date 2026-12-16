@@ -4,7 +4,7 @@ owned (TMDb id, IMDb id, title and year), watchlisted and dismissed films; the r
 builds. IMDb, TMDb and Plex are fakes."""
 import pytest
 
-from app import daily_missing as dm, minimal
+from app import daily_missing as dm
 from app.automation import wym_full as wf, wym_store as ws
 
 HEAD_R = 'tconst\taverageRating\tnumVotes\n'
@@ -135,10 +135,6 @@ def test_read_basics_parses_imdb_rows():
     assert wf.read_basics(rows, {'tt1', 'tt2'}, 2026) == {'tt1': {'title': 'A', 'year': 2001, 'runtime': None, 'genres': []}}
 
 
-def test_allowlisted():
-    assert minimal.path_allowed('/api/rails/what-youre-missing/all')
-
-
 def test_the_module_never_writes_outside_its_json():
     import re
     from pathlib import Path
@@ -209,11 +205,6 @@ def test_a_change_during_a_build_builds_again(full, monkeypatch):
     monkeypatch.setattr(wf, 'build', build)
     wf.rebuild()
     assert len(n) == 2 and not wf._state['building']
-
-
-def test_list_settings_routes_allowlisted():
-    assert minimal.path_allowed('/api/settings/automation/what-youre-missing/list')
-    assert minimal.path_allowed('/api/settings/automation/what-youre-missing/list/refresh')
 
 
 def test_anime_is_off_until_switched_on(full, monkeypatch):

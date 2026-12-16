@@ -223,11 +223,11 @@ describe('picker', () => {
 });
 
 describe('Import all', () => {
-  it('full width, 48px', async () => {
+  it('compact, not full width (Dec 16: no giant buttons)', async () => {
     render(<Tv />);
     await review();
     const p = screen.getByTestId('tv-import-all');
-    expect([p.style.width, p.style.height]).toEqual(['100%', '48px']);
+    expect(p.style.width).toBe('');
   });
 
   it('is 40% and does nothing when nothing is checked', async () => {

@@ -1,4 +1,4 @@
-"""Library mover for LUMA_MINIMAL builds: files each finished grab into the
+"""Library mover: files each finished grab into the
 folder Settings > Library paths picks for it.
 
 Ported from prod's AutoRenamer (app/auto_rename.py): the completed-state

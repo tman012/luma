@@ -1,4 +1,4 @@
-"""v219 (PM): prod 1b4ea74's playback is on in minimal builds.
+"""v219 (PM): prod 1b4ea74's playback is on.
 
 Only the routes Play/Watch and the TV Shuffle call are opened, each on its one
 method. Nothing that writes to the Plex library (scan, refresh, delete, match
@@ -9,7 +9,6 @@ import re
 
 import pytest
 
-from app import minimal
 
 OPENED = [
     ('GET', '/api/settings/rooms'),
@@ -17,30 +16,6 @@ OPENED = [
     ('POST', '/api/plex/playqueue'),
     ('POST', '/api/player/play'),
 ]
-
-
-@pytest.mark.parametrize('method,path', OPENED)
-def test_playback_routes_open(method, path):
-    assert minimal.path_allowed(path, method)
-
-
-@pytest.mark.parametrize('method,path', [
-    ('POST', '/api/settings/rooms'),            # room create
-    ('PUT', '/api/settings/rooms'),
-    ('DELETE', '/api/settings/rooms'),
-    ('PUT', '/api/settings/rooms/r1'),
-    ('DELETE', '/api/settings/rooms/r1'),
-    ('GET', '/api/settings/rooms/r1/devices'),
-    ('POST', '/api/plex/resume_info/123'),
-    ('GET', '/api/plex/resume_info/../x'),
-    ('GET', '/api/plex/resume_info/abc'),
-    ('GET', '/api/plex/playqueue'),
-    ('GET', '/api/player/play'),
-    ('POST', '/api/player/stop'),
-    ('POST', '/api/player/pause'),
-])
-def test_neighbours_stay_closed(method, path):
-    assert not minimal.path_allowed(path, method)
 
 
 # Write routes that were already open before v219 (owner/admin-only, not
@@ -67,17 +42,14 @@ _PREEXISTING = {
 }
 
 
-def test_no_library_write_route_reachable_in_minimal():
+def test_no_library_write_route_beyond_the_known_ones():
     from app.main import app
     hits = set()
     for rule in app.url_map.iter_rules():
         if not _LIB_WRITE.search(rule.rule):
             continue
-        path = re.sub(r'<(?:[^:>]+:)?([^>]+)>', '1', rule.rule)
         for m in (rule.methods or set()) - {'HEAD', 'OPTIONS', 'GET'}:
-            if minimal.path_allowed(path, m):
-                hits.add((m, rule.rule))
-                assert not minimal._playback_allowed(path, m), (m, rule.rule)
+            hits.add((m, rule.rule))
     assert hits <= _PREEXISTING, hits - _PREEXISTING
 
 
@@ -97,7 +69,6 @@ def test_play_path_makes_no_library_writes():
 def test_player_play_refuses_unconfigured_client(monkeypatch):
     """A caller-supplied address that isn't a configured room device or a
     player Plex lists is refused: no default client is ever picked."""
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     import app.main as M
     monkeypatch.setattr(M, '_get_current_user', lambda: {'id': 1, 'is_admin': 1})
     monkeypatch.setattr(M.user_auth, 'is_plex_approved', lambda u: True)

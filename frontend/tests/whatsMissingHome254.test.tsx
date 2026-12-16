@@ -8,7 +8,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 const modals = { openMovie: vi.fn(), openTv: vi.fn() };
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
-import { MinimalHomePage, firstPosterUrls } from '@/pages/MinimalHomePage';
+import { HomePage, firstPosterUrls } from '@/pages/HomePage';
 import { LibrariesEditor } from '@/pages/LibrariesPage';
 import { missingCards } from '@/components/home/homeApi';
 import { LONG_PRESS_MS } from '@/components/home/useLongPress';
@@ -33,7 +33,7 @@ describe("v254 Home: What you're missing", () => {
     const h = HOME();
     h.rails = [h.rails[1]!, h.rails[0]!, { id: 'what_youre_missing_x', title: 'Empty', type: 'movie', items: [] }];
     vi.stubGlobal('fetch', vi.fn(async () => json(h)));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => screen.getByTestId('home-rails'));
     expect(screen.getAllByRole('heading', { level: 2 }).map(x => x.textContent)).toEqual(['Continue Watching', "What you're missing", 'Movies']);
   });
@@ -51,7 +51,7 @@ describe("v254 Home: What you're missing", () => {
     vi.stubGlobal('fetch', fetchMock);
     const vibrate = vi.fn();
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const card = await screen.findByTestId('card-missing-101');
     expect(card.className).toContain('longpress-poster');
     vi.useFakeTimers();
@@ -77,7 +77,7 @@ describe("v254 Home: What you're missing", () => {
 
   it('a move over 10 px cancels the long press; right-click opens it; a failed dismiss keeps the removal', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/dismiss') ? json({ error: 'x' }, 500) : json(HOME()))));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const card = await screen.findByTestId('card-missing-101');
     vi.useFakeTimers();
     fireEvent.touchStart(card, { touches: [{ clientX: 10, clientY: 10 }] });
@@ -95,7 +95,7 @@ describe("v254 Home: What you're missing", () => {
 
   it('without the owner session (no dismiss flag) a long press does nothing', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(HOME(false))));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const card = await screen.findByTestId('card-missing-101');
     expect(card.className).not.toContain('longpress-poster');
     fireEvent.contextMenu(card);

@@ -106,13 +106,6 @@ def test_minimal_ignores_a_key_not_saved_in_connectors(minimal):  # noqa: F811
     assert app.main.settings.get('apis.omdb.api_key') == KEY
     _set('')
 
-
-def test_minimal_allows_the_omdb_paths():
-    from app import minimal as m
-    assert m.ALLOWED_PATHS >= {'/api/settings/connectors/omdb', '/api/settings/connectors/omdb/test'}
-    assert not m.path_allowed('/api/ratings/Heat', 'GET')   # v217 stays: title lookups closed
-
-
 def test_https_and_test_key_errors(fake):
     assert omdb.OMDB_URL == 'https://www.omdbapi.com/'
     assert omdb.test_key(KEY) is None

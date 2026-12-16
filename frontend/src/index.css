@@ -245,35 +245,6 @@ input[type="search"]::-webkit-search-cancel-button {
   height: calc(var(--luma-screen-h) + var(--luma-fixed-gap, 0px)) !important;
 }
 
-/* LUMA_MINIMAL: the movie/TV popup is display-only (no play, request, grab,
-   watchlist, sources or file-info controls). */
-html.luma-minimal [data-modal-actions] {
-  display: none !important;
-}
-/* Sources (the Prowlarr port) stays in minimal builds: an action row that
-   holds the marked Sources button shows that button only. */
-html.luma-minimal [data-modal-actions]:has(> [data-modal-sources], > [data-modal-keep]) {
-  display: flex !important;
-  justify-content: center;
-}
-html.luma-minimal [data-modal-actions]:has(> [data-modal-sources], > [data-modal-keep]) > :not([data-modal-sources]):not([data-modal-keep]) {
-  display: none !important;
-}
-/* v158a: Luma TV's monitor toggle and the Seasons pill (to the season/episode toggles) stay, marked data-modal-keep. */
-/* v206 (Taylor): the phone movie popup (the one with data-action-row) is prod 1b4ea74's as is in minimal
-   builds: the primary pill, the whole action row (Trailer, Sources, Similar, Collection) and file info show. */
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal]:has([data-action-row]) [data-modal-actions]:not([data-action-row]):not([data-file-info-button]) {
-  display: block !important;
-}
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-action-row][data-modal-actions] {
-  display: grid !important;
-}
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-action-row][data-modal-actions] > :not([data-modal-sources]) {
-  display: flex !important;
-}
-html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-file-info-button][data-modal-actions] {
-  display: flex !important;
-}
 /* Phone: the tapped poster or row while its popup gets ready. */
 /* Shared interaction states (theme/motion.ts STATE_MOTION). Pressed: from pointerdown, that frame (no transition in),
    until the sheet starts moving; eases back out. Hover: pointer devices only. Focus: keyboard only. Selected: stays
@@ -284,14 +255,15 @@ html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-file-info-bu
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
 @media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
-/* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade in a step after the title
-   (SHEET_REVEAL: the art, the title, the details). */
-[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) calc(var(--m-sheet-reveal-step) * 2)}
+/* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade in with the art and the
+   title, together (SHEET_REVEAL). */
+[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
 [data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}
 @media (prefers-reduced-motion: reduce){[data-reveal-gate] > :not([data-hero-keep]){transition:none}}
-/* Dec 16 (the owner: "gently fade into the colorblur instead of strikingly loading"): the movie and TV popups slide up on
-   Plex's blur alone (it is outside the content); once the sheet has settled (SheetFrame's data-sheet-entering comes
-   off) the art, then the title, then the details fade in. */
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) :is([data-backdrop-loaded],[data-seed-layer]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) [data-title-box]{transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) var(--m-sheet-reveal-step)}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
+/* Dec 16 (the owner: "gently fade into the colorblur", then "no flashing, no staggered loading"): the movie and TV
+   popups slide up on Plex's blur alone (it is outside the content); once the sheet has settled (SheetFrame's
+   data-sheet-entering comes off) the art, the title and the details fade in together, in one fade. A blur that was
+   not painted at the tap (data-blur-late) waits for the same moment. */
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) :is([data-backdrop-loaded],[data-seed-layer],[data-title-box]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-entering] [data-blur-late]{opacity:0 !important}

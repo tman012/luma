@@ -71,7 +71,6 @@ ENDPOINTS = [
     ('GET', '/api/plex/ratings/resolve?tmdb_id=603', KEEP),
     ('GET', '/api/plex/ultrablur/resolve?tmdb_id=603', KEEP),
 ]
-from app import minimal as _minimal  # noqa: E402
 
 IDS = [f'{m} {p}' for m, p, _ in ENDPOINTS]
 LOCAL = {'REMOTE_ADDR': '127.0.0.1'}
@@ -100,12 +99,6 @@ def client(test_app, monkeypatch):
 def _call(client, method, path, env, headers=None):
     return client.open(path, method=method, json={}, environ_base=env,
                        headers={'Host': 'localhost:5001', **(headers or {})})
-
-
-@pytest.mark.parametrize('method,path,who', ENDPOINTS, ids=IDS)
-def test_route_is_served(method, path, who):
-    """A listed route the server stopped serving fails here; it is never quietly dropped from the list."""
-    assert _minimal.path_allowed(path.split('?')[0], method), (path, who)
 
 
 @pytest.mark.parametrize('method,path,who', ENDPOINTS, ids=IDS)

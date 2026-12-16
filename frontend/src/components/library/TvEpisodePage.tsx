@@ -95,16 +95,19 @@ export function TvEpisodePage({ seriesId, episodeId, onBack, onChanged }: {
           </div>
         </div>
       </div>
-      <button type="button" className="lp-focus tve-primary" data-testid="tv-episode-auto" onClick={() => void searchAuto()}
-        style={{ ...primaryBtn(true), height: 52, width: '100%', borderRadius: 14, fontSize: 16, marginTop: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        Search automatically
-      </button>
-      <button type="button" className="lp-focus tve-glass" data-testid="tv-episode-interactive" onClick={() => setInter(true)}
-        style={{ ...glassBtn, height: 52, width: '100%', borderRadius: 14, fontSize: 16, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
-        Interactive search
-      </button>
+      {/* Compact, side by side (Dec 16, the owner: no giant buttons). */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
+        <button type="button" className="lp-focus tve-primary" data-testid="tv-episode-auto" onClick={() => void searchAuto()}
+          style={{ ...primaryBtn(true), display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          Search automatically
+        </button>
+        <button type="button" className="lp-focus tve-glass" data-testid="tv-episode-interactive" onClick={() => setInter(true)}
+          style={{ ...glassBtn, gap: 8 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg>
+          Interactive search
+        </button>
+      </div>
       {auto && (
         <AutoDialog auto={auto} sub={label} onClose={() => { run.current++; setAuto(null); }}
           onInteractive={() => { setAuto(null); setInter(true); }} />

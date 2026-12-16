@@ -160,25 +160,3 @@ describe('TV quality profiles', () => {
 
 // ---------------------------------------------------------------- detail toggles
 
-// ---------------------------------------------------------------- detail polish
-
-describe('TV detail polish', () => {
-  const read = (p: string) => readFileSync(resolve(__dirname, '../src/components/media/TvDetailModal', p), 'utf8');
-  it("'Add to watchlist' is a #3b82f6 primary button, not the white pill", () => {
-    const src = read('CompactLayout.tsx');
-    expect(src).not.toContain('Add to Watchlist');
-    expect(src).toContain("'Add to watchlist'");
-    const btn = src.slice(src.indexOf('data-testid="tv-add-watchlist"'), src.indexOf("'Add to watchlist'"));
-    expect(btn).toContain("background: '#3b82f6'");
-    expect(btn).toContain("color: '#ffffff'");
-    expect(btn).not.toContain("borderRadius: '50px'");
-    expect(read('AddShowModal.tsx')).not.toContain('Add to Watchlist');
-  });
-  it('minimal builds keep Seasons (data-modal-keep, v217); other actions stay hidden', () => {
-    const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
-    expect(css).toContain('html.luma-minimal [data-modal-actions]:has(> [data-modal-sources], > [data-modal-keep])');
-    expect(css).toContain('> :not([data-modal-sources]):not([data-modal-keep]) {\n  display: none !important;');
-    const src = read('CompactLayout.tsx');
-    expect(src).toMatch(/\(seasons\.length > 0 \|\| \(show\?\.numberOfSeasons \?\? 0\) > 0\) && \(\s*<span data-modal-keep=\"\"/);
-  });
-});

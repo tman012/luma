@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from app import minimal, rooms_setup
+from app import rooms_setup
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
 from tests.test_v182_series_detail import _req
@@ -87,11 +87,6 @@ def _add(c, name, mid='mid-shield', host='192.168.1.40', **kw):
         def get_json(self_inner):
             return _req(c, 'get', API).get_json()
     return _R()
-
-
-def test_routes_allowlisted_in_minimal():
-    for p, m in ((API, 'GET'), (API, 'POST'), (API + '/abc', 'PUT'), (API + '/abc', 'DELETE'), (API + '/players', 'GET')):
-        assert minimal.path_allowed(p, m), p
 
 
 def test_empty_then_create_first_room_is_default_with_plex_service(rs, monkeypatch):
@@ -236,7 +231,6 @@ def test_settings_rooms_default_target_follows_default_room(rs, monkeypatch):
     c, fake, _ = rs
     from app import main
     monkeypatch.setattr(main, 'settings', fake)
-    monkeypatch.setattr(minimal, 'path_allowed', lambda *a, **k: True)   # the playback SHA opens this GET in minimal
     a = _add(c, 'Living Room').get_json()['rooms'][0]['id']
     b = next(r['id'] for r in _add(c, 'Bedroom', mid='mid-lrtv').get_json()['rooms'] if r['name'] == 'Bedroom')
     r0 = _req(c, 'get', '/api/settings/rooms')
@@ -277,7 +271,6 @@ def test_v225_stop_route_stops_only_that_rooms_player_mocked(rs, monkeypatch):
     assert _req(c, 'post', f'{API}/{a}/stop').get_json() == {'stopped': False}
     monkeypatch.setitem(rooms_setup._cfg, 'can_play', lambda u: False)
     assert _req(c, 'post', f'{API}/{a}/stop').status_code == 403
-    assert minimal.path_allowed(f'{API}/{a}/stop', 'POST')
 
 
 def test_v225_plex_stop_matches_by_machine_id_through_the_server(rs, monkeypatch):
@@ -358,7 +351,6 @@ def test_v231_family_user_gets_the_default_room_preselected(rs, monkeypatch):
     c, fake, _ = rs
     from app import main
     monkeypatch.setattr(main, 'settings', fake)
-    monkeypatch.setattr(minimal, 'path_allowed', lambda *a, **k: True)
     a = _add(c, 'Living Room').get_json()['rooms'][0]['id']
     b = next(r['id'] for r in _add(c, 'Bedroom', mid='mid-lrtv').get_json()['rooms'] if r['name'] == 'Bedroom')
     _req(c, 'put', f'{API}/{b}', {'default': True})
@@ -384,7 +376,6 @@ def _settings_rooms_setup(rs, monkeypatch):
     c, fake, _ = rs
     from app import main
     monkeypatch.setattr(main, 'settings', fake)
-    monkeypatch.setattr(minimal, 'path_allowed', lambda *a, **k: True)
     a = _add(c, 'Living Room').get_json()['rooms'][0]['id']
     assert _req(c, 'put', f'{API}/{a}', {'wake': 'wol', 'mac': 'AA:BB:CC:DD:EE:FF', 'port': 5555,
                                          'harmony_hub': '192.168.1.9', 'harmony_activity': 'Shield'}).status_code == 200

@@ -72,6 +72,3 @@ def test_key_opens_only_the_calendar_get(minimal_app, scanned, api_key):  # noqa
         assert r.status_code in (401, 403, 405), (m, u, r.status_code)
 
 
-def test_calendar_is_allowlisted_in_minimal():
-    from app import minimal
-    assert minimal.path_allowed(CAL, 'GET')

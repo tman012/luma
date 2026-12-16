@@ -75,7 +75,6 @@ def proxy(test_app, monkeypatch):
 # -- minimal mode: no sign-up ------------------------------------------------------
 
 def test_minimal_mode_has_no_signup(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     c = test_app.test_client()
     r = c.post('/api/auth/register', json={'name': 'x', 'email': 'x@example.com', 'pin': 'pass-word-1'},
                environ_base=LAN)

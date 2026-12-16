@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 from flask import Flask, g
 
-from app import minimal
 
 from app.bot_api import register_bot_routes
 from app.bot_watch_channel import (
@@ -12,6 +11,7 @@ from app.bot_watch_channel import (
     normalize_spoken,
     resolve_networks,
 )
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 
 CHANNELS = [
@@ -204,8 +204,7 @@ def test_watch_channel_fox_sports_clarify(monkeypatch):
 
 
 def test_watch_channel_allowlisted_in_minimal():
-    assert minimal.path_allowed("/api/bot/watch-channel", "POST")
-    assert "/api/bot/watch-channel" not in minimal.SIGNED_OUT_PATHS
+    assert "/api/bot/watch-channel" not in _SIGNED_OUT_PATHS
 
 
 # --- Channel numbers come from the Live TV guide lineup (its playlist must match the TV player's). ---

@@ -99,12 +99,3 @@ def test_never_logs_token(caplog, captured, monkeypatch):
     assert '123456:ABC' not in joined
 
 
-def test_minimal_allowlists_webpush_not_telegram():
-    from app import minimal
-    for p in (
-        '/api/push/vapid-key', '/api/push/subscribe',
-        '/api/settings/connectors/webpush', '/api/settings/connectors/webpush/test',
-    ):
-        assert minimal.path_allowed(p, 'GET') or minimal.path_allowed(p, 'POST') or minimal.path_allowed(p, 'PUT')
-    assert not minimal.path_allowed('/api/settings/connectors/telegram', 'GET')
-    assert not minimal.path_allowed('/api/settings/connectors/telegram/test', 'POST')

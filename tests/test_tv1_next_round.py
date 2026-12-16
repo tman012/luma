@@ -24,7 +24,6 @@ LAN = {'REMOTE_ADDR': '192.168.1.20'}
 @pytest.fixture
 def full(test_app, monkeypatch):
     """A full (not minimal) build with cleanup stubbed out."""
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
     calls = []
     monkeypatch.setattr(storage_cleanup, 'run_cleanup',
                         lambda target, **kw: (calls.append((target, kw)), {'success': True})[1])
@@ -62,7 +61,6 @@ def test_others_never_delete(full, monkeypatch):
 
 def test_minimal_builds_cleanup_route_needs_a_session(test_app, monkeypatch):
     """v260: minimal builds offer the cleanup (the storage pill); LAN access without a session gets 401."""
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     calls = []
     monkeypatch.setattr(storage_cleanup, 'run_cleanup', lambda target, **kw: calls.append(target) or {})
     _client(test_app)

@@ -12,7 +12,7 @@ from flask import jsonify
 
 from app import downloads_guard as dg
 from app import file_management as fm
-from app import instance, minimal, qbit_owner, storage_cleanup as sc, tv_downloads, tv_settings, tv_store
+from app import instance, qbit_owner, storage_cleanup as sc, tv_downloads, tv_settings, tv_store
 from app.automation import dg_routes, dg_store
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -444,10 +444,6 @@ def _sign_in_401():
 
 
 def test_routes_are_allowlisted_in_minimal_mode():
-    for p, m in ((API, 'GET'), (API, 'PUT'), ('/api/storage/downloads', 'GET'), ('/api/storage/downloads/cleanup', 'POST'),
-                 ('/api/downloads-guard/status', 'GET'), ('/api/downloads-guard/trackers', 'GET'),
-                 ('/api/downloads-guard/preview', 'GET'), ('/api/downloads-guard/run', 'POST')):
-        assert minimal.path_allowed(p, m), p
     assert instance.endpoint_job('POST', '/api/storage/downloads/cleanup') == 'downloads_guard'
     assert instance.endpoint_job('POST', '/api/downloads-guard/run') == 'downloads_guard'
 
@@ -836,5 +832,3 @@ def test_keep_is_open_to_anyone_signed_in_unkeep_is_the_owners(site, monkeypatch
     monkeypatch.setitem(start_flow._cfg, 'get_current_user', lambda: None)
     r = _req(site, 'post', '/api/downloads-guard/keep', {'hashes': ['d' * 40]})
     assert r.status_code == 401 and r.get_json()['sign_in'] is True
-    for p in ('/api/downloads-guard/keep', '/api/downloads-guard/unkeep'):
-        assert minimal.path_allowed(p, 'POST')

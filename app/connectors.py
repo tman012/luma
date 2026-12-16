@@ -4,7 +4,7 @@ The key is stored server-side in settings (apis.tmdb.api_key, a sensitive
 field) and never sent back to the browser: GET answers whether one is saved
 and its last 4 characters. It is never logged.
 
-In a minimal (LUMA_MINIMAL=1) build nothing is preconfigured: TMDB stays off
+Nothing is preconfigured: TMDB stays off
 until the owner saves a key here. An env TMDB_API_KEY, a key bootstrapped
 into settings.json from the env, or the legacy Config class is ignored
 (settings_manager gates apis.tmdb.api_key on apis.tmdb.connector_saved).

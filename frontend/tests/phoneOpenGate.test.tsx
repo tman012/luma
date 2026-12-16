@@ -93,7 +93,7 @@ describe('phone sheet markup', () => {
       expect(s).not.toContain('cardOpacity');
       expect(s).not.toContain("opacity: titleState === 'hold' ? 0 : 1");
       expect(s).toContain('ready={composed}');
-      expect(s).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} />');
+      expect(s).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />');
       expect(s).not.toContain('#15102a');
     });
   }

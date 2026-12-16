@@ -76,5 +76,5 @@ def test_v213_watchlist_rail_is_prods_card_flat_navy_and_font():
               'ui-sans-serif, system-ui, sans-serif', "prod={r.id === 'watchlist'}"):
         assert v in r, v
     i = r.index('const wlPoster'); assert 'border' not in r[i:r.index('};', i)].replace('borderRadius', '')
-    h = (root / 'frontend/src/pages/MinimalHomePage.tsx').read_text()
+    h = (root / 'frontend/src/pages/HomePage.tsx').read_text()
     assert "const page: React.CSSProperties = { ...homePage, background: 'var(--color-luma-navy)'" in h

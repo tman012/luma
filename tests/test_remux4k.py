@@ -347,13 +347,6 @@ def api(w, monkeypatch, owner):  # noqa: F811
     return owner
 
 
-def test_allowlisted_in_minimal_mode():
-    from app import minimal
-    assert minimal.path_allowed(API, 'GET') and minimal.path_allowed(API, 'PUT')
-    for sub in ('/status', '/run', '/preview'):
-        assert minimal.path_allowed(API + sub, 'POST')
-
-
 def test_get_put_run_and_preview(api):
     r = _req(api, 'get', API)
     assert r.status_code == 200 and r.headers['Cache-Control'] == 'no-store'

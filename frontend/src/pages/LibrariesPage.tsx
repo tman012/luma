@@ -10,7 +10,7 @@ import { FONT, GlowLayer, LOGO_SRC, NAVY_BG, glowPage } from '@/components/start
 import { assetUrl } from '@/urlHelpers';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { fetchLibraries, move, saveLibraries, type Library } from '@/components/home/homeApi';
-import { homePage } from '@/pages/MinimalHomePage';
+import { homePage } from '@/pages/HomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
 import { useDesktop } from '@/hooks/useDesktop';
 import { SetupChecklist } from '@/components/home/SetupChecklist';
@@ -367,7 +367,7 @@ const bar: React.CSSProperties = {
 const deskTitle: React.CSSProperties = {
   margin: '0 0 8px', fontSize: 20, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)', lineHeight: '40px',
 };
-/** v276 (Taylor): copy Home's phone shell (MinimalHomePage `page`) — in-flow minHeight
+/** v276 (Taylor): copy Home's phone shell (HomePage `page`) — in-flow minHeight
  * 100dvh, flat luma navy, document scroll. Do not use position:fixed or overflowY:auto
  * on the page/sheet (iOS clips fixed overflow at the home indicator → dark band).
  * Do not spread homePage (backgroundAttachment:fixed seam). SHEET_SCROLL_PAD stays in

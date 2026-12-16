@@ -54,6 +54,16 @@ function resolveEpisodeThumbnail(ep: TvEpisode): string | null {
   return null;
 }
 
+/** 'Not in Library': one muted line centred over the round buttons (the placeholder draws it too when the tap knew). */
+function NotInLibrary() {
+  return (
+    <p data-not-in-library="" style={{ textAlign: 'center', fontSize: '13px', fontWeight: 600, color: 'rgba(255,255,255,0.6)',
+      margin: '16px 16px -8px' }}>
+      Not in Library
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // ActionButton — circular icon button with label underneath
 // ---------------------------------------------------------------------------
@@ -62,10 +72,14 @@ function ActionButton({
   icon,
   label,
   onClick,
+  disabled = false,
+  testId,
 }: {
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
+  disabled?: boolean;
+  testId?: string;
 }) {
   const [pressed, setPressed] = useState(false);
   const runPress = useCallback(() => {
@@ -74,13 +88,16 @@ function ActionButton({
   }, []);
   return (
     <div
-      onClick={() => { runPress(); onClick(); }}
+      data-testid={testId}
+      aria-disabled={disabled || undefined}
+      onClick={() => { if (disabled) return; runPress(); onClick(); }}
       style={{
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         gap: '6px',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
         transform: pressed ? 'scale(var(--m-press-scale))' : 'scale(1)',
         transition: 'transform var(--m-dur-press) var(--m-ease-standard)',
       }}
@@ -438,7 +455,7 @@ export function CompactLayout(props: TvModalViewProps) {
   return (
     <SheetFrame name="TvDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
       <SheetCard background={APP_BG} hold={reveal.revealed}>
-        <PlexBlur colors={ultraBlurColors} />
+        <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
         {/* Scrollable content */}
         <StagedProvider total={1} enabled={detailsIn && reveal.revealed} resetKey={props.openKey}>
@@ -466,10 +483,11 @@ export function CompactLayout(props: TvModalViewProps) {
           <SeedLayer show={shellShown.current} ready={hero.seeded ? seedDone : composed} overlap={220} hero={hero.seeded ? {
             art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
             title: titleEl, fade: false } : undefined} rows={
-            <ReservedRows pillKept={seedOwned !== false} ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={
-              <div data-modal-actions="" style={{ display: 'flex', justifyContent: 'center', gap: '18px', padding: '20px 16px' }}>
-                <span data-modal-keep="" style={{ display: 'contents' }}><ActionButton icon={<svg width="18" height="18" aria-hidden="true" />} label={'\u00a0'} onClick={() => {}} /></span>
-              </div>} />} />
+            <ReservedRows pillKept={seedOwned !== false} ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={<>
+              {seedOwned === false && <NotInLibrary />}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '18px', padding: '20px 16px' }}>
+                <ActionButton icon={<svg width="18" height="18" aria-hidden="true" />} label={'\u00a0'} onClick={() => {}} />
+              </div></>} />} />
 
           {/* Error */}
           {!loading && error && (
@@ -625,11 +643,11 @@ export function CompactLayout(props: TvModalViewProps) {
                     {activeSeasonData && <div style={{ marginTop: '10px' }} />}
 
                     {/* Primary action area */}
-                    <div data-modal-actions>
+                    <div>
                     {/* Ownership the seed couldn't know: only an owned title has the Watch pill, so its box stays
                         reserved (empty) for the sheet's life unless Watch lands in it; the rows below never move. */}
                     {seedOwned === null && !activeSeasonData && !showOwnedNow && (
-                      <div data-box="watchlist" data-modal-keep="" aria-hidden="true" style={{ ...PILL, visibility: 'hidden' }}>
+                      <div data-box="watchlist" aria-hidden="true" style={{ ...PILL, visibility: 'hidden' }}>
                         <svg width="16" height="16" aria-hidden="true" /><span>{'\u00a0'}</span>
                       </div>
                     )}
@@ -637,7 +655,6 @@ export function CompactLayout(props: TvModalViewProps) {
                       /* Watch button — full-width white pill */
                       <button data-box="watchlist"
                         type="button"
-                        data-modal-keep=""
                         data-owned-watch=""
                         onClick={() => {
                           if (activeSeasonData && activeSeasonPlexData?.ratingKey) {
@@ -661,7 +678,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       </button>
                     ) : (activeSeasonData && (addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!))) ? (
                       /* Season already monitored — show status, not an action */
-                      <div data-box="watchlist" data-modal-keep=""
+                      <div data-box="watchlist"
                         style={{
                           ...PILL,
                           // the 1px border sits inside the pill's box (padding - 1px), same 52px as every pill
@@ -678,7 +695,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       </div>
                     ) : (!activeSeasonData && (tvStatus?.exists || showAddedThisSession)) ? (
                       /* Show already in Luma's TV — status, not an action */
-                      <div data-box="watchlist" data-modal-keep=""
+                      <div data-box="watchlist"
                         style={{
                           ...PILL,
                           // the 1px border sits inside the pill's box (padding - 1px), same 52px as every pill
@@ -693,50 +710,14 @@ export function CompactLayout(props: TvModalViewProps) {
                         </svg>
                         In watchlist
                       </div>
-                    ) : !isOwner ? null : (
-                      /* Add to watchlist: full-width #3b82f6 primary button (v158a; was the white pill).
-                         Owner only, like the API. It needs the show's TMDb id: disabled until that lands. */
-                      <button data-box="watchlist" data-modal-keep=""
-                        type="button"
-                        data-testid="tv-add-watchlist"
-                        disabled={!resolvedTmdbId || addingSeason}
-                        onClick={() => {
-                          if (activeSeasonData) {
-                            handleAddSeasonToWatchlist(seasonDetailMode!);
-                          } else {
-                            setShowAddShow(true);
-                          }
-                        }}
-                        style={{
-                          ...PILL,
-                          background: '#3b82f6',
-                          color: '#ffffff',
-                          borderRadius: '12px',
-                          cursor: (!resolvedTmdbId || addingSeason) ? 'default' : 'pointer',
-                          opacity: (!resolvedTmdbId || addingSeason) ? 0.6 : 1,
-                        }}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <line x1="12" y1="5" x2="12" y2="19" />
-                          <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                        {activeSeasonData ? 'Add season to watchlist' : 'Add to watchlist'}
-                      </button>
-                    )}
+                    ) : null}
                     </div>{/* end action stagger wrapper */}
+
+                    {/* Not in Library (Dec 16, the owner): centred above the buttons when Plex lacks the show, or the season. */}
+                    {!(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && <NotInLibrary />}
 
                     {/* Action buttons row — circular icons */}
                     <div
-                      data-modal-actions
                       style={{
                         display: 'flex',
                         justifyContent: 'center',
@@ -747,7 +728,6 @@ export function CompactLayout(props: TvModalViewProps) {
 
                       {/* Sources (owner) */}
                       {isOwner && (
-                        <span data-modal-sources="" style={{ display: 'contents' }}>
                         <ActionButton
                         icon={
                           <svg
@@ -773,30 +753,30 @@ export function CompactLayout(props: TvModalViewProps) {
                           setShowSources({ type: 'season', season });
                         }}
                       />
-                        </span>
                       )}
 
-                      {/* Watchlist (owner) for a show or season already in Plex: the main button is Watch there, so
-                          this is the way to monitor it in Luma's TV (Dec 16, the owner: "TV shows currently do not have
-                          an option to add to Watchlist"). The dialog asks seasons, monitoring and quality profile. */}
-                      {isOwner && !!resolvedTmdbId && (activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && !(activeSeasonData
+                      {/* + Watchlist (owner) for a show or season not in Plex and not yet in Luma's TV (Dec 16, the owner:
+                          "a normal sized button next to sources labeled + Watchlist"; an owned show has no watchlist).
+                          The dialog asks seasons, monitoring and quality profile; a season is added straight away.
+                          It needs the show's TMDb id: dimmed and inert until that lands. */}
+                      {isOwner && !(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && !(activeSeasonData
                         ? addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!)
                         : tvStatus?.exists || showAddedThisSession) && (
-                        <span data-testid="tv-owned-watchlist" data-modal-keep="" style={{ display: 'contents' }}>
                         <ActionButton
+                          testId="tv-add-watchlist"
+                          disabled={!resolvedTmdbId || addingSeason}
                           icon={
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                               <line x1="12" y1="5" x2="12" y2="19" />
                               <line x1="5" y1="12" x2="19" y2="12" />
                             </svg>
                           }
-                          label={activeSeasonData ? 'Monitor' : 'Watchlist'}
+                          label="Watchlist"
                           onClick={() => {
                             if (activeSeasonData) handleAddSeasonToWatchlist(seasonDetailMode!);
                             else setShowAddShow(true);
                           }}
                         />
-                        </span>
                       )}
 
                       {/* Seasons / Episodes toggle — show as soon as we know
@@ -805,7 +785,7 @@ export function CompactLayout(props: TvModalViewProps) {
                           ownership / library grid. */}
                       {/* v217: Episodes / Seasons show in minimal builds too, as prod 1b4ea74. */}
                       {(seasons.length > 0 || (show?.numberOfSeasons ?? 0) > 0) && (
-                        <span data-modal-keep="" style={{ display: 'contents' }}>{activeSeasonData ? (
+                        <>{activeSeasonData ? (
                           <ActionButton
                             icon={
                               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -829,12 +809,11 @@ export function CompactLayout(props: TvModalViewProps) {
                             label="Seasons"
                             onClick={() => setShowSeasonsSheet(true)}
                           />
-                        )}</span>
+                        )}</>
                       )}
 
                       {/* Shuffle — season-level in season detail mode, show-level otherwise */}
-                      {/* v219: data-modal-keep keeps prod 1b4ea74's Shuffle in minimal builds (playback is on). */}
-                      <span data-modal-keep="" data-tv-shuffle="" style={{ display: 'contents' }}>
+                      <span data-tv-shuffle="" style={{ display: 'contents' }}>
                       {setShuffleTarget && (
                         activeSeasonData
                           ? (seasonDetailIsOwned && activeSeasonPlexData?.ratingKey && (

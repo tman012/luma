@@ -202,14 +202,6 @@ def api(w, monkeypatch, owner):  # noqa: F811
     return owner
 
 
-def test_allowlisted_in_minimal_mode():
-    from app import minimal
-    assert minimal.path_allowed(API, 'GET') and minimal.path_allowed(API, 'PUT')
-    for sub in ('/status', '/run'):
-        assert minimal.path_allowed(API + sub, 'POST')
-    assert not minimal.path_allowed('/api/automation/trending-tv-watchlist/run', 'POST')   # the old Sonarr job is gone
-
-
 def test_get_put_and_run(api):
     ttv.save({'enabled': True})
     r = _req(api, 'get', API)

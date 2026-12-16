@@ -11,6 +11,7 @@ import pytest
 import app.main
 from app import file_management as fm
 from tests.test_home_rails import REMOTE, _client
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
 API = '/api/settings/library-paths'
@@ -35,7 +36,6 @@ def media(tmp_path):
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path, store):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
@@ -58,11 +58,9 @@ def _rules(c, rules, fallback):
 # ------------------------------------------------------------------ access
 
 def test_paths_allowlisted_in_minimal_and_not_signed_out():
-    from app import minimal
     for p, m in ((API, 'GET'), (API, 'POST'), (API + '/p_0123abcd', 'PUT'), (API + '/p_0123abcd', 'DELETE'),
                  (RULES, 'PUT'), (MAPPING, 'PUT')):
-        assert minimal.path_allowed(p, m), p
-        assert p not in minimal.SIGNED_OUT_PATHS
+        assert p not in _SIGNED_OUT_PATHS
 
 
 def test_owner_only(minimal, media):

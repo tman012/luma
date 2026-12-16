@@ -62,6 +62,24 @@ describe('v365: the phone sheet draws one palette', () => {
     expect(result.current.fetched).toEqual({ topLeft: '#112233', topRight: '#223344' });
   });
 
+  it('Dec 16: a blur that lands late while the sheet holds its reveal waits, then fades in with the content', async () => {
+    const late = render(<div data-sheet-card=""><PlexBlur colors={CARD} hold /></div>);
+    const el = late.container.querySelector<HTMLCanvasElement>('canvas')!;
+    expect(el.hasAttribute('data-blur-late')).toBe(true);
+    await act(async () => { vi.advanceTimersByTime(40); for (let i = 0; i < 6; i++) await Promise.resolve(); });
+    expect(el.dataset.plexBlur).toBe('shown');
+    expect(el.style.opacity).toBe('0');                       // painted, but held for the one reveal
+    late.rerender(<div data-sheet-card=""><PlexBlur colors={CARD} hold={false} /></div>);
+    expect(el.style.opacity).toBe('1');
+    expect(el.style.transition).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
+    // A blur already decoded at the tap is the sheet's own background: hold never hides it.
+    decoded.add(plexBlurUrl(FINAL)!);
+    const early = render(<div data-sheet-card=""><PlexBlur colors={FINAL} hold /></div>);
+    const now = early.container.querySelector<HTMLCanvasElement>('canvas')!;
+    expect(now.style.opacity).toBe('1');
+    expect(now.hasAttribute('data-blur-late')).toBe(false);
+  });
+
   it('a render decoded at the first frame shows at once; one that lands later fades in once', async () => {
     decoded.add(plexBlurUrl(FINAL)!);
     const early = render(<div data-sheet-card=""><PlexBlur colors={FINAL} /></div>);
@@ -86,7 +104,7 @@ describe('v365: the phone sheet draws one palette', () => {
   it('both phone sheets open on APP_BG with Plex\'s blur in the card from the first render, not after the reveal', () => {
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
       const s = read(f);
-      expect(s, f).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} />');
+      expect(s, f).toContain('<SheetCard background={APP_BG} hold={reveal.revealed}>\n        <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />');
       expect(s, f).toContain('const ultraBlurColors = hero.colors;');
       expect(s, f).not.toContain('reveal.revealed ? hero.colors');
       expect(s, f).toMatch(/useSeededHero\(composed, (paletteColors|detailColors)\)/);

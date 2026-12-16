@@ -48,9 +48,11 @@ describe('grab is admin-only in the UI', () => {
   it.each(['components/media/MovieDetailModal/CompactLayout.tsx'])(
     '%s shows Sources only to admins', (p) => {
       const src = read(p);
-      const i = src.indexOf('<span data-modal-sources=""');
+      const i = src.indexOf('label="Sources"');
       expect(i).toBeGreaterThan(0);
-      expect(src.slice(i - 120, i)).toContain('{isOwner && (');
+      const open = src.lastIndexOf('{isOwner && (', i);
+      expect(open).toBeGreaterThan(0);
+      expect(i - open).toBeLessThan(1500);
     });
 });
 

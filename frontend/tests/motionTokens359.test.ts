@@ -84,7 +84,7 @@ describe('Phase 1 motion tokens', () => {
       `--m-ease-modal-enter:${MODAL_MOTION.enterEase}`, `--m-ease-modal-exit:${MODAL_MOTION.exitEase}`,
       `--m-dur-hover:${STATE_MOTION.hoverMs}ms`, `--m-dur-selected:${STATE_MOTION.selectedMs}ms`,
       `--m-sheet-enter:${SHEET_MOTION.enterMs}ms`,
-      `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms`, `--m-ease-sheet-reveal:${SHEET_REVEAL.ease}`, `--m-sheet-reveal-step:${SHEET_REVEAL.stepMs}ms`,
+      `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms`, `--m-ease-sheet-reveal:${SHEET_REVEAL.ease}`,
     ]) expect(css).toContain(v);
     expect(MOTION.dur.sheetReveal).toBe(SHEET_REVEAL.ms);
     expect(MOTION.dur.reveal).toBe(REVEAL_MOTION.ms);
@@ -115,7 +115,7 @@ describe('Phase 1 reduced motion', () => {
     expect(reduced).toContain(`--m-dur-modal-exit:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-reveal:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-sheet-reveal:${MOTION.dur.fast}ms`);
-    expect(reduced).toContain('--m-sheet-reveal-step:0ms');
+    expect(css).not.toContain('sheet-reveal-step');   // Dec 16: one fade, no steps
     expect(reduced).toContain('--m-dur-hover:0ms');
   });
 

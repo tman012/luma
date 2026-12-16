@@ -22,7 +22,7 @@ vi.mock('@/contexts/ModalHostContext', async (orig) => ({
 }));
 
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
-import { MinimalHomePage } from '@/pages/MinimalHomePage';
+import { HomePage } from '@/pages/HomePage';
 import { detailSheetReady, SHEET_OPEN_BOUND_MS } from '@/loading/sheetOpenGate';
 import { SHEET_EXIT_MS } from '@/components/layout/SheetFrame';
 import { _resetImageLoader } from '@/loading/imageLoader';
@@ -188,7 +188,7 @@ const HOME = {
 describe('startup and background refresh', () => {
   it('a first load shows the logo screen (no text, no spinner) and not a skeleton or an empty home', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const el = screen.getByTestId('startup-loading');
     expect(el.textContent).toBe('');
     expect(el.querySelector('.luma-spin')).toBeNull();
@@ -222,7 +222,7 @@ describe('startup and background refresh', () => {
     }));
     let hang = false;
     vi.stubGlobal('fetch', vi.fn(() => (hang ? new Promise(() => {}) : Promise.resolve(json(HOME)))));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy());
     hang = true;
     matches = true;

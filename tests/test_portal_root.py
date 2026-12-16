@@ -29,5 +29,6 @@ def test_main_host_root_unchanged(client, monkeypatch):
 
 
 @pytest.mark.parametrize('path', ['/library', '/api/settings', '/favicon.ico', '/request/../settings'])
-def test_other_portal_paths_still_404(client, path):
-    assert client.get(path, headers={'Host': PORTAL}).status_code == 404
+def test_other_portal_paths_serve_nothing(client, path):
+    # Signed out, nothing is served on the portal host: not found, or sign in first.
+    assert client.get(path, headers={'Host': PORTAL}).status_code in (302, 401, 404)

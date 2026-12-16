@@ -7,10 +7,10 @@ vi.mock('@/contexts/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: () => ({ authenticated: true, loading: false, implicit: false, user: { id: 1, name: 'a', is_admin: true } }),
 }));
-vi.mock('@/pages/MinimalHomePage', () => ({ MinimalHomePage: () => <p data-testid="home" /> }));
-vi.mock('@/pages/settingsChunk', () => ({ MinimalSettingsPage: () => <p data-testid="settings" />, LibrariesRedirect: () => null, fetchSettingsEarly: () => undefined }));
+vi.mock('@/pages/HomePage', () => ({ HomePage: () => <p data-testid="home" /> }));
+vi.mock('@/pages/settingsChunk', () => ({ SettingsPage: () => <p data-testid="settings" />, LibrariesRedirect: () => null, fetchSettingsEarly: () => undefined }));
 vi.mock('@/contexts/AppModalHost', () => ({ AppModalHost: ({ children }: { children: React.ReactNode }) => <div data-testid="popups">{children}</div> }));
-vi.mock('@/components/search/MinimalSearchHost', () => ({ MinimalSearchHost: () => <p data-testid="search" /> }));
+vi.mock('@/components/search/SearchHost', () => ({ SearchHost: () => <p data-testid="search" /> }));
 vi.mock('@/components/start/SetupToast', () => ({ SetupToast: () => null }));
 
 import App from '@/App';

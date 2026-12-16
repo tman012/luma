@@ -145,7 +145,6 @@ def test_signed_in_owner_only(minimal_app, tv_env, monkeypatch):
     assert r.status_code == 401 and r.get_json()['sign_in'] is True
     assert _get(minimal_app.test_client()).status_code == 401
     assert tv_settings.load()['libraries'] == []
-    monkeypatch.delenv('LUMA_MINIMAL')
     assert _put(_client(minimal_app, name='third'), [tv]).status_code in (403, 404)
     assert _get(_client(minimal_app, name='fourth')).status_code in (403, 404)
 

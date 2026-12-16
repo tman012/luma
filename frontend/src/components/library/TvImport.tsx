@@ -201,7 +201,7 @@ export function ReviewSection({ rows, state, setState, busy, fading, onImportAll
         <button type="button" className="lp-focus" data-testid="tv-import-all" disabled={off} aria-busy={busy}
           onClick={onImportAll}
           style={{
-            ...primaryBtn, height: 48, width: '100%',
+            ...primaryBtn,
             opacity: nChecked === 0 ? 0.4 : 1, cursor: off ? 'default' : 'pointer',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
           }}>

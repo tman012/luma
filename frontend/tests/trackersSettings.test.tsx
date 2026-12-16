@@ -548,13 +548,13 @@ describe('Tracker form: edit and secrets', () => {
     await waitFor(() => expect(where()).toBe('/settings/trackers'));
   });
 
-  it('phone: pushed page, Save first, then Test, Delete as a red row at the bottom', async () => {
+  it('phone: pushed page, compact Test then Save on the right, Delete as a red row at the bottom', async () => {
     renderAt('/settings/trackers/6', false);
     const form = await screen.findByTestId('tracker-form');
     expect(within(screen.getByTestId('trackers-phone-header')).getByRole('heading', { name: 'Idx' })).toBeTruthy();
     const order = [...form.querySelectorAll('button')].map(b => b.textContent).filter(t => ['Save', 'Test', 'Delete'].includes(t!));
-    expect(order).toEqual(['Save', 'Test', 'Delete']);
-    expect(screen.getByRole('button', { name: 'Save' }).style.width).toBe('100%');
+    expect(order).toEqual(['Test', 'Save', 'Delete']);
+    expect(screen.getByRole('button', { name: 'Save' }).style.width).toBe('');   // Dec 16: no giant buttons
     const del = screen.getByRole('button', { name: 'Delete' });
     expect(del.style.color).toBe('var(--color-danger)');
     expect(del.style.marginTop).toBe('24px');

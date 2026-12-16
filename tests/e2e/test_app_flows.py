@@ -142,8 +142,13 @@ def test_a_computer_signs_in_to_settings_and_gets_nothing_else(computer):
     nav.wait_for()
     assert computer.url.endswith("/settings/home-screen")
     assert not computer.get_by_role("button", name="Search", exact=True).count()
+    want = ["iOS/Android", "Connectors", "Library paths", "Trackers", "TV", "Rooms"]
+    # The section links render after the nav itself: wait for them, don't read the first frame.
+    computer.wait_for_function(
+        "want => { const t = [...document.querySelectorAll('[data-testid=settings-nav] a')].map(a => a.textContent.trim());"
+        " return want.every(w => t.includes(w)); }", arg=want)
     links = nav.get_by_role("link").all_inner_texts()
-    assert {"iOS/Android", "Connectors", "Library paths", "Trackers", "TV", "Rooms"} <= set(links)
+    assert set(want) <= set(links)
     for name in links:
         nav.get_by_role("link", name=name, exact=True).click()
         computer.get_by_test_id("settings-main").get_by_role("heading", name=name, exact=True).first.wait_for()

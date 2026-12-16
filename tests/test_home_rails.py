@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 from unittest import mock
 
 import pytest
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 REMOTE = {'REMOTE_ADDR': '203.0.113.9'}
 
@@ -40,7 +41,6 @@ class FakePlex:
             return ET.fromstring(ON_DECK)
         sid = path.split('/')[3]
         return ET.fromstring(RECENT.get(sid, '<MediaContainer/>'))
-
 
 
 @pytest.fixture(autouse=True)
@@ -163,14 +163,11 @@ def test_home_without_plex(test_app):
 
 
 def test_minimal_mode_allows_home_with_auth(test_app, plex, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     # A stand-in SPA build, so the page route doesn't depend on `npm run build`.
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
-    from app import minimal
     for p in ('/api/home', '/api/home/libraries', '/api/img/plex', '/settings/libraries'):
-        assert minimal.path_allowed(p)
-        assert p not in minimal.SIGNED_OUT_PATHS
+        assert p not in _SIGNED_OUT_PATHS
     assert test_app.test_client().get('/api/home', environ_base=REMOTE).status_code in (401, 302)
     assert _client(test_app).get('/api/home', environ_base=REMOTE).status_code == 200
     assert _client(test_app).get('/settings/libraries', environ_base=REMOTE).status_code == 200

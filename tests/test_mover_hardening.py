@@ -469,7 +469,6 @@ def test_a_corrupt_login_file_starts_fresh(env):
 
 def test_F2_cleanup_route_is_owner_only_and_needs_qbit(test_app, monkeypatch):
     from app import storage_cleanup
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
     calls = []
     monkeypatch.setattr(storage_cleanup, 'run_cleanup',
                         lambda target, **kw: (calls.append((target, kw)), {'success': True})[1])

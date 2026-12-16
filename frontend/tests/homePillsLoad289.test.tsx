@@ -20,7 +20,7 @@ const auth = {
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn() }) }));
 
-import { MinimalHomePage } from '@/pages/MinimalHomePage';
+import { HomePage } from '@/pages/HomePage';
 
 const HOME = {
   plex: true,
@@ -36,7 +36,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('v289 phone Home pills load slot (no top→under-CW jump)', () => {
   it('startup shows the logo screen and does not paint pills or skeletons while /api/home is pending', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     expect(screen.getByTestId('startup-loading').textContent).toBe('');
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
     expect(screen.queryByTestId('home-pills')).toBeNull();
@@ -51,7 +51,7 @@ describe('v289 phone Home pills load slot (no top→under-CW jump)', () => {
       }
       return json({});
     }));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy());
     const rails = screen.getByTestId('home-rails');
     const pills = screen.getByTestId('home-pills');
@@ -61,7 +61,7 @@ describe('v289 phone Home pills load slot (no top→under-CW jump)', () => {
   });
 
   it('source: startup is the loading screen; loaded Home still puts pills after the first rail', () => {
-    const home = readFileSync(resolve(__dirname, '../src/pages/MinimalHomePage.tsx'), 'utf8');
+    const home = readFileSync(resolve(__dirname, '../src/pages/HomePage.tsx'), 'utf8');
     expect(home).toContain('<StartupLoading />');
     expect(home).toContain('afterFirst={<HomePills after />}');
     expect(home).not.toMatch(/<>\s*<HomePills\s*\/>\s*<SkeletonRails\s*\/>\s*<\/>/);

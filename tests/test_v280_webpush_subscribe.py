@@ -3,20 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app import minimal
-
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_minimal_allowlists_notifications_page_and_push_apis():
-    assert minimal.path_allowed('/settings/notifications', 'GET')
-    assert minimal.path_allowed('/api/push/vapid-key', 'GET')
-    assert minimal.path_allowed('/api/push/subscribe', 'POST')
-    assert minimal.path_allowed('/api/settings/connectors/webpush', 'GET')
-    assert minimal.path_allowed('/api/settings/connectors/webpush', 'PUT')
-    assert minimal.path_allowed('/api/settings/connectors/webpush/test', 'POST')
-    assert not minimal.path_allowed('/api/settings/connectors/telegram', 'GET')
 
 
 def test_settings_nav_has_notifications_not_under_connectors_only():
@@ -36,7 +24,7 @@ def test_webpush_connector_has_enable_notifications_subscribe():
 
 
 def test_minimal_home_mounts_mobile_push_banner():
-    src = (ROOT / 'frontend/src/pages/MinimalHomePage.tsx').read_text()
+    src = (ROOT / 'frontend/src/pages/HomePage.tsx').read_text()
     assert 'MobilePushBanner' in src
 
 

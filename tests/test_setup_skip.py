@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 import tests.test_start_flow as tsf
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 LAN = {'REMOTE_ADDR': '192.168.1.57'}
 ORIGIN = {'Origin': 'http://192.168.1.62:5002'}
@@ -40,9 +41,8 @@ class SkipTest(_Base):
         self.assertFalse(st['skip'])
 
 
-    def test_minimal_build_signs_everyone_in(self):
-        with mock.patch.dict('os.environ', {'LUMA_MINIMAL': '1'}):
-            self.assertEqual(self.skip().status_code, 200)
+    def test_skip_signs_everyone_in(self):
+        self.assertEqual(self.skip().status_code, 200)
         self.assertEqual(self.settings.get('security.auth_required'), 'enabled')
 
     def _refused(self, **kw):
@@ -242,8 +242,4 @@ class SettingsPlexTest(_Base):
 
 
 def test_minimal_mode_paths():
-    from app import minimal
-    for p in ('/settings/plex', '/api/settings/plex', '/api/settings/plex/pin', '/api/settings/plex/server',
-              '/api/start/skip'):
-        assert minimal.path_allowed(p, 'GET'), p
-    assert '/api/settings/plex' not in minimal.SIGNED_OUT_PATHS
+    assert '/api/settings/plex' not in _SIGNED_OUT_PATHS

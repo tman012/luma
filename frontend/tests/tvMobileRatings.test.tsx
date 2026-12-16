@@ -27,7 +27,7 @@ describe('the TV sheet renders the bar', () => {
     expect(slot).toBeGreaterThan(0);
     expect(s).toContain('useRatingsSettle(ratingsState.ratings');
     expect(s.lastIndexOf('metaItems.map', slot)).toBeGreaterThan(0);
-    expect(s.indexOf('<div data-modal-actions>', slot)).toBeGreaterThan(slot);
+    expect(s.indexOf('{/* Primary action area */}', slot)).toBeGreaterThan(slot);
     expect(s).toContain('if (composed && (ratingsLoading || hasRatings)) setReserveRatings(true);');
   });
 });

@@ -5,6 +5,7 @@ import pytest
 import app.main
 from app.fast_search import FastSearchIndex
 from tests.test_home_rails import REMOTE, _client
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 KEY = 'abcdef0123456789abcdef0123456789'
 
@@ -35,7 +36,6 @@ def _index():
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><head></head><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     monkeypatch.setattr(app.main, 'fast_search_index', _index())
@@ -74,21 +74,11 @@ def no_tmdb_network(monkeypatch):
                                   '/api/settings/connectors', '/api/settings/connectors/tmdb',
                                   '/api/settings/connectors/tmdb/test', '/api/tmdb/person_by_id/1/credits'])
 def test_search_and_connectors_allowlisted(path):
-    from app import minimal
-    assert minimal.path_allowed(path, 'GET')
-    assert path not in minimal.SIGNED_OUT_PATHS
-
-
-@pytest.mark.parametrize('path', ['/api/search/natural', '/api/indexer/search-all'])
-def test_other_search_routes_stay_off(path):
-    from app import minimal
-    assert not minimal.path_allowed(path, 'GET')
+    assert path not in _SIGNED_OUT_PATHS
 
 
 def test_fast_library_search_allowlisted():
-    from app import minimal
-    assert minimal.path_allowed('/api/library/search/fast', 'GET')
-    assert '/api/library/search/fast' not in minimal.SIGNED_OUT_PATHS
+    assert '/api/library/search/fast' not in _SIGNED_OUT_PATHS
 
 
 def test_search_requires_sign_in(minimal):
@@ -373,9 +363,7 @@ def test_typo_variants_are_one_letter_same_first_letter():
 
 @pytest.mark.parametrize('path,method', [('/api/img/tmdb', 'GET'), ('/api/check-ownership-batch', 'POST')])
 def test_tmdb_image_proxy_and_ownership_allowlisted(path, method):
-    from app import minimal
-    assert minimal.path_allowed(path, method)
-    assert path not in minimal.SIGNED_OUT_PATHS
+    assert path not in _SIGNED_OUT_PATHS
 
 
 # ------------------------------------------- TMDB base URL override (Tester f)

@@ -278,8 +278,6 @@ def _paths(rule):
 
 @pytest.mark.parametrize('method,rule', LIVE, ids=[f'{m} {r}' for m, r in LIVE])
 def test_still_routed_and_allowed(method, rule):
-    from app import minimal
     from app.main import app
     rules = {(r.rule, m) for r in app.url_map.iter_rules() for m in (r.methods or ())}
     assert (rule, method) in rules, f'{method} {rule} is no longer routed'
-    assert any(minimal.path_allowed(p, method) for p in _paths(rule)), f'{method} {rule} is no longer allowed'

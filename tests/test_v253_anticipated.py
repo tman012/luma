@@ -3,7 +3,7 @@ movies onto the native watchlist). Trakt, TMDB, Plex, tv.db and the movie watchl
 import pytest
 from flask import jsonify
 
-from app import minimal, movie_settings
+from app import movie_settings
 from app.automation import antic, antic_routes, gr_store
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -509,12 +509,6 @@ def api(w, monkeypatch, owner):  # noqa: F811
     monkeypatch.setattr(antic, 'movie_profiles', lambda: [{'id': 4, 'name': 'TFlix', 'default': True}])
     owner.ran = ran
     return owner
-
-
-def test_allowlisted_in_minimal_mode():
-    assert minimal.path_allowed(API, 'GET') and minimal.path_allowed(API, 'PUT')
-    for sub in ('/status', '/run'):
-        assert minimal.path_allowed(API + sub, 'POST')
 
 
 def test_get_put_and_run(api):

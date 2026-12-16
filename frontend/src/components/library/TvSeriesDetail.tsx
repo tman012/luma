@@ -403,7 +403,7 @@ function PhoneInteractive({ heading, title, res, error, off, grabs, onClose, onG
                       {g.error && <span role="alert" data-testid="tv-interactive-grab-error" style={{ fontSize: 12, color: RED }}>{g.error}</span>}
                       {!off && (
                         <button type="button" className="lp-focus tve-primary" data-testid="tv-interactive-grab" disabled={!can} aria-label={`Grab ${r.title}`}
-                          onClick={() => onGrab(r, k)} style={{ ...primaryBtn(can), height: 44, width: '100%' }}>
+                          onClick={() => onGrab(r, k)} style={{ ...primaryBtn(can), alignSelf: 'flex-end' }}>
                           {g.done ? 'Grabbed' : 'Grab'}
                         </button>
                       )}

@@ -37,7 +37,7 @@ RAIL_LIMIT = 20
 POSTER_W = 300
 WIDE_W = 480
 # v251: /api/home answers within this budget (from the request's start) with every rail that is ready; a rail
-# that fails or is still loading is left out, never held for. The phone gives up at 7 s (MinimalHomePage), so
+# that fails or is still loading is left out, never held for. The phone gives up at 7 s (HomePage), so
 # 6 s leaves a second for the response to reach it.
 HOME_DEADLINE_S = 6.0
 # Rail fetches run side by side, one worker each (with fewer workers, the network-bound Trakt rails queued

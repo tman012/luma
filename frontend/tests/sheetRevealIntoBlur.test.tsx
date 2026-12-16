@@ -8,7 +8,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { SheetFrame, SheetCard, SHEET_ENTERING_ATTR } from '@/components/layout/SheetFrame';
-import { SHEET_REVEAL, sheetRevealTransition } from '@/theme/motion';
+import { SHEET_REVEAL, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 afterEach(cleanup);
@@ -41,22 +41,25 @@ describe('the popups slide up on the blur alone, then their content fades in', (
     expect(root().hasAttribute(SHEET_ENTERING_ATTR)).toBe(false);
   });
 
-  it('index.css holds the art, title and details of the two popups while marked, and steps their fades', () => {
+  it('index.css holds the art, title, ⓘ, details and a late blur of the two popups while marked; one fade, no steps', () => {
     const css = src('index.css');
     const scope = ':is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])';
-    expect(css).toContain(`${scope}[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
-    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
-    expect(css).toContain(`${scope} [data-title-box]{transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) var(--m-sheet-reveal-step)}`);
+    expect(css).toContain(`${scope}[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
+    expect(css).toContain(`${scope}[data-sheet-entering] [data-blur-late]{opacity:0 !important}`);
+    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer],[data-title-box]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
+    expect(css).toContain('[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}');
+    expect(css).not.toMatch(/sheet-reveal-step/);   // Dec 16: "no staggered loading"
     // Plex's blur is outside every held box: it is on the sheet from the first frame.
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
-      expect(c).toMatch(/<SheetCard background=\{APP_BG\} hold=\{reveal\.revealed\}>\s*<PlexBlur /);
+      expect(c).toMatch(/<SheetCard background=\{APP_BG\} hold=\{reveal\.revealed\}>\s*<PlexBlur colors=\{ultraBlurColors\} hold=\{!reveal\.revealed\} \/>/);
     }
   });
 
-  it('a gentler, longer reveal than the app one, art then title then details', () => {
-    expect(SHEET_REVEAL.ms).toBeGreaterThanOrEqual(500);
-    expect(sheetRevealTransition(0)).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
-    expect(sheetRevealTransition(2)).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) calc(var(--m-sheet-reveal-step) * 2)');
+  it('one gentle fade for everything (Dec 16: "no flashing, no staggered loading")', () => {
+    expect(SHEET_REVEAL.ms).toBeGreaterThanOrEqual(400);
+    expect(SHEET_REVEAL.ms).toBeLessThanOrEqual(500);
+    expect(Object.keys(SHEET_REVEAL)).toEqual(['ms', 'ease']);
+    expect(SHEET_REVEAL_TRANSITION).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
   });
 });

@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTvDetail } from '@/hooks/useTvDetail';
 import { useMovieDetail } from '@/hooks/useMovieDetail';
-import { openDetail } from '@/pages/MinimalHomePage';
+import { openDetail } from '@/pages/HomePage';
 import { cardIds } from '@/components/home/Rails';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { _resetModalColors } from '@/services/modalColors';

@@ -21,7 +21,7 @@ class TestPortalIsolation:
         client = test_app.test_client()
         resp = client.get('/api/settings', headers={'Host': 'requests.example.com'})
         
-        assert resp.status_code == 404
+        assert resp.status_code in (401, 404)
     
     
     def test_portal_host_blocked_from_admin_routes(self, test_app):
@@ -34,7 +34,7 @@ class TestPortalIsolation:
         client = test_app.test_client()
         resp = client.get('/api/request/admin/settings', headers={'Host': 'requests.example.com'})
         
-        assert resp.status_code == 404
+        assert resp.status_code in (401, 404)
     
     def test_cf_headers_not_portal_traffic(self, test_app):
         """CF headers alone don't make requests portal traffic (spec correction)."""

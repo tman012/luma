@@ -11,7 +11,7 @@ import pytest
 
 import app.main
 from app import tv_naming
-from app import minimal, section_trackers as st, tv_budget, tv_settings, tv_store
+from app import section_trackers as st, tv_budget, tv_settings, tv_store
 from app.tracker_guard import TrackerGuard
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_home_rails import REMOTE, _client
@@ -153,12 +153,6 @@ def test_routes_are_owner_only(minimal_app, sec):
     assert plain.get(URL, environ_base=REMOTE, headers=HDR).status_code == 403
     assert not sec.exists()
     assert user_auth  # noqa
-
-
-def test_minimal_allowlist():
-    for p, m in ((URL, 'GET'), (URL, 'PUT'), ('/api/settings/sections/movies/trackers', 'GET'),
-                 ('/api/settings/tv', 'GET'), ('/api/settings/tv', 'PUT')):
-        assert minimal.path_allowed(p, m), p
 
 
 def test_deleting_a_tracker_drops_it_from_sections(sec):
@@ -485,8 +479,7 @@ def _v1_file(path):
     conn.close()
 
 
-@pytest.mark.parametrize('minimal_build', [False, True], ids=['full', 'minimal'])
-def test_app_creation_migrates_tv_db_to_the_current_schema(tmp_path, minimal_build):
+def test_app_creation_migrates_tv_db_to_the_current_schema(tmp_path):
     """Importing app.main (how both builds create the app) migrates tv.db at
     boot, backup first: no request needed."""
     import subprocess
@@ -496,9 +489,6 @@ def test_app_creation_migrates_tv_db_to_the_current_schema(tmp_path, minimal_bui
     env = {**os.environ, 'LUMA_DATA_DIR': str(data), 'BASE_DIR': str(data),
            'DATABASE_PATH': str(data / 'media.db'), 'SETTINGS_PATH': str(data / 'settings.json'),
            'LUMA_SKIP_BACKGROUND_THREADS': '1'}
-    env.pop('LUMA_MINIMAL', None)
-    if minimal_build:
-        env['LUMA_MINIMAL'] = '1'
     root = Path(__file__).resolve().parents[1]
     r = subprocess.run([sys.executable, '-c', 'import app.main'], cwd=str(root), env=env,
                        capture_output=True, text=True, timeout=180)

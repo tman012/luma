@@ -4,6 +4,7 @@ import { NEUTRAL_GLASS } from './chipGlass';
 import { SRC_BLUE, NO_SOURCES, sourcesCount } from './sourcesTheme';
 import { TrackerStatusLine, TrackerStatusNotice } from './sourcesTrackerStatus';
 import { ManualMatchPicker } from './ManualMatchPicker';
+import { primaryBtn } from '@/components/library/TvEdit';
 import { grabToLibrary, type TrackerStatus } from '@/services/allSourcesApi';
 import { useIndexerConfigured, useDownloadClientReady } from '@/services/sourcesAvailability';
 import {
@@ -740,22 +741,8 @@ export function PhoneSourcesSheet<R extends SheetRelease>({
                   handleDismiss();
                   setTimeout(() => onAddToWatchlist(), 280);
                 }}
-                style={{
-                  width: '100%',
-                  maxWidth: '300px',
-                  height: '56px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '10px',
-                  borderRadius: '16px',
-                  fontSize: '16px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  border: 'none',
-                  background: '#3b82f6',                  // v167 (Designer): the primary, as on detail
-                  color: '#ffffff',
-                }}
+                className="lp-focus tve-primary"
+                style={{ ...primaryBtn(true), display: 'inline-flex', alignItems: 'center', gap: '8px' }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19" />

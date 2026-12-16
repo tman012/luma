@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ADD_MONITOR, addToTv, loadProfiles, type MonitorOption, type Profile } from '@/components/library/tvCalendarApi';
 import type { LibPath } from '@/components/library/libraryPathsApi';
 import { loadTv } from '@/components/library/tvLibraryApi';
+import { glassBtn, primaryBtn, tvEditCss } from '@/components/library/TvEdit';
 
 // Minimal shape the season selector needs.
 interface PickableSeason {
@@ -166,6 +167,7 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div style={{ background: 'var(--color-luma-navy)', borderRadius: '20px', padding: '30px 28px', maxWidth: '420px', width: '100%' }} onClick={(e) => e.stopPropagation()}>
+        <style>{tvEditCss}</style>
         <h2 style={{ marginBottom: '24px', fontSize: '22px', fontWeight: 700, textAlign: 'center', color: 'white' }}>
           Add to watchlist
         </h2>
@@ -273,30 +275,25 @@ export function AddShowModal({ tmdbId, seasons, onClose, onAdded }: AddShowModal
           </div>
         )}
 
-        {/* Add button */}
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={adding || added || !canAdd}
-          style={{
-            width: '100%',
-            padding: '16px',
-            borderRadius: '50px',
-            border: 'none',
-            background: added ? '#4ade80' : error ? '#ef4444' : '#3b82f6',   // v167 (Designer): #3b82f6 primary
-            color: added ? '#000' : '#ffffff',
-            fontSize: '16px',
-            fontWeight: 700,
-            cursor: adding || added || !canAdd ? 'default' : 'pointer',
-            transition: 'all var(--m-dur-hover) var(--m-ease-standard)',
-            opacity: adding || !canAdd ? 0.6 : 1,
-          }}
-        >
-          {added ? 'Added!' : adding ? 'Adding...' : error ? 'Failed - try again'
-            : chosenSeasons.length === 0 && allSeasonNumbers.length > 0 ? 'Select a season'
-            : needsLibrary ? 'Select a library'
-            : 'Add to watchlist'}
-        </button>
+        {/* Footer: Cancel and Add, compact and to the right, as every Luma dialog (TvEdit's buttons; Dec 16, the
+            owner: never a giant full-width button). */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="lp-focus tve-glass" onClick={onClose} style={glassBtn}>Cancel</button>
+          <button
+            type="button"
+            className="lp-focus tve-primary"
+            onClick={handleAdd}
+            disabled={adding || added || !canAdd}
+            style={added ? { ...primaryBtn(false), opacity: 1, background: '#4ade80', color: '#000' }
+              : error ? { ...primaryBtn(true), background: '#ef4444' } : primaryBtn(!adding && canAdd)}
+          >
+            {added ? 'Added!' : adding ? 'Adding...' : error ? 'Failed - try again'
+              : chosenSeasons.length === 0 && allSeasonNumbers.length > 0 ? 'Select a season'
+              : needsLibrary ? 'Select a library'
+              : 'Add to watchlist'}
+          </button>
+        </div>
       </div>
     </div>
   );

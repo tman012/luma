@@ -237,9 +237,6 @@ _SERVICE_API_KEY = os.environ.get("SERVICE_API_KEY") or _INSTALL_SECRETS["servic
 # Register bot API now that constants are available
 _register_bot_api()
 
-from app import minimal as _minimal  # noqa: E402
-
-
 def _note_lan_host():
     """Remember the host name of a request that just got implicit owner access
     (so: a LAN client on a known host, never remote, proxied-public or portal)."""
@@ -247,14 +244,6 @@ def _note_lan_host():
         _lan_hosts.record(request.host, _LAN_HOSTS_DIR)
     except Exception as exc:  # never let bookkeeping break a request
         logger.debug("lan host record failed: %s", exc)
-
-
-@app.before_request
-def minimal_mode_gate():
-    """LUMA_MINIMAL=1: every route outside the core answers 404."""
-    if not _minimal.path_allowed(request.path, request.method):
-        from flask import abort
-        abort(404)
 
 
 @app.before_request
@@ -1022,6 +1011,11 @@ tmdb = TMDBClient(settings.get('apis.tmdb.api_key'))
 from app import auth_routes
 auth_routes.init_app(app)
 
+# Reachable signed out: the app shell, its bundle and fonts, and Get Started.
+_SIGNED_OUT_PATHS = frozenset({'/', '/start', '/unlock'})
+_SIGNED_OUT_PREFIXES = ('/api/start/', '/assets/', '/fonts/')
+
+
 def _is_auth_exempt(path: str, method: str) -> bool:
     """True for the paths a signed-out visitor may reach (see _AUTH_EXEMPT)."""
     if path in _AUTH_EXEMPT or path in _AUTH_EXEMPT_STATIC:
@@ -1030,11 +1024,10 @@ def _is_auth_exempt(path: str, method: str) -> bool:
         return True
     if path.startswith('/static/spa/'):
         return True  # SPA bundle (hashed assets, no data)
-    if (path in _minimal.SIGNED_OUT_PATHS
-                               or path.startswith(_minimal.SIGNED_OUT_PREFIXES)):
-        # Minimal builds sign in everyone, LAN included, so the app shell,
-        # its bundle and Get Started (whose endpoints check the setup state,
-        # session and cookies themselves) must load signed out.
+    if path in _SIGNED_OUT_PATHS or path.startswith(_SIGNED_OUT_PREFIXES):
+        # Luma signs in everyone, LAN included, so the app shell, its bundle
+        # and Get Started (whose endpoints check the setup state, session and
+        # cookies themselves) must load signed out.
         return True
     if path == '/api/version' and method in ('GET', 'HEAD'):
         return True  # kiosks poll it to know when to reload; it holds no data
@@ -9645,7 +9638,7 @@ from app import webpush_connector as _webpush_connector
 _webpush_connector.init(settings=settings, owner_or_error=_start_flow._owner_or_error)
 app.register_blueprint(_webpush_connector.bp)
 
-# Settings > Library paths and the library mover (LUMA_MINIMAL builds only).
+# Settings > Library paths and the library mover.
 from app import file_management as _file_management
 from app import library_mover as _library_mover
 _file_management.init(settings=settings, owner_or_error=_start_flow._owner_or_error)

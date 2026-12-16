@@ -4,7 +4,7 @@ in the background (no outside service is touched: the engine is replaced)."""
 import pytest
 from flask import jsonify
 
-from app import minimal, movie_settings
+from app import movie_settings
 from app.automation import gr_engine, gr_routes, gr_select, gr_store as gs
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -27,13 +27,6 @@ def gr(tmp_path, monkeypatch, owner):  # noqa: F811
     monkeypatch.setitem(gr_routes._start, 'fn', lambda target: target())
     owner.ran = ran
     return owner
-
-
-def test_allowlisted_in_minimal_mode():
-    assert minimal.path_allowed(API, 'GET') and minimal.path_allowed(API, 'PUT')
-    for sub in ('/status', '/run', '/preview'):
-        assert minimal.path_allowed(API + sub, 'POST')
-    assert minimal.path_allowed('/settings/automation')
 
 
 def test_get_has_settings_genres_profiles_status_history(gr):

@@ -149,15 +149,14 @@ class StartFlowTest(unittest.TestCase):
         return mock.patch.multiple('app.start_flow.requests', post=post, get=get)
 
 
-    def test_minimal_build_requires_sign_in_after_plex_step(self):
-        with mock.patch.dict(os.environ, {'LUMA_MINIMAL': '1'}):
-            with self._fake_plex():
-                self.client.post('/api/start/plex/pin')
-                self.client.get('/api/start/plex/pin')
-            with mock.patch.object(self.sf, 'probe', return_value=True):
-                r = self.client.post('/api/start/plex/server', json={'machine_id': 'm1'})
-            self.assertEqual(r.status_code, 200, r.json)
-            self.assertEqual(self.settings.get('security.auth_required'), 'enabled')
+    def test_sign_in_is_required_after_plex_step(self):
+        with self._fake_plex():
+            self.client.post('/api/start/plex/pin')
+            self.client.get('/api/start/plex/pin')
+        with mock.patch.object(self.sf, 'probe', return_value=True):
+            r = self.client.post('/api/start/plex/server', json={'machine_id': 'm1'})
+        self.assertEqual(r.status_code, 200, r.json)
+        self.assertEqual(self.settings.get('security.auth_required'), 'enabled')
 
     def test_other_browser_cannot_hijack(self):
         with self._fake_plex():

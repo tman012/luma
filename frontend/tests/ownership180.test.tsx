@@ -75,12 +75,11 @@ describe('owned indicators on Home rails (prod orb, prod placement)', () => {
   });
 });
 
-describe('v180 owned Play/Watch is display-only in minimal', () => {
-  it('keeps the owned Play/Watch in every layout under the minimal action hide', () => {
+describe('v180 owned Play/Watch', () => {
+  it('every layout has the owned Watch button', () => {
     for (const f of ['components/media/MovieDetailModal/CompactLayout.tsx', 'components/media/TvDetailModal/CompactLayout.tsx']) {
-      expect(read(f)).toMatch(/data-modal-keep=""\s+data-owned-watch=""/);
+      expect(read(f)).toMatch(/data-owned-watch=""/);
     }
-    expect(read('index.css')).toContain(':not([data-modal-sources]):not([data-modal-keep])');
   });
   it('the owned button says Watch', () => {
     expect(read('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/data-owned-watch[\s\S]{0,1200}Watch\s*<\/button>/);

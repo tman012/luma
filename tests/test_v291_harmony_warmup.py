@@ -87,13 +87,6 @@ def test_ensure_endpoint_noop_without_hub(minimal_app, owner, monkeypatch):
     assert calls == []
 
 
-def test_minimal_allows_harmony_ensure():
-    from app import minimal
-    assert minimal.path_allowed('/api/room/fr/harmony/ensure', 'POST')
-    assert minimal.path_allowed('/api/room/fr/harmony/ensure', 'GET')
-    assert not minimal.path_allowed('/api/room/fr/harmony/ensure', 'DELETE')
-
-
 def test_connect_ms_logged_on_cold_connect(monkeypatch, caplog):
     """INFO connect_ms around api.connect() in _get_api."""
     import asyncio

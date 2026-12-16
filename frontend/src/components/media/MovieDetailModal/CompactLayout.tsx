@@ -1,6 +1,6 @@
 import { StagedProvider } from '@/components/motion/useStagedMount';
 import { ACTION_CIRCLE_SLOT, ACTION_LABEL_LINE, META_ROW, ratingsExpectedAtTap, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows } from '../sheetRows';
-import { APP_BG } from '@/theme/motion';
+import { APP_BG, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
 import { SheetFrame, SheetCard, SeedLayer, useSeededHero, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
 import { SURFACE_FADE } from '@/theme/motion';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
@@ -399,7 +399,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   return (
     <SheetFrame name="MovieDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
       <SheetCard background={APP_BG} hold={reveal.revealed}>
-        <PlexBlur colors={ultraBlurColors} />
+        <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
         {/* Scrollable content */}
         <StagedProvider total={1} enabled={detailsIn && reveal.revealed} resetKey={props.openKey}>
@@ -430,7 +430,7 @@ export function CompactLayout(props: MovieModalViewProps) {
             art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
             title: titleEl, fade: false } : undefined} rows={
             <ReservedRows ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={
-              <div data-action-row="" data-modal-actions="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', padding: '20px 16px', maxWidth: `${76 + 32}px`, margin: '0 auto', boxSizing: 'border-box' }}>
+              <div data-action-row="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', padding: '20px 16px', maxWidth: `${76 + 32}px`, margin: '0 auto', boxSizing: 'border-box' }}>
                 <ActionButton icon={<svg width="18" height="18" aria-hidden="true" />} label={'\u00a0'} onClick={() => {}} />
               </div>} />} />
 
@@ -537,12 +537,11 @@ export function CompactLayout(props: MovieModalViewProps) {
                   <RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || !effRatings.settled || hasRatings)) ? RATINGS_SLOT_SM : 0} />
 
                   {/* Primary action area */}
-                  <div data-modal-actions>
+                  <div>
                   {isOwned ? (
                     /* Watch button — full-width white pill */
                     <button data-box="watchlist"
                       type="button"
-                      data-modal-keep=""
                       data-owned-watch=""
                       onClick={() => setShowPlayback(true)}
                       style={{
@@ -648,7 +647,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                     scale down with the viewport (vw) instead of overflowing. */}
                 <div
                   data-action-row
-                  data-modal-actions
                   onClick={(e) => e.stopPropagation()}
                   style={{
                     display: 'grid',
@@ -719,7 +717,6 @@ export function CompactLayout(props: MovieModalViewProps) {
 
                   {/* Sources — admins only (grabs are admin-only), like TV */}
                   {isOwner && (
-                  <span data-modal-sources="" style={{ display: 'contents' }}>
                   <ActionButton
                     circle={actionCircle}
                     fontSize={actionFont}
@@ -742,7 +739,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                     label="Sources"
                     onClick={handleSourcesToggle}
                   />
-                  </span>
                   )}
 
                   {/* Similar — movies only; needs a TMDb id to ask for
@@ -921,7 +917,7 @@ export function CompactLayout(props: MovieModalViewProps) {
             willChange: 'opacity',
           }}
         >
-          <PlexBlur colors={ultraBlurColors} rows={TOP_STRIP_H} />
+          <PlexBlur colors={ultraBlurColors} rows={TOP_STRIP_H} hold={!reveal.revealed} />
           {/* Same backdrop art, mirrored from the scroll handler, so the strip shows the
               art right up to the rounded top while it's still behind it. */}
           {detailsIn && (
@@ -984,7 +980,6 @@ export function CompactLayout(props: MovieModalViewProps) {
           <button
             type="button"
             data-file-info-button
-            data-modal-actions
             onClick={() => setShowFileInfo(true)}
             style={{
               position: 'absolute',
@@ -1005,6 +1000,10 @@ export function CompactLayout(props: MovieModalViewProps) {
               color: '#fff',
               cursor: 'pointer',
               WebkitTapHighlightColor: 'transparent',
+              // Part of the one reveal (Dec 16: nothing pops in on its own before the content).
+              opacity: reveal.revealed ? 1 : 0,
+              pointerEvents: reveal.revealed ? undefined : 'none',
+              transition: reducedMotion() ? 'none' : SHEET_REVEAL_TRANSITION,
             }}
             aria-label="File info"
           >

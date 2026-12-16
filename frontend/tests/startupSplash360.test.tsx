@@ -16,7 +16,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 const modals = { openMovie: vi.fn(), openTv: vi.fn() };
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
-import { MinimalHomePage } from '@/pages/MinimalHomePage';
+import { HomePage } from '@/pages/HomePage';
 import { runHomeGate } from '@/startup/homeGate';
 import { artRect, createSplash, flipTransform, releaseSplash, resetSplash, splashActive, type Splash } from '@/startup/splash';
 import { firstScreenImages } from '@/startup/decode';
@@ -343,7 +343,7 @@ describe('Home with the startup splash', () => {
   });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); resetSplash(null); document.body.innerHTML = ''; });
 
-  const mount = () => render(<MemoryRouter><MinimalHomePage /></MemoryRouter>, { container: document.body.appendChild(document.createElement('div')) });
+  const mount = () => render(<MemoryRouter><HomePage /></MemoryRouter>, { container: document.body.appendChild(document.createElement('div')) });
 
   it('stays up while the rails load, shows no skeleton, and hands off once Home is populated', async () => {
     let answer!: (r: Response) => void;
@@ -405,7 +405,7 @@ describe('Home with the startup splash', () => {
     window.dispatchEvent(new Event('focus'));
     document.dispatchEvent(new Event('visibilitychange'));
     await act(async () => { await releaseSplash(); });
-    view.rerender(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    view.rerender(<MemoryRouter><HomePage /></MemoryRouter>);
     await act(async () => { await Promise.resolve(); });
     watch.disconnect();
     expect(seen).toEqual([]);

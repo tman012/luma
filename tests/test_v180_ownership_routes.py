@@ -1,4 +1,4 @@
-"""v180: prod's library ownership on test (LUMA_MINIMAL). The owned Play/Watch
+"""v180: prod's library ownership. The owned Play/Watch
 and Home's owned orbs read only these routes; none is a gated write, the
 instance guard stays at tv_grab only and the 21 gated jobs are unchanged."""
 import inspect
@@ -8,7 +8,7 @@ import pytest
 import requests
 
 import app.main
-from app import instance, minimal
+from app import instance
 from tests.test_home_rails import REMOTE, _client
 
 # The routes the owned Play/Watch and Home's owned orbs read: GET, plus the batch check's POST body query.
@@ -50,15 +50,11 @@ def test_inventory_is_the_six_reads():
 
 
 @pytest.mark.parametrize('method,path', OWNERSHIP_READ)
-def test_each_route_is_on_in_minimal_for_its_method_only(method, path):
+def test_each_route_answers_its_method_only_and_needs_sign_in(method, path):
     sample = _sample(path)
-    assert minimal.path_allowed(sample, method), path
     methods = set(_rule(path).methods) - {'HEAD', 'OPTIONS'}
     assert methods == {method}, (path, methods)
-    if method == 'GET':
-        for m in ('POST', 'PUT', 'PATCH', 'DELETE'):
-            assert not minimal.path_allowed(sample, m), (path, m)
-    assert sample not in minimal.SIGNED_OUT_PATHS
+    assert sample not in app.main._SIGNED_OUT_PATHS
 
 
 @pytest.mark.parametrize('method,path', OWNERSHIP_READ)
@@ -69,14 +65,23 @@ def test_no_route_is_a_gated_write(method, path):
     assert hit is None, (path, hit.group(0) if hit else None)
 
 
-def test_no_write_route_was_opened():
+def _routable(path, method):
+    from werkzeug.exceptions import MethodNotAllowed, NotFound
+    try:
+        app.main.app.url_map.bind('luma.local').match(path, method=method)
+    except (NotFound, MethodNotAllowed):
+        return False
+    return True
+
+
+def test_no_write_route_exists():
     for p in ('/api/check-ownership', '/api/radarr/add', '/api/sonarr/series', '/api/plex/play',
               '/api/plex/stream/7', '/api/watchlist', '/api/request/x'):
         for m in ('GET', 'POST'):
-            assert not minimal.path_allowed(p, m), (p, m)
+            assert not _routable(p, m), (p, m)
     for m in ('POST', 'PUT', 'PATCH', 'DELETE'):      # TV detail reads under /api/tv/ stay GET only
-        assert not minimal.path_allowed('/api/tv/grab', m)
-        assert not minimal.path_allowed('/api/tv/ownership/7/cached', m)
+        assert not _routable('/api/tv/grab', m)
+        assert not _routable('/api/tv/ownership/7/cached', m)
 
 
 class _Plex:
@@ -90,7 +95,6 @@ class _Plex:
 
 @pytest.fixture
 def test_minimal(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.setattr(app.main, 'get_plex_for_request', lambda *a, **k: _Plex())
     ps = app.main.plex_service
     monkeypatch.setattr(ps, 'find_movie_copies', lambda *a, **k: [], raising=False)

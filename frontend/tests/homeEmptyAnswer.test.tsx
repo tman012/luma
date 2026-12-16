@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Tester LOW (v255): /api/home answering {}, null, or without rails / continue_watching shows the empty
-// state instead of crashing MinimalHomePage.
+// state instead of crashing HomePage.
 class FakeAudioContext { state = 'running'; resume() { return Promise.resolve(); } createBuffer() { return {}; } createBufferSource() { return { connect() {}, start() {}, buffer: null }; } destination = {}; }
 (globalThis as unknown as { AudioContext: unknown }).AudioContext ??= FakeAudioContext;
 
@@ -12,7 +12,7 @@ const auth = { authenticated: true, loading: false, needsStart: false, startInPr
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => ({ openMovie: vi.fn(), openTv: vi.fn() }) }));
 
-import { MinimalHomePage, firstPosterUrls, homeParts } from '@/pages/MinimalHomePage';
+import { HomePage, firstPosterUrls, homeParts } from '@/pages/HomePage';
 import type { HomeData } from '@/components/home/homeApi';
 
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
@@ -29,7 +29,7 @@ describe('Home with an empty or partial /api/home answer', () => {
     ['a rail without items', { plex: true, continue_watching: [], rails: [{ id: '1', title: 'Movies', type: 'movie' }, null] }],
   ])('%s shows the empty state', async (_name, body) => {
     vi.stubGlobal('fetch', vi.fn(async () => json(body)));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId('home-empty')).toBeTruthy());
     expect(screen.getByText('Nothing here yet')).toBeTruthy();
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
@@ -41,7 +41,7 @@ describe('Home with an empty or partial /api/home answer', () => {
       { id: 'x', title: 'Broken', type: 'movie', items: null },
     ] };
     vi.stubGlobal('fetch', vi.fn(async () => json(body)));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await act(async () => {});
     await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy());
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Anticipated Movies']);

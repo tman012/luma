@@ -1,4 +1,4 @@
-"""LUMA_MINIMAL=1 fresh-install build and the Start flow's Set password step."""
+"""A fresh install and the Start flow's Set password step."""
 
 from unittest import mock
 
@@ -14,11 +14,6 @@ DISABLED = [
     '/api/sonarr/calendar', '/api/radarr/queue', '/api/settings', '/api/indexer/latest',
     '/api/library/recent', '/api/weather', '/explore', '/request', '/watchlist',
 ]
-
-
-@pytest.fixture
-def minimal(monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
 
 
 def _setup_cookie(test_app, client, uid, plex_id='plex-1'):
@@ -53,32 +48,19 @@ def start_owner(test_app, monkeypatch):
 # -- path rules ----------------------------------------------------------------
 
 
-def test_path_rules():
-    from app.minimal import path_allowed
-    for p in ('/', '/start', '/login', '/logout', '/unlock', '/health', '/sw.js', '/manifest.json',
-              '/api/auth/me', '/api/auth/login', '/api/start/status', '/api/start/account',
-              '/api/security', '/api/version', '/assets/index.js', '/static/images/luma_text.webp',
-              '/fonts/x.woff2', '/start/'):
-        assert path_allowed(p), p
-    for p in DISABLED + ['/static/request/app.js', '/static/hero_cache/a.jpg', '/api/authx', '/startx']:
-        assert not path_allowed(p), p
-
-
 # -- routes --------------------------------------------------------------------
 
-def test_disabled_routes_404_in_minimal_mode(test_app, minimal):
+def test_disabled_routes_do_not_exist(test_app):
     c = test_app.test_client()
     for path in DISABLED:
-        r = c.get(path)
-        assert r.status_code == 404, path
-        if path.startswith('/api/'):
-            assert r.is_json, path
-    assert c.post('/api/alfred/command', json={}).status_code == 404
+        assert not _routable(path), path
+        assert c.get(path).status_code in (302, 401, 404), path
+    assert not _routable('/api/alfred/command', 'POST')
     assert c.post('/api/bot/download', json={}).status_code == 401   # on, for the owner and the service key
-    assert c.post('/api/automation/latest-auto-grab/run', headers=ORIGIN).status_code == 404
+    assert not _routable('/api/automation/latest-auto-grab/run', 'POST')   # the old path; Settings > Automation runs it now
 
 
-def test_core_routes_stay_on_in_minimal_mode(test_app, minimal, monkeypatch, tmp_path):
+def test_core_routes_stay_on(test_app, monkeypatch, tmp_path):
     # Its own SPA index: with no built SPA in SPA_DIR, _serve_spa's dev fallback
     # answers /login with a 302 to Vite, so the result depended on the machine's build.
     (tmp_path / 'index.html').write_text('<!doctype html><html><head></head><div id="root"></div></html>')
@@ -94,16 +76,13 @@ def test_core_routes_stay_on_in_minimal_mode(test_app, minimal, monkeypatch, tmp
 
 # -- Set password --------------------------------------------------------------
 
-def test_fresh_db_has_no_users(test_app, minimal):
+def test_fresh_db_has_no_users(test_app):
     from app import user_auth
     assert user_auth.list_users() == []
     assert test_app.test_client().get('/api/start/status').json['step'] == 'welcome'
 
 
-@pytest.mark.parametrize('use_minimal', [True])
-def test_set_password_then_login(start_owner, test_app, monkeypatch, use_minimal):
-    if use_minimal:
-        monkeypatch.setenv('LUMA_MINIMAL', '1')
+def test_set_password_then_login(start_owner, test_app, monkeypatch):
     from app import user_auth
     c, user = start_owner
     st = c.get('/api/start/status').json
@@ -118,7 +97,7 @@ def test_set_password_then_login(start_owner, test_app, monkeypatch, use_minimal
     # Sign-in uses /login from now on, not the PIN keypad.
     other = test_app.test_client()
     me = other.get('/api/auth/me', environ_base=REMOTE)
-    assert me.status_code == (200 if use_minimal else 401)
+    assert me.status_code == 200
     assert me.json['authenticated'] is False and me.json['pin_unlock'] is False
 
     bad = other.post('/api/auth/login', json={'name': 'plexowner', 'pin': 'wrong password'}, environ_base=REMOTE)
@@ -325,7 +304,7 @@ def test_security_reports_password(start_owner):
     assert body['pin_set'] is True and body['password_set'] is True
 
 
-# -- minimal mode: no implicit owner, Docker bridge NAT -----------------------
+# -- no implicit owner, Docker bridge NAT -----------------------
 
 @pytest.mark.parametrize('peer,headers', [
     ('192.168.1.20', {}),
@@ -333,7 +312,7 @@ def test_security_reports_password(start_owner):
     ('172.17.0.1', {}),                                   # Docker bridge gateway
     ('172.17.0.1', {'X-Forwarded-For': '192.168.1.20'}),  # spoofed hop through NAT
 ])
-def test_minimal_mode_never_implicit_owner(test_app, minimal, peer, headers):
+def test_never_implicit_owner(test_app, peer, headers):
     import secrets
     import app.main
     from app import user_auth
@@ -387,7 +366,7 @@ class _PinResp:
 
 
 @pytest.mark.parametrize('base', ['', '/luma', '/luma/'])
-def test_auth_url_has_encoded_forward_url(test_app, minimal, base):
+def test_auth_url_has_encoded_forward_url(test_app, base):
     from urllib.parse import parse_qs, urlsplit
     old = test_app.config.get('URL_BASE')
     test_app.config['URL_BASE'] = base
@@ -406,7 +385,7 @@ def test_auth_url_has_encoded_forward_url(test_app, minimal, base):
         test_app.config['URL_BASE'] = old
 
 
-def test_forward_url_ignores_untrusted_forwarded_host(test_app, minimal):
+def test_forward_url_ignores_untrusted_forwarded_host(test_app):
     import app.main
     app.main.settings.update({'security': {'trusted_proxies': ''}})
     with mock.patch('app.start_flow.requests.post', return_value=_PinResp()):
@@ -420,17 +399,16 @@ def test_forward_url_ignores_untrusted_forwarded_host(test_app, minimal):
 
 @pytest.mark.parametrize('flag', [True, False])
 def test_plex_done_route_is_gone(test_app, monkeypatch, flag):
-    if flag:
-        monkeypatch.setenv('LUMA_MINIMAL', '1')
     with mock.patch('app.start_flow.create_pin') as create:
         # Full build: a LAN visitor passes the sign-in gate, so the route itself answers.
         env = REMOTE if flag else {'REMOTE_ADDR': '127.0.0.1'}
         r = test_app.test_client().get('/start/plex-done', environ_base=env)
-    assert r.status_code == 404
+    assert r.status_code in (302, 401, 404)
+    assert not _routable('/start/plex-done')
     create.assert_not_called()
 
 
-def test_status_resumes_open_plex_sign_in(test_app, minimal):
+def test_status_resumes_open_plex_sign_in(test_app):
     c = test_app.test_client()
     assert c.get('/api/start/status', environ_base=REMOTE).json['step'] == 'welcome'
     with mock.patch('app.start_flow.requests.post', return_value=_PinResp()):
@@ -504,7 +482,7 @@ def test_account_without_email(test_app, start_owner):
 
 @pytest.mark.parametrize('mode,path', [('popup', None), ('redirect', '/start'),
                                        (None, None), ('bogus', None)])
-def test_forward_url_per_mode(test_app, minimal, mode, path):
+def test_forward_url_per_mode(test_app, mode, path):
     from urllib.parse import parse_qs, urlsplit
     old = test_app.config.get('URL_BASE')
     test_app.config['URL_BASE'] = '/luma'
@@ -522,7 +500,7 @@ def test_forward_url_per_mode(test_app, minimal, mode, path):
         test_app.config['URL_BASE'] = old
 
 
-def test_plex_server_without_start_cookie_is_401(test_app, minimal):
+def test_plex_server_without_start_cookie_is_401(test_app):
     r = test_app.test_client().post('/api/start/plex/server', json={'machine_id': 'm1'}, headers=ORIGIN,
                                     environ_base=REMOTE)
     assert r.status_code == 401 and r.json['restart'] is True
@@ -536,3 +514,14 @@ def test_create_account_rejects_password_spaces(test_app, start_owner, pw):
     assert r.status_code == 400 and r.json['error'] == "Password can't start or end with a space"
     assert not login_limiter._fail
     assert c.post('/api/start/account', json=GOOD, headers=ORIGIN).status_code == 200
+
+
+def _routable(path, method='GET'):
+    """True when the server has a route for *path* and *method* (its real route table, before any sign-in check)."""
+    import app.main
+    from werkzeug.exceptions import MethodNotAllowed, NotFound
+    try:
+        app.main.app.url_map.bind('luma.local').match(path.split('?')[0], method=method)
+    except (NotFound, MethodNotAllowed):
+        return False
+    return True

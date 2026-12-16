@@ -41,17 +41,28 @@ describe('TV phone sheet: the ownership seed yields to the loaded details', () =
     expect(document.querySelector('[data-owned-watch]')).not.toBeNull();
     expect(screen.queryByTestId('tv-add-watchlist')).toBeNull();
   });
-  it('a show in Plex that Luma\'s TV does not monitor offers Watchlist beside Watch (Dec 16)', () => {
+  it('a show not in Plex: Not in Library over a round + Watchlist that opens the dialog (Dec 16)', () => {
     const setShowAddShow = vi.fn();
-    const owned = { ...base({}).show, isOwned: true, ratingKey: '5' };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    render(<CompactLayout {...(base({ show: owned, setShowAddShow }) as any)} />);
-    expect(document.querySelector('[data-owned-watch]')).not.toBeNull();
-    fireEvent.click(screen.getByText('Watchlist'));
+    render(<CompactLayout {...(base({ setShowAddShow }) as any)} />);
+    expect(screen.getByText('Not in Library')).toBeTruthy();
+    const wl = screen.getByTestId('tv-add-watchlist');
+    expect(wl.textContent).toBe('Watchlist');
+    expect(wl.querySelector('svg line')).not.toBeNull();                     // the + icon
+    fireEvent.click(wl);
     expect(setShowAddShow).toHaveBeenCalledWith(true);
     cleanup();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    render(<CompactLayout {...(base({ show: owned, tvStatus: { exists: true, enabled: true } }) as any)} />);
-    expect(screen.queryByTestId('tv-owned-watchlist')).toBeNull();       // already monitored: no second add
+    render(<CompactLayout {...(base({ tvStatus: { exists: true, enabled: true } }) as any)} />);
+    expect(screen.queryByTestId('tv-add-watchlist')).toBeNull();             // already in the watchlist
+    expect(screen.getByText('Not in Library')).toBeTruthy();
+  });
+  it('a show in Plex has no watchlist button and no Not in Library (Dec 16)', () => {
+    const owned = { ...base({}).show, isOwned: true, ratingKey: '5' };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<CompactLayout {...(base({ show: owned }) as any)} />);
+    expect(screen.queryByTestId('tv-add-watchlist')).toBeNull();
+    expect(screen.queryByText('Watchlist')).toBeNull();
+    expect(screen.queryByText('Not in Library')).toBeNull();
   });
 });

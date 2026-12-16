@@ -35,7 +35,6 @@ def test_remote_expired_cookie_401_says_sign_in(full):
 
 @pytest.mark.parametrize('env', [{'REMOTE_ADDR': '192.168.1.20'}, REMOTE])
 def test_minimal_expired_cookie_401_says_sign_in(test_app, monkeypatch, env):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     c = test_app.test_client()
     c.set_cookie('luma_auth_session', EXPIRED)
     for method, url in [('GET', '/api/trackers'), ('PUT', '/api/trackers/1/enabled'), ('POST', '/api/trackers/test')]:

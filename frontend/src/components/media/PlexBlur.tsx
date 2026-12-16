@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { plexBlurUrl } from '@/services/modalColors';
 import type { UltraBlurColors } from '@/utils/modalParsers';
-import { MOTION, reducedMotion } from '@/theme/motion';
+import { MOTION, REVEAL_TRANSITION, SHEET_REVEAL_TRANSITION, reducedMotion } from '@/theme/motion';
 import { decodedImage, loadImage } from '@/loading/imageLoader';
 
 /** Plex's grain: the noise=1 render minus the noise=0 one has a standard deviation of 0.74 levels per channel. Rounding
@@ -79,7 +79,7 @@ const FILL: CSSProperties = { position: 'absolute', top: 0, left: 0, width: '100
 /** Plex's blur at the size of the sheet card it is in, from the card's top. A copy in a short strip (the bar behind
  *  ✕ / ⓘ) passes `rows`, the strip's height: it draws only the card's top rows, the same pixels as the card's own
  *  layer under it. New colours fade in over the render they replace, which leaves once the new one is in. */
-export function PlexBlur({ colors, rows }: { colors: UltraBlurColors | null; rows?: number }) {
+export function PlexBlur({ colors, rows, hold = false }: { colors: UltraBlurColors | null; rows?: number; hold?: boolean }) {
   const url = plexBlurUrl(colors);
   const [layers, setLayers] = useState<string[]>(url ? [url] : []);
   if (url && layers[layers.length - 1] !== url) setLayers([...layers.slice(-1), url]);
@@ -91,10 +91,10 @@ export function PlexBlur({ colors, rows }: { colors: UltraBlurColors | null; row
     return () => window.clearTimeout(t);
   }, [layers, inAt, top]);
   if (!url && !layers.length) return null;
-  return <>{layers.map((u, i) => <BlurCanvas key={u} url={u} rows={rows} replaces={i > 0} onShown={setInAt} />)}</>;
+  return <>{layers.map((u, i) => <BlurCanvas key={u} url={u} rows={rows} replaces={i > 0} hold={hold} onShown={setInAt} />)}</>;
 }
 
-function BlurCanvas({ url, rows, replaces, onShown }: { url: string; rows?: number; replaces: boolean; onShown: (url: string) => void }) {
+function BlurCanvas({ url, rows, replaces, hold, onShown }: { url: string; rows?: number; replaces: boolean; hold: boolean; onShown: (url: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState(false);
   // Decoded at the first frame (the tap or the warm-up loaded it): painted at once, no fade.
@@ -132,9 +132,13 @@ function BlurCanvas({ url, rows, replaces, onShown }: { url: string; rows?: numb
   }, [url, rows, onShown]);
 
   const fade = !instant && !reducedMotion();
+  // The first blur of an open that was not painted at the tap joins the sheet's one reveal (`hold` until then, and
+  // data-blur-late keeps it out while the sheet slides): it never fades in on its own before the content.
+  const late = !instant && !replaces;
+  const visible = shown && !(late && hold);
   return (
-    <canvas ref={ref} aria-hidden="true" data-plex-blur={shown ? 'shown' : 'loading'}
-      style={{ ...FILL, opacity: shown ? 1 : 0, transition: fade ? 'opacity var(--m-dur-reveal) var(--m-ease-reveal)' : 'none' }} />
+    <canvas ref={ref} aria-hidden="true" data-plex-blur={shown ? 'shown' : 'loading'} data-blur-late={late ? '' : undefined}
+      style={{ ...FILL, opacity: visible ? 1 : 0, transition: fade ? (late ? SHEET_REVEAL_TRANSITION : REVEAL_TRANSITION) : 'none' }} />
   );
 }
 

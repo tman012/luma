@@ -16,7 +16,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 const modals = { openMovie: vi.fn(), openTv: vi.fn() };
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
-import { MinimalHomePage } from '@/pages/MinimalHomePage';
+import { HomePage } from '@/pages/HomePage';
 import { cardsAcross } from '@/components/home/Rails';
 import { RailGate, RAIL_PENDING_ATTR, RAIL_REVEAL_ATTR } from '@/startup/railGate';
 import { createSplash, resetSplash, type Splash } from '@/startup/splash';
@@ -170,7 +170,7 @@ describe('Home under the splash', () => {
     proto.decode = original;
   });
 
-  const mount = () => render(<MemoryRouter><MinimalHomePage /></MemoryRouter>, { container: document.body.appendChild(document.createElement('div')) });
+  const mount = () => render(<MemoryRouter><HomePage /></MemoryRouter>, { container: document.body.appendChild(document.createElement('div')) });
 
   it('holds the splash for the Watchlist art, shows no skeleton or placeholder at any point, then hands off', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json(HOME))));

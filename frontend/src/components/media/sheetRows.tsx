@@ -37,20 +37,19 @@ export const OVERVIEW_CLAMP: CSSProperties = {
  *  and invisible (opacity 0, no fill). `actions` is the layout's own action row with one invisible button. */
 /** The seed's rows, in the details' boxes and sizes so nothing moves when they land. All of them stay invisible,
  *  the meta row (year) included: it shows only with the details, in the one reveal. */
-export function ReservedRows({ actions, pillKept = false, ratingsH = 0 }: { actions: ReactNode; pillKept?: boolean; ratingsH?: number }) {
+export function ReservedRows({ actions, pillKept = true, ratingsH = 0 }: { actions: ReactNode; pillKept?: boolean; ratingsH?: number }) {
   const hide = { opacity: 0 } as const;
   return (
     <div data-seed-rows="" aria-hidden="true" style={{ margin: `${TITLE_BLOCK_MB}px -16px 0`, textAlign: 'center', pointerEvents: 'none' }}>
       <div data-box="meta" style={{ ...META_ROW, ...hide }}><span>{'\u00a0'}</span></div>
       <div style={hide}>
       {ratingsH > 0 && <div style={{ minHeight: `${ratingsH}px` }} />}
-      {/* Same wrapper as the real pill, so the build's display rules (html.luma-minimal [data-modal-actions])
-          treat the reserve exactly like the real row. */}
-      <div data-modal-actions="">
-        <div data-box="watchlist" data-modal-keep={pillKept ? '' : undefined} style={{ ...PILL, background: 'none' }}>
+      {/* The primary pill's box, unless the tap already knows the popup won't have one (a TV show not in Plex). */}
+      {pillKept && (
+        <div data-box="watchlist" style={{ ...PILL, background: 'none' }}>
           <svg width={PILL_ICON} height={PILL_ICON} aria-hidden="true" /><span>{'\u00a0'}</span>
         </div>
-      </div>
+      )}
       {actions}
       <div style={OVERVIEW_WRAP}>
         <p data-box="overview" style={{ ...OVERVIEW_TEXT, height: `calc(${OVERVIEW_TEXT.lineHeight}em * ${OVERVIEW_LINES})` }} />

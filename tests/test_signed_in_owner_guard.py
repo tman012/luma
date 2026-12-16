@@ -16,7 +16,6 @@ KEY = 'svc-' + 'k' * 20
 @pytest.fixture
 def full(test_app, monkeypatch):
     import app.main
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
     calls = []
     monkeypatch.setattr(storage_cleanup, 'run_cleanup',
                         lambda target, **kw: (calls.append(target), {'success': True})[1])

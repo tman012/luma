@@ -7,7 +7,7 @@ export function openSearch() {
   window.dispatchEvent(new Event('open-search'));
 }
 
-export function MinimalSearchHost() {
+export function SearchHost() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [searchSeed, setSearchSeed] = useState<string | undefined>(undefined);
   const modalHost = useModalHost();

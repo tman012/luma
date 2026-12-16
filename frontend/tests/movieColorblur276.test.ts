@@ -16,11 +16,11 @@ describe('v276 movie phone colorblur (prod match)', () => {
     expect(t).not.toMatch(/import \{ isMinimal \} from '@\/minimal'/);
     expect(t).toMatch(/useSeededHero\(composed, paletteColors\)/);
     expect(t).toMatch(/const ultraBlurColors = hero\.colors;/);
-    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} \/>/);
+    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} hold=\{!reveal\.revealed\} \/>/);
   });
   it('TV CompactLayout was never gated (still uses palette)', () => {
     const t = readFileSync(join(SRC, 'components/media/TvDetailModal/CompactLayout.tsx'), 'utf8');
     expect(t).not.toMatch(/isMinimal\(\)\s*\?\s*null/);
-    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} \/>/);
+    expect(t).toMatch(/<PlexBlur colors=\{ultraBlurColors\} hold=\{!reveal\.revealed\} \/>/);
   });
 });

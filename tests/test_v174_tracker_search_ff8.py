@@ -16,7 +16,6 @@ import pytest
 
 import app.main
 import app.user_auth
-from app import minimal
 from app.settings_manager import (KNOWN_MOVIE_CATEGORIES, SettingsManager, validate_tracker_search)
 from tests.test_trackers_api import LAN, ORIGIN, REMOTE, store  # noqa: F401
 
@@ -51,12 +50,6 @@ def _put(c, body, path=API):
     return c.put(path, data=json.dumps(body), content_type='application/json', headers=ORIGIN)
 
 
-def test_the_route_is_open_on_minimal_builds_and_api_settings_is_not():
-    for method in ('GET', 'PUT'):
-        assert minimal.path_allowed(API, method)
-    assert not minimal.path_allowed('/api/settings', 'GET')
-
-
 def test_the_owner_reads_and_saves(test_app, users, keep_setting):
     c = _client(test_app, users['owner'])
     r = c.get(API)
@@ -68,7 +61,6 @@ def test_the_owner_reads_and_saves(test_app, users, keep_setting):
 
 
 def test_the_owner_saves_on_a_minimal_build(test_app, users, keep_setting, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     c = _client(test_app, users['owner'])
     assert c.get('/api/settings').status_code == 404               # why the card was dead (FF-8a)
     assert c.get(API).status_code == 200
@@ -140,7 +132,7 @@ def test_a_real_boot_logs_the_backup_line(tmp_path):
     from pathlib import Path
     repo = Path(__file__).resolve().parents[1]
     (tmp_path / 'settings.json').write_text(json.dumps({'indexer': {'movie_categories': '2000,2040'}}))
-    env = {'HOME': os.environ.get('HOME', '/tmp'), 'PATH': '/usr/bin:/bin', 'LUMA_MINIMAL': '1',
+    env = {'HOME': os.environ.get('HOME', '/tmp'), 'PATH': '/usr/bin:/bin',
            'DATABASE_PATH': str(tmp_path / 'luma.db'), 'LUMA_DATA_DIR': str(tmp_path),
            'LUMA_CACHE_DIR': str(tmp_path / 'cache'), 'LUMA_LOG_DIR': str(tmp_path / 'logs'),
            'LUMA_SKIP_BACKGROUND_THREADS': '1', 'FLASK_STATIC_FOLDER': str(repo / 'static')}

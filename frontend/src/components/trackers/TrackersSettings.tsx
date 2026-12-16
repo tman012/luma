@@ -345,8 +345,8 @@ function TrackerList({ wide, trackers, onAdd, onOpen, onToggle, onExit, onImport
       <PhoneHeader title="Trackers" onBack={onExit} action={{ label: 'Add tracker', icon: <PlusIcon size={18} />, onClick: onAdd }} />
       <div style={{ marginTop: 8 }}>{rows}</div>
       {onImport && (
-        <div style={{ padding: '16px 20px' }}>
-          <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, width: '100%' }} onClick={onImport}
+        <div style={{ padding: '16px 20px', display: 'flex', justifyContent: 'center' }}>
+          <button type="button" className="lt-btn lt-ghost" style={secondaryBtn} onClick={onImport}
             data-testid="tracker-import-open">{IMPORT_TITLE}</button>
         </div>
       )}
@@ -584,14 +584,14 @@ function TrackerForm({ wide, type, tracker, onBack, onSaved, onDeleted, onGone, 
   ) : null;
 
   const testBtn = (
-    <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, position: 'relative', ...(wide ? null : { width: '100%' }) }}
+    <button type="button" className="lt-btn lt-ghost" style={{ ...secondaryBtn, position: 'relative' }}
       onClick={test} disabled={testing} aria-busy={testing} data-testid="tracker-test">
       <span style={{ visibility: testing ? 'hidden' : 'visible' }}>Test</span>
       {testing && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner /></span>}
     </button>
   );
   const saveBtn = (
-    <button type="button" className="lt-btn lt-primary" style={{ ...primaryBtn, ...(wide ? null : { width: '100%' }) }}
+    <button type="button" className="lt-btn lt-primary" style={primaryBtn}
       onClick={save} disabled={!canSave} data-testid="tracker-save">Save</button>
   );
 
@@ -611,8 +611,8 @@ function TrackerForm({ wide, type, tracker, onBack, onSaved, onDeleted, onGone, 
     </div>
   ) : (
     <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {saveBtn}
-      {testBtn}
+      {/* Compact, to the right, as on a computer (Dec 16, the owner: no giant buttons). */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>{testBtn}{saveBtn}</div>
       {/* Phone: the Test result has its own line under the buttons. */}
       <div data-testid="tracker-test-slot" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: '100%' }}>{status}{formErr}</div>
       {tracker && (

@@ -5,9 +5,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask, g, jsonify
 
-from app import minimal
 from app.bot_api import register_bot_routes
 from app.voice_service import resolve_next_unwatched_episode
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 
 ROOM = {
@@ -43,17 +43,7 @@ ROOMS = [
     ("GET", "/api/library/search/fast"),
 ])
 def test_bot_and_fast_search_allowlisted(method, path):
-    assert minimal.path_allowed(path, method)
-    assert path not in minimal.SIGNED_OUT_PATHS
-
-
-@pytest.mark.parametrize("method,path", [
-    ("GET", "/api/bot/library"),
-    ("POST", "/api/bot/library"),
-    ("GET", "/api/alfred/health"),
-])
-def test_other_bot_routes_stay_closed_in_minimal(method, path):
-    assert not minimal.path_allowed(path, method)
+    assert path not in _SIGNED_OUT_PATHS
 
 
 def _make_client():

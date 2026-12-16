@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from tests.test_home_rails import REMOTE, FakePlex, _client, plex  # noqa: F401
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 DETAIL = ['/api/plex/movie/11', '/api/plex/tv/9', '/api/movie/603', '/api/tv/1399',
           '/api/plex/ratings/11', '/api/plex/ultrablur/11', '/api/tmdb/colors/603',
@@ -15,32 +16,21 @@ DETAIL = ['/api/plex/movie/11', '/api/plex/tv/9', '/api/movie/603', '/api/tv/139
 
 @pytest.fixture
 def minimal_on(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><head></head><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
 
 
 @pytest.mark.parametrize('path', DETAIL)
 def test_detail_reads_allowed_get_only(path):
-    from app import minimal
-    assert minimal.path_allowed(path, 'GET')
-    for m in ('POST', 'PUT', 'DELETE', 'PATCH'):
-        assert not minimal.path_allowed(path, m)
-    assert path not in minimal.SIGNED_OUT_PATHS
-
-
-@pytest.mark.parametrize('path', ['/api/radarr/add', '/api/sonarr/series', '/api/grab', '/api/request/x',
-                                  '/api/plex/play', '/api/movie/../radarr/add', '/api/download/1'])
-def test_write_and_other_routes_stay_off(path):
-    from app import minimal
-    assert not minimal.path_allowed(path, 'GET')
+    assert path not in _SIGNED_OUT_PATHS
 
 
 def test_detail_reads_need_sign_in(test_app, minimal_on):
     c = test_app.test_client()
     for p in DETAIL[:4]:
         assert c.get(p, environ_base=REMOTE).status_code in (401, 302)
-    assert c.post('/api/plex/movie/11', environ_base=REMOTE).status_code == 404
+    assert c.post('/api/plex/movie/11', environ_base=REMOTE).status_code == 401
+    assert not _routable('/api/plex/movie/11', 'POST')   # and no POST route exists
 
 
 def test_login_serves_spa_one_page_form(test_app, minimal_on):
@@ -75,9 +65,18 @@ def test_cards_carry_show_key_for_the_popup(test_app, plex):
 
 
 def test_settings_page_and_old_path_served_in_minimal(test_app, minimal_on):
-    from app import minimal
-    assert minimal.path_allowed('/settings') and minimal.path_allowed('/settings/libraries')
     c = _client(test_app)
     assert c.get('/settings', environ_base=REMOTE).status_code == 200
     assert c.get('/settings/libraries', environ_base=REMOTE).status_code == 200
     assert test_app.test_client().get('/settings', environ_base=REMOTE).status_code in (401, 302)
+
+
+def _routable(path, method='GET'):
+    """True when the server has a route for *path* and *method* (its real route table, before any sign-in check)."""
+    import app.main
+    from werkzeug.exceptions import MethodNotAllowed, NotFound
+    try:
+        app.main.app.url_map.bind('luma.local').match(path.split('?')[0], method=method)
+    except (NotFound, MethodNotAllowed):
+        return False
+    return True

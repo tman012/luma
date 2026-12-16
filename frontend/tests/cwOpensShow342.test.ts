@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { openDetail } from '@/pages/MinimalHomePage';
+import { openDetail } from '@/pages/HomePage';
 describe('Continue Watching opens the same sheet as the other rails', () => {
   it('an episode opens its show (no episode-intent context), a movie opens by its Plex key', () => {
     const openTv = vi.fn(), openMovie = vi.fn();

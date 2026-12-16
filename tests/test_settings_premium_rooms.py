@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from app import minimal, rooms_options, rooms_setup
+from app import rooms_options, rooms_setup
 from app.settings_manager import _migrate_room_icons
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -68,11 +68,6 @@ def test_create_stores_home_and_put_writes_a_valid_icon_only(rs):  # noqa: F811
 def test_icon_is_not_in_the_non_owner_view():
     full = {'rooms': [{'id': 'a', 'name': 'A', 'icon': 'bed', 'default': True, 'online': False, 'player': None}], 'default_room_id': 'a'}
     assert rooms_setup.public_view(full)['rooms'] == [{'id': 'a', 'name': 'A', 'default': True, 'online': False}]
-
-
-def test_picker_routes_are_allowlisted_in_minimal():
-    for p in ('/api/rooms/options/ha', '/api/rooms/options/harmony', '/api/rooms/abc/mac'):
-        assert minimal.path_allowed(p, 'GET'), p
 
 
 def test_ha_entities_lists_scenes_only(rs, monkeypatch):  # noqa: F811

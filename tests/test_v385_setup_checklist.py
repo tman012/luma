@@ -92,11 +92,6 @@ def test_signed_out_and_plain_users_are_refused(test_app, checks):
     assert c.get(URL, environ_base=REMOTE).status_code == 403
 
 
-def test_the_route_is_on_the_allowlist():
-    from app import minimal
-    assert minimal.path_allowed(URL, 'GET') and minimal.path_allowed(URL, 'PUT')
-
-
 def test_real_checks_read_the_settings(test_app, monkeypatch):
     from app import setup_checklist as sc
     import app.main

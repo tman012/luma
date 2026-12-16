@@ -141,7 +141,7 @@ describe('Import from Prowlarr', () => {
   it('phone: the import button sits under the list', async () => {
     renderAt(false);
     const open = await screen.findByTestId('tracker-import-open');
-    expect(open.style.width).toBe('100%');
+    expect(open.style.width).toBe('');   // compact (Dec 16: no giant buttons)
   });
 
   it('copy is American English and sentence case', () => {

@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import Flask, g
 
-from app import minimal
 from app.bot_api import register_bot_routes
 from app.bot_resolve import (
     match_kind,
@@ -14,6 +13,7 @@ from app.bot_resolve import (
     tts_title,
     work_label,
 )
+from app.main import _SIGNED_OUT_PATHS, _SIGNED_OUT_PREFIXES  # noqa: F401
 
 
 DUNE = [
@@ -156,8 +156,7 @@ def _search_data(items):
 
 
 def test_resolve_allowlisted_in_minimal():
-    assert minimal.path_allowed("/api/bot/resolve", "POST")
-    assert "/api/bot/resolve" not in minimal.SIGNED_OUT_PATHS
+    assert "/api/bot/resolve" not in _SIGNED_OUT_PATHS
 
 
 def test_resolve_endpoint_blues_clues_ready():

@@ -20,12 +20,12 @@ describe('navy everywhere', () => {
     expect(NAVY_BG).toBe('radial-gradient(ellipse at 50% 30%, #262a66 0%, #15102a 55%, #0a0818 100%)');
   });
   it.each(['pages/LoginPage.tsx',
-    'pages/MinimalHomePage.tsx', 'pages/UnlockPage.tsx'])('%s has no plum or purple', (p) => {
+    'pages/HomePage.tsx', 'pages/UnlockPage.tsx'])('%s has no plum or purple', (p) => {
     const src = read(p);
     for (const c of ['#3a1a3a', '#1a0a1e', '#0a0410', '168,85,247', '147,112,219', '26,10,30', '28,22,56']) {
       expect(src.replace(/\s/g, '')).not.toContain(c);
     }
   });
-  it.each([ 'pages/MinimalHomePage.tsx'])(
+  it.each([ 'pages/HomePage.tsx'])(
     '%s reuses NAVY_BG', (p) => { expect(read(p)).toContain('NAVY_BG'); });
 });

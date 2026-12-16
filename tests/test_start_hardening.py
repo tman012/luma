@@ -129,26 +129,22 @@ def test_forward_url_omitted_for_bad_host(test_app, host):
 
 
 def test_evil_example_gets_no_forward_url_by_default(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.delenv('LUMA_ALLOWED_HOSTS', raising=False)
     assert _forward(test_app, 'http://evil.example') is None
     assert _forward(test_app, 'http://evil.example:5002') is None
 
 
 def test_allowed_hosts_admit_public_name(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.setenv('LUMA_ALLOWED_HOSTS', 'luma.example.com')
     assert _forward(test_app, 'https://luma.example.com') == ['https://luma.example.com/start']
     assert _forward(test_app, 'https://other.example.com') is None
 
 
 def test_popup_never_sends_forward_url(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     assert _forward(test_app, 'http://192.168.1.62:5002', mode='popup') is None
 
 
 def test_bogus_mode_is_popup(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     for mode in (['redirect'], {'x': 1}, 'REDIRECT', 7):
         assert _forward(test_app, 'http://10.0.0.5:5002', mode=mode) is None
 
@@ -208,6 +204,5 @@ def test_cropped_wordmark_has_no_transparent_padding():
 
 
 def test_cropped_wordmark_loads_signed_out_in_minimal(test_app, monkeypatch):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     r = test_app.test_client().get('/static/images/luma_wordmark.webp', environ_base=REMOTE)
     assert r.status_code == 200

@@ -19,13 +19,12 @@ describe('v219 playback in minimal builds', () => {
     expect(s).toMatch(/onPlayEpisode: \(rk: number, t: string\) => \{\s*setPlaybackRatingKey\(rk\);\s*setPlaybackTitle\(t\);\s*setShowPlayback\(true\);/);
     expect(s).not.toMatch(/isMinimal/);
   });
-  it('phone TV Shuffle is kept under the minimal action hide and calls prod\'s setShuffleTarget', () => {
+  it('phone TV Shuffle is in the action row and calls prod\'s setShuffleTarget', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');
-    expect(s).toMatch(/<span data-modal-keep="" data-tv-shuffle="" style=\{\{ display: 'contents' \}\}>\s*\{setShuffleTarget && \(/);
+    expect(s).toMatch(/<span data-tv-shuffle="" style=\{\{ display: 'contents' \}\}>\s*\{setShuffleTarget && \(/);
     const block = s.slice(s.indexOf('data-tv-shuffle'), s.indexOf('data-tv-shuffle') + 3000);
     expect(block).toContain('label="Shuffle"');
     expect(block).toContain('setShuffleTarget!({ ratingKey: show.ratingKey!');
-    expect(read('index.css')).toContain(':not([data-modal-sources]):not([data-modal-keep])');
   });
   it('SW is v230 or later', () => {
     const m = /const CACHE_VERSION = 'luma-v(\d+)';/.exec(readFileSync(resolve(__dirname, '../../static/sw.js'), 'utf8'));

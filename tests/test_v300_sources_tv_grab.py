@@ -124,7 +124,6 @@ def env_movie(test_app, monkeypatch, tmp_path):
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     from app import start_flow
     monkeypatch.setattr(start_flow, '_load_state', lambda: {})
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     monkeypatch.delenv('LUMA_QBIT_TAG', raising=False)
     return types.SimpleNamespace(added=added, torrents=torrents, tracked=tracked, app=test_app)
 
@@ -132,6 +131,5 @@ def env_movie(test_app, monkeypatch, tmp_path):
 def test_track_grab_refuses_tv_media_type(monkeypatch):
     tracked = []
     monkeypatch.setattr(lm, 'track', lambda *a, **k: tracked.append(a))
-    monkeypatch.setattr(app.main, '_minimal', types.SimpleNamespace(enabled=lambda: True))
     app.main._track_grab('a' * 40, {'media_type': 'tv', 'tmdb_id': 1, 'title': 'Bluey'})
     assert tracked == []

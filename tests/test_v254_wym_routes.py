@@ -5,7 +5,7 @@ the one show/hide), inside /api/home with the dismiss flag for the signed-in own
 import pytest
 from flask import jsonify
 
-from app import daily_missing as dm, home_rails, instance, minimal, movie_settings, tv_settings
+from app import daily_missing as dm, home_rails, instance, movie_settings, tv_settings
 from app.automation import wym_store as ws
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_home_rails import REMOTE, _client, plex  # noqa: F401
@@ -23,13 +23,6 @@ def wym(owner, svc, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
     owner.svc = svc
     return owner
-
-
-def test_allowlist():
-    for p in (RAIL, RAIL + '/dismiss', RAIL + '/restore', RAIL + '/refresh', API, API + '/status'):
-        assert minimal.path_allowed(p), p
-    assert not minimal.path_allowed(RAIL + '/dismissed')
-    assert minimal.path_allowed('/settings/automation')
 
 
 def test_rail_get_needs_sign_in(minimal_app, svc):  # noqa: F811

@@ -15,7 +15,7 @@ def test_sw_is_v287_or_newer():
 
 def test_phone_header_is_fixed_outside_ptr_shell():
     """Fixed TopBar is a sibling of the PTR translateY shell (prod AuthHome pattern)."""
-    src = (ROOT / 'frontend/src/pages/MinimalHomePage.tsx').read_text()
+    src = (ROOT / 'frontend/src/pages/HomePage.tsx').read_text()
     assert "position: 'fixed'" in src
     assert 'data-testid="phone-header"' in src
     # Header must not carry data-shift-root (filter/transform transition on the

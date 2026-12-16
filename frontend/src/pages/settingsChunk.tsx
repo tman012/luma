@@ -29,7 +29,7 @@ export async function loadSettings(
   }
 }
 
-export const MinimalSettingsPage = lazy(() => loadSettings().then(m => ({ default: m.SettingsPage })));
+export const SettingsPage = lazy(() => loadSettings().then(m => ({ default: m.SettingsPage })));
 export const LibrariesRedirect = lazy(() => loadSettings().then(m => ({ default: m.LibrariesRedirect })));
 
 export function fetchSettingsEarly(): () => void {

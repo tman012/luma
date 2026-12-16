@@ -110,7 +110,6 @@ def test_service_api_key_refused_on_card_routes(minimal, qbit, monkeypatch):
 
 @pytest.fixture
 def full(test_app, monkeypatch):
-    monkeypatch.delenv('LUMA_MINIMAL', raising=False)
     saved = app.main.settings.get_section('qbittorrent')
     app.main.settings.update({'qbittorrent': {'url': SAVED, 'username': 'admin', 'password': PW, 'app_category': 'luma'}})
     yield test_app

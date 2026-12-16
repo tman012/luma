@@ -12,7 +12,6 @@ HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
 TRAKT_IDS = ['trakt_movies', 'trakt_shows', 'trakt_anticipated_movies', 'trakt_anticipated_shows']
 
 
-
 @pytest.fixture(autouse=True)
 def _library_rails_only(monkeypatch):
     """These tests are about the Plex library and Trakt rails; the native Watchlist and What you're missing
@@ -22,7 +21,6 @@ def _library_rails_only(monkeypatch):
 
 @pytest.fixture
 def minimal(test_app, monkeypatch, tmp_path):
-    monkeypatch.setenv('LUMA_MINIMAL', '1')
     (tmp_path / 'index.html').write_text('<!doctype html><div id="root"></div>')
     monkeypatch.setitem(test_app.config, 'SPA_DIR', str(tmp_path))
     saved = app.main.settings.get_section('apis')
@@ -83,12 +81,6 @@ def _connect(c):
 
 
 # ------------------------------------------------------------------ allowlist / gating
-
-def test_trakt_connector_paths_allowlisted():
-    from app import minimal
-    for p in ('/api/settings/connectors/trakt', '/api/settings/connectors/trakt/test'):
-        assert minimal.path_allowed(p, 'PUT') and p not in minimal.SIGNED_OUT_PATHS
-    assert not minimal.path_allowed('/api/trakt/movies/trending')
 
 
 def test_env_or_bootstrapped_trakt_ignored_in_minimal(minimal):

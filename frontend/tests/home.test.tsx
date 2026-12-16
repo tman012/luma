@@ -12,7 +12,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => auth }));
 const modals = { openMovie: vi.fn(), openTv: vi.fn() };
 vi.mock('@/contexts/ModalHostContext', () => ({ useModalHost: () => modals }));
 
-import { MinimalHomePage } from '@/pages/MinimalHomePage';
+import { HomePage } from '@/pages/HomePage';
 import { LibrariesEditor, LibrariesRedirect } from '@/pages/LibrariesPage';
 import { Route, Routes } from 'react-router';
 import { move } from '@/components/home/homeApi';
@@ -45,7 +45,7 @@ describe('Home', () => {
     const d = deferred<Response>();
     const fetchMock = vi.fn(() => d.promise);
     vi.stubGlobal('fetch', fetchMock);
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     expect(screen.getByTestId('startup-loading').textContent).toBe('');
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
     expect(screen.queryByTestId('home-rails')).toBeNull();
@@ -78,7 +78,7 @@ describe('Home', () => {
 
   it('scrolls: the page unlocks html/body, rails scroll sideways', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(HOME)));
-    const view = render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    const view = render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => screen.getByTestId('home-rails'));
     expect(document.documentElement.style.overflow).toBe('auto');
     expect(document.body.style.overflow).toBe('auto');
@@ -92,7 +92,7 @@ describe('Home', () => {
   it('shows Retry only after every try failed, then loads', async () => {
     const fetchMock = vi.fn(async () => { throw new Error('offline'); });
     vi.stubGlobal('fetch', fetchMock);
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 8000 });
     const homeCalls = () => fetchMock.mock.calls.filter(c => String((c as unknown[])[0]).includes('/api/home'));
     expect(homeCalls()).toHaveLength(3);                       // 3 tries before the error state
@@ -114,7 +114,7 @@ describe('Home', () => {
       if (screen.queryByTestId('home-down')) seen.push('down');
       if (screen.queryByRole('button', { name: 'Retry' })) seen.push('retry');
     });
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     obs.observe(document.body, { childList: true, subtree: true });
     expect(screen.getByTestId('startup-loading')).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy(), { timeout: 4000 });
@@ -130,7 +130,7 @@ describe('Home', () => {
       if (!String(u).includes('/api/home')) return Promise.resolve(json({}));
       return ++n === 1 ? new Promise<Response>(() => {}) : Promise.resolve(json(HOME));
     }));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await act(async () => { await vi.advanceTimersByTimeAsync(7900); });
     expect(screen.getByTestId('startup-loading')).toBeTruthy();
     expect(screen.queryByTestId('home-down')).toBeNull();
@@ -144,7 +144,7 @@ describe('Home', () => {
   it('tapping a poster or Continue card opens the detail popup', async () => {
     _resetModalPrefetch();
     vi.stubGlobal('fetch', vi.fn(async () => json({ ...HOME, continue_watching: [{ ...HOME.continue_watching[0], show_key: '9', season: 1, episode: 2 }] })));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => screen.getByTestId('home-rails'));
     // The popup opens on the tap itself (the sheet reveals its content as it is ready); the tapped card
     // shows a pressed state until the sheet starts moving.
@@ -171,14 +171,14 @@ describe('Home', () => {
 
   it('says Nothing here yet when every rail is empty', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ plex: true, continue_watching: [], rails: [] })));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     expect((await screen.findByTestId('home-empty')).textContent).toBe('Nothing here yet');
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it("says Can't reach Plex with a Retry pill when Plex is down", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ plex: false, continue_watching: [], rails: [] })));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     const box = await screen.findByTestId('home-down');
     expect(box.textContent).toBe("Can't reach PlexRetry");
   });
@@ -186,7 +186,7 @@ describe('Home', () => {
   it("gives up on the startup loading screen only after every try timed out (3 x 8 s plus the pauses)", async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     expect(screen.getByTestId('startup-loading')).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(26100); });
     expect(screen.queryByTestId('home-down')).toBeNull();
@@ -204,7 +204,7 @@ describe('Home', () => {
       const s = screen.queryByTestId('startup-loading') ? 'loading' : `rails:${document.querySelectorAll('h2').length}`;
       if (seen[seen.length - 1] !== s) seen.push(s);
     });
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     obs.observe(document.body, { childList: true, subtree: true });
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
     await act(async () => { d.resolve(json(HOME)); });
@@ -217,7 +217,7 @@ describe('Home', () => {
   it('v251: a failed rail is left out and the rest render (no skeleton for it)', async () => {
     // The server drops a rail that errors (app/home_rails.home); the phone renders what came back.
     vi.stubGlobal('fetch', vi.fn(async () => json({ ...HOME, rails: [HOME.rails[0]] })));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => screen.getByTestId('home-rails'));
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Continue Watching', 'Movies']);
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
@@ -250,7 +250,7 @@ describe('Home', () => {
 
     it('waits for the first posters to decode, using the tiles\' own URLs', async () => {
       vi.stubGlobal('fetch', vi.fn(async () => json(POSTERS)));
-      render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+      render(<MemoryRouter><HomePage /></MemoryRouter>);
       await waitFor(() => expect(made.length).toBeGreaterThan(0));
       await act(async () => { await new Promise(r => setTimeout(r, 50)); });
       expect(screen.getByTestId('startup-loading')).toBeTruthy();
@@ -270,7 +270,7 @@ describe('Home', () => {
       vi.useFakeTimers();
       mode = 'hang';
       vi.stubGlobal('fetch', vi.fn(async () => json(POSTERS)));
-      render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+      render(<MemoryRouter><HomePage /></MemoryRouter>);
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
       expect(made.length).toBeGreaterThan(0);
       await act(async () => { await vi.advanceTimersByTimeAsync(1480); });
@@ -286,7 +286,7 @@ describe('Home', () => {
       mode = 'error';
       vi.stubGlobal('fetch', vi.fn(async () => json(POSTERS)));
       const t0 = Date.now();
-      render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+      render(<MemoryRouter><HomePage /></MemoryRouter>);
       await waitFor(() => expect(screen.getByTestId('home-rails')).toBeTruthy());
       expect(Date.now() - t0).toBeLessThan(1000);
     });
@@ -298,7 +298,7 @@ describe('Home', () => {
         const st = screen.queryByTestId('startup-loading') ? 'loading' : `rails:${document.querySelectorAll('h2').length}`;
         if (seen[seen.length - 1] !== st) seen.push(st);
       });
-      render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+      render(<MemoryRouter><HomePage /></MemoryRouter>);
       obs.observe(document.body, { childList: true, subtree: true });
       await waitFor(() => expect(made.length).toBeGreaterThan(0));
       // decode one rail's posters at a time: nothing may show until the last one is done
@@ -317,7 +317,7 @@ describe('Home', () => {
     vi.useFakeTimers();
     const d = deferred<Response>();
     vi.stubGlobal('fetch', vi.fn(() => d.promise));
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await act(async () => { await vi.advanceTimersByTimeAsync(26300); });
     expect(screen.getByTestId('home-down')).toBeTruthy();
     expect(screen.queryByTestId('home-skeleton')).toBeNull();
@@ -331,7 +331,7 @@ describe('Home', () => {
   it('hides Settings for non-admins', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(HOME)));
     auth.user = { id: 2, name: 'guest', is_admin: false };
-    render(<MemoryRouter><MinimalHomePage /></MemoryRouter>);
+    render(<MemoryRouter><HomePage /></MemoryRouter>);
     await waitFor(() => screen.getByTestId('home-rails'));
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
     expect([...screen.getByTestId('account-panel').querySelectorAll('button')].map(i => i.textContent?.trim())).toEqual(['Sign out']);
