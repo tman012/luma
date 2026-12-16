@@ -48,6 +48,9 @@ timeout = 120
 
 # Logging
 accesslog = '-'
+# gunicorn's default line plus the time Luma took to answer, so live speed can be read from real requests
+# (docs/performance.md). Redacted like every other line (app/log_files.py).
+access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" %(M)sms'
 errorlog = '-'
 loglevel = 'info'
 

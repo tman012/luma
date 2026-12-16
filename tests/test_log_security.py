@@ -187,6 +187,14 @@ def test_v158a_gunicorn_error_and_access_handlers_redact(monkeypatch):
     assert 'apikey=***&token=***' in allout
 
 
+def test_access_lines_carry_the_answer_time():
+    """docs/performance.md reads live speed from the access log: each line ends with the milliseconds taken."""
+    from gunicorn.config import Config
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'gunicorn.conf.py')).read()
+    fmt = src.split('access_log_format = ', 1)[1].split('\n', 1)[0].strip().strip("'")
+    assert fmt.endswith(' %(M)sms') and fmt.startswith(Config().access_log_format)
+
+
 def test_v158a_gunicorn_conf_wires_the_redaction():
     src = open(os.path.join(os.path.dirname(__file__), '..', 'gunicorn.conf.py')).read()
     assert '_log_files.install()' in src
