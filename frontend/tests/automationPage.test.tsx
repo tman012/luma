@@ -107,5 +107,7 @@ describe('Latest auto-grab card', () => {
     const r = { checked: 120, candidates: 3, grabbed: 2, would_grab: 0, rejected: 0, dry: false, error: null };
     expect(counts({ ...r, skipped_in_plex: 4 }, LATEST_GRAB)).toBe('Checked 120, candidates 3, grabbed 2, in Plex 4');
     expect(counts({ ...r, skipped_in_4k: 1 }, REMUX_4K)).toBe('Checked 120, candidates 3, grabbed 2, already 4K 1');
+    // Dec 16: a run after the grabs says it saw them again (it read "candidates 0, grabbed 0" as if nothing happened)
+    expect(counts({ ...r, candidates: 0, grabbed: 0, already_grabbed: 2 }, LATEST_GRAB)).toBe('Checked 120, candidates 0, grabbed 0, already grabbed 2');
   });
 });

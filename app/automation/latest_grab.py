@@ -438,7 +438,7 @@ def running() -> bool:
 
 
 def _empty(cfg: Dict[str, Any]) -> Dict[str, Any]:
-    return {'checked': 0, 'candidates': 0, 'grabbed': 0, 'would_grab': 0, 'grabbed_movies': [],
+    return {'checked': 0, 'candidates': 0, 'grabbed': 0, 'would_grab': 0, 'grabbed_movies': [], 'already_grabbed': 0,
             'skipped_in_plex': 0, 'skipped_in_plex_titles': [], 'rejected': 0, 'rejected_details': [],
             'trackers': [], 'releases': [], 'error': None, 'dry': False,
             'min_seeders': cfg['min_seeders'], 'max_age_hours': cfg['max_age_hours']}
@@ -482,6 +482,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
     max_age_s = cfg['max_age_hours'] * 3600
     tmdb_down = False
     seen: Set[str] = set()
+    already: Set[Tuple[int, bool]] = set()
     for it in sorted(items, key=lambda i: -int(i.get('seeders') or 0)):
         rec = _rec(it, now)
         key = rec['guid'] or rec['release']
@@ -522,6 +523,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
         rec.update({'tmdb_id': m['tmdb_id'], 'title': m['title'], 'year': m['year'], 'uhd': uhd})
         if (m['tmdb_id'], uhd) in mine:
             _decide(rec, 'already_grabbed')
+            already.add((m['tmdb_id'], uhd))
             continue
         # One release per movie and kind (a 4K copy and a standard one are different wants): the most seeded, as on
         # prod; releases come here most seeded first, so the first one holds.
@@ -533,6 +535,9 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
              if isinstance(v, dict) and now - float(v.get('ts') or 0) < remux4k.TMDB_TTL_S}
     _put_state(tmdb=cache)
     res['candidates'] = len(best)
+    # Movies this job grabbed on an earlier run, seen again (Dec 16, the owner: "Checked 250, candidates 0, grabbed 0"
+    # right after a run grabbed two read as if it never had).
+    res['already_grabbed'] = len(already)
     res['releases'] = recs[:RELEASES_SHOWN]
     if not best:
         return res

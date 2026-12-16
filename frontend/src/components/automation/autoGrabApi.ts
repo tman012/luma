@@ -12,7 +12,7 @@ export interface AgRelease {
 }
 export interface AgResult {
   checked: number; candidates: number; grabbed: number; would_grab: number; grabbed_movies: string[];
-  skipped_in_4k?: number; skipped_in_plex?: number; rejected: number; rejected_details: { title: string; reason: string }[];
+  skipped_in_4k?: number; skipped_in_plex?: number; already_grabbed?: number; rejected: number; rejected_details: { title: string; reason: string }[];
   trackers: { name: string; status: string; results: number }[]; releases?: AgRelease[]; error: string | null; dry: boolean;
 }
 export interface AgStatus {

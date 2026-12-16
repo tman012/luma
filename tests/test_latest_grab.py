@@ -122,6 +122,7 @@ def test_one_page_per_tracker_per_run_and_a_grabbed_movie_is_not_grabbed_again(w
     res = latest_grab.run('manual')
     assert w.searches == ['IPT', 'BHD', 'IPT', 'BHD']
     assert len(w.grabs) == 1 and decisions(res)['Hot.Movie.2025.1080p.WEB-DL.H264-C'] == 'already_grabbed'
+    assert res['candidates'] == 0 and res['already_grabbed'] == 1      # the last-run line says why nothing was grabbed
 
 
 def test_preview_grabs_nothing_and_plex_unread_refuses(w):

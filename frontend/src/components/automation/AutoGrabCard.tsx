@@ -43,6 +43,7 @@ export function counts(r: Partial<AgResult> | null | undefined, spec: Pick<AutoG
   const parts = [`Checked ${r.checked ?? 0}`, `candidates ${r.candidates ?? 0}`, `${r.dry ? 'would grab' : 'grabbed'} ${(r.dry ? r.would_grab : r.grabbed) ?? 0}`];
   const owned = spec.owned(r);
   if (owned && owned[1]) parts.push(`${owned[0]} ${owned[1]}`);
+  if (r.already_grabbed) parts.push(`already grabbed ${r.already_grabbed}`);
   if (r.rejected) parts.push(`rejected ${r.rejected}`);
   return parts.join(', ');
 }
