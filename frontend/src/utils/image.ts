@@ -97,12 +97,11 @@ export function plexSheetArt(url: string | null | undefined): string | null {
   return finalBackdropUrl(plexBackdrop(url));
 }
 
-/** A clearlogo URL as the popup loads it: w300 (TMDb or Plex) on phones,
- *  through the TMDb proxy. */
+/** A clearlogo URL as the popup loads it: w500 (TMDb or Plex), through the TMDb proxy. The logo is the popup's title,
+ *  up to ~240 CSS px wide: w300 was 1.25x on a 3x phone and its edges looked soft; w500 is ~2x, short of an original. */
 export function logoImg(url: string | null | undefined): string | null {
   if (!url) return null;
-  // TMDb w300, or a 300px-wide Plex transcode (a logo is ~240 CSS px).
-  return sizedPlexImg(tmdbImg(url.replace('/t/p/original/', '/t/p/w300/')), 300);
+  return sizedPlexImg(tmdbImg(url.replace('/t/p/original/', '/t/p/w500/')), 500);
 }
 
 /**
@@ -135,9 +134,10 @@ export function formatRuntime(ms: number | undefined | null): string {
 }
 
 /** Plex's own people photos (metadata-static.plex.tv) are multi-MB originals:
- *  load them as a small transcode through the image proxy instead. */
+ *  load them as a small transcode through the image proxy instead, as wide as the 90 px cast circle (PhoneCastRow)
+ *  draws on a 3x phone (120 px was a third of that and looked soft). */
 const PLEX_PEOPLE = /^https:\/\/metadata-static\.plex\.tv\/[0-9a-f]\/people\/[0-9a-f]{32}\.(?:jpe?g|png)$/i;
-export const CAST_THUMB_W = 120;
+export const CAST_THUMB_W = 270;
 
 export function castThumb(url: string | null | undefined): string | null {
   if (!url) return null;

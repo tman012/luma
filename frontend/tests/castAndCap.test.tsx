@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CastPhoto } from '@/components/media/CastPhoto';
@@ -43,7 +45,12 @@ describe('cast photos never gate the reveal', () => {
 });
 
 describe('cast photo URLs', () => {
-  it('Plex people photos become a 120px proxy transcode, never the plex.tv original', () => {
+  it('the cast photo transcode is sharp on a 3x phone (the circle is 90 CSS px) and still far from an original', () => {
+    expect(CAST_THUMB_W).toBeGreaterThanOrEqual(90 * 3);
+    expect(CAST_THUMB_W).toBeLessThanOrEqual(400);    // the server's PEOPLE_THUMB_MAX
+    expect(readFileSync(resolve(__dirname, '../src/components/media/PhoneCastRow.tsx'), 'utf8')).toContain("width: '90px'");
+  });
+  it('Plex people photos become a small proxy transcode, never the plex.tv original', () => {
     const u = 'https://metadata-static.plex.tv/b/people/b604d520903d1d1f445458008ab9d1f3.jpg';
     const out = castThumb(u)!;
     expect(out).toContain('/api/img/plex?url=');
