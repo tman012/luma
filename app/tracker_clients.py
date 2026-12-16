@@ -940,12 +940,15 @@ def _ipt_signed_out(text: str) -> bool:
     return not any(m in low for m in _IPT_SIGNED_IN)
 
 
-def iptorrents_search(cfg, query, categories, limit, request: Request = http_request, imdb_id='', tmdb_id=''):
+def iptorrents_search(cfg, query, categories, limit, request: Request = http_request, imdb_id='', tmdb_id='',
+                      sort: str = ''):
+    """*sort* 'seeders': most seeded first (tracker_types.sorts_by_seeders); otherwise newest first."""
     q, imdb = _split_imdb(query, imdb_id)
     q = q or imdb
     kind = media_kind(categories)
     cats = IPT_MOVIE_CATS if kind == 'movie' else IPT_TV_CATS if kind == 'tv' else ()
-    parts = [str(c) for c in cats] + [urlencode({'q': q, 'qf': 'all' if IMDB_RE.match(q or '') else ''}), 'o=added']
+    order = 'o=seeders' if sort == 'seeders' else 'o=added'
+    parts = [str(c) for c in cats] + [urlencode({'q': q, 'qf': 'all' if IMDB_RE.match(q or '') else ''}), order]
     _set_stats(status=None, bytes=0, rows=0, kept=0)
     resp = request('GET', f"{_base(cfg)}/t?{'&'.join(parts)}", headers=iptorrents_headers(cfg),
                    follow_redirects=False)
@@ -1008,8 +1011,10 @@ def test(cfg: Dict[str, Any], request: Request = http_request) -> None:
 
 def search(cfg: Dict[str, Any], query: str, categories: List[int], limit: int = 100,
            request: Request = http_request, imdb_id: str = '', tmdb_id: str = '',
-           media_type: str = '', offset: int = 0, tv_ids: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-    """*offset* (v256, feed paging) is sent only to clients that page by offset (tracker_types.pages_feed).
+           media_type: str = '', offset: int = 0, tv_ids: Optional[Dict[str, Any]] = None,
+           sort: str = '') -> List[Dict[str, Any]]:
+    """*sort* 'seeders' (most seeded first) only for trackers that sort that way (tracker_types.sorts_by_seeders).
+    *offset* (v256, feed paging) is sent only to clients that page by offset (tracker_types.pages_feed).
     *tv_ids* (v256, the ID tier of an automatic TV search: tvdb_id/imdb_id/tmdb_id, season, episode)
     searches by id alone; NoIdSearch when this tracker can't."""
     if tv_ids:
@@ -1024,6 +1029,10 @@ def search(cfg: Dict[str, Any], query: str, categories: List[int], limit: int = 
             return avistaz_search(cfg, token, categories, limit, request, imdb_id=str(tv_ids.get('imdb_id') or ''),
                                   tmdb_id=str(tv_ids.get('tmdb_id') or ''), id_only=True)
         raise NoIdSearch()
+    if sort:
+        if sort != 'seeders' or not tt.sorts_by_seeders(cfg['type']):
+            raise TrackerError('response')
+        return iptorrents_search(cfg, query, categories, limit, request, imdb_id=imdb_id, tmdb_id=tmdb_id, sort=sort)
     if offset:
         if not tt.pages_feed(cfg['type']):
             raise TrackerError('response')

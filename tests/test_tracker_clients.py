@@ -242,6 +242,21 @@ def test_iptorrents_search_parses_table():
     assert t.calls[0]['follow_redirects'] is False
 
 
+def test_iptorrents_lists_newest_first_or_most_seeded_on_request():
+    t = FakeTracker(R(body=IPT_HTML))
+    tc.search(ipt_cfg(), '', [2000], 10, t)
+    tc.search(ipt_cfg(), '', [2000], 10, t, sort='seeders')
+    assert t.calls[0]['url'].endswith('o=added') and t.calls[1]['url'].endswith('o=seeders')
+    assert 'o=added' not in t.calls[1]['url']
+
+
+def test_a_seeders_sort_is_refused_by_trackers_without_one():
+    t = FakeTracker(R(body={'success': True, 'results': []}))
+    with pytest.raises(tc.TrackerError):
+        tc.search({'type': 'beyondhd', 'url': 'https://bhd.example', 'api_key': 'k'}, '', [2000], 10, t, sort='seeders')
+    assert t.calls == []
+
+
 @pytest.mark.parametrize('resp,expect', [
     (R(302, b'', {'Location': '/login.php'}), 'Unauthorized'),
     (R(body='<form><input name="username"><input name="password"></form>'), 'Unauthorized'),

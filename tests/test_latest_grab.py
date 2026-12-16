@@ -147,6 +147,38 @@ def test_its_search_is_the_guarded_automatic_movie_search(monkeypatch):
     assert latest_grab.FIRST_RUN_S - remux4k.FIRST_RUN_S >= 60     # never queued on a tracker behind 4K Remux
 
 
+def test_ipt_also_reads_its_most_seeded_page_so_the_age_window_is_real(monkeypatch):
+    """Dec 16: IPT's newest page reached back ~1.5 hours, so I Play Rocky and Paper Tiger (1.5 days old, ~2,000
+    seeders) were never seen with 48 hours set. IPT also lists its most seeded first: that page is read too, after
+    the newest one, and both feed the age and seeders filters."""
+    from app import tv_search
+    calls = []
+
+    def fake(*a, **k):
+        calls.append(k.get('sort', ''))
+        page = [{'title': 'Paper.Tiger.2026.1080p'}] if k.get('sort') == 'seeders' else [{'title': 'New.Thing.2026'}]
+        return page, [{'status': 'ok'}]
+    monkeypatch.setattr(tv_search, 'query_trackers', fake)
+    got, sts = latest_grab.search({'id': 1, 'name': 'IPTorrents', 'type': 'iptorrents'}, 1.0)
+    assert calls == ['', 'seeders']
+    assert [g['title'] for g in got] == ['New.Thing.2026', 'Paper.Tiger.2026.1080p'] and sts == [{'status': 'ok'}]
+    calls.clear()
+    latest_grab.search({'id': 2, 'name': 'BeyondHD', 'type': 'beyondhd'}, 1.0)   # its seeders sort is all-time
+    assert calls == ['']
+
+
+def test_a_most_seeded_page_that_fails_leaves_the_newest_page_and_a_failed_newest_page_sends_no_second(monkeypatch):
+    from app import tv_search
+    answers = {'': ([{'title': 'New.Thing.2026'}], [{'status': 'ok'}]), 'seeders': ([], [{'status': 'skipped'}])}
+    calls = []
+    monkeypatch.setattr(tv_search, 'query_trackers', lambda *a, **k: calls.append(k.get('sort', '')) or answers[k.get('sort', '')])
+    cfg = {'id': 1, 'name': 'IPTorrents', 'type': 'iptorrents'}
+    assert latest_grab.search(cfg, 1.0) == ([{'title': 'New.Thing.2026'}], [{'status': 'ok'}])
+    answers[''] = ([], [{'status': 'failed'}])
+    calls.clear()
+    assert latest_grab.search(cfg, 1.0) == ([], [{'status': 'failed'}]) and calls == ['']
+
+
 def ok(name, size=None, **cfg):
     return latest_grab.matches(name, size, {**FILTERS, **cfg})
 

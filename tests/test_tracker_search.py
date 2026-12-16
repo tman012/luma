@@ -288,6 +288,23 @@ def test_answers_are_cached_and_empty_answers_only_briefly(env):
     assert len(env['mock'].calls) == 3
 
 
+def test_the_most_seeded_answer_is_cached_apart_from_the_newest(env):
+    """Latest auto-grab reads IPT's newest page, then its most seeded: the second must reach IPT, never come back
+    as the first page from the cache."""
+    from tests.test_tracker_clients import IPT_HTML
+    rec, errors = env['store'].create({'type': 'iptorrents', 'name': 'IPT', 'url': 'https://ipt.example',
+                                       'cookie': 'uid=1; pass=secretpass', 'categories': [2000], 'priority': 5})
+    assert not errors
+    env['mock'].set('ipt.example', R(body=IPT_HTML))
+    cfg = env['store'].config(rec)
+    eng = env['engine']
+    eng.search_one(cfg, '', [2000], 10, False)
+    eng.search_one(cfg, '', [2000], 10, False, sort='seeders')
+    eng.search_one(cfg, '', [2000], 10, False, sort='seeders')       # this one is the cached most-seeded answer
+    urls = [c['url'] for c in env['mock'].calls]
+    assert len(urls) == 2 and urls[0].endswith('o=added') and urls[1].endswith('o=seeders')
+
+
 def test_avistaz_family_is_rate_strict_for_user_searches(env):
     rec, errors = env['store'].create({'type': 'privatehd', 'name': 'PHD', 'url': 'https://phd.example',
                                        'username': 'me', 'password': 'pw_secret_1', 'pid': 'pid_secret_1',

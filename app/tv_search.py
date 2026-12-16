@@ -124,11 +124,12 @@ LOG_PURPOSE = {MANUAL_BACKGROUND: 'manual', AUTOMATION: 'backlog', 'movie': 'bac
 
 def query_trackers(query: str, purpose: str, sid: Optional[int], interactive: bool, now: float,
                    cfgs: Optional[List[Dict[str, Any]]] = None, categories: Optional[List[int]] = None,
-                   section: str = 'tv', tv_ids: Optional[Dict[str, Any]] = None
+                   section: str = 'tv', tv_ids: Optional[Dict[str, Any]] = None, sort: str = ''
                    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Search each TV tracker once; (items, statuses). Items are search results with a release
     link (tracker_search.to_item). Automatic searches are charged to the TV budget. *tv_ids* (v256):
-    the ID tier (tracker_clients.search); a tracker that can't search by id gets status NO_ID."""
+    the ID tier (tracker_clients.search); a tracker that can't search by id gets status NO_ID. *sort*
+    'seeders' asks for the most seeded first (only trackers with tracker_types.sorts_by_seeders)."""
     from app.tracker_clients import NoIdSearch
     from app.tracker_search import TrackerError, TrackerSkipped, _match_categories, _secret_values, get_search, search_status
     from app import tv_budget
@@ -167,7 +168,8 @@ def query_trackers(query: str, purpose: str, sid: Optional[int], interactive: bo
                                     # any kind (Sonarr-style 15-min RSS); backoff and 429/Retry-After still apply
                                     # Movie automatic title searches use purpose 'movie' and their own bucket.
                                     purpose=guard_purpose,
-                                    **({'tv_ids': tv_ids} if tv_ids else {}))
+                                    **({'tv_ids': tv_ids} if tv_ids else {}),
+                                    **({'sort': sort} if sort else {}))
         except NoIdSearch:
             statuses.append({'id': cfg['id'], 'name': cfg['name'], 'status': NO_ID})
             continue

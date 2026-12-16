@@ -161,6 +161,13 @@ def pages_feed(type_id: str) -> bool:
     return (get_type(type_id) or {}).get('client') == 'torznab'
 
 
+def sorts_by_seeders(type_id: str) -> bool:
+    """IPTorrents lists its torrents most-seeded first on request (o=seeders), which are the popular recent
+    releases. BeyondHD's API also sorts by seeders but over all time (2001 titles first, Dec 16), so it isn't
+    offered; Torznab and AvistaZ have no such sort."""
+    return (get_type(type_id) or {}).get('client') == 'iptorrents'
+
+
 def is_rate_strict(type_id: str) -> bool:
     return (get_type(type_id) or {}).get('family') == 'avistaz'
 

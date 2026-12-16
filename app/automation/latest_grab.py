@@ -6,7 +6,8 @@ Prod's latest_auto_grab.py (the Prowlarr "latest" list, then a Radarr push) rebu
 path; no Prowlarr, no Radarr. Every scan_interval_minutes while on (the first scan FIRST_RUN_S after boot, a minute
 after 4K Remux's so the two never queue on one tracker):
 
-* list each tracker on in Settings > Movies, in the movie order: one page of its newest movie releases (an empty
+* list each tracker on in Settings > Movies, in the movie order: one page of its newest movie releases, plus its
+  most seeded page where the tracker sorts that way (IPTorrents; search() says why) (an empty
   search, tv_search.query_trackers with the automatic movie purpose: the tracker guard's movie bucket, its 60 s
   spacing, the daily cap, backoff and the 120/h total all apply; a tracker the guard holds past a short wait is
   skipped this cycle, never pushed). The movie feed can't do this: it returns each release once, when new, before it
@@ -349,10 +350,27 @@ def tracker_list() -> List[Dict[str, Any]]:
 
 
 def search(cfg: Dict[str, Any], now: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """One page of the tracker's newest movie releases (an empty search), held to the guard's movie bucket."""
-    from app import movie_scanner, tv_search
-    return tv_search.query_trackers('', tv_search.AUTOMATION, None, False, now, [cfg],
-                                    categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION)
+    """One page of the tracker's newest movie releases (an empty search), held to the guard's movie bucket; and, on
+    a tracker that lists its most seeded first (tracker_types.sorts_by_seeders: IPTorrents), that page too.
+
+    Dec 16 (the owner: I Play Rocky and Paper Tiger, 1.5 days old with ~2,000 seeders, never grabbed with 48 hours
+    and 500 seeders set): IPT's newest page is 50 releases from the last ~1.5 hours, topping out near 50 seeders,
+    so nothing older than that was ever seen and max_age_hours only ever trimmed that sliver. Its most-seeded page
+    held both (2,393 and 1,952). The age and seeders settings then choose from both pages. A failed second page
+    leaves the first page's answer as it was."""
+    from app import movie_scanner, tracker_types, tv_search
+    got, sts = tv_search.query_trackers('', tv_search.AUTOMATION, None, False, now, [cfg],
+                                        categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION)
+    if not tracker_types.sorts_by_seeders(cfg.get('type')) or not sts or sts[0].get('status') != 'ok':
+        return got, sts
+    more, more_sts = tv_search.query_trackers('', tv_search.AUTOMATION, None, False, time.time(), [cfg],
+                                              categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION,
+                                              sort='seeders')
+    if more_sts and more_sts[0].get('status') == 'ok':
+        return got + more, sts
+    logger.info('Latest auto-grab: %s most-seeded page not read (%s); its newest page stands', cfg.get('name'),
+                (more_sts[0].get('status') if more_sts else 'none'))
+    return got, sts
 
 
 def plex_index() -> Optional[Dict[str, Any]]:
