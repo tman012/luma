@@ -55,7 +55,7 @@ describe('no layout shift from late images', () => {
 
 describe('ratings loading in minimal mode', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
-  // v217: minimal builds fill RT scores for unowned titles too (prod 1b4ea74), so ratings load and then settle.
+  // v217: minimal builds fill RT scores for unowned titles too (the original app (1b4ea74)), so ratings load and then settle.
   it('an unowned title loads its ratings (RT fill) and settles', async () => {
     _resetModalPrefetch();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: 5, title: 'X', videos: { results: [] } }), { status: 200 })));

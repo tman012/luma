@@ -139,7 +139,7 @@ export function PosterCard({ card, onOpen, own, onLongPress }: { card: Card; onO
   );
 }
 
-/** v213 (Designer): the Watchlist rail card is prod 1b4ea74's AuthenticatedHomePage poster card as is: 116x174,
+/** v213 (Designer): the Watchlist rail card is the original app's (1b4ea74) AuthenticatedHomePage poster card as is: 116x174,
  * radius 10, no border; label 10/600 above a 12/500 title and a 10px year, prod's font stack. */
 export function WatchlistPosterCard({ card, onOpen }: { card: Card; onOpen?: OnOpen }) {
   const src = img(card.poster);
@@ -269,7 +269,7 @@ const cardSub: React.CSSProperties = { marginTop: 2, fontSize: 12, color: 'rgba(
 const barTrack: React.CSSProperties = { position: 'absolute', left: 10, right: 10, bottom: 10, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.25)' };
 const barFill: React.CSSProperties = { height: '100%', borderRadius: 2, background: '#3b82f6' };
 
-/** Prod 1b4ea74's font stack (Tailwind's default sans, inherited by its home page). */
+/** The original app's (1b4ea74) font stack (Tailwind's default sans, inherited by its home page). */
 export const PROD_FONT = 'ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
 const wlRailWrap: React.CSSProperties = { marginTop: 28, fontFamily: PROD_FONT };
 const wlRailTitle: React.CSSProperties = {

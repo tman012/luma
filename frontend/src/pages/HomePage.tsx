@@ -53,7 +53,7 @@ export function HomePage() {
   };
 
   const ready = !loading && authenticated && !startInProgress;
-  // v259: prod 1b4ea74's pull-to-refresh (AuthenticatedHomePage.tsx:815-819), phones only.
+  // v259: the original app's (1b4ea74) pull-to-refresh (AuthenticatedHomePage.tsx:815-819), phones only.
   const handleHomeRefresh = useCallback(() => {
     // Visual feedback first; soft refetch isn't on fetchHome.
     window.setTimeout(() => window.location.reload(), 420);
@@ -143,7 +143,7 @@ export function HomePage() {
   // Startup and a full document refresh have no rows yet: the navy loading screen, not skeletons.
   if (!data && !failed && !slow) return <StartupLoading />;
 
-  // v259 (Taylor): the phone header is prod 1b4ea74's TopBar (AuthenticatedHomePage.tsx:394-428) and the page
+  // v259 (Taylor): the phone header is the original app's (1b4ea74) TopBar (AuthenticatedHomePage.tsx:394-428) and the page
   // shell around it (:979-1077): a solid fixed bar outside the page wrapper, content 16 px below it, 48 px at the end.
   return (
     <>
@@ -197,7 +197,7 @@ export function HomePage() {
           <div style={phoneContent}>
             {/* Prod's first rail title sits right at the 16 px gap under the bar: drop the rails' 28 px top margin on the first one. */}
             <style>{phoneFirstRailCss}</style>
-            {/* v280: prod MobilePushBanner — permission + push subscribe on MINIMAL phone Home. */}
+            {/* v280: MobilePushBanner — permission + push subscribe on the phone Home. */}
             <MobilePushBanner />
             <div style={{ padding: '0 16px', marginBottom: 8 }}><SetupChecklist owner={!!user?.is_admin && !implicit} /></div>
             <main data-phone-rails>
@@ -337,11 +337,11 @@ export const homePage: React.CSSProperties = {
   minHeight: 'calc(100dvh + var(--luma-screen-gap, 0px))', color: '#fff', fontFamily: FONT, WebkitFontSmoothing: 'antialiased',
   background: NAVY_BG, backgroundAttachment: 'fixed',
 };
-/** v213 (Designer): the home page behind the rails is prod 1b4ea74's flat navy, no glow (settings keep homePage's). */
+/** v213 (Designer): the home page behind the rails is the original app's (1b4ea74) flat navy, no glow (settings keep homePage's). */
 const page: React.CSSProperties = { ...homePage, background: 'var(--color-luma-navy)', backgroundAttachment: undefined };
-/** v259: prod 1b4ea74's first phone rail starts at the content offset (no top margin). */
+/** v259: the original app's (1b4ea74) first phone rail starts at the content offset (no top margin). */
 const phoneFirstRailCss = '[data-phone-rails] > section:first-child, [data-phone-rails] > * > section:first-child, [data-phone-rails] > * > * > section:first-child, [data-phone-rails] .luma-skel-out > * > section:first-child { margin-top: 0 !important; }';
-/** v259: prod 1b4ea74's phone TopBar (AuthenticatedHomePage.tsx:394-428): fixed, z 50, solid kiosk black, the safe
+/** v259: the original app's (1b4ea74) phone TopBar (AuthenticatedHomePage.tsx:394-428): fixed, z 50, solid kiosk black, the safe
  * area above a 56 px row (6 px left, 12 px right). No blur, border, shadow or scroll-driven state. */
 export const phoneBar: React.CSSProperties = {
   position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, margin: 0,

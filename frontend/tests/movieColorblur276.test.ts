@@ -1,7 +1,7 @@
 /**
  * v276 (Taylor): phone movie sheets keep poster colorblur on minimal (:5002).
  * v207 had wrongly nulled ultraBlurColors when isMinimal() — flat navy behind title.
- * Prod 1b4ea74 always uses paletteColors; since Dec 15, 2026 the sheets draw them as Plex's own render (PlexBlur).
+ * The original app (1b4ea74) always uses paletteColors; since Dec 15, 2026 the sheets draw them as Plex's own render (PlexBlur).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

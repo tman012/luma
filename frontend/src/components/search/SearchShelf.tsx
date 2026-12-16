@@ -1,5 +1,5 @@
-/** Prod 1b4ea74's phone search shelf (AuthenticatedHomePage.tsx:430-796), moved out of the page so the minimal
- * build's search host can mount it too (v261). */
+/** The phone search shelf, from the original app (1b4ea74, AuthenticatedHomePage.tsx:430-796), moved out of the page so
+ * the search host can mount it (v261). */
 import { useRef, useState, useMemo, useCallback, useEffect } from 'react';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { APP_BG, MOTION } from '@/theme/motion';
@@ -192,7 +192,7 @@ export function SearchShelf({ onClose, initialQuery, onPersonSearch }: {
   }, []);
 
   // Resolve poster/profile image for a result entry
-  // v261: through tmdbImg so the minimal build loads TMDb art via /api/img/tmdb (a no-op elsewhere).
+  // v261: through tmdbImg so TMDb art loads via /api/img/tmdb.
   const getThumb = (entry: ResultEntry): string | null => tmdbImg(rawThumb(entry));
   const rawThumb = (entry: ResultEntry): string | null => {
     if (entry.kind === 'person') {

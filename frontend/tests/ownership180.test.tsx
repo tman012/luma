@@ -84,7 +84,7 @@ describe('v180 owned Play/Watch', () => {
   it('the owned button says Watch', () => {
     expect(read('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/data-owned-watch[\s\S]{0,1200}Watch\s*<\/button>/);
   });
-  it('v219: playback is on in minimal builds (prod 1b4ea74 handlers, no minimal no-op)', () => {
+  it('v219: playback is on in minimal builds (the original app (1b4ea74) handlers, no minimal no-op)', () => {
     expect(read('components/media/MovieDetailModal/index.tsx')).not.toMatch(/isMinimal\(\)\) return/);
     expect(read('components/media/TvDetailModal/index.tsx')).not.toMatch(/isMinimal/);
   });

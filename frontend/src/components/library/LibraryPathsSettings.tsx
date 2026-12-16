@@ -164,7 +164,10 @@ function DownloadsStatus({ view, onView, onToast }: {
   const [path, setPath] = useState(dl?.path || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setPath(dl?.path || ''); setError(''); }, [dl?.path]);
+  // A new saved folder replaces the field, adjusted during render (React's pattern for state that follows a prop).
+  // Not an effect: a mount effect ran after the first paint and could put the saved path back over typing.
+  const [shownFor, setShownFor] = useState(dl?.path);
+  if (dl?.path !== shownFor) { setShownFor(dl?.path); setPath(dl?.path || ''); setError(''); }
   if (!dl) return null;
   const trimmed = path.trim();
   const dirty = trimmed !== (dl.path || '');

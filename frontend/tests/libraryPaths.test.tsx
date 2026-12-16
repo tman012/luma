@@ -538,6 +538,32 @@ describe('Settings > Library paths > Downloads (QA-UI1)', () => {
     await waitFor(() => expect(within(box).getByTestId('lp-downloads-path-error').textContent).toBe('Folder not found'));
   });
 
+  it('typing the moment the folder appears is kept (the field is not reset by a late mount effect)', async () => {
+    // The flake: on a busy machine the view landed outside act, the test typed before the field's mount effect ran,
+    // and that effect put the saved path back (typed text gone, Save disabled). Type in the same microtask the field
+    // is committed, before any effect can run, as a real tap could on a slow phone.
+    state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
+    const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const prevAct = g.IS_REACT_ACT_ENVIRONMENT;
+    let typed = false;
+    const mo = new MutationObserver(() => {
+      const el = document.querySelector('[data-testid="lp-downloads-path"]') as HTMLInputElement | null;
+      if (!el || typed) return;
+      typed = true;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '/elsewhere');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    try {
+      render(<LibraryPathsSettings wide />);
+      g.IS_REACT_ACT_ENVIRONMENT = false;     // the view lands the way it does in the app, not flushed by act
+      mo.observe(document.body, { childList: true, subtree: true });
+      await waitFor(() => expect(typed).toBe(true));
+      await new Promise((r) => setTimeout(r, 50));
+      expect((screen.getByTestId('lp-downloads-path') as HTMLInputElement).value).toBe('/elsewhere');
+      expect((screen.getByTestId('lp-downloads-save') as HTMLButtonElement).disabled).toBe(false);
+    } finally { mo.disconnect(); g.IS_REACT_ACT_ENVIRONMENT = prevAct; }
+  });
+
   it('rejects a relative path without calling settings', async () => {
     state = { ...base(), downloads: { path: '/storage/downloads', status: 'ok' } };
     render(<LibraryPathsSettings wide />);

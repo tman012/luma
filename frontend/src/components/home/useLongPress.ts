@@ -1,4 +1,4 @@
-/** v254: prod 1b4ea74 MobilePosterCard's long press, as a hook for Home's cards (What you're missing):
+/** v254: the original app (1b4ea74) MobilePosterCard's long press, as a hook for Home's cards (What you're missing):
  * 450 ms hold, cancelled by a move over 10 px, a 12 ms buzz, the right-click menu opens it too, and the tap that
  * ends a long press doesn't open the card. */
 import { useCallback, useEffect, useRef } from 'react';

@@ -31,7 +31,7 @@ function stub(over: Record<string, unknown> = {}) {
 const card = (key: string): Card => ({ key, title: key, type: 'movie' } as Card);
 const rail = (id: string): Rail => ({ id, title: id, items: [card(`${id}-1`)] } as Rail);
 
-describe('v260 phone Home button row (prod 1b4ea74 NavPills)', () => {
+describe('v260 phone Home button row (the original app (1b4ea74) NavPills)', () => {
   it('has the Storage pill first, then only the buttons whose screens test has, in prod order', async () => {
     stub();
     render(<MemoryRouter><HomePills /></MemoryRouter>);

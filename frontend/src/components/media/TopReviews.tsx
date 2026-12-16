@@ -51,7 +51,7 @@ export function useTopReviews(title?: string | null, year?: number | null, media
   const [reviews, setReviews] = useState<TopReview[]>([]);
   useEffect(() => {
     setReviews([]);
-    if (!title) return;   // v217: minimal builds fetch reviews too (prod 1b4ea74's 'Cast & Reviews')
+    if (!title) return;   // v217: reviews as the original app's 'Cast & Reviews' (1b4ea74)
     const controller = new AbortController();
     fetchTopReviews(title, year, mediaType, controller.signal)
       .then((list) => { if (list) setReviews(list); })

@@ -244,7 +244,7 @@ describe('v260 Settings > Automation > Downloads guard', () => {
   });
 });
 
-describe('v262 PM: Downloads Guard last-run list titles are prod 1b4ea74', () => {
+describe('v262 PM: Downloads Guard last-run list titles are the original app (1b4ea74)', () => {
   const entry = { name: 'Heat.1995', size_bytes: 40 * GIB, tracker_label: 'IPTorrents', phase: 'preferred' };
   for (const [dry, title] of [[true, 'Last preview would have deleted'], [false, 'Deleted in the last run']] as const) {
     it(title, async () => {

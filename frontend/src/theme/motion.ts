@@ -1,6 +1,5 @@
 /** Motion tokens (MOTION.md §0): the one place durations and easings are defined. The sheet, modal, reveal and state
  *  tokens' CSS twins are written from here (motionCss); the older press/standard ones live in index.css :root as --m-*. */
-const SPRING = 'linear(0, 0.25 7%, 0.6 16%, 0.86 27%, 0.97 38%, 1.005 50%, 1.002 65%, 1)';
 
 /** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
  *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
@@ -33,7 +32,7 @@ const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
 export const MOTION = {
   dur: { instant: 0, spin: 800, fast: 120, standard: 240, emphasized: 360, sheetEnter: SHEET_ENTER, sheetExit: SHEET_EXIT, sheetDragMin: SHEET_MOTION.dragMinMs,
     sheetScrimEnter: SHEET_MOTION.scrimEnterMs, sheetScrimExit: SHEET_MOTION.scrimExitMs,
-    press: STATE_MOTION.pressMs, image: 240, crossfade: 200,
+    press: STATE_MOTION.pressMs, crossfade: 200,
     hover: STATE_MOTION.hoverMs, selected: STATE_MOTION.selectedMs,
     modalEnter: MODAL_MOTION.enterMs, modalExit: MODAL_MOTION.exitMs,
     /** Reveal of content and artwork into an open surface (REVEAL_MOTION). */
@@ -45,14 +44,13 @@ export const MOTION = {
     /** Safety margin for timers that stand in for a missed animation event (never a visible delay). */
     settleSlack: 200,
     /** Sheet content (TV Calendar, Activity, Rooms): one fade of the whole block once its data is ready; row images fade on their own. */
-    contentFade: 240, rowImage: 200, backdropSwap: 200,
+    contentFade: 240, rowImage: 200,
     /** Back (popstate) waits for the sheet's exit. */
     dismissExit: SHEET_EXIT },
   ease: {
     standard: 'cubic-bezier(0.2,0,0,1)',
     decel: 'cubic-bezier(0.05,0.7,0.1,1)',
     accel: 'cubic-bezier(0.3,0,0.8,0.15)',
-    spring: SPRING,
     contentFade: 'cubic-bezier(0.4,0,0.2,1)',
     sheet: SHEET_MOTION.enterEase,
     sheetExit: SHEET_MOTION.exitEase,
@@ -63,8 +61,7 @@ export const MOTION = {
     modalEnter: MODAL_MOTION.enterEase,
     modalExit: MODAL_MOTION.exitEase,
   },
-  spring: { stiffness: 380, damping: 36, mass: 1 },
-  rise: 6, routeShift: 8, stagger: 30, staggerMax: 240, pressScale: STATE_MOTION.pressScale, scrim: 0.6,
+  rise: 6, pressScale: STATE_MOTION.pressScale, scrim: 0.6,
   /** The lighter scrim of the Home sheets (Storage, Activity, TV Calendar, Rooms): their own alpha, animated on opacity only. */
   scrimLight: 0.4,
   z: { page: 0, nav: 100, overlay: 9000, sheet: 10000, sheetNested: 10050, toast: 10080, system: 10100 },

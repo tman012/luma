@@ -171,7 +171,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
   // palette when it lands (it fades in then). The details, art and text still reveal together (useOneReveal).
   const ultraBlurColors = hero.colors;
-    // Known at tap time: a ratings source exists (Plex for a library title, OMDb/RT outside minimal builds). The seed
+    // Known at tap time: a ratings source exists (Plex for a library title, else OMDb/RT). The seed
   // reserves the ratings row from it and the row keeps that box, so a late ratings fetch never moves the rows below.
   const ratingsExpected = useRef(ratingsExpectedAtTap(true)).current;
   const [reserveRatings, setReserveRatings] = useState(ratingsExpected);

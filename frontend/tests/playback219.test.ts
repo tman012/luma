@@ -1,4 +1,4 @@
-// v219 (PM): playback is on in minimal (test) builds, as prod 1b4ea74: Play/Watch in the movie and TV
+// v219 (PM): playback is on in minimal (test) builds, as the original app (1b4ea74): Play/Watch in the movie and TV
 // popups open prod's PlaybackModal / MobilePlaybackSheet, and the phone TV Shuffle shows.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

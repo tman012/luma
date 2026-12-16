@@ -63,7 +63,7 @@ describe('v265 Pair', () => {
   });
 });
 
-describe('v265 Rooms button and sheet (prod 1b4ea74)', () => {
+describe('v265 Rooms button and sheet (the original app (1b4ea74))', () => {
   it('Home rail has Rooms; it opens the Rooms sheet, which polls sessions only while open', async () => {
     const calls = stub({ ok: true, state: 'connected' });
     render(<MemoryRouter><HomePills /></MemoryRouter>);

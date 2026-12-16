@@ -1,4 +1,4 @@
-// Prod 1b4ea74 casing: PlaybackModal 'Not Configured', phone TV popup 'N Season(s)'; colors stay prod's.
+// The original app (1b4ea74) casing: PlaybackModal 'Not Configured', phone TV popup 'N Season(s)'; colors stay prod's.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

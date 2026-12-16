@@ -1,6 +1,6 @@
 /** Settings > Notifications (owner only): Web Push — Push notifications toggle, This browser,
- * Send test (premium pass: no Contact Email). Matches prod 1b4ea74
- * Services Web Push as closely as MINIMAL Settings allows. No helper text. Web Push only. */
+ * Send test (premium pass: no Contact Email). Matches the original app (1b4ea74)
+ * Services Web Push as closely as Settings allows. No helper text. Web Push only. */
 import { useState } from 'react';
 import { NoticeToast } from '@/components/start/SetupToast';
 import { useDesktop } from '@/hooks/useDesktop';

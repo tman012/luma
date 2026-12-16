@@ -1,4 +1,4 @@
-/** v260 Settings > Automation > Downloads guard: prod 1b4ea74's DownloadsGuardCard. Keeps free
+/** v260 Settings > Automation > Downloads guard: the original app's (1b4ea74) DownloadsGuardCard. Keeps free
  * space above a floor by deleting finished downloads through qBittorrent (with their files), oldest first, from the
  * chosen trackers in order. Owner only; turning it on, widening what it may delete, Clean up now and the folder
  * need the signed-in owner. Settings save as they change. */

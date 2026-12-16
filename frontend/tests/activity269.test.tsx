@@ -1,4 +1,4 @@
-/** v269 PM: ActivityFeed matches prod 1b4ea74 (section uppercase, #111112 cards,
+/** v269 PM: ActivityFeed matches the original app (1b4ea74) (section uppercase, #111112 cards,
  * progress bar, Manual/Auto chip placement). All network mocked — no qBit. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('v269 ActivityFeed matches prod 1b4ea74', () => {
+describe('v269 ActivityFeed matches the original app (1b4ea74)', () => {
   it('section headers use uppercase tracking-wide (not sentence-case alone)', () => {
     const t = feedSrc();
     expect(t).toMatch(/uppercase tracking-wide text-white\/50">\s*Downloading now/);

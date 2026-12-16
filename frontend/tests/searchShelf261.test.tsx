@@ -27,7 +27,7 @@ const TMDB = {
 };
 let fetchMock: ReturnType<typeof vi.fn>;
 
-describe('v261 phone search is prod 1b4ea74 SearchShelf', () => {
+describe('v261 phone search is the original app (1b4ea74) SearchShelf', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     fetchMock = vi.fn(async (u: string) => (String(u).includes('/api/library/search') ? json(LIB) : json(TMDB)));
@@ -147,7 +147,7 @@ describe('v261 phone search is prod 1b4ea74 SearchShelf', () => {
   });
 });
 
-describe('v262 PM: every shelf string is prod 1b4ea74 verbatim', () => {
+describe('v262 PM: every shelf string is the original app (1b4ea74) verbatim', () => {
   it('copy matches prod', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');

@@ -210,7 +210,7 @@ export function CompactLayout(props: TvModalViewProps) {
   // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
   // palette when it lands (it fades in then). The details, art and text still reveal together (useOneReveal).
   const ultraBlurColors = hero.colors;
-    // Known at tap time: outside minimal builds the ratings row has a source (OMDb/RT); the seed reserves it and the
+    // Known at tap time: the ratings row may have a source (OMDb/RT); the seed reserves it and the
   // row keeps that box, so a late ratings fetch never moves the rows below.
   const ratingsExpected = useRef(ratingsExpectedAtTap(false)).current;
   const [reserveRatings, setReserveRatings] = useState(ratingsExpected);
@@ -783,7 +783,7 @@ export function CompactLayout(props: TvModalViewProps) {
                           the show has seasons (numberOfSeasons from show detail
                           or light seasons summary). Do not wait on full episode
                           ownership / library grid. */}
-                      {/* v217: Episodes / Seasons show in minimal builds too, as prod 1b4ea74. */}
+                      {/* v217: Episodes / Seasons, as the original app (1b4ea74). */}
                       {(seasons.length > 0 || (show?.numberOfSeasons ?? 0) > 0) && (
                         <>{activeSeasonData ? (
                           <ActionButton

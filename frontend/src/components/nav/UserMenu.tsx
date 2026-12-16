@@ -11,7 +11,7 @@ import { GearIcon, LogOutIcon, PersonIcon } from '@/components/nav/AppNav';
 
 interface Props {
   name: string; admin: boolean; busy: boolean; onSignOut: () => void; size?: number;
-  /** v259: the phone Home header's trigger is prod 1b4ea74's user button (components/UserMenu.tsx). */
+  /** v259: the phone Home header's trigger is the original app's (1b4ea74) user button (components/UserMenu.tsx). */
   prodTrigger?: boolean;
 }
 
@@ -30,7 +30,7 @@ function Avatar({ name, size, ...rest }: { name: string; size: number } & React.
   return <button type="button" {...rest} style={style}>{inner}</button>;
 }
 
-/** Prod 1b4ea74's user button (components/UserMenu.tsx): 42 px circle, white 10 % (15 % while open), person glyph. */
+/** The original app's (1b4ea74) user button (components/UserMenu.tsx): 42 px circle, white 10 % (15 % while open), person glyph. */
 function ProdUserButton({ open, ...rest }: { open: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" {...rest} data-testid="user-button"

@@ -1,6 +1,6 @@
 /**
- * v260/v265/v267: prod 1b4ea74's phone Home button row (AuthenticatedHomePage.tsx:296-387), same look and order: the
- * Storage pill first, then prod's buttons whose screen the minimal app has. Latest, Luma AI,
+ * v260/v265/v267: the original app's (1b4ea74) phone Home button row (AuthenticatedHomePage.tsx:296-387), same look and order: the
+ * Storage pill first, then the original app's buttons whose screen Luma has. Latest, Luma AI,
  * Library, Watchlist, Collections and Upgrades are left out until test has their screens (no
  * placeholders). v265: Rooms. v267: Activity (prod's button, opens prod's ActivitySheet).
  */

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-// v259: the phone header is copied from prod 1b4ea74's AuthenticatedHomePage TopBar.
+// v259: the phone header is copied from the original app's (1b4ea74) AuthenticatedHomePage TopBar.
 const src = readFileSync(resolve(__dirname, '../src/pages/HomePage.tsx'), 'utf8')
 const menu = readFileSync(resolve(__dirname, '../src/components/nav/UserMenu.tsx'), 'utf8')
 

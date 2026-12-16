@@ -31,7 +31,7 @@ function stub(history: unknown[] = [], downloads: unknown[] = []) {
   return calls;
 }
 
-describe('v267 Activity button and sheet (prod 1b4ea74)', () => {
+describe('v267 Activity button and sheet (the original app (1b4ea74))', () => {
   it('Home rail has Activity in prod order (after Storage, before TV Calendar / Rooms)', async () => {
     stub();
     render(<MemoryRouter><HomePills /></MemoryRouter>);

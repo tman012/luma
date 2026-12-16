@@ -20,7 +20,7 @@ export function useReviews(title: string, year: number | null, mediaType: 'movie
 
   useEffect(() => {
     // Don't fetch with empty title — detail hasn't loaded yet
-    // v217: minimal builds call the RT reviews endpoint too, as prod 1b4ea74.
+    // v217: the RT reviews endpoint, as the original app (1b4ea74) did.
     if (!title) {
       setLoading(false);
       return;
