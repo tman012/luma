@@ -109,6 +109,7 @@ def test_first_volumes_picks_each_archive_start():
     ('compressed', 'compressed RAR archive (only stored archives can be unpacked)'),
     ('no-video', 'no video in the RAR archive'),
     ('space', 'not enough space in the downloads folder to unpack'),
+    ('read-only', "can't write the .luma-unpack folder in the downloads folder"),
 ])
 def test_an_archive_that_cant_be_unpacked_fails_with_the_reason_and_leaves_nothing(tmp_path, monkeypatch, case,
                                                                                     reason):
@@ -132,6 +133,10 @@ def test_an_archive_that_cant_be_unpacked_fails_with_the_reason_and_leaves_nothi
             f_bavail, f_frsize = 10, 4096
 
         monkeypatch.setattr(unpack.os, 'statvfs', lambda p: Full() if '.luma-unpack' in str(p) else real(p))
+    if case == 'read-only':                            # Dec 16: the live downloads mount was read-only
+        def ro(*a, **k):
+            raise OSError(30, 'Read-only file system')
+        monkeypatch.setattr(unpack.os, 'makedirs', ro)
     vols = rar4_volumes(str(tmp_path), 'movie', members, **kw)
     if case == 'crc':
         last = vols[-1]

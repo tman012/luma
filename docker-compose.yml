@@ -31,6 +31,9 @@ services:
       - ${LUMA_CACHE_HOST_DIR:-luma-cache}:/app/cache    # rebuildable caches
       # qBittorrent's download folder, as qBittorrent sees it (read-only is enough)
       - ${LUMA_DOWNLOADS_DIR:-luma-downloads}:/downloads:ro
+      # The one writable spot in it: RAR releases are unpacked here for import. Put it inside the download folder
+      # (LUMA_UNPACK_DIR=<that folder>/.luma-unpack) when a remote mover copies from the download host.
+      - ${LUMA_UNPACK_DIR:-luma-unpack}:/downloads/.luma-unpack
       # The parent of your library folders; pick the folders under it in Settings > Library paths
       - ${LUMA_MEDIA_DIR:-luma-media}:/media
     restart: unless-stopped
@@ -45,4 +48,5 @@ volumes:
   luma-data:
   luma-cache:
   luma-downloads:
+  luma-unpack:
   luma-media:

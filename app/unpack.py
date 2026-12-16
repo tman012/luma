@@ -21,6 +21,7 @@ that could (bsdtar, unar) read stored volumes no better than rarfile does on its
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import re
@@ -153,6 +154,8 @@ def _reason(e: Exception) -> str:
         return 'first RAR volume missing'
     if isinstance(e, rarfile.BadRarFile):
         return f'damaged RAR archive ({e})'
+    if isinstance(e, OSError) and e.errno in (errno.EROFS, errno.EACCES, errno.EPERM):
+        return f"can't write the {DIR_NAME} folder in the downloads folder (mount it writable: docs/file-management.md)"
     if isinstance(e, OSError):
         return f'unpack failed ({e.strerror or type(e).__name__})'
     return f'unpack failed ({type(e).__name__})'

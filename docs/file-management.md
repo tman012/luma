@@ -111,6 +111,9 @@ read-only and as a separate mount from `/media`, that is always the case
   (the scene's usual) can be unpacked: a compressed or password-protected archive, a missing volume or a bad CRC
   fails the import with that reason, retried after 10 minutes by the usual retries. With the remote mover the
   unpacking still runs in Luma, over the downloads mount (an 8 GB release reads and writes 8 GB on it).
+  The downloads folder stays read-only; `.luma-unpack` is the one writable spot in it, a mount of its own
+  (`LUMA_UNPACK_DIR` in docker-compose.yml; with a remote mover it must sit inside the download share, so the
+  download host can copy from it). Not writable: the import fails with "can't write the .luma-unpack folder".
 - A library path inside, equal to, or holding the downloads folder is refused.
 - A missing or unreadable downloads folder: the mover doesn't sign in to
   qBittorrent at all; waiting grabs are listed as `files not found` after an
