@@ -30,6 +30,7 @@ import requests
 
 from app import file_management as fm
 from app import instance, library_mover as mover, qbit_owner, tv_match, tv_monitor, tv_naming, tv_release, tv_settings, tv_store
+from app import unpack
 
 logger = logging.getLogger(__name__)
 
@@ -223,9 +224,9 @@ def import_torrent(t: Dict[str, Any], data: Dict[str, Any], now: float,
         listed = list_files(str(t.get('hash') or '')) if list_files else None
         if listed is None:
             raise mover.Pending('waiting for the file list')
-        found = mover.find_listed_files(save_real, listed, root, added, now)
+        found = mover.find_listed_files(save_real, listed, root, added, now, key=str(t.get('hash') or ''))
     else:
-        found = mover.find_video_files(content, root, added, now)
+        found = mover.find_video_files(content, root, added, now, key=str(t.get('hash') or ''))
     plan = []
     for f in found:
         rel = os.path.relpath(f.path, os.path.dirname(os.path.realpath(content)))
@@ -291,6 +292,7 @@ def import_torrent(t: Dict[str, Any], data: Dict[str, Any], now: float,
     # a later pass places the name that was unusable and counts the file already copied as exists.
     if unusable or not files:
         raise mover.Pending(FILE_NOT_USABLE)
+    unpack.remove(root, str(t.get('hash') or ''))     # a RAR release's unpacked copy: the library has its own
     return {'state': 'imported', 'files': files, 'series_id': s['id'],
             'episode_ids': sorted({i for x in files for i in x['episode_ids']})}
 

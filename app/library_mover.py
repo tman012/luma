@@ -52,6 +52,7 @@ import requests
 from app import file_management as fm
 from app import partial_cleanup
 from app import qbit_owner
+from app import unpack
 from app.paced_copy import _paced_copy
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,6 @@ ORPHAN_MISSES = 3          # checks in a row a tracked torrent may be missing
 ORPHAN_MIN_S = 1800        # ...and for at least this long: a qBit restart/reboot lists nothing for a while
 MAX_ATTEMPTS = 5           # failed transfers before a job is marked failed
 RELEASE_WAIT_S = 600       # how long a missing TMDB date may hold a job
-EXTRACT_WAIT_S = 3600      # prod: wait up to an hour for an unpack
 MIN_VIDEO_BYTES = 100 * 1024 * 1024
 STABLE_WAIT_S = 3          # prod's is_file_stable window
 MAX_JOBS_WAITING = 500
@@ -465,7 +465,7 @@ def _scan_file(full: str, videos: List[Found]) -> Tuple[bool, bool]:
         return False, False
     if f.lower().endswith('.!qb'):
         raise Pending('still downloading')
-    is_rar = bool(f.endswith('.rar') or re.match(r'.*\.r\d+$', f))
+    is_rar = unpack.is_volume(f)
     if not _is_video(f) or st.st_size < MIN_VIDEO_BYTES:
         return is_rar, False
     if not is_file_stable(full):
@@ -481,9 +481,10 @@ def _not_in_temp(real: str, root: str, temp_dirs: Tuple[str, ...]) -> None:
 
 
 def find_video_files(content: str, root: str, added: float, now: float,
-                     temp_dirs: Tuple[str, ...] = ()) -> List[Found]:
+                     temp_dirs: Tuple[str, ...] = (), key: str = '') -> List[Found]:
     """[Found(path, size, dev, ino)] of the movie's video files inside *content* (a file or
-    folder under the real downloads *root*). Raises Pending / Refused.
+    folder under the real downloads *root*). Raises Pending / Refused. A folder with RAR
+    volumes and no video is unpacked first (app/unpack, under torrent hash *key*).
     Port of prod's find_video_files; symlinks and anything in <root>/incomplete,
     qBittorrent's temp folder (*temp_dirs*) or named *.!qB are never touched."""
     real = os.path.realpath(content)
@@ -510,23 +511,29 @@ def find_video_files(content: str, root: str, added: float, now: float,
     if not os.path.isdir(real):
         raise Pending('not there yet')
     videos: List[Found] = []
-    rar_only = False
+    rars: List[str] = []
     for dirpath, dirnames, files in os.walk(real, followlinks=False):
         if '.extraction_in_progress' in files:
             raise Pending('unpacking')
         dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
-        has_rar = has_video = False
         for f in sorted(files):
-            r, v = _scan_file(os.path.join(dirpath, f), videos)
-            has_rar, has_video = has_rar or r, has_video or v
-        if has_rar and not has_video:
-            rar_only = True
-    return _finish_scan(videos, rar_only, added, now)
+            full = os.path.join(dirpath, f)
+            r, _ = _scan_file(full, videos)
+            if r:
+                rars.append(full)
+    return _finish_scan(videos, rars, root, key, now)
 
 
-def _finish_scan(videos, rar_only, added, now) -> List[Found]:
-    if not videos and rar_only and now - added < EXTRACT_WAIT_S:
-        raise Pending('unpacking')
+def _finish_scan(videos: List[Found], rars: List[str], root: str, key: str, now: float) -> List[Found]:
+    """The videos found, or, when there are none but RAR volumes, the videos unpacked from them."""
+    if not videos and rars and key:
+        state, got = unpack.ensure(key, root, rars, _is_video, now)
+        if state == 'running':
+            raise Pending('unpacking')
+        if state == 'failed':
+            raise Refused(str(got))
+        for path in got:
+            _scan_file(path, videos)
     if not videos:
         raise Refused('no video files')
     return sorted(videos)
@@ -544,7 +551,7 @@ def _clean_rel(name: Any) -> Optional[str]:
 
 
 def find_listed_files(save_real: str, listed: List[Dict[str, Any]], root: str, added: float, now: float,
-                      temp_dirs: Tuple[str, ...] = ()) -> List[Found]:
+                      temp_dirs: Tuple[str, ...] = (), key: str = '') -> List[Found]:
     """The "no subfolder" layout: the torrent's files sit straight in the save
     folder next to other downloads. Only the files qBittorrent lists for this
     torrent (torrents/files) are considered."""
@@ -552,7 +559,6 @@ def find_listed_files(save_real: str, listed: List[Dict[str, Any]], root: str, a
     if not fm._under(save_real, root):
         raise Refused('outside the downloads folder')
     videos: List[Found] = []
-    rar_only = False
     names = set()
     for f in listed:
         if not isinstance(f, dict) or f.get('priority') == 0:
@@ -563,8 +569,7 @@ def find_listed_files(save_real: str, listed: List[Dict[str, Any]], root: str, a
         names.add(rel)
     if not names:
         raise Pending('not there yet')
-    has_video_dir: Dict[str, bool] = {}
-    rar_dirs = set()
+    rars: List[str] = []
     for rel in sorted(names):
         full = os.path.join(save_real, rel)
         if not fm._under(os.path.realpath(full), save_real):
@@ -574,13 +579,10 @@ def find_listed_files(save_real: str, listed: List[Dict[str, Any]], root: str, a
             raise Pending('unpacking')
         if not _is_video(rel) and not os.path.lexists(full):
             continue          # an extra (nfo, subs) someone removed
-        r, v = _scan_file(full, videos)
+        r, _ = _scan_file(full, videos)
         if r:
-            rar_dirs.add(parent)
-        if v:
-            has_video_dir[parent] = True
-    rar_only = any(not has_video_dir.get(d) for d in rar_dirs)
-    return _finish_scan(videos, rar_only, added, now)
+            rars.append(full)
+    return _finish_scan(videos, rars, root, key, now)
 
 
 def select_main(videos: List[Tuple[str, int]]) -> List[str]:
@@ -1094,15 +1096,16 @@ def process(job: Dict[str, Any], torrent: Dict[str, Any], data: Dict[str, Any], 
         if os.path.realpath(mapped) != save_real:
             temp_dirs = (mapped,)
     added = job.get('added') or now
+    job_hash = str(torrent.get('hash') or job.get('hash') or '')
     if os.path.realpath(content) == save_real:
         # "Don't create subfolder": the save folder itself, shared with other
         # downloads. Only this torrent's own files.
         listed = list_files(str(torrent.get('hash') or job.get('hash') or '')) if list_files else None
         if listed is None:
             raise Pending('waiting for the file list')
-        found = find_listed_files(save_real, listed, root, added, now, temp_dirs)
+        found = find_listed_files(save_real, listed, root, added, now, temp_dirs, key=job_hash)
     else:
-        found = find_video_files(content, root, added, now, temp_dirs)
+        found = find_video_files(content, root, added, now, temp_dirs, key=job_hash)
     files = select_main(found)
     seen = {f[0]: f for f in found}
 
@@ -1327,6 +1330,10 @@ def _run_job(h: str, job: Dict[str, Any], t: Dict[str, Any], data: Dict[str, Any
     fields.update(remote_tries=0, retry_at=None)
     _set_job(h, **fields)
     summary['filed'] += 1
+    try:
+        unpack.remove(_downloads_root(), h)   # a RAR release's unpacked copy: the library has its own now
+    except Pending:
+        pass                                  # the hourly sweep gets it
     logger.info('Library mover: %s -> %s (%s)', job.get('title'), fields['dest'],
                 ', '.join(r['result'] for r in fields['files']))
     if fields.get('state') == 'exists':
@@ -1547,10 +1554,26 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
     return summary
 
 
+UNPACK_SWEEP_S = 3600
+_unpack_swept = {'at': 0.0}
+
+
+def _sweep_unpacked(now: float) -> None:
+    """Hourly: unpacked RAR copies whose import never finished (app/unpack.sweep)."""
+    if now - _unpack_swept['at'] < UNPACK_SWEEP_S:
+        return
+    _unpack_swept['at'] = now
+    try:
+        unpack.sweep(_downloads_root(), now)
+    except Pending:
+        pass                              # no downloads folder: nothing to sweep
+
+
 def _loop() -> None:
     logger.info('Library mover started (tag %s)', qbit_owner.tag_name())
     while True:
         partial_cleanup.maybe_sweep()     # at startup, then every partial_cleanup.SWEEP_EVERY_S
+        _sweep_unpacked(time.time())
         try:
             tick()
         except Exception as e:   # never let one bad pass end the thread

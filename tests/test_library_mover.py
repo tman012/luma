@@ -791,14 +791,39 @@ def test_main_file_wins_over_small_extras(env):
     assert os.listdir(env.media / 'Movies' / 'Heat (1995)') == ['Heat (1995).mkv']
 
 
-def test_rar_only_waits_for_the_unpack(env):
+def test_a_rar_release_is_unpacked_then_filed_and_the_copy_goes(env, monkeypatch):
+    """Dec 2026: A Goofy Movie came as RAR volumes and was refused as 'no video files'."""
+    from app import unpack
+    from tests.test_unpack import MOVIE, rar4_volumes
+    unpack._reset()
     add_path('Movies', env.media / 'Movies')
-    movie_file(env, 'Heat.1995/heat.rar')
-    movie_file(env, 'Heat.1995/heat.r00')
+    (env.dl / 'Heat.1995').mkdir()
+    rar4_volumes(str(env.dl / 'Heat.1995'), 'heat', [('Heat.1995.1080p.BluRay.mkv', MOVIE), ('heat.nfo', b'nfo')])
+    lm.track(H1, TMDB, 'Heat.1995')
+    torrent(env, H1, 'Heat.1995')
+    env.tick()                                         # the unpack starts in the background
+    assert job(H1)['state'] == 'waiting'
+    unpack._worker.join(10)
+    env.tick()
+    assert job(H1)['state'] == 'done', job(H1)
+    assert (env.media / 'Movies' / 'Heat (1995)' / 'Heat (1995).mkv').read_bytes() == MOVIE
+    assert not (env.dl / '.luma-unpack' / H1).exists()                 # the unpacked copy went
+    assert sorted(os.listdir(env.dl / 'Heat.1995'))[:2] == ['heat.r00', 'heat.r01']   # the download is untouched
+
+
+def test_a_rar_release_that_cant_be_unpacked_says_why(env, monkeypatch):
+    from app import unpack
+    from tests.test_unpack import rar4_volumes
+    unpack._reset()
+    monkeypatch.setattr(unpack, '_start_worker', unpack._work)
+    add_path('Movies', env.media / 'Movies')
+    (env.dl / 'Heat.1995').mkdir()
+    rar4_volumes(str(env.dl / 'Heat.1995'), 'heat', [('Heat.mkv', b'x' * 300)], password=True)
     lm.track(H1, TMDB, 'Heat.1995')
     torrent(env, H1, 'Heat.1995')
     env.tick()
-    assert job(H1)['state'] == 'waiting'
+    env.tick()
+    assert job(H1)['state'] == 'skipped' and job(H1)['error'] == 'password-protected RAR archive'
 
 
 def test_tv_is_a_later_pass(env):

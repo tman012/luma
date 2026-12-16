@@ -30,7 +30,8 @@ from typing import Any, Callable, Dict, List, Optional
 import requests
 from flask import Blueprint, request
 
-from app import movie_grabs, movie_settings as ms
+from app import movie_grabs, movie_settings as ms, unpack
+from app import file_management as fm
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('movie_import', __name__)
@@ -225,7 +226,9 @@ def copy_verified(src: str, dest: str) -> str:
 
 # ------------------------------------------------------------------ import
 
-def _video(content: str) -> str:
+def _video(content: str, key: str = '') -> str:
+    """The largest video in *content*. A folder with RAR volumes and no video is unpacked first (app/unpack, under
+    torrent hash *key*, when it lies in the downloads folder)."""
     if os.path.islink(content):
         raise Refused('symlink')
     if os.path.isfile(content):
@@ -235,6 +238,7 @@ def _video(content: str) -> str:
     if not os.path.isdir(content):
         raise Skip('download not found')
     best, size = '', -1
+    rars = []
     for d, dirs, files in os.walk(content):
         dirs[:] = [x for x in dirs if x.lower() not in ('sample', 'samples', 'extras')]
         for f in files:
@@ -243,9 +247,24 @@ def _video(content: str) -> str:
                 s = os.path.getsize(p)
                 if s > size:
                     best, size = p, s
+            elif unpack.is_volume(f) and not os.path.islink(p):
+                rars.append(p)
+    if not best and rars and key:
+        root = os.path.realpath(fm.downloads_root())
+        if os.path.realpath(content).startswith(root + os.sep):
+            state, got = unpack.ensure(key, root, rars, _is_video)
+            if state == 'running':
+                raise Skip('unpacking')
+            if state == 'failed':
+                raise Refused(str(got))
+            best = max(got, key=os.path.getsize, default='') if got else ''
     if not best:
         raise Refused('no video file')
     return best
+
+
+def _is_video(name: str) -> bool:
+    return name.lower().endswith(VIDEO_EXT) and 'sample' not in name.lower()
 
 
 def _watch(tmdb_id: int) -> Optional[Dict[str, Any]]:
@@ -289,7 +308,7 @@ def import_one(t: Dict[str, Any], lib_root: str, path_map: Optional[Callable[[st
     content = path_map(content) if path_map else content
     if not content.startswith('/'):
         raise Skip('no download path')
-    src = _video(os.path.realpath(content) if not os.path.islink(content) else content)
+    src = _video(os.path.realpath(content) if not os.path.islink(content) else content, h)
     cfg = naming()
     release = str(g['release_title'] or t.get('name') or '')
     lib_root = route(lib_root, release, os.path.basename(src), title, year, cfg, now, only_4k=_is_4k_grab(h))
@@ -331,6 +350,7 @@ def import_one(t: Dict[str, Any], lib_root: str, path_map: Optional[Callable[[st
     with ms.connect() as conn:
         conn.execute('DELETE FROM watchlist WHERE tmdb_id = ?', (g['tmdb_id'],))
     logger.info('Movie import: %s -> %s (%s)', t.get('name'), dest, how)
+    unpack.remove(os.path.realpath(fm.downloads_root()), h)   # a RAR release's unpacked copy: the library has its own
     # v283: prod AutoRenamer fires Web Push on import-complete; GR/watchlist movies
     # use this path (not library_mover). Grab stays silent — notify only here.
     if not first:                                    # v324c: someone else marked it; they notified

@@ -103,6 +103,14 @@ read-only and as a separate mount from `/media`, that is always the case
   A failed pass removes the files it put in place and the folder it created.
 - qBit's "don't create subfolder" layout (content path equal to the save
   path) files only the torrent's own files, listed by `torrents/files`.
+- RAR releases (`x.rar` + `x.r00`.., or `x.partNN.rar`) with no video beside them are unpacked first
+  (`app/unpack.py`; movies, TV and the movie import): the video members go to
+  `<LUMA_DOWNLOADS_ROOT>/.luma-unpack/<hash>/`, one archive at a time in the background, after a free-space check
+  (size + 1 GB), each checked by its CRC before it is renamed into place. The download keeps seeding untouched. The
+  unpacked copy is deleted once the import succeeds; one left behind is swept after two days. Only stored archives
+  (the scene's usual) can be unpacked: a compressed or password-protected archive, a missing volume or a bad CRC
+  fails the import with that reason, retried after 10 minutes by the usual retries. With the remote mover the
+  unpacking still runs in Luma, over the downloads mount (an 8 GB release reads and writes 8 GB on it).
 - A library path inside, equal to, or holding the downloads folder is refused.
 - A missing or unreadable downloads folder: the mover doesn't sign in to
   qBittorrent at all; waiting grabs are listed as `files not found` after an
