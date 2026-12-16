@@ -72,6 +72,18 @@ describe('Home rails prefetch the detail of cards on screen', () => {
     expect(detailCalls).toEqual([]);
   });
 
+  it('every card near the screen gets its blur colours, past the iPhone\'s warm-up cap (Dec 16: a What you\'re missing card opened on the plain dark sheet)', async () => {
+    const colorCalls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((u: string) => {
+      if (String(u).includes('/api/tmdb/colors/')) colorCalls.push(String(u).split('?')[0]!);
+      return new Promise<Response>(() => {});
+    }));
+    const cards = Array.from({ length: 12 }, (_, i) => card(`tmdb-movie-${900 + i}`, 900 + i));
+    render(<HomeRails cw={[]} rails={rails(cards)} onOpen={() => {}} />);
+    await act(async () => { for (const c of cards) visible(`card-${c.key}`); });
+    expect(colorCalls).toEqual(cards.map((c) => `/api/tmdb/colors/${c.tmdb_id}`));
+  });
+
   it('prefetches on 4G', () => {
     Object.defineProperty(navigator, 'connection', { value: { effectiveType: '4g', saveData: false }, configurable: true });
     expect(canPrefetch()).toBe(true);

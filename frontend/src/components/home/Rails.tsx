@@ -7,8 +7,8 @@ import type { UltraBlurColors } from '@/utils/modalParsers';
 import { FONT } from '@/components/start/StartUI';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RailGate } from '@/startup/railGate';
-import { preloadImage, scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
-import { plexBlurUrl } from '@/services/modalColors';
+import { canPrefetch, preloadImage, scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
+import { modalColors, plexBlurUrl } from '@/services/modalColors';
 import { OwnedOrb, plexOwned, useRailOwnership, type CardOwnership } from './railOwnership';
 import { LONG_PRESS_STYLE, useLongPress } from './useLongPress';
 
@@ -81,9 +81,20 @@ export function warmKey(c: Card): string {
 
 type OnOpen = ((card: Card, el?: HTMLElement | null) => void) | undefined;
 
+/** The popup's blur for a card near the screen, outside the warm-up's cap: Plex's render of the card's own colours
+ *  (about 4 KB, the popup's background), or for a card without them its palette (a small answer) and then the render.
+ *  Dec 16 (the owner's recording): an iPhone warms only the first UNKNOWN_LINK_CAP titles on Home, so a What you're
+ *  missing card past them opened on the plain dark sheet and its blur arrived with the content. */
+function warmBlur(card: Card): void {
+  const { kind, ratingKey, tmdbId } = cardIds(card);
+  const own = cardColorsOf(card, ratingKey);
+  if (own) { void preloadImage(plexBlurUrl(own), 'low'); return; }
+  if (canPrefetch()) void modalColors(kind, ratingKey, tmdbId).then((c) => preloadImage(plexBlurUrl(c), 'low'));
+}
+
 /** Cards on or near the screen get warmed (4 at a time); one that scrolls
- *  away before its turn is dropped. Plex's render of the card's colours (about 4 KB, the popup's background) loads
- *  when the card first comes near the screen, outside the warm-up's cap, so the popup draws it on its first frame. */
+ *  away before its turn is dropped. Each one's blur (warmBlur) loads when it first comes near the screen, outside the
+ *  warm-up's cap, so the popup draws it on its first frame. */
 function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card, on: boolean): void {
   useEffect(() => {
     const el = ref.current;
@@ -92,7 +103,7 @@ function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       cancel();
-      if (e?.isIntersecting) void preloadImage(plexBlurUrl(cardColorsOf(card, cardIds(card).ratingKey)), 'low');
+      if (e?.isIntersecting) warmBlur(card);
       cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP) : () => {};
     }, { rootMargin: '150px' });
     io.observe(el);

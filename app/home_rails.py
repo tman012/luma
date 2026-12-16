@@ -559,16 +559,19 @@ def with_colors(card: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _fill_missing_colors(cw_items: List[Dict[str, Any]], rails: List[Dict[str, Any]]) -> None:
-    """Library titles on Home whose colours the server doesn't hold (an episode's show, an owned TMDb card): read in
-    the background, for the next load."""
+    """Titles on Home whose colours the server doesn't hold (an episode's show, an owned TMDb card, a title outside the
+    library): read in the background, for the next load."""
     from app import ultrablur_routes as ub
-    keys = []
+    keys, tmdb = [], []
     for c in [*cw_items, *(c for r in rails for c in r['items'])]:
         if isinstance(c, dict) and not c.get('ultrablur'):
             rk = c.get('show_key') or c.get('rating_key')
             if rk:
                 keys.append(rk)
+            elif not str(c.get('key') or '').isdigit() and isinstance(c.get('tmdb_id'), int) and c['tmdb_id'] > 0:
+                tmdb.append(('movie' if c.get('type') == 'movie' else 'tv', c['tmdb_id']))
     ub.fill_colors_later(keys)
+    ub.fill_tmdb_colors_later(tmdb)
 
 
 def _card(el: ET.Element, wide: bool = False) -> Optional[Dict[str, Any]]:

@@ -281,45 +281,74 @@ def tmdb_colors_cached(media_type: str, tmdb_id) -> dict | None:
     return None
 
 
+def tmdb_colors(media_type: str, tmdb_id) -> dict:
+    """Plex's palette for a title's TMDb backdrop (Plex's /services/ultrablur/colors on the image), held 24 h: the
+    palette answer (_palette_from_corners), or the null palette. Only a real "no image" is held as none; a TMDb or Plex
+    failure is not held (unknown, not "none")."""
+    null_result = _make_null_palette_result()
+    cache_key = f"{media_type}:{tmdb_id}"
+    cached = _tmdb_colors_cache.get(cache_key)
+    if cached and (time.time() - cached['ts']) < _TMDB_COLORS_TTL:
+        return cached['colors']
+    tmdb_api_key = settings.get('apis.tmdb.api_key', '')
+    if not tmdb_api_key:
+        return null_result
+    resp = requests.get(f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}",
+                        params={'api_key': tmdb_api_key}, timeout=10)
+    if resp.status_code != 200:
+        return null_result
+    data = resp.json()
+    image_path = data.get('backdrop_path') or data.get('poster_path')
+    if not image_path:
+        _cache_put(_tmdb_colors_cache, cache_key, {'colors': null_result, 'ts': time.time()})
+        return null_result
+    root = plex_service._get('/services/ultrablur/colors', params={'url': TMDB_COLORS_IMAGE + image_path}, timeout=15)
+    el = root.find('.//UltraBlurColors') if root is not None else None
+    if el is None:
+        return null_result
+    colors = _palette_from_corners(_corners_from(el))
+    _cache_put(_tmdb_colors_cache, cache_key, {'colors': colors, 'ts': time.time()})
+    return colors
+
+
 @bp.route('/api/tmdb/colors/<tmdb_id>')
 def get_tmdb_colors(tmdb_id):
-    """Plex's UltraBlurColors for a title's TMDb backdrop (Plex's /services/ultrablur/colors on the image), for titles
-    outside the Plex library: the same colours, and the same render, as a library title.
-
-    Returns the palette answer (_palette_from_corners). A TMDb or Plex failure is not cached (unknown, not "none").
-    """
-    null_result = _make_null_palette_result()
+    """Plex's UltraBlurColors for a title's TMDb backdrop, for titles outside the Plex library: the same colours, and
+    the same render, as a library title (tmdb_colors)."""
     try:
-        media_type = 'tv' if request.args.get('type') == 'tv' else 'movie'
-        cache_key = f"{media_type}:{tmdb_id}"
-        cached = _tmdb_colors_cache.get(cache_key)
-        if cached and (time.time() - cached['ts']) < _TMDB_COLORS_TTL:
-            return jsonify(cached['colors'])
-
-        tmdb_api_key = settings.get('apis.tmdb.api_key', '')
-        if not tmdb_api_key:
-            return jsonify(null_result)
-        resp = requests.get(f"https://api.themoviedb.org/3/{media_type}/{tmdb_id}",
-                            params={'api_key': tmdb_api_key}, timeout=10)
-        if resp.status_code != 200:
-            return jsonify(null_result)
-        data = resp.json()
-        image_path = data.get('backdrop_path') or data.get('poster_path')
-        if not image_path:
-            _cache_put(_tmdb_colors_cache, cache_key, {'colors': null_result, 'ts': time.time()})
-            return jsonify(null_result)
-
-        root = plex_service._get('/services/ultrablur/colors', params={'url': TMDB_COLORS_IMAGE + image_path}, timeout=15)
-        el = root.find('.//UltraBlurColors') if root is not None else None
-        if el is None:
-            return jsonify(null_result)
-        colors = _palette_from_corners(_corners_from(el))
-        _cache_put(_tmdb_colors_cache, cache_key, {'colors': colors, 'ts': time.time()})
-        return jsonify(colors)
-
+        return jsonify(tmdb_colors('tv' if request.args.get('type') == 'tv' else 'movie', tmdb_id))
     except Exception as e:
         logger.error(f"Error getting Plex colours for TMDb {tmdb_id}: {e}")
-        return jsonify(null_result)
+        return jsonify(_make_null_palette_result())
+
+
+# Home's cards for titles outside the library (What you're missing, the watchlist) open on their TMDb backdrop's
+# colours. Dec 16 (the owner's screen recording): a card the phone had not warmed opened on the plain dark sheet for
+# most of a second, the blur arriving with the content, while a card whose colours the server held opened on its blur
+# from the first frame. The server reads the missing ones in the background (the same one worker, one title at a time),
+# so the next Home load carries them (home_rails.with_colors).
+_tmdb_filling: set = set()
+
+
+def fill_tmdb_colors_later(titles) -> None:
+    """Read Plex's colours for these (media type, TMDb id) titles in the background, unless held or being read."""
+    todo = [t for t in dict.fromkeys(titles) if t not in _tmdb_filling and tmdb_colors_cached(*t) is None
+            and f"{t[0]}:{t[1]}" not in _tmdb_colors_cache][:FILL_BATCH]
+    if not todo or not plex_service.is_configured or not settings.get('apis.tmdb.api_key', ''):
+        return
+    _tmdb_filling.update(todo)
+    _fill_pool.submit(_fill_tmdb_colors, todo)
+
+
+def _fill_tmdb_colors(titles: list) -> None:
+    try:
+        for media_type, tmdb_id in titles:
+            try:
+                tmdb_colors(media_type, tmdb_id)
+            except Exception:  # noqa: BLE001 - a background read; that card just goes without colours this time
+                logger.exception('Background read of TMDb colours failed for %s %s', media_type, tmdb_id)
+    finally:
+        _tmdb_filling.difference_update(titles)
 
 
 # ---------------------------------------------------------------------------

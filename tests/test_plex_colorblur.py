@@ -142,3 +142,30 @@ def test_a_failed_background_read_stores_nothing():
     ub.fill_colors_later(['5'])
     ub._fill_pool.submit(lambda: None).result(timeout=5)
     assert ub._ultrablur_cache == {} and ub._filling == set()
+
+
+def test_home_cards_outside_the_library_get_their_colours_read_in_the_background(client, monkeypatch):
+    """Dec 16 (the owner's recording): a What you're missing card the phone had not warmed opened on the plain dark
+    sheet; its colours are now read in the background, so the next Home load carries them."""
+    plex = FakePlex(ET.fromstring(f'<MediaContainer>{UB}</MediaContainer>'))
+    use(plex)
+    asked = []
+    monkeypatch.setattr(ub.requests, 'get', lambda url, params=None, timeout=None: asked.append(url) or FakeResp(200, data={'backdrop_path': '/bd.jpg'}))
+    wym = {'key': 'tmdb-movie-603', 'type': 'movie', 'tmdb_id': 603, 'title': 'The Matrix'}
+    show = {'key': 'tmdb-tv-1399', 'type': 'tv', 'tmdb_id': 1399, 'title': 'Show'}
+    home_rails._fill_missing_colors([], [{'items': [wym, show, dict(wym)]}])
+    ub._fill_pool.submit(lambda: None).result(timeout=5)
+    assert asked == ['https://api.themoviedb.org/3/movie/603', 'https://api.themoviedb.org/3/tv/1399']
+    assert home_rails.with_colors(wym)['ultrablur']['topLeft'] == '#0a3245'
+    assert home_rails.with_colors(show)['ultrablur']['topLeft'] == '#0a3245'
+    home_rails._fill_missing_colors([], [{'items': [wym]}])         # held now: not asked again
+    ub._fill_pool.submit(lambda: None).result(timeout=5)
+    assert len(asked) == 2 and ub._tmdb_filling == set()
+
+
+def test_a_failed_background_tmdb_read_stores_nothing(client, monkeypatch):
+    use(FakePlex(None))
+    monkeypatch.setattr(ub.requests, 'get', lambda url, params=None, timeout=None: FakeResp(200, data={'backdrop_path': '/bd.jpg'}))
+    ub.fill_tmdb_colors_later([('movie', 603)])
+    ub._fill_pool.submit(lambda: None).result(timeout=5)
+    assert ub._tmdb_colors_cache == {} and ub._tmdb_filling == set()
