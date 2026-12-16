@@ -1,4 +1,4 @@
-"""v253 Anticipated (prod 1b4ea74 app/anticipated_watchlist.py, native): every few hours the top anticipated shows
+"""v253 Anticipated (the original app (1b4ea74) app/anticipated_watchlist.py, native): every few hours the top anticipated shows
 and movies on Trakt are added natively, with no Sonarr or Radarr: shows through Luma's TV Add (tv.db only; TV search
 grabs episodes as they air), movies onto the native movie watchlist (movies.db; the movie scanner searches and grabs
 once it is available under Settings > Movies availability (v256), by search or feed, like any watchlist movie).

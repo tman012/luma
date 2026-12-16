@@ -1,4 +1,4 @@
-"""v217: prod 1b4ea74's reviews endpoints answer in minimal builds (GET only); OMDb ratings stay closed."""
+"""v217: the original app's (1b4ea74) reviews endpoints answer in minimal builds (GET only); OMDb ratings stay closed."""
 
 
 def test_reviews_route_answers_in_minimal(monkeypatch):

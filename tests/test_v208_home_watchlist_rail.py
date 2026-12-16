@@ -66,7 +66,7 @@ def test_watchlist_cards_have_no_ownership_dot():
 
 
 def test_v213_watchlist_rail_is_prods_card_flat_navy_and_font():
-    """Designer: prod 1b4ea74's AuthenticatedHomePage poster card values, no border, flat navy page, prod's font stack."""
+    """Designer: the original app's (1b4ea74) AuthenticatedHomePage poster card values, no border, flat navy page, prod's font stack."""
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent
     r = (root / 'frontend/src/components/home/Rails.tsx').read_text()

@@ -1,4 +1,4 @@
-"""v260 Downloads guard (PM): prod 1b4ea74's cleaner, deleting only through qBittorrent's
+"""v260 Downloads guard (PM): the original app's (1b4ea74) cleaner, deleting only through qBittorrent's
 torrents/delete with deleteFiles=true. Every outside service is replaced: qBittorrent (fetch_torrents,
 delete_with_files, the HTTP session), Plex (plex_playing_files, requests.get) and statvfs (shutil.disk_usage)."""
 import os

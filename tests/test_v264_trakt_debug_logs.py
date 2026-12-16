@@ -4,7 +4,7 @@ import logging
 import time
 
 from app import home_rails
-from tests.test_minimal_trakt import CID, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
+from tests.test_trakt import CID, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
 from tests.test_v255_home_trakt_rails import trakt  # noqa: F401
 from tests.test_v263_trakt_rail_cache import TRAKT_IDS, _saved, _wait
 

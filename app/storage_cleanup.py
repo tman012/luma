@@ -6,7 +6,7 @@ Backs the Home storage pill and the Downloads guard:
     POST /api/storage/downloads/cleanup  -> permanently delete the oldest downloads
                                             until `target_bytes` is reclaimed
 
-v260 (PM): ported from prod 1b4ea74 to Luma, whose downloads folder is mounted read-only.
+v260 (PM): ported from the original app (1b4ea74) to Luma, whose downloads folder is mounted read-only.
 Nothing here deletes a file itself: every delete is qBittorrent's torrents/delete with deleteFiles=true, so
 only data qBittorrent tracks can go (files qBittorrent doesn't know about are out of scope). The unit is a
 download: every torrent whose data sits at the same path (a cross-seed is one unit, deleted together).

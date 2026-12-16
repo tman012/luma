@@ -7,7 +7,7 @@ import pytest
 
 import app.main
 from app import imdb_ratings, home_rails
-from tests.test_minimal_trakt import REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
+from tests.test_trakt import REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
 
 
 class R:

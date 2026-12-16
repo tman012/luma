@@ -8,7 +8,7 @@ v380: the run takes movies_per_night films at random from What you're missing's 
 reads are enabled, time, movies_per_night and (unchanged, not shown) profile_id, min_seeders and the budgets.
 The genre, year, language, vote and collection settings stay stored but nothing reads them.
 
-Settings keep prod 1b4ea74's defaults (app/genre_roulette.py): off on a new install (:475, :2663;
+Settings keep the original app's (1b4ea74) defaults (app/genre_roulette.py): off on a new install (:475, :2663;
 automation_features "Everything is OFF on a new install"), 3 genres a night (:181), one movie per genre
 (the drain stops a genre at its first grab, :2182-2201), TMDb votes 800 (:196), IMDb rating 0.0 (:103),
 IMDb votes 120,000 (:96), seeders 5 (:197), English originals (:579), years this year-40 .. this year-3

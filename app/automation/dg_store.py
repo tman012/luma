@@ -1,6 +1,6 @@
 """v260 Downloads guard settings (Settings > Automation), JSON in the data dir (0600, atomic replace).
 
-Prod 1b4ea74's defaults (app/downloads_guard.py, app/storage_cleanup.py): off (:92), check every 15 minutes
+The original app's (1b4ea74) defaults (app/downloads_guard.py, app/storage_cleanup.py): off (:92), check every 15 minutes
 (:59), free-space floor 150 GB (:57), reclaim 100 GB a run (:58), daily limit 500 GB with 0 for none (:60),
 IPTorrents first (:62), the storage pill's 100 GB (storage_cleanup DEFAULT_TARGET_BYTES), 48 hours minimum age, here 2 days
 (MIN_AGE_HOURS) and 2 TiB a run (MAX_TARGET_BYTES, here 2048 GB). New in Luma (PM): the per-run ceiling is a

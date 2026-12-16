@@ -3454,8 +3454,7 @@ def check_ownership_batch():  # noqa: C901
     if not movies_to_check and not tv_to_check:
         return jsonify({'results': {}})
 
-    # Build allowed library names from configured media.paths. The minimal
-    # build ignores legacy media.paths (its libraries are the Library paths
+    # Build allowed library names. Luma ignores the legacy media.paths (its libraries are the Library paths
     # store); the settings themselves are left as they are.
     allowed_libraries = None
 
@@ -3793,7 +3792,7 @@ def auth_me():
             'authenticated': False,
             'needs_start': _start_flow.needs_start(),
             'pin_unlock': _start_flow.created_by_start() and not _start_flow.password_set(),
-        # Minimal builds: being signed out is an expected state, not an error
+        # Being signed out is an expected state, not an error
         # (no red 401 in the browser console on every signed-out load).
         }), 200
     # Include user settings
@@ -4956,7 +4955,7 @@ def _wl_url(type_: str, tmdb_id: int, kind: str) -> str:
 
 
 def _wl_enabled() -> bool:
-    """LUMA_WL_IMAGES=0: the kill switch (no sync, no `wl_images`, the endpoint 404s). On in minimal mode too."""
+    """LUMA_WL_IMAGES=0: the kill switch (no sync, no `wl_images`, the endpoint 404s)."""
     return os.environ.get('LUMA_WL_IMAGES', '1') != '0'
 
 
@@ -4992,7 +4991,7 @@ def _wl_forget(type_: str, tmdb_id) -> None:
         logger.warning(f"wl-images prune failed: {e}")
 
 
-from app import movie_watchlist as _wl_native   # minimal mode's native movie watchlist
+from app import movie_watchlist as _wl_native   # Luma's own movie watchlist
 _wl_native.removed_hooks.append(lambda tid: _wl_forget('movie', tid))
 _wl_native.list_hooks.append(lambda rows: _wl_sync_and_annotate('movie', rows))
 

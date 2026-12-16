@@ -15,27 +15,47 @@ limit only on purpose, in its own commit that says what the extra weight buys.
 
 ## Web app
 
-Measured with `tests/e2e/run.sh --measure` (needs the built app, about 15 minutes): a private Luma with 10,000 made-up
-movies and no internet, headless Chromium in Docker, 5 cores, an empty Home. Middle of 7 runs, December 14, 2026.
+Measured with `tests/e2e/run.sh --measure` (needs the built app, about 6 minutes): a private Luma with 10,000 made-up
+movies and no internet, headless Chromium in Docker, an empty Home. Middle of 7 runs (14 for search). Compare runs from the
+same machine and CPU state only, and measure the version before your change too.
 
-| | Phone size |
-|---|---|
-| First paint | 0.14 s |
-| Ready, first visit | 1.67 s |
-| Ready, reload | 1.68 s |
-| Open search | 62 ms |
-| Typing to result (0.3 s is the wait for you to stop) | 0.80 s |
-| Open a movie | 113 ms |
-| Open a show | 95 ms |
-| Open Settings | 0.32 s |
-| Requests while idle, 90 s | 2 |
+| | Dec 16, 2026, healthy CPU (v413) | Dec 14, CPU stuck at 800 MHz |
+|---|---|---|
+| First paint | 0.06 s | 0.14 s |
+| Ready, first visit | 1.61 s | 1.67 s |
+| Ready, reload | 1.61 s | 1.68 s |
+| Open search | 46 ms | 62 ms |
+| Typing to result (0.3 s is the wait for you to stop) | 0.79 s | 0.80 s |
+| Open a movie (tap to first sheet content) | 74 ms | 113 ms |
+| Open a show | 67 ms | 95 ms |
+| Frames while opening popups: over 25 ms / worst | 0 / 17 ms | not recorded |
+| Open Settings | 0.14 s | 0.32 s |
+| Requests while idle, 90 s | 1 | 2 |
+| Memory after 10 and 70 popup opens | 315 nodes, 361 listeners both times | same |
 
-Memory must be flat between the two `memory_after` lines. Compare runs from the same machine only, and measure the
-version before your change too.
+"Ready" barely moves with the CPU because it is mostly the splash's own entrance (0.9 s) and handoff (0.64 s), which are
+fixed animation times, not waiting. The rest came from the CPU repair, not from code changes.
+
+Memory must be flat between the two `memory_after` lines.
+
+### Popup open, frame by frame
+
+A per-frame recording of the sheet's position and each content group's on-screen opacity (scratch Luma, phone size, 3x).
+The sheet slides up for 560 ms on Plex's blur alone, then the content fades in once:
+
+| | Before (v413) | After (v415) |
+|---|---|---|
+| Content fully in | ~1,125 ms | ~990 ms |
+| Reveal | 400-450 ms, `ease` (43% opacity in the first fifth), no movement | 300 ms, flat start, text settles 6 px |
+| Lower sections | own fade on another curve | same reveal, 4 px settle |
+| Worst frame during the open | 54 ms | 33 ms |
+
+At 4x CPU slowdown the commit when the slide lands is the longest frame (78 ms for the movie popup). That runs on the
+phone, so the server repair does not change it.
 
 ## Server
 
-Read-only calls against the live server, December 14, 2026.
+Read-only calls against the live server, December 14, 2026 (CPU at 800 MHz).
 
 | | First | Repeat |
 |---|---|---|
@@ -46,7 +66,37 @@ Read-only calls against the live server, December 14, 2026.
 | Library search | 219 ms | 211 ms |
 | Biggest show's episodes (2,228), database only | | 6 ms |
 
+Since Dec 16 every access line ends with the time Luma took to answer (`... 200 59783 "..." "..." 412ms`), so real phone
+requests give the live numbers:
+
+    docker logs luma 2>&1 | grep '"GET /api/home' | grep -oE '[0-9]+ms$'
+
+Over the Cloudflare tunnel each request costs about 120 ms more on a reused connection (about 250-300 ms with a new
+one) even when Luma answers in 1 ms: the tunnel goes straight to port 5002, so that is the network path, not Luma. Fewer
+requests in a row matter more than faster ones.
+
+### Machine (Dec 16, 2026)
+
+Intel i5-8500 (6 cores, no hyper-threading), 31 GB RAM, swap unused, Dell BIOS 1.28.0. Turbo is on: one core reaches
+4.07 GHz; all six hold about 3.4 GHz sustained (46 W, 77 C) on integer work and 2.9 GHz on AVX2 work. That all-core level
+is the firmware's multi-core turbo limit, below the 65 W power limit and with no thermal or power throttling; leave it.
+Linux governor: intel_pstate `powersave` with `balance_performance`, which idles low and goes straight to full speed
+under load (forcing `performance` made no difference). The `luma` container has no CPU, memory or process limits; the
+server runs one gunicorn worker with 8 threads, because Luma's background jobs live in that one process.
+
+| | Healthy CPU | At 800 MHz |
+|---|---|---|
+| Server tests (`pytest`, 5,793 tests) | 11 min 40 s | about 31 min |
+| Web app tests (`vitest`, 1,519 tests) | 69 s | |
+| Web app build | 2.4 s | |
+| Browser tests (`tests/e2e/run.sh`) | 2 min 37 s | |
+
 At rest: 9.3% of one core with the health check, 337 MB. Start: 2.5 s empty.
 
 Luma writes a line like `Resources: 337 MB, 41 threads, 60 open files` to its log about once an hour. Numbers that only climb, day
-after day, are a leak.
+after day, are a leak. The file log is in the data volume, so these lines survive deploys (about two weeks of rotation):
+
+    docker exec luma sh -c 'grep -h "Resources:" /app/data/logs/luma.log.1 /app/data/logs/luma.log'
+
+Open files jump to several hundred for a moment every 10 minutes: the stale-partial sweep (`app/partial_cleanup.py`) holds
+one handle per library folder so it can delete safely, then closes them all. That is expected, not a leak.

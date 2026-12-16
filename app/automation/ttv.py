@@ -1,4 +1,4 @@
-"""v279 Trending TV (prod 1b4ea74 app/trending_tv_watchlist.py, native): every few hours Trakt's
+"""v279 Trending TV (the original app (1b4ea74) app/trending_tv_watchlist.py, native): every few hours Trakt's
 trending shows are added through Luma's TV Add (tv.db only; TV search grabs episodes as they air).
 No Sonarr.
 
@@ -7,8 +7,7 @@ every 2 hours (automation.interval_hours), page 1, monitor All episodes, search 
 originals, unknown language allowed, Plex-owned skipped, the run skipped when Plex can't be read,
 shows without a TVDB ID skipped, 1-season-only filter on, a busy Trakt skips the run, 200 history
 entries. On by default (Taylor). Run now ignores the switch. Shows
-already in tv.db are always skipped. Own enabled gate only — not automation.auto_grab (Anticipated
-parity on MINIMAL=1).
+already in tv.db are always skipped. Own enabled gate only — not automation.auto_grab (as Anticipated).
 
 Store: automation.db (Genre Roulette file): meta 'ttv_settings' / 'ttv_state', ttv_log, ttv_seen.
 """

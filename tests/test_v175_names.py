@@ -6,7 +6,7 @@ from app import grab_origin
 
 def test_origin_chip_labels_use_the_feature_names():
     L = grab_origin.LABELS
-    # v269 PM: ActivityFeed matches prod 1b4ea74 — Genre Roulette Title Case (violet chip).
+    # v269 PM: ActivityFeed matches the original app (1b4ea74) — Genre Roulette Title Case (violet chip).
     assert L['genre_roulette'] == 'Genre Roulette'
     assert L['franchise'] == 'Franchise completer'
     assert L['movie_night'] == 'Movie night'

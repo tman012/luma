@@ -1,4 +1,4 @@
-"""v253 Settings > Automation > Anticipated (prod 1b4ea74 anticipated_watchlist.py, native: shows via the TV Add,
+"""v253 Settings > Automation > Anticipated (the original app (1b4ea74) anticipated_watchlist.py, native: shows via the TV Add,
 movies onto the native watchlist). Trakt, TMDB, Plex, tv.db and the movie watchlist are all replaced here."""
 import pytest
 from flask import jsonify

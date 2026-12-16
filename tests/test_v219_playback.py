@@ -1,4 +1,4 @@
-"""v219 (PM): prod 1b4ea74's playback is on.
+"""v219 (PM): the original app's (1b4ea74) playback is on.
 
 Only the routes Play/Watch and the TV Shuffle call are opened, each on its one
 method. Nothing that writes to the Plex library (scan, refresh, delete, match

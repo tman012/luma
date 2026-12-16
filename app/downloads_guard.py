@@ -730,7 +730,7 @@ def get_log() -> List[Dict[str, Any]]:
 # ── Scheduler ─────────────────────────────────────────────────────────────
 
 def startup_seed_and_log() -> None:
-    """Boot (minimal builds): seed the settings file (defaults, off), then, in the background so boot doesn't
+    """Boot: seed the settings file (defaults, off), then, in the background so boot doesn't
     wait on qBittorrent, the Never delete log line."""
     from app.automation import dg_store
     cfg = dg_store.seed()

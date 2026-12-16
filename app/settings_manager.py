@@ -119,12 +119,12 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "base_url":       {"type": "string", "default": "https://api.themoviedb.org/3", "sensitive": False, "description": "TMDb API base URL"},
             "image_base_url": {"type": "string", "default": "https://image.tmdb.org/t/p", "sensitive": False, "description": "TMDb image CDN base URL"},
             "region":         {"type": "string", "default": "US", "sensitive": False, "description": "TMDb region filter for releases"},
-            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Key saved in Settings > Connectors (minimal builds use only that key)"},
+            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Key saved in Settings > Connectors (only that key is used)"},
         },
         "omdb": {
             "_type": "object",
             "api_key": {"type": "string", "default": "", "sensitive": True, "description": "OMDb API key"},
-            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Key saved in Settings > Connectors (minimal builds use only that key)"},
+            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Key saved in Settings > Connectors (only that key is used)"},
         },
         "tvdb": {
             "_type": "object",
@@ -136,7 +136,7 @@ SETTINGS_SCHEMA: Dict[str, Any] = {
             "enabled":       {"type": "boolean", "default": False, "sensitive": False, "description": "Enable Trakt integration"},
             "client_id":     {"type": "string",  "default": "",    "sensitive": True,  "description": "Trakt API client ID"},
             "client_secret": {"type": "string",  "default": "",    "sensitive": True,  "description": "Trakt API client secret (optional)"},
-            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Client ID saved in Settings > Connectors (minimal builds use only that one)"},
+            "connector_saved": {"type": "boolean", "default": False, "sensitive": False, "description": "Client ID saved in Settings > Connectors (only that one is used)"},
         },
     },
     "setup": {
@@ -1350,8 +1350,8 @@ def _run_all_migrations(data: dict, data_dir=None, existing: bool = False) -> bo
 # ---------------------------------------------------------------------------
 
 
-# Minimal builds: values that count only once saved in Settings > Connectors.
-_MINIMAL_CONNECTOR_GATED = {
+# Values that count only once saved in Settings > Connectors.
+_CONNECTOR_GATED = {
     'apis.tmdb.api_key': ('apis.tmdb.connector_saved', ''),
     'apis.omdb.api_key': ('apis.omdb.connector_saved', ''),
     'apis.trakt.client_id': ('apis.trakt.connector_saved', ''),
@@ -1360,10 +1360,10 @@ _MINIMAL_CONNECTOR_GATED = {
 }
 
 
-def _minimal_gated(data: dict, dotted_path: str):
-    """(True, blank) when *dotted_path* is a connector value a minimal build
-    must ignore because the owner hasn't saved it in Connectors."""
-    gate = _MINIMAL_CONNECTOR_GATED.get(dotted_path)
+def _connector_gated(data: dict, dotted_path: str):
+    """(True, blank) when *dotted_path* is a connector value Luma must ignore because the owner hasn't saved it
+    in Connectors."""
+    gate = _CONNECTOR_GATED.get(dotted_path)
     if not gate:
         return False, None
     if _get_nested(data, gate[0], False) is not True:
@@ -1387,8 +1387,8 @@ class SettingsFile:
     """v259 (Tester LOW): settings.json read exactly as it is on disk, for readers that only look up a few
     keys (Genre roulette's and Anticipated's one-time prod import, What you're missing's connector keys).
     Unlike SettingsManager() it never bootstraps, migrates, merges defaults or writes, so a sparse
-    settings.json is never rewritten by a read. Missing or unreadable: empty. get() applies the minimal
-    build's connector gate as SettingsManager.get does."""
+    settings.json is never rewritten by a read. Missing or unreadable: empty. get() applies the
+    connector gate as SettingsManager.get does."""
 
     def __init__(self, settings_path: Optional[str] = None):
         p = Path(settings_path) if settings_path else settings_file_path()
@@ -1400,7 +1400,7 @@ class SettingsFile:
         self._settings: Dict[str, Any] = data if isinstance(data, dict) else {}
 
     def get(self, dotted_path: str, default: Any = None) -> Any:
-        locked, blank = _minimal_gated(self._settings, dotted_path)
+        locked, blank = _connector_gated(self._settings, dotted_path)
         if locked:
             return blank
         return _get_nested(self._settings, dotted_path, default)
@@ -1448,10 +1448,10 @@ class SettingsManager:
     def get(self, dotted_path: str, default: Any = None) -> Any:
         """Return a single settings value by dotted path (e.g. ``plex.url``).
 
-        Minimal builds: the TMDB key and Trakt client ID count only once the
+        The TMDB key and Trakt client ID count only once the
         owner saved them in Settings > Connectors (never env or bootstrapped)."""
         with self._lock:
-            locked, blank = _minimal_gated(self._settings, dotted_path)
+            locked, blank = _connector_gated(self._settings, dotted_path)
             if locked:
                 return blank
             return _get_nested(self._settings, dotted_path, default)

@@ -1,4 +1,4 @@
-"""v273: Settings > Connectors Web Push (prod 1b4ea74 Services keys). Owner only; Test mocked."""
+"""v273: Settings > Connectors Web Push (the original app (1b4ea74) Services keys). Owner only; Test mocked."""
 import pytest
 
 import app.main

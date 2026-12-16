@@ -214,7 +214,7 @@ def status() -> Dict[str, Any]:
 
 def start_daily_missing_thread() -> bool:
     """The Missing movies list's refresher (automation/wym_full), which the Home rail deals from. Runs on every
-    instance, minimal builds included: it only reads Plex, IMDb's datasets and TMDb and writes its own JSON in the
+    instance: it only reads Plex, IMDb's datasets and TMDb and writes its own JSON in the
     data dir (instance.DATA_DIR_ONLY)."""
     global _thread_started
     from app import instance

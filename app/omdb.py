@@ -18,7 +18,7 @@ TEST_IMDB_ID = 'tt0162222'          # Cast Away: the Settings Test lookup
 
 
 def api_key() -> str:
-    """The saved OMDb key ('' when none). Minimal builds count only a key saved in Settings."""
+    """The saved OMDb key ('' when none). Only a key saved in Settings counts."""
     try:
         from app.settings_manager import SettingsFile      # v259: read as on disk; never rewrites settings.json
         key = str(SettingsFile().get('apis.omdb.api_key') or '').strip()

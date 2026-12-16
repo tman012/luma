@@ -1,4 +1,4 @@
-"""v265 Pair (prod 1b4ea74's ADB flow): `adb connect` -> the TV asks "Allow network debugging?" -> Luma waits
+"""v265 Pair (the original app's (1b4ea74) ADB flow): `adb connect` -> the TV asks "Allow network debugging?" -> Luma waits
 for Allow -> paired. adb is a fake binary / mocked subprocess; nothing contacts a device."""
 import os
 import stat

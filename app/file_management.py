@@ -865,7 +865,7 @@ def init(*, settings, owner_or_error: Callable, store_path: Optional[str] = None
 
 def _guard():
     """None when the caller may use these routes; else an error response.
-    Minimal builds only (prod keeps its own Media Paths), owner only."""
+    Owner only."""
     _user, err = _cfg['owner_or_error']()
     return err
 

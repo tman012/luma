@@ -1,4 +1,4 @@
-"""v279 Settings > Automation > Trending TV (prod 1b4ea74 trending_tv_watchlist.py, native: shows via TV Add).
+"""v279 Settings > Automation > Trending TV (the original app (1b4ea74) trending_tv_watchlist.py, native: shows via TV Add).
 Trakt, TMDB, Plex and tv.db are replaced here."""
 import pytest
 

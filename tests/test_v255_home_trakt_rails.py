@@ -10,7 +10,7 @@ import pytest
 
 import app.main
 from app import connectors, home_rails, trakt_http
-from tests.test_minimal_trakt import CID, HDR, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
+from tests.test_trakt import CID, HDR, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
 
 ANT = ('trakt_anticipated_movies', 'trakt_anticipated_shows')
 

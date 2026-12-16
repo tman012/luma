@@ -8,7 +8,7 @@ import pytest
 
 import app.main
 from app import home_rails, instance
-from tests.test_minimal_trakt import CID, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
+from tests.test_trakt import CID, REMOTE, _client, _connect, minimal, _key_tests_via_requests_get  # noqa: F401
 from tests.test_v255_home_trakt_rails import trakt  # noqa: F401
 
 TRAKT_IDS = [rid for rid, _, _, _ in home_rails.TRAKT_RAILS]

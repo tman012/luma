@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from tests.test_minimal_start import ORIGIN, REMOTE, _PinResp, start_owner  # noqa: F401
+from tests.test_start import ORIGIN, REMOTE, _PinResp, start_owner  # noqa: F401
 
 
 def _post(c, name, pw='pass-word-1'):

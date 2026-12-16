@@ -1565,7 +1565,7 @@ def _loop() -> None:
 
 
 def start_scheduler() -> bool:
-    """Start the rescan thread once (main.start_services, minimal builds).
+    """Start the rescan thread once (main.start_services).
     Idle until TV libraries are selected."""
     global _sched_thread
     if _sched_thread is not None and _sched_thread.is_alive():

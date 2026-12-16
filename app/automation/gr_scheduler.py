@@ -1,4 +1,4 @@
-"""v252 Genre Roulette schedule (prod 1b4ea74 :2621-2690, ET instead of the server clock).
+"""v252 Genre Roulette schedule (the original app (1b4ea74) :2621-2690, ET instead of the server clock).
 
 Once a day at the set time (default 10:50 PM ET) on the chosen days, when on. The slot is keyed on date and
 time, so moving the time after today's run gives the new time its own run. A run that comes up short (or

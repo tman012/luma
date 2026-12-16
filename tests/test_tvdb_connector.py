@@ -9,7 +9,7 @@ import pytest
 
 import app.main
 from app import tv_airtimes, tv_calendar, tv_tvdb
-from tests.test_minimal_search import REMOTE, _client, minimal  # noqa: F401
+from tests.test_search import REMOTE, _client, minimal  # noqa: F401
 from tests.test_tv_airtimes import Maze, SEV, _eps, write
 from tests.test_tv_calendar import aired, scanned  # noqa: F401
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401

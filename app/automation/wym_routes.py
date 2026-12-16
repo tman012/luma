@@ -1,6 +1,6 @@
 """v254 What you're missing routes: the Home rail's own endpoints and Settings > Automation.
 
-Rail (prod 1b4ea74 main.py:6974-7042, moved here):
+Rail (the original app (1b4ea74) main.py:6974-7042, moved here):
 GET  /api/rails/what-youre-missing                       today's slate (signed in)
 POST /api/rails/what-youre-missing/dismiss   {tmdb_id}   hide a film for good -> {ok, ..., rail}
 POST /api/rails/what-youre-missing/restore   {tmdb_id}   undo a dismissal -> {ok, ..., dismissed}

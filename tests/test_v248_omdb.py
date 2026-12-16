@@ -7,7 +7,7 @@ import requests as _rq
 
 import app.main
 from app import omdb
-from tests.test_minimal_search import REMOTE, _client, minimal  # noqa: F401
+from tests.test_search import REMOTE, _client, minimal  # noqa: F401
 
 KEY = 'omdbkey-1234abcd'
 HDR = {'Origin': 'http://localhost', 'Host': 'localhost'}
