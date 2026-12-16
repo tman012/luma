@@ -47,6 +47,7 @@ _queue: List[Tuple[str, str, List[str], Callable[[str], bool]]] = []
 _running: Optional[str] = None
 _failed: Dict[str, Tuple[float, str]] = {}
 _worker: Optional[threading.Thread] = None
+_active = False                  # a worker owns the queue; set and cleared under _lock only
 
 _FIRST_NEW = re.compile(r'\.part0*1\.rar$', re.I)
 _LATER_NEW = re.compile(r'\.part\d+\.rar$', re.I)
@@ -114,25 +115,34 @@ def ensure(key: str, root: str, volumes: List[str], is_video: Callable[[str], bo
             return 'failed', f[1]
         _failed.pop(key, None)
         _queue.append((key, root, firsts, is_video))
-    _start_worker()
+        start = not _active
+        if start:
+            _claim_worker()
+    if start:
+        _start_worker()
     return 'running', None
+
+
+def _claim_worker() -> None:
+    """Caller holds _lock: from now on a worker owns the queue. A worker that has said it is leaving never takes
+    another item, so an item queued as it left always gets a new one (Dec 16: is_alive() let one sit forever)."""
+    global _active
+    _active = True
 
 
 def _start_worker() -> None:
     global _worker
-    with _lock:
-        if _worker is not None and _worker.is_alive():
-            return
-        _worker = threading.Thread(target=_work, name='luma-unpack', daemon=True)
-        _worker.start()
+    _worker = threading.Thread(target=_work, name='luma-unpack', daemon=True)
+    _worker.start()
 
 
 def _work() -> None:
-    global _running
+    global _running, _active
     while True:
         with _lock:
             if not _queue:
                 _running = None
+                _active = False
                 return
             key, root, firsts, is_video = _queue.pop(0)
             _running = key
@@ -259,8 +269,9 @@ def sweep(root: str, now: Optional[float] = None) -> int:
 
 def _reset() -> None:
     """Tests: forget the queue and failures."""
-    global _running
+    global _running, _active
     with _lock:
         _queue.clear()
         _failed.clear()
         _running = None
+        _active = False

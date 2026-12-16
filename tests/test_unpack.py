@@ -215,3 +215,22 @@ def test_remove_and_sweep(tmp_path, monkeypatch):
     assert unpack.sweep(str(tmp_path), now=1000 + unpack.SWEEP_AFTER_S - 1) == 0
     assert unpack.sweep(str(tmp_path), now=1000 + unpack.SWEEP_AFTER_S + 1) == 1
     assert sorted(os.listdir(tmp_path / '.luma-unpack')) == ['not-ours']
+
+
+def test_an_item_queued_as_the_worker_leaves_gets_a_new_worker(tmp_path, monkeypatch):
+    """Dec 16 (CI): ensure() asked is_alive(), and a worker that had found the queue empty but not yet ended
+    counted as alive, so the next item waited for good. Now the worker gives up the queue under the lock."""
+    starts = []
+    monkeypatch.setattr(unpack, '_start_worker', lambda: starts.append(1))
+    vols = rar4_volumes(str(tmp_path), 'a', [('A.mkv', MOVIE)])
+    vols2 = rar4_volumes(str(tmp_path), 'b', [('B.mkv', MOVIE)])
+    unpack.ensure(H, str(tmp_path), vols, is_video)
+    assert starts == [1]
+    unpack.ensure(H2, str(tmp_path), vols2, is_video)
+    assert starts == [1]                                  # a worker owns the queue: it takes this one too
+    unpack._work()                                        # that worker: both done, then it leaves
+    assert unpack.ensure(H, str(tmp_path), vols, is_video)[0] == 'done'
+    assert unpack.ensure(H2, str(tmp_path), vols2, is_video)[0] == 'done'
+    vols3 = rar4_volumes(str(tmp_path), 'c', [('C.mkv', MOVIE)])
+    unpack.ensure('ef' * 20, str(tmp_path), vols3, is_video)
+    assert starts == [1, 1]                               # it left, so a new worker starts
