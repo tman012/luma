@@ -215,20 +215,19 @@ from app import lan_hosts as _lan_hosts
 # lan_hosts.json lives next to settings.json
 from app.settings_manager import _infer_data_dir  # resolves via app.paths
 _LAN_HOSTS_DIR = _infer_data_dir()
-# Exact paths reachable without signing in. Request-portal API paths come from
-# portal_guard's explicit allowlist (see _is_auth_exempt).
+# Exact paths reachable without signing in.
 _AUTH_EXEMPT = {
-    "/health", "/login", "/logout", "/request", "/request/",
-    "/api/auth/login", "/api/auth/me", "/api/auth/register", "/api/auth/unlock",
+    "/health", "/login", "/logout",
+    "/api/auth/login", "/api/auth/me", "/api/auth/unlock",
     "/manifest.json", "/sw.js", "/ca.crt",
 }
-# Static files a signed-out browser needs: the sign-in page, PWA shell and
-# request portal. Everything else under /static/ requires access.
-_AUTH_EXEMPT_STATIC_PREFIXES = ("/static/request/", "/static/images/")
+# Static files a signed-out browser needs: the sign-in page and PWA shell.
+# Everything else under /static/ requires access.
+_AUTH_EXEMPT_STATIC_PREFIXES = ("/static/images/",)
 _AUTH_EXEMPT_STATIC = {"/static/manifest.json", "/static/sw.js"}
 
-# Dev/test switch: when set, nothing that searches, grabs, imports, moves or deletes
-# is started (read-only caches and library scans still run). See docker-compose.dev.yml.
+# Test and emergency switch: when set, nothing that searches, grabs, imports, moves or
+# deletes is started (read-only caches and library scans still run). The test suite sets it.
 _AUTOMATIONS_DISABLED = os.environ.get('LUMA_DISABLE_AUTOMATIONS', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
 # Service-to-service API key (used by companion apps)
@@ -239,7 +238,7 @@ _register_bot_api()
 
 def _note_lan_host():
     """Remember the host name of a request that just got implicit owner access
-    (so: a LAN client on a known host, never remote, proxied-public or portal)."""
+    (so: a LAN client on a known host, never remote or proxied-public)."""
     try:
         _lan_hosts.record(request.host, _LAN_HOSTS_DIR)
     except Exception as exc:  # never let bookkeeping break a request
@@ -1034,7 +1033,7 @@ def _is_auth_exempt(path: str, method: str) -> bool:
     return False
 
 
-# Authentication guard (must run after portal guard and load_current_user)
+# Authentication guard (must run after load_current_user)
 @app.before_request
 def _auth_guard():
     """Redirect to login if authentication is required and user not authenticated."""

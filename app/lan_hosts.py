@@ -2,7 +2,7 @@
 
 Luma keeps no access log, so this small record is the only history of which
 names (the Host header) home devices type in. It is written only for requests
-from a local client address that are not request-portal traffic, holds names
+from a local client address, holds names
 only (no addresses, paths or users), and is used to suggest and seed
 security.hostnames.
 

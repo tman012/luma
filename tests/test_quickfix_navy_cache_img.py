@@ -72,13 +72,16 @@ def proxy(test_app, monkeypatch):
     return test_app.test_client(), calls, state
 
 
-# -- minimal mode: no sign-up ------------------------------------------------------
+# -- no sign-up --------------------------------------------------------------------
 
-def test_minimal_mode_has_no_signup(test_app, monkeypatch):
+def test_there_is_no_signup(test_app, monkeypatch):
     c = test_app.test_client()
     r = c.post('/api/auth/register', json={'name': 'x', 'email': 'x@example.com', 'pin': 'pass-word-1'},
                environ_base=LAN)
-    assert r.status_code == 404
+    assert r.status_code in (401, 404)
+    from werkzeug.exceptions import MethodNotAllowed, NotFound
+    with pytest.raises((NotFound, MethodNotAllowed)):
+        test_app.url_map.bind('luma.local').match('/api/auth/register', method='POST')
 
 
 # -- image URLs carry the URL base once --------------------------------------------

@@ -7,17 +7,17 @@ import app.main
 
 
 @pytest.mark.parametrize('path,method,exempt', [
-    ('/static/request/request.js', 'GET', True),
     ('/static/images/luma_text.webp', 'GET', True),
     ('/static/js/any.js', 'GET', False),
     ('/static/hero_cache/x.jpg', 'GET', False),
     ('/static/spa/index.html', 'GET', True),
     ('/api/auth/check-user', 'POST', False),
-    ('/api/auth/register', 'POST', True),
     ('/login', 'GET', True),
-    ('/request', 'GET', True),
-    ('/request/', 'GET', True),
     ('/api/settings', 'GET', False),
+    # The old request portal and its sign-up are gone: nothing of theirs is open.
+    ('/static/request/request.js', 'GET', False),
+    ('/api/auth/register', 'POST', False),
+    ('/request', 'GET', False),
 ])
 def test_exempt_list(path, method, exempt):
     assert app.main._is_auth_exempt(path, method) is exempt

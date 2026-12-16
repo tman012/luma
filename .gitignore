@@ -97,7 +97,6 @@ android-kiosk/app/src/main/assets/model-en-us/
 /alfred/
 
 # ---- Dev instance data (docker-compose.dev.yml) ----
-/.dev-data/
 
 # ---- Per-server compose overrides and proxy config (never committed) ----
 /docker-compose.override.yml

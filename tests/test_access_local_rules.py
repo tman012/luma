@@ -70,8 +70,3 @@ def test_should_authenticate(auth_required, peer, expected):
         kv['auth_required'] = auth_required
     assert access.should_authenticate(_S(**kv), _req(peer, Host='luma.lan')) is expected
 
-
-def test_portal_hostname_never_implicit():
-    s = _S()
-    s.kv['request_portal.hostname'] = 'requests.example.com'
-    assert access.should_authenticate(s, _req('192.168.1.20', Host='requests.example.com')) is True
