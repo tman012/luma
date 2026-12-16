@@ -523,25 +523,33 @@ def _empty(cfg: Dict[str, Any]) -> Dict[str, Any]:
             'section_4k_id': cfg['plex_4k_section_id']}
 
 
+def paced(search_fn: Callable[..., Any], cfg: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """One guarded search of one tracker, (items, status). A search the guard paces is waited for only when its slot
+    opens within the guard's spacing (+5 s), then sent again (up to PACE_TRIES); else its status stands (the guard is
+    never bent)."""
+    gap = spacing_s()
+    st: Dict[str, Any] = {'status': 'none'}
+    got: List[Dict[str, Any]] = []
+    for attempt in range(PACE_TRIES + 1):
+        got, sts = search_fn(cfg, time.time())
+        st = sts[0] if sts else {'status': 'none'}
+        if st.get('status') == 'ok' or not paced_status(st) or attempt == PACE_TRIES:
+            break
+        wait = float(st['reset_at']) - time.time() if st.get('reset_at') else None
+        if wait is None or wait > gap + PACE_SLACK_S:
+            break
+        _sleep['fn'](max(1.0, wait))
+    return got, st
+
+
 def search_all(trackers: List[Dict[str, Any]], res: Dict[str, Any],
                search_fn: Optional[Callable[..., Any]] = None) -> List[Dict[str, Any]]:
     """One search per tracker (*search_fn*, default this job's '2160p REMUX'; Latest auto-grab passes its own). A
     tracker the guard paces is waited for only when its slot opens within the guard's spacing (+5 s); else it is
     skipped this cycle with the guard's status (the guard is never bent)."""
     items: List[Dict[str, Any]] = []
-    gap = spacing_s()
     for cfg in trackers:
-        st: Dict[str, Any] = {'status': 'none'}
-        got: List[Dict[str, Any]] = []
-        for attempt in range(PACE_TRIES + 1):
-            got, sts = (search_fn or search)(cfg, time.time())
-            st = sts[0] if sts else {'status': 'none'}
-            if st.get('status') == 'ok' or not paced_status(st) or attempt == PACE_TRIES:
-                break
-            wait = float(st['reset_at']) - time.time() if st.get('reset_at') else None
-            if wait is None or wait > gap + PACE_SLACK_S:
-                break
-            _sleep['fn'](max(1.0, wait))
+        got, st = paced(search_fn or search, cfg)
         ok = st.get('status') == 'ok'
         row = {'name': cfg.get('name'), 'status': st.get('status'), 'results': len(got) if ok else 0}
         if ok and got:

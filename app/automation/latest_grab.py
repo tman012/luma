@@ -358,19 +358,26 @@ def search(cfg: Dict[str, Any], now: float) -> Tuple[List[Dict[str, Any]], List[
     so nothing older than that was ever seen and max_age_hours only ever trimmed that sliver. Its most-seeded page
     held both (2,393 and 1,952). The age and seeders settings then choose from both pages. A failed second page
     leaves the first page's answer as it was."""
-    from app import movie_scanner, tracker_types, tv_search
-    got, sts = tv_search.query_trackers('', tv_search.AUTOMATION, None, False, now, [cfg],
-                                        categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION)
+    from app import tracker_types
+    got, sts = _page(cfg, now)
     if not tracker_types.sorts_by_seeders(cfg.get('type')) or not sts or sts[0].get('status') != 'ok':
         return got, sts
-    more, more_sts = tv_search.query_trackers('', tv_search.AUTOMATION, None, False, time.time(), [cfg],
-                                              categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION,
-                                              sort='seeders')
-    if more_sts and more_sts[0].get('status') == 'ok':
+    # The guard keeps automatic movie searches on one tracker apart (movie spacing) and refuses, never waits: the
+    # second page waits for its slot like any paced search (remux4k.paced). Seen live Dec 16: sent at once, refused.
+    more, st = remux4k.paced(lambda c, t: _page(c, t, sort='seeders'), cfg)
+    if st.get('status') == 'ok':
         return got + more, sts
     logger.info('Latest auto-grab: %s most-seeded page not read (%s); its newest page stands', cfg.get('name'),
-                (more_sts[0].get('status') if more_sts else 'none'))
+                st.get('status'))
     return got, sts
+
+
+def _page(cfg: Dict[str, Any], now: float, sort: str = '') -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """One guarded automatic movie search of one tracker: its newest releases, or its most seeded (*sort*)."""
+    from app import movie_scanner, tv_search
+    return tv_search.query_trackers('', tv_search.AUTOMATION, None, False, now, [cfg],
+                                    categories=movie_scanner.MOVIE_CATEGORIES, section=movie_scanner.SECTION,
+                                    **({'sort': sort} if sort else {}))
 
 
 def plex_index() -> Optional[Dict[str, Any]]:

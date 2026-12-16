@@ -179,6 +179,26 @@ def test_a_most_seeded_page_that_fails_leaves_the_newest_page_and_a_failed_newes
     assert latest_grab.search(cfg, 1.0) == ([], [{'status': 'failed'}]) and calls == ['']
 
 
+def test_the_most_seeded_page_waits_for_the_guards_movie_spacing_instead_of_giving_up(monkeypatch):
+    """Seen live on the first scan after the change: the second IPT request went out at once and the guard refused it
+    ('movie spacing'). It now waits for the slot the guard names (remux4k.paced), then is sent again."""
+    import time as _t
+    from app import tv_search
+    slept, calls = [], []
+    seeded = iter([([], [{'status': 'rate', 'reset_at': _t.time() + 30}]),
+                   ([{'title': 'I.Play.Rocky.2026.1080p'}], [{'status': 'ok'}])])
+
+    def fake(*a, **k):
+        calls.append(k.get('sort', ''))
+        return next(seeded) if k.get('sort') == 'seeders' else ([{'title': 'New.Thing.2026'}], [{'status': 'ok'}])
+    monkeypatch.setattr(tv_search, 'query_trackers', fake)
+    monkeypatch.setitem(remux4k._sleep, 'fn', slept.append)
+    monkeypatch.setattr(remux4k, 'spacing_s', lambda: 60.0)
+    got, _ = latest_grab.search({'id': 1, 'name': 'IPTorrents', 'type': 'iptorrents'}, 1.0)
+    assert calls == ['', 'seeders', 'seeders'] and len(slept) == 1 and 25 <= slept[0] <= 31
+    assert [g['title'] for g in got] == ['New.Thing.2026', 'I.Play.Rocky.2026.1080p']
+
+
 def ok(name, size=None, **cfg):
     return latest_grab.matches(name, size, {**FILTERS, **cfg})
 
