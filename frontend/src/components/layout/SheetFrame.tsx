@@ -19,10 +19,14 @@ import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
 
-/** On the sheet root from the slide's first frame until the frame after its held content has committed at the end: the
- *  movie and TV popups keep their content hidden under it (index.css), so the sheet slides up on Plex's blur alone and
- *  the content fades in once it has settled (SHEET_REVEAL). */
-export const SHEET_ENTERING_ATTR = 'data-sheet-entering';
+/** On the sheet root from its first commit until the slide has ended AND the content is ready (`revealed`), then off
+ *  one painted frame later: the movie and TV popups keep their content hidden under it (index.css), so the sheet slides
+ *  up on Plex's blur alone and the art, title and details fade in once, together, from a frame painted hidden.
+ *  Dec 16 (the owner's screen recording): it used to be set by a layout effect after the children's (PlexBlur's reads
+ *  the card's size, which computes styles first), so the first frame's art started visible and faded out while the
+ *  sheet slid; and it came off at the slide's end even when the content landed later, so the art's own box had
+ *  already faded most of the way in, empty, and the image popped in at ~85%. */
+export const SHEET_HOLD_ATTR = 'data-sheet-hold';
 
 export type SheetPhase = 'entering' | 'visible' | 'exiting' | 'gone';
 
@@ -59,8 +63,10 @@ export function useSeededHero(composed: boolean, colors: UltraBlurColors | null)
   return { go: true, seeded: on, art: on ? tap!.poster : null, title: on ? tap!.title : '', colors };
 }
 
-export function SheetFrame({ name, variant = 'mobile', phase, composed, go = true, onScrimClick, children }: {
+export function SheetFrame({ name, variant = 'mobile', phase, composed, go = true, revealed = true, onScrimClick, children }: {
   name: string; variant?: string; phase: SheetPhase; composed: boolean; go?: boolean;
+  /** The content is ready to show (the popups' one reveal): the hold stays on until then. */
+  revealed?: boolean;
   onScrimClick?: () => void; children: ReactNode;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -70,6 +76,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   const entered = useRef(false);
   const prevPhase = useRef<SheetPhase>(phase);
   const [entering, setEntering] = useState(true);
+  const [held, setHeld] = useState(true);
   // Unmount: nothing left running on a detached card (Reviewer: the prime's rAF; the prime is gone, the enter is
   // started synchronously, so cancel whatever animations are still live).
   useLayoutEffect(() => () => { anims.current.forEach((a) => a.cancel()); anims.current = []; }, []);
@@ -152,7 +159,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     }
     entered.current = true;
     setEntering(true);
-    rootRef.current?.setAttribute(SHEET_ENTERING_ATTR, '');
+    setHeld(true);
     card.style.willChange = 'transform';
     // WAAPI from the first frame (a re-render can't reset it the way it resets inline styles).
     const enter = rm
@@ -184,15 +191,13 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     start();
   }, [phase, go]);
 
-  // The content held through the slide is in the page (committed with `entering` false): one frame on, with it painted
-  // hidden, the mark comes off and it fades in. In the same frame it would appear without its fade.
+  // The slide has ended and the content is ready and committed (hidden): the hold comes off from a frame on, so that
+  // frame paints it hidden and every piece fades in from 0 together. In the same frame it would appear without its fade.
   useEffect(() => {
-    if (entering) return;
-    const root = rootRef.current;
-    if (!root?.hasAttribute(SHEET_ENTERING_ATTR)) return;
-    const raf = requestAnimationFrame(() => root.removeAttribute(SHEET_ENTERING_ATTR));
-    return () => cancelAnimationFrame(raf);     // a re-open sets the mark again: never clear it from here
-  }, [entering]);
+    if (entering || !revealed || !held) return;
+    const raf = requestAnimationFrame(() => setHeld(false));
+    return () => cancelAnimationFrame(raf);
+  }, [entering, revealed, held]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).
   // `entered` must reset or the next open skips its slide and a held reload stays on screen.
@@ -204,6 +209,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
       data-variant={variant}
       data-composed={composed ? 'true' : 'false'}
       data-phase={phase}
+      data-sheet-hold={held ? '' : undefined}
       style={{ position: 'fixed', inset: 0, zIndex: MOTION.z.sheet, pointerEvents: phase === 'exiting' ? 'none' : undefined,
         // Held: nothing inside may paint (a child's own visibility or a reveal fade can't show through opacity 0).
         opacity: !entered.current && phase === 'exiting' ? 0 : undefined }}
@@ -292,7 +298,7 @@ export function SeedShell({ overlap, rows, hero }: { overlap: number; rows?: Rea
 /** The seed stays on top (hero + title, nothing else drawn) until the details can show composed (title
  *  revealed, hero image ready), then fades out (CSS animation, so it starts on the frame the details
  *  actually commit, also when SheetCard held them during the slide) while the details fade in at their
- *  final boxes underneath (SHELL_CROSSFADE): no placeholder bars, never a blank hero. Removed on animationend. */
+ *  final boxes underneath (the sheet's hold): no placeholder bars, never a blank hero. Removed on animationend. */
 export function SeedLayer({ show, ready, overlap, rows, hero }: { show: boolean; ready: boolean; overlap: number; rows?: ReactNode; hero?: SeedHero }) {
   const [done, setDone] = useState(false);
   useLayoutEffect(() => { if (!ready) setDone(false); }, [ready]);
@@ -317,9 +323,6 @@ export const SEED_FALLBACK_SLACK_MS = MOTION.dur.settleSlack;
 export const SEED_FADE_OUT = 'm-crossfade var(--m-dur-crossfade) var(--m-ease-standard) reverse both';
 /** A poster seed leaves on the details' own reveal fade (the backdrop and title fade in over it with the same duration and ease). */
 export const SEED_HERO_FADE_OUT = 'm-crossfade var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) reverse both';
-
-/** Content that replaces a seed shell crossfades in (--m-dur-crossfade); content there from the first frame doesn't. */
-export const SHELL_CROSSFADE = 'm-crossfade var(--m-dur-crossfade) var(--m-ease-standard) both';
 
 /** The bottom sheets' motion (PersonDetail, SimpleSheet), the phone sheet rule: an opaque card slides up from
  *  translateY(100%) and the scrim fades; once `phase` is 'exiting' both play back from where they are. Reduced

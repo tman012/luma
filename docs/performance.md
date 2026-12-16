@@ -53,6 +53,21 @@ The sheet slides up for 560 ms on Plex's blur alone, then the content fades in o
 At 4x CPU slowdown the commit when the slide lands is the longest frame (78 ms for the movie popup). That runs on the
 phone, so the server repair does not change it.
 
+Dec 16 evening (v417), the owner's screen recording: some opens flashed the backdrop on the slide's first frames, others
+showed it at full for two frames after the slide, then dark, then faded in. Recorded the same way on cold opens from a
+What you're missing row (mock artwork at 1280x720, delays on details, logo, palette and images):
+
+| | Before (v416) | After (v417) |
+|---|---|---|
+| Opens with art visible before the reveal, or appearing in one frame (normal and slow details) | 9 of 14 | 0 of 14 |
+| Same, under rapid open/close, a failed backdrop, no logo, 4x CPU, a 2 s palette, one title 4 times | not run | 0 of 34 |
+| Art, title and details in the reveal | up to 150 ms and two fades apart | the same frame, one fade from 0 |
+
+Causes: the hold mark was set after a child had computed styles (the art started visible and faded out as the sheet
+slid); the seed layer showed the final art with no hold; and the hero's box faded at the slide's end while its image
+and title faded again at the reveal. SheetFrame now renders `data-sheet-hold` from its first commit and lifts it a
+painted frame after the slide has ended and the content is ready; only the boxes fade.
+
 ## Server
 
 Read-only calls against the live server, December 14, 2026 (CPU at 800 MHz).

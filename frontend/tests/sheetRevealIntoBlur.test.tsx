@@ -1,13 +1,14 @@
 /** Dec 16 (the owner: the movie and TV popups' content should "gently fade into the colorblur instead of strikingly
  *  loading"). Measured before in a browser: title, details and buttons faded together over ~0.27 s while the sheet was
  *  still sliding, so they arrived with it. Now the sheet slides up on Plex's blur alone (SheetFrame marks it
- *  data-sheet-entering, index.css holds the content), and once it has settled the art, the title and the details
+ *  data-sheet-hold, index.css holds the content), and once it has settled and the content is ready the art, the title and the details
  *  fade in together on SHEET_REVEAL, the text settling up a few px. */
 import { afterEach, describe, expect, it } from 'vitest';
+import { useLayoutEffect, useRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { SheetFrame, SheetCard, SHEET_ENTERING_ATTR } from '@/components/layout/SheetFrame';
+import { SheetFrame, SheetCard, SHEET_HOLD_ATTR } from '@/components/layout/SheetFrame';
 import { SHEET_REVEAL, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
@@ -29,29 +30,58 @@ const root = () => document.querySelector('[data-modal="MovieDetailModal"]') as 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 describe('the popups slide up on the blur alone, then their content fades in', () => {
+  it('the mark is on the root before any child\'s layout effect runs (Dec 16: PlexBlur measured the card first, so the art computed visible and faded out while the sheet slid)', () => {
+    stubAnimate();
+    const seen: boolean[] = [];
+    function Probe() {
+      const ref = useRef<HTMLParagraphElement>(null);
+      useLayoutEffect(() => { seen.push(!!ref.current?.closest(`[${SHEET_HOLD_ATTR}]`)); }, []);
+      return <p ref={ref}>art</p>;
+    }
+    render(<SheetFrame name="MovieDetailModal" phase="visible" composed go onScrimClick={() => {}}>
+      <SheetCard background="#111318"><Probe /></SheetCard>
+    </SheetFrame>);
+    expect(seen).toEqual([true]);
+  });
+
+  it('content that is ready only after the slide stays held until then, and comes off a painted frame later (the art popped in at ~85%)', async () => {
+    const finish = stubAnimate();
+    const ui = (revealed: boolean) => <SheetFrame name="MovieDetailModal" phase="visible" composed go revealed={revealed} onScrimClick={() => {}}>
+      <SheetCard background="#111318"><p>details</p></SheetCard>
+    </SheetFrame>;
+    const r = render(ui(false));
+    await act(async () => { finish(); await Promise.resolve(); });
+    await act(async () => { await frame(); await frame(); await frame(); });
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);        // slid in, content not ready: still held
+    r.rerender(ui(true));
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);        // the ready content commits hidden first
+    await act(async () => { await frame(); await frame(); });
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
+  });
+
   it('the sheet is marked from its first frame until the frame after the slide has ended', async () => {
     const finish = stubAnimate();
     render(<SheetFrame name="MovieDetailModal" phase="visible" composed go onScrimClick={() => {}}>
       <SheetCard background="#111318"><p>details</p></SheetCard>
     </SheetFrame>);
-    expect(root().hasAttribute(SHEET_ENTERING_ATTR)).toBe(true);
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);
     await act(async () => { finish(); await Promise.resolve(); });
-    expect(root().hasAttribute(SHEET_ENTERING_ATTR)).toBe(true);     // the held content commits hidden first
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);     // the held content commits hidden first
     await act(async () => { await frame(); await frame(); });
-    expect(root().hasAttribute(SHEET_ENTERING_ATTR)).toBe(false);
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
   });
 
   it('index.css holds the art, title, ⓘ, details and a late blur of the two popups while marked; one fade, no steps', () => {
     const css = src('index.css');
     const scope = ':is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])';
-    expect(css).toContain(`${scope}[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
-    expect(css).toContain(`${scope}[data-sheet-entering] [data-blur-late]{opacity:0 !important}`);
+    expect(css).toContain(`${scope}[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
+    expect(css).toContain(`${scope}[data-sheet-hold] [data-blur-late]{opacity:0 !important}`);
     const both = 'transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal),transform var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)';
-    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
+    expect(css).toContain(`${scope} :is([data-backdrop-loaded],[data-seed-layer],[data-file-info-button]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}`);
     expect(css).toContain(`${scope} [data-title-box]{${both}}`);
     expect(css).toContain(`[data-reveal-gate] > :not([data-hero-keep]){${both}}`);
     // The title and details settle up as they fade; the art never moves (only the text boxes take the rise).
-    expect(css).toContain(`${scope}[data-sheet-entering] :is([data-title-box],[data-reveal-gate] > :not([data-hero-keep])){transform:translate3d(0,var(--m-sheet-reveal-rise),0)}`);
+    expect(css).toContain(`${scope}[data-sheet-hold] :is([data-title-box],[data-reveal-gate] > :not([data-hero-keep])){transform:translate3d(0,var(--m-sheet-reveal-rise),0)}`);
     expect(css).toContain('[data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0;transform:translate3d(0,var(--m-sheet-reveal-rise),0)}');
     expect(css).not.toMatch(/sheet-reveal-step/);   // Dec 16: "no staggered loading"
     // Plex's blur is outside every held box: it is on the sheet from the first frame.

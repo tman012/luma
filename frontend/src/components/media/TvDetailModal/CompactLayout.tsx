@@ -2,7 +2,7 @@ import { StagedProvider } from '@/components/motion/useStagedMount';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { META_ROW, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows, ratingsExpectedAtTap } from '../sheetRows';
 import { APP_BG } from '@/theme/motion';
-import { SheetFrame, SheetCard, SeedLayer, useSeededHero, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
+import { SheetFrame, SheetCard, SeedLayer, useSeededHero } from '@/components/layout/SheetFrame';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { PhoneCastRow } from '@/components/media/PhoneCastRow';
 import { REVEALED_EVENT, tapShell } from '@/services/modalPrefetch';
@@ -32,8 +32,7 @@ import { MobilePlaybackSheet } from '../MovieDetailModal/MobilePlaybackSheet';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import type { PlexSeason } from '@/services/playbackApi';
 import { posterUrl, finalBackdropUrl } from '@/utils/image';
-import { useSheetHero, HERO_FADE } from '@/hooks/useSheetBackdrop';
-import { reducedMotion } from '@/theme/motion';
+import { useSheetHero } from '@/hooks/useSheetBackdrop';
 import { RATINGS_SLOT_SM } from '@/components/media/RatingsBar';
 import { useImdbRatingsState, ratingsDone } from '@/hooks/useImdbRatings';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
@@ -423,7 +422,8 @@ export function CompactLayout(props: TvModalViewProps) {
                   }}
                 >
                   <div data-hero-title={sheetHero.state} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-                    opacity: sheetHero.state === 'hold' || !reveal.revealed ? 0 : 1, transition: reducedMotion() ? 'none' : HERO_FADE }}>
+                    // The title box owns the fade (index.css, the sheet's hold): this only switches, so nothing fades twice.
+                    opacity: sheetHero.state === 'hold' || !reveal.revealed ? 0 : 1 }}>
                   {sheetHero.state === 'logo' && sheetHero.logo ? (
                     <img data-hero-logo="" decoding="sync" ref={sheetHero.logoRef} src={sheetHero.logo} onLoad={sheetHero.logoLoaded} onError={sheetHero.logoFailed} alt={show?.title}
                         width={300} height={140}
@@ -453,7 +453,7 @@ export function CompactLayout(props: TvModalViewProps) {
   if (phase === 'gone') return null;
 
   return (
-    <SheetFrame name="TvDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
+    <SheetFrame name="TvDetailModal" phase={phase} composed={composed} go={go} revealed={reveal.revealed || (!loading && !!error)} onScrimClick={onClose}>
       <SheetCard background={APP_BG} hold={reveal.revealed}>
         <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
@@ -481,7 +481,8 @@ export function CompactLayout(props: TvModalViewProps) {
         >
           {/* Loading */}
           <SeedLayer show={shellShown.current} ready={hero.seeded ? seedDone : composed} overlap={220} hero={hero.seeded ? {
-            art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
+            // Never shown: the seed leaves in the reveal's own commit (the art fades in once, in the details).
+            art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} hold instant />,
             title: titleEl, fade: false } : undefined} rows={
             <ReservedRows pillKept={seedOwned !== false} ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={<>
               {seedOwned === false && <NotInLibrary />}
@@ -541,9 +542,6 @@ export function CompactLayout(props: TvModalViewProps) {
                 zIndex: 3,
                 textAlign: 'center',
                 marginTop: '-220px',
-                // The sheet is opaque from its first frame; only the title waits for the logo (titleTextStyle).
-                // Details that replace the seed shell crossfade in.
-                animation: hero.seeded || !shellShown.current ? 'none' : SHELL_CROSSFADE,
               }}>
                 {titleEl}
 

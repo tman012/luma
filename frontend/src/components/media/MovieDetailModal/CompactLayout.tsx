@@ -1,7 +1,7 @@
 import { StagedProvider } from '@/components/motion/useStagedMount';
 import { ACTION_CIRCLE_SLOT, ACTION_LABEL_LINE, META_ROW, ratingsExpectedAtTap, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows } from '../sheetRows';
-import { APP_BG, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
-import { SheetFrame, SheetCard, SeedLayer, useSeededHero, SHELL_CROSSFADE } from '@/components/layout/SheetFrame';
+import { APP_BG } from '@/theme/motion';
+import { SheetFrame, SheetCard, SeedLayer, useSeededHero } from '@/components/layout/SheetFrame';
 import { SURFACE_FADE } from '@/theme/motion';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { PhoneCastRow } from '@/components/media/PhoneCastRow';
@@ -9,8 +9,7 @@ import { REVEALED_EVENT } from '@/services/modalPrefetch';
 import { useTitleReveal, logoInput } from '@/hooks/useTitleReveal';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { formatRuntime, finalBackdropUrl } from '@/utils/image';
-import { useSheetHero, HERO_FADE } from '@/hooks/useSheetBackdrop';
-import { reducedMotion } from '@/theme/motion';
+import { useSheetHero } from '@/hooks/useSheetBackdrop';
 import {
   type CastMember,
 } from '@/utils/modalParsers';
@@ -367,7 +366,8 @@ export function CompactLayout(props: MovieModalViewProps) {
                   }}
                 >
                   <div data-hero-title={sheetHero.state} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-                    opacity: sheetHero.state === 'hold' || !reveal.revealed ? 0 : 1, transition: reducedMotion() ? 'none' : HERO_FADE }}>
+                    // The title box owns the fade (index.css, the sheet's hold): this only switches, so nothing fades twice.
+                    opacity: sheetHero.state === 'hold' || !reveal.revealed ? 0 : 1 }}>
                   {sheetHero.state === 'logo' && sheetHero.logo ? (
                     <img data-hero-logo="" decoding="sync" ref={sheetHero.logoRef} src={sheetHero.logo} onLoad={sheetHero.logoLoaded} onError={sheetHero.logoFailed} alt={detail?.title}
                         width={300} height={140}
@@ -397,7 +397,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   if (phase === 'gone') return null;
 
   return (
-    <SheetFrame name="MovieDetailModal" phase={phase} composed={composed} go={go} onScrimClick={onClose}>
+    <SheetFrame name="MovieDetailModal" phase={phase} composed={composed} go={go} revealed={reveal.revealed || (!loading && !!error)} onScrimClick={onClose}>
       <SheetCard background={APP_BG} hold={reveal.revealed}>
         <PlexBlur colors={ultraBlurColors} hold={!reveal.revealed} />
         {/* No sheet spinner past the deadline (Taylor 2026-11-02): the pre-reveal surface stays as is. */}
@@ -427,7 +427,8 @@ export function CompactLayout(props: MovieModalViewProps) {
           {/* Loading — the sheet now slides up before the data lands, so this
               placeholder is what the user sees for the first few hundred ms. */}
           <SeedLayer show={shellShown.current} ready={hero.seeded ? seedDone : composed} overlap={100} hero={hero.seeded ? {
-            art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} instant />,
+            // Never shown: the seed leaves in the reveal's own commit (the art fades in once, in the details).
+            art: <BackdropHero backdropUrl={sheetArt} posterUrl={null} effects={backdropEffects} phase={phase} hold instant />,
             title: titleEl, fade: false } : undefined} rows={
             <ReservedRows ratingsH={ratingsExpected ? RATINGS_SLOT_SM : 0} actions={
               <div data-action-row="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', padding: '20px 16px', maxWidth: `${76 + 32}px`, margin: '0 auto', boxSizing: 'border-box' }}>
@@ -486,9 +487,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                 zIndex: 3,
                 textAlign: 'center',
                 marginTop: '-100px',
-                // The sheet is opaque from its first frame; only the title waits for the logo (titleTextStyle).
-                // Details that replace the seed shell crossfade in.
-                animation: hero.seeded || !shellShown.current ? 'none' : SHELL_CROSSFADE,
               }}>
                 {titleEl}
 
@@ -1000,10 +998,8 @@ export function CompactLayout(props: MovieModalViewProps) {
               color: '#fff',
               cursor: 'pointer',
               WebkitTapHighlightColor: 'transparent',
-              // Part of the one reveal (Dec 16: nothing pops in on its own before the content).
-              opacity: reveal.revealed ? 1 : 0,
+              // Part of the one reveal: its opacity and fade are the sheet's hold (index.css), never its own.
               pointerEvents: reveal.revealed ? undefined : 'none',
-              transition: reducedMotion() ? 'none' : SHEET_REVEAL_TRANSITION,
             }}
             aria-label="File info"
           >

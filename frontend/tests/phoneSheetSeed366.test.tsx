@@ -93,11 +93,11 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
   });
 });
 
-describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added)', () => {
+describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold)', () => {
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (frame, scrim, card)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const body = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card')).replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('3dbe44f8c9afff1c6d2e30507f3c2ed48bf6eecb04f21d0bfd166d30bb0213f6');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('649cb66db833b3823cf43f0a240c4f05a041fdeb57fbcc900136e6a7abdc4de5');
   });
 });
 

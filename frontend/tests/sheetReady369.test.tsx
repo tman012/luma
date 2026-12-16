@@ -57,10 +57,10 @@ describe('a sheet opens on the tap', () => {
     await tick(2000);
     expect(sheets()).toHaveLength(0);
   });
-  it('the movie and TV sheets pass no hold to their frame', () => {
+  it('the movie and TV sheets pass no hold to their frame (the slide never waits; `revealed` only holds the content)', () => {
     for (const f of ['MovieDetailModal', 'TvDetailModal']) {
       const src = readFileSync(resolve(__dirname, `../src/components/media/${f}/CompactLayout.tsx`), 'utf8');
-      expect(src).toContain(`<SheetFrame name="${f}" phase={phase} composed={composed} go={go} onScrimClick={onClose}>`);
+      expect(src).toContain(`<SheetFrame name="${f}" phase={phase} composed={composed} go={go} revealed={reveal.revealed || (!loading && !!error)} onScrimClick={onClose}>`);
     }
     const p = readFileSync(resolve(__dirname, '../src/services/modalPrefetch.ts'), 'utf8');
     expect(p).toContain(':not([data-sheet-held])');

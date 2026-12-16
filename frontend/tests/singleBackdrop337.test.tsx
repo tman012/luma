@@ -2,8 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { useSheetHero, BACKDROP_CAP_MS, BACKDROP_ART_DEADLINE_MS, HERO_FADE } from '@/hooks/useSheetBackdrop';
-import { SHEET_REVEAL_TRANSITION } from '@/theme/motion';
+import { useSheetHero, BACKDROP_CAP_MS, BACKDROP_ART_DEADLINE_MS } from '@/hooks/useSheetBackdrop';
 import type { BackdropEffects } from '@/hooks/useBackdropEffects';
 import { BackdropHero } from '@/components/media/BackdropHero';
 
@@ -155,13 +154,15 @@ describe('one backdrop per sheet open', () => {
     expect(h.result.current.state).toBe('text');
   });
 
-  it('one soft reveal: the backdrop, then the title a step later (Dec 16: SHEET_REVEAL, gentler than the app reveal)', () => {
-    expect(HERO_FADE).toBe(SHEET_REVEAL_TRANSITION);
+  it('one soft reveal, owned by the boxes (Dec 16, the owner\'s recording: nothing inside them fades a second time)', () => {
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
-      expect(c).toMatch(/data-hero-title=\{sheetHero\.state\}[\s\S]{0,200}opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1, transition: reducedMotion\(\) \? 'none' : HERO_FADE/);
+      expect(c).toMatch(/data-hero-title=\{sheetHero\.state\}[\s\S]{0,300}opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1 \}\}>/);
+      expect(c).not.toMatch(/HERO_FADE|SHEET_REVEAL_TRANSITION/);
+      // The seed never shows the art: it leaves in the reveal's own commit (it flashed the art, then the art faded in).
+      expect(c).toMatch(/art: <BackdropHero backdropUrl=\{sheetArt\} posterUrl=\{null\} effects=\{backdropEffects\} phase=\{phase\} hold instant \/>/);
     }
-    expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \? 'none' : instant \? SHEET_REVEAL_TRANSITION : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
+    expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \|\| instant \? 'none' : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
   });
 
   it('empty hero is charcoal APP_BG until its image has loaded; on the phone sheets (instant) it is clear over Plex\'s blur (Dec 15)', () => {

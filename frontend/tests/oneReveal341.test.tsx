@@ -38,7 +38,8 @@ describe('v341: one reveal for the whole sheet', () => {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
       expect(c).toMatch(/useOneReveal\(props\.openKey, !loading && !error && !!(liveDetail|liveShow), sheetHero\.state !== 'hold'( && artInFrame)?, ratingsSettle\.shown,\s*sheetHero\.deadline/);
       // title/logo
-      expect(c).toMatch(/opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1, transition: reducedMotion\(\) \? 'none' : HERO_FADE/);
+      // Dec 16: it only switches; the title box owns the one fade (the sheet's hold)
+      expect(c).toMatch(/opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1 \}\}>/);
       // backdrop
       expect(c).not.toMatch(/hold=\{heroHold\} instant\n/);
       expect(c).toMatch(/hold=\{!reveal\.revealed\} instant/);
@@ -50,6 +51,6 @@ describe('v341: one reveal for the whole sheet', () => {
     // Dec 16: the details fade a step after the title, on the popups' gentler reveal (SHEET_REVEAL)
     expect(css).toMatch(/\[data-reveal-gate\] > :not\(\[data-hero-keep\]\)\{transition:opacity var\(--m-dur-sheet-reveal\) var\(--m-ease-sheet-reveal\),transform var\(--m-dur-sheet-reveal\) var\(--m-ease-sheet-reveal\)\}/);
     expect(css).toMatch(/\[data-reveal-gate="hold"\] > :not\(\[data-hero-keep\]\)\{opacity:0;transform:translate3d\(0,var\(--m-sheet-reveal-rise\),0\)\}/);
-    expect(src('hooks/useSheetBackdrop.ts')).toMatch(/HERO_FADE = SHEET_REVEAL_TRANSITION;/);
+    expect(src('hooks/useSheetBackdrop.ts')).not.toMatch(/HERO_FADE/);
   });
 });
