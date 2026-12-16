@@ -19,6 +19,10 @@ export const MODAL_MOTION = {
 } as const;
 /** Content and artwork that arrive after a surface is already open fade in over this (one reveal, opacity only). */
 export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' } as const;
+/** The movie and TV popups' content arriving into Plex's blur (Dec 16, the owner: the content should "gently fade into
+ *  the colorblur instead of strikingly loading"). The sheet slides up with the blur alone; when it has settled the art,
+ *  then the title, then the details fade in, each `stepMs` after the one before. Late details use the same reveal. */
+export const SHEET_REVEAL = { ms: 600, ease: 'cubic-bezier(0.25,0.1,0.25,1)', stepMs: 150 } as const;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
@@ -30,6 +34,8 @@ export const MOTION = {
     modalEnter: MODAL_MOTION.enterMs, modalExit: MODAL_MOTION.exitMs,
     /** Reveal of content and artwork into an open surface (REVEAL_MOTION). */
     reveal: REVEAL_MOTION.ms,
+    /** The popups' content into the blur (SHEET_REVEAL), and the step between art, title and details. */
+    sheetReveal: SHEET_REVEAL.ms, sheetRevealStep: SHEET_REVEAL.stepMs,
     /** The ambient color wash crossfading from the tap seed to the fetched palette. */
     palette: 600,
     /** Safety margin for timers that stand in for a missed animation event (never a visible delay). */
@@ -49,6 +55,7 @@ export const MOTION = {
     sheetScrimEnter: SHEET_MOTION.scrimEnterEase,
     sheetScrimExit: SHEET_MOTION.scrimExitEase,
     reveal: REVEAL_MOTION.ease,
+    sheetReveal: SHEET_REVEAL.ease,
     modalEnter: MODAL_MOTION.enterEase,
     modalExit: MODAL_MOTION.exitEase,
   },
@@ -93,6 +100,9 @@ export const reducedMotion = (): boolean =>
 
 /** `transition` for opacity that reveals content or artwork into an open surface (the CSS twins follow reduced motion). */
 export const REVEAL_TRANSITION = 'opacity var(--m-dur-reveal) var(--m-ease-reveal)';
+/** `transition` for a popup's content into the blur: step 0 the art, 1 the title, 2 the details (SHEET_REVEAL). */
+export const sheetRevealTransition = (step: 0 | 1 | 2): string =>
+  `opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)${step ? ` calc(var(--m-sheet-reveal-step) * ${step})` : ''}`;
 
 /** `transition` for opacity that follows a state change on an open surface (content hidden behind a shelf, a toast). */
 export const SURFACE_FADE = 'opacity var(--m-dur-standard) var(--m-ease-standard)';
@@ -106,9 +116,10 @@ export const motionCss = (): string => `:root{--m-sheet-enter:${SHEET_MOTION.ent
   + `--m-dur-modal-enter:${MODAL_MOTION.enterMs}ms;--m-dur-modal-exit:${MODAL_MOTION.exitMs}ms;`
   + `--m-ease-modal-enter:${MODAL_MOTION.enterEase};--m-ease-modal-exit:${MODAL_MOTION.exitEase};`
   + `--m-dur-reveal:${REVEAL_MOTION.ms}ms;--m-ease-reveal:${REVEAL_MOTION.ease};`
+  + `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms;--m-ease-sheet-reveal:${SHEET_REVEAL.ease};--m-sheet-reveal-step:${SHEET_REVEAL.stepMs}ms;`
   + `--m-dur-hover:${STATE_MOTION.hoverMs}ms;--m-dur-selected:${STATE_MOTION.selectedMs}ms}`
   + `@media (prefers-reduced-motion: reduce){:root{--m-sheet-enter:${MOTION.dur.fast}ms;--m-dur-sheet-enter:${MOTION.dur.fast}ms;--m-sheet-exit:${MOTION.dur.fast}ms;--m-dur-sheet-exit:${MOTION.dur.fast}ms;`
-  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
+  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-reveal-step:0ms;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
 if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-motion')) {
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);

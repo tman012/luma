@@ -10,7 +10,7 @@
  *   no-art state), a logo not decoded is the text title. Once latched nothing changes for that open (`openKey`):
  *   no backdrop arrives later, no swap, no text-to-logo jump. Nothing paints before the latch. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { REVEAL_TRANSITION } from '@/theme/motion';
+import { sheetRevealTransition } from '@/theme/motion';
 import { tapElapsed } from '@/services/modalPrefetch';
 import type { TitleState } from '@/hooks/useTitleReveal';
 import { SURFACE_DEADLINE_MS } from '@/loading/revealGate';
@@ -24,7 +24,8 @@ export const BACKDROP_ART_DEADLINE_MS = 1600;
 /** Details that land past the 1.0s deadline (a slow TMDb): their backdrop still gets this long to decode. */
 export const BACKDROP_LATE_DECODE_MS = BACKDROP_ART_DEADLINE_MS - BACKDROP_CAP_MS;
 /** The hero's one soft fade (backdrop and title/logo together). */
-export const HERO_FADE = REVEAL_TRANSITION;
+/** The popup title's fade, a step after the art (SHEET_REVEAL). */
+export const HERO_FADE = sheetRevealTransition(1);
 
 /** The URL once its decode has finished, and whether it succeeded. */
 function useDecoded(url: string | null): { url: string | null; ok: boolean } {

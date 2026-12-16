@@ -22,7 +22,7 @@ describe('v366: the seed is the tapped poster and title, carried by the sliding 
     const layer = ready.container.querySelector<HTMLElement>('[data-seed-layer]')!;
     expect(layer.getAttribute('data-seed-layer')).toBe('fading');
     expect(layer.style.animation).toBe(SEED_HERO_FADE_OUT);
-    expect(SEED_HERO_FADE_OUT).toBe('m-crossfade var(--m-dur-reveal) var(--m-ease-reveal) reverse both');
+    expect(SEED_HERO_FADE_OUT).toBe('m-crossfade var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) reverse both');   // the art's own reveal (SHEET_REVEAL)
     expect(SEED_FADE_OUT).toBe('m-crossfade var(--m-dur-crossfade) var(--m-ease-standard) reverse both');
     const own = render(<SeedLayer show ready overlap={100} hero={hero(false)} />);
     expect(own.container.querySelector('[data-seed-layer]')).toBeNull();
@@ -93,11 +93,11 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
   });
 });
 
-describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame)', () => {
+describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added)', () => {
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (frame, scrim, card)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const body = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card')).replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('cea6fc911d406666432346f356c4cf980e82b254f6f968afd938208f77cd1df1');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('3dbe44f8c9afff1c6d2e30507f3c2ed48bf6eecb04f21d0bfd166d30bb0213f6');
   });
 });
 

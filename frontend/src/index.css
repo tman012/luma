@@ -284,7 +284,14 @@ html.luma-minimal [data-modal="MovieDetailModal"][data-modal] [data-file-info-bu
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
 @media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
-/* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade with it (HERO_FADE). */
-[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-reveal) var(--m-ease-reveal)}
+/* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade in a step after the title
+   (SHEET_REVEAL: the art, the title, the details). */
+[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) calc(var(--m-sheet-reveal-step) * 2)}
 [data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}
 @media (prefers-reduced-motion: reduce){[data-reveal-gate] > :not([data-hero-keep]){transition:none}}
+/* Dec 16 (the owner: "gently fade into the colorblur instead of strikingly loading"): the movie and TV popups slide up on
+   Plex's blur alone (it is outside the content); once the sheet has settled (SheetFrame's data-sheet-entering comes
+   off) the art, then the title, then the details fade in. */
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) :is([data-backdrop-loaded],[data-seed-layer]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) [data-title-box]{transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) var(--m-sheet-reveal-step)}
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-entering] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}

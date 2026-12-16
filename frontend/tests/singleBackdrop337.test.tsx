@@ -3,7 +3,7 @@ import { renderHook, act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { useSheetHero, BACKDROP_CAP_MS, BACKDROP_ART_DEADLINE_MS, HERO_FADE } from '@/hooks/useSheetBackdrop';
-import { REVEAL_TRANSITION } from '@/theme/motion';
+import { sheetRevealTransition } from '@/theme/motion';
 import type { BackdropEffects } from '@/hooks/useBackdropEffects';
 import { BackdropHero } from '@/components/media/BackdropHero';
 
@@ -155,13 +155,13 @@ describe('one backdrop per sheet open', () => {
     expect(h.result.current.state).toBe('text');
   });
 
-  it('a single combined fade: the title box and the backdrop share the one soft fade', () => {
-    expect(HERO_FADE).toBe(REVEAL_TRANSITION);
+  it('one soft reveal: the backdrop, then the title a step later (Dec 16: SHEET_REVEAL, gentler than the app reveal)', () => {
+    expect(HERO_FADE).toBe(sheetRevealTransition(1));
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
       expect(c).toMatch(/data-hero-title=\{sheetHero\.state\}[\s\S]{0,200}opacity: sheetHero\.state === 'hold' \|\| !reveal\.revealed \? 0 : 1, transition: reducedMotion\(\) \? 'none' : HERO_FADE/);
     }
-    expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \? 'none' : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
+    expect(src('components/media/BackdropHero.tsx')).toMatch(/transition: reducedMotion\(\) \? 'none' : instant \? sheetRevealTransition\(0\) : 'opacity var\(--m-dur-reveal\) var\(--m-ease-reveal\)'/);
   });
 
   it('empty hero is charcoal APP_BG until its image has loaded; on the phone sheets (instant) it is clear over Plex\'s blur (Dec 15)', () => {

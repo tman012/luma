@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  MODAL_MOTION, MOTION, motionCss, REVEAL_MOTION, REVEAL_TRANSITION, SHEET_MOTION, STATE_MOTION,
+  MODAL_MOTION, MOTION, motionCss, REVEAL_MOTION, REVEAL_TRANSITION, SHEET_MOTION, SHEET_REVEAL, STATE_MOTION,
 } from '@/theme/motion';
 
 const SRC = join(__dirname, '../src');
@@ -84,14 +84,16 @@ describe('Phase 1 motion tokens', () => {
       `--m-ease-modal-enter:${MODAL_MOTION.enterEase}`, `--m-ease-modal-exit:${MODAL_MOTION.exitEase}`,
       `--m-dur-hover:${STATE_MOTION.hoverMs}ms`, `--m-dur-selected:${STATE_MOTION.selectedMs}ms`,
       `--m-sheet-enter:${SHEET_MOTION.enterMs}ms`,
+      `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms`, `--m-ease-sheet-reveal:${SHEET_REVEAL.ease}`, `--m-sheet-reveal-step:${SHEET_REVEAL.stepMs}ms`,
     ]) expect(css).toContain(v);
+    expect(MOTION.dur.sheetReveal).toBe(SHEET_REVEAL.ms);
     expect(MOTION.dur.reveal).toBe(REVEAL_MOTION.ms);
     expect(MOTION.dur.press).toBe(STATE_MOTION.pressMs);
     expect(MOTION.pressScale).toBe(STATE_MOTION.pressScale);
     expect(REVEAL_TRANSITION).toBe('opacity var(--m-dur-reveal) var(--m-ease-reveal)');
     const index = read('index.css');
     expect(index).not.toMatch(/--m-dur-(reveal|modal-enter|modal-exit|hover|selected)\s*:/);
-    expect(index).toContain('transition:opacity var(--m-dur-reveal) var(--m-ease-reveal)');
+    expect(index).toContain('transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
   });
 
   it('every surface reads its exit length from the motion token, not a literal', () => {
@@ -112,6 +114,8 @@ describe('Phase 1 reduced motion', () => {
     expect(reduced).toContain(`--m-dur-modal-enter:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-modal-exit:${MOTION.dur.fast}ms`);
     expect(reduced).toContain(`--m-dur-reveal:${MOTION.dur.fast}ms`);
+    expect(reduced).toContain(`--m-dur-sheet-reveal:${MOTION.dur.fast}ms`);
+    expect(reduced).toContain('--m-sheet-reveal-step:0ms');
     expect(reduced).toContain('--m-dur-hover:0ms');
   });
 

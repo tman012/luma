@@ -10,7 +10,7 @@
  * - Body scroll lock and the <html> background (#111318) from enter start to unmount.
  * `data-composed` stays on the root for the composed_ms hooks; it no longer gates visibility.
  */
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { APP_BG, MOTION, reducedMotion } from '@/theme/motion';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
@@ -18,6 +18,11 @@ import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
+
+/** On the sheet root from the slide's first frame until the frame after its held content has committed at the end: the
+ *  movie and TV popups keep their content hidden under it (index.css), so the sheet slides up on Plex's blur alone and
+ *  the content fades in once it has settled (SHEET_REVEAL). */
+export const SHEET_ENTERING_ATTR = 'data-sheet-entering';
 
 export type SheetPhase = 'entering' | 'visible' | 'exiting' | 'gone';
 
@@ -147,6 +152,7 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     }
     entered.current = true;
     setEntering(true);
+    rootRef.current?.setAttribute(SHEET_ENTERING_ATTR, '');
     card.style.willChange = 'transform';
     // WAAPI from the first frame (a re-render can't reset it the way it resets inline styles).
     const enter = rm
@@ -177,6 +183,16 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     };
     start();
   }, [phase, go]);
+
+  // The content held through the slide is in the page (committed with `entering` false): one frame on, with it painted
+  // hidden, the mark comes off and it fades in. In the same frame it would appear without its fade.
+  useEffect(() => {
+    if (entering) return;
+    const root = rootRef.current;
+    if (!root?.hasAttribute(SHEET_ENTERING_ATTR)) return;
+    const raf = requestAnimationFrame(() => root.removeAttribute(SHEET_ENTERING_ATTR));
+    return () => cancelAnimationFrame(raf);     // a re-open sets the mark again: never clear it from here
+  }, [entering]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).
   // `entered` must reset or the next open skips its slide and a held reload stays on screen.
@@ -283,7 +299,7 @@ export function SeedLayer({ show, ready, overlap, rows, hero }: { show: boolean;
   // animationend can be skipped (animations off, hidden tab): drop the seed after the fade's length + slack anyway.
   useLayoutEffect(() => {
     if (!show || !ready || done) return;
-    const t = window.setTimeout(() => setDone(true), Math.max(MOTION.dur.crossfade, hero?.fade ? MOTION.dur.reveal : 0) + SEED_FALLBACK_SLACK_MS);
+    const t = window.setTimeout(() => setDone(true), Math.max(MOTION.dur.crossfade, hero?.fade ? MOTION.dur.sheetReveal : 0) + SEED_FALLBACK_SLACK_MS);
     return () => window.clearTimeout(t);
   }, [show, ready, done, hero?.fade]);
   // A seeded hero whose art is the details' own leaves at once: the details' hero underneath is pixel-identical; their boxes fade in themselves.
@@ -300,7 +316,7 @@ export function SeedLayer({ show, ready, overlap, rows, hero }: { show: boolean;
 export const SEED_FALLBACK_SLACK_MS = MOTION.dur.settleSlack;
 export const SEED_FADE_OUT = 'm-crossfade var(--m-dur-crossfade) var(--m-ease-standard) reverse both';
 /** A poster seed leaves on the details' own reveal fade (the backdrop and title fade in over it with the same duration and ease). */
-export const SEED_HERO_FADE_OUT = 'm-crossfade var(--m-dur-reveal) var(--m-ease-reveal) reverse both';
+export const SEED_HERO_FADE_OUT = 'm-crossfade var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal) reverse both';
 
 /** Content that replaces a seed shell crossfades in (--m-dur-crossfade); content there from the first frame doesn't. */
 export const SHELL_CROSSFADE = 'm-crossfade var(--m-dur-crossfade) var(--m-ease-standard) both';

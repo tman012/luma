@@ -14,7 +14,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { isDecoded } from '@/loading/imageLoader';
-import { APP_BG, reducedMotion } from '@/theme/motion';
+import { APP_BG, reducedMotion, sheetRevealTransition } from '@/theme/motion';
 import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import type { BackdropEffects } from '@/hooks/useBackdropEffects';
 
@@ -57,8 +57,9 @@ export function BackdropHero({
       zIndex: 0,
       borderTopLeftRadius: '14px',
       borderTopRightRadius: '14px',
-      opacity: instant || phase === 'visible' ? 1 : 0,
-      transition: instant ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
+      // The phone popups (`instant`) leave the box's opacity to index.css: it holds while the sheet slides in, then fades.
+      opacity: instant ? undefined : phase === 'visible' ? 1 : 0,
+      transition: instant ? undefined : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)',
       willChange: 'opacity',
       ...effects.headerContainerMask,
     }),
@@ -77,7 +78,8 @@ export function BackdropHero({
     if (el && src && el.complete && el.naturalWidth > 0) setLoadedSrc(src);
   }, [src]);
   // The one backdrop fades in softly when it paints (also on the composed phone sheet, `instant`); reduced motion: no fade.
-  const fade: React.CSSProperties = { transition: reducedMotion() ? 'none' : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)' };
+  // The phone popups use their gentler reveal into the blur (SHEET_REVEAL).
+  const fade: React.CSSProperties = { transition: reducedMotion() ? 'none' : instant ? sheetRevealTransition(0) : 'opacity var(--m-dur-reveal) var(--m-ease-reveal)' };
   return (
     // The phone sheets (`instant`) draw Plex's blur behind the art: the box stays clear until the art paints over it.
     <div ref={containerRef} style={{ ...containerStyle, background: instant ? 'transparent' : APP_BG }} data-backdrop-loaded={loaded ? 'true' : 'false'}>

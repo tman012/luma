@@ -130,10 +130,10 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame)', () => {
+  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added, the code without it hashes to the old pin)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));
     const body = frame.replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('cea6fc911d406666432346f356c4cf980e82b254f6f968afd938208f77cd1df1');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('3dbe44f8c9afff1c6d2e30507f3c2ed48bf6eecb04f21d0bfd166d30bb0213f6');
   });
 });
