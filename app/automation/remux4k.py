@@ -544,6 +544,12 @@ def search_all(trackers: List[Dict[str, Any]], res: Dict[str, Any],
             _sleep['fn'](max(1.0, wait))
         ok = st.get('status') == 'ok'
         row = {'name': cfg.get('name'), 'status': st.get('status'), 'results': len(got) if ok else 0}
+        if ok and got:
+            # What this page covers: how far back it reaches and its most seeders (the run's record, no extra request).
+            pubs = [p for p in (_pub(i) for i in got) if p]
+            row['top_seeders'] = max(int(i.get('seeders') or 0) for i in got)
+            if pubs:
+                row['span_hours'] = round((time.time() - min(pubs)) / 3600, 1)
         if not ok and st.get('reset_at'):
             row['reset_at'] = st['reset_at']
         res['trackers'].append(row)

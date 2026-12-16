@@ -112,6 +112,8 @@ def test_a_run_grabs_new_high_seeded_movies_the_profile_allows_and_plex_lacks(w)
     assert d['Hot.Movie.2025.1080p.WEB-DL.H264-B'] == 'same_movie'
     assert 'Quiet.Movie.2025.1080p.WEB-DL.H264-A' not in d          # under the seeders: counted, not listed
     assert res['checked'] == 7 and res['grabbed'] == 2
+    ipt = next(t for t in res['trackers'] if t['name'] == 'IPT')
+    assert ipt['top_seeders'] == 900 and 29.9 <= ipt['span_hours'] <= 30.1     # what the page covered: shown per run
     assert movie_import._watch(1) == {'tmdb_id': 1, 'title': 'Hot Movie', 'year': 2025}
 
 
