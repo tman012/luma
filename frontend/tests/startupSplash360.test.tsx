@@ -471,6 +471,18 @@ describe('the native launch matches the splash', () => {
     expect(read('src/components/start/StartupLoading.tsx')).toContain('SPLASH_MOTION.logoWidth');
   });
 
+  it('the logo is centered on the whole screen, not in the fixed layer iOS resizes after launch (Dec 16: it jumped)', () => {
+    // An installed iPhone app resizes position:fixed + inset:0 boxes after launch; the logo, centered in one, jumped to
+    // the new center before flying to the corner. The large viewport (lvh/vh) does not change, so nothing moves.
+    const stage = html.match(/#splash-stage \{([^}]*)\}/)?.[1] ?? '';
+    expect(stage).not.toMatch(/bottom:/);
+    expect(stage).toContain('height: 100vh');
+    expect(html).toContain(`@supports (height: 100lvh) { #splash-stage { height: ${SPLASH_MOTION.stageHeight}; } }`);
+    const loading = read('src/components/start/StartupLoading.tsx');
+    expect(loading).toContain('height: SPLASH_MOTION.stageHeight');
+    expect(loading.match(/const stage[^;]*;/)?.[0] ?? '').not.toMatch(/luma-fixed-gap/);
+  });
+
   it('every iOS launch image exists, is solid splash color, and is listed with its device query', () => {
     const links = [...html.matchAll(/<link rel="apple-touch-startup-image" media="\(device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\) and \(orientation: portrait\)" href="\/static\/images\/splash\/([^"]+)">/g)];
     expect(links.length).toBeGreaterThanOrEqual(12);

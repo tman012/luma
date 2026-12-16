@@ -78,6 +78,9 @@ export const SPLASH_MOTION = {
   capMs: 7000,
   /** The logo's width on the splash and on the screen that stands in for Home (same box, so nothing jumps). */
   logoWidth: 'clamp(180px, 46vw, 340px)',
+  /** The box the logo is centered in, on the splash and the loading screen: the whole screen by the large viewport. Not
+   *  the fixed layer's own box: an installed iPhone app resizes that after launch and the logo jumped (Dec 16). */
+  stageHeight: '100lvh',
   /** The splash and launch background: Home's own background, the manifest's background_color and theme_color. */
   bg: '#15102a',
 } as const;

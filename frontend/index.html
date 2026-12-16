@@ -46,7 +46,10 @@
       @supports (height: 100lvh) {
         #splash-bg { height: max(100%, calc(var(--luma-screen-h, 100lvh) + var(--luma-fixed-gap, 0px))); }
       }
-      #splash-stage { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
+      /* The logo is centered on the whole screen (vh/lvh: the large viewport, which an installed iPhone app never changes),
+         not in the fixed layer's box: iOS resizes that box after launch, and the logo jumped before its flight (Dec 16). */
+      #splash-stage { position: absolute; top: 0; left: 0; right: 0; height: 100vh; display: flex; align-items: center; justify-content: center; }
+      @supports (height: 100lvh) { #splash-stage { height: 100lvh; } }
       #splash-logo {
         position: relative; display: block; width: clamp(180px, 46vw, 340px); height: auto; aspect-ratio: 916 / 416;
         user-select: none; -webkit-user-select: none; pointer-events: none; will-change: transform;
