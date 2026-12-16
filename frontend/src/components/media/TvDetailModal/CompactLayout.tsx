@@ -661,7 +661,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       </button>
                     ) : (activeSeasonData && (addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!))) ? (
                       /* Season already monitored — show status, not an action */
-                      <div data-box="watchlist"
+                      <div data-box="watchlist" data-modal-keep=""
                         style={{
                           ...PILL,
                           // the 1px border sits inside the pill's box (padding - 1px), same 52px as every pill
@@ -678,7 +678,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       </div>
                     ) : (!activeSeasonData && (tvStatus?.exists || showAddedThisSession)) ? (
                       /* Show already in Luma's TV — status, not an action */
-                      <div data-box="watchlist"
+                      <div data-box="watchlist" data-modal-keep=""
                         style={{
                           ...PILL,
                           // the 1px border sits inside the pill's box (padding - 1px), same 52px as every pill
@@ -696,7 +696,7 @@ export function CompactLayout(props: TvModalViewProps) {
                     ) : !isOwner ? null : (
                       /* Add to watchlist: full-width #3b82f6 primary button (v158a; was the white pill).
                          Owner only, like the API. It needs the show's TMDb id: disabled until that lands. */
-                      <button data-box="watchlist"
+                      <button data-box="watchlist" data-modal-keep=""
                         type="button"
                         data-testid="tv-add-watchlist"
                         disabled={!resolvedTmdbId || addingSeason}
@@ -782,7 +782,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       {isOwner && !!resolvedTmdbId && (activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && !(activeSeasonData
                         ? addedSeasons.has(seasonDetailMode!) || isSeasonMonitored(tvStatus, seasonDetailMode!)
                         : tvStatus?.exists || showAddedThisSession) && (
-                        <span data-testid="tv-owned-watchlist" style={{ display: 'contents' }}>
+                        <span data-testid="tv-owned-watchlist" data-modal-keep="" style={{ display: 'contents' }}>
                         <ActionButton
                           icon={
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
