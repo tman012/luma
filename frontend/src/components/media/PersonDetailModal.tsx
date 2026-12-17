@@ -14,6 +14,7 @@ import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import { batchCheckOwnership } from '@/services/searchApi';
 import { mediaKey } from '@/services/ownership';
+import { warmDetail } from '@/services/modalPrefetch';
 import { apiFetch } from '../../apiClient';
 // PERSON_FALLBACK_SVG no longer needed — profile image removed
 
@@ -234,7 +235,9 @@ export function PersonDetailModal({
     // Don't call onClose() — modalHost.openMovie/openTv now stacks the current
     // person so closing the credit modal restores this filmography. Pass
     // onPersonSearch so cast taps inside the credit modal aren't dead.
-    if (mediaType === 'tv') {
+    const kind = mediaType === 'tv' ? 'tv' : 'movie';
+    void warmDetail(kind, undefined, tmdbId, { open: true }).catch(() => {});
+    if (kind === 'tv') {
       modalHost.openTv({ tmdbId, origin: 'search', onPersonSearch: handlePersonSearch });
     } else {
       modalHost.openMovie({ tmdbId, origin: 'search', onPersonSearch: handlePersonSearch });

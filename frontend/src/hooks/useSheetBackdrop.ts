@@ -14,7 +14,7 @@ import { tapElapsed } from '@/services/modalPrefetch';
 import type { TitleState } from '@/hooks/useTitleReveal';
 import { SURFACE_DEADLINE_MS } from '@/loading/revealGate';
 import { reuseLoad } from '@/hooks/useLoadedImage';
-import { cancelImage, isDecoded } from '@/loading/imageLoader';
+import { cancelImage, isDecoded, markDecoded } from '@/loading/imageLoader';
 
 export const BACKDROP_CAP_MS = SURFACE_DEADLINE_MS;
 /** A cold open's backdrop-only deadline (PM, v341): past BACKDROP_CAP_MS the whole reveal still waits up to this
@@ -24,7 +24,7 @@ export const BACKDROP_ART_DEADLINE_MS = 1600;
 export const BACKDROP_LATE_DECODE_MS = BACKDROP_ART_DEADLINE_MS - BACKDROP_CAP_MS;
 
 /** The URL once its decode has finished, and whether it succeeded. */
-function useDecoded(url: string | null): { url: string | null; ok: boolean } {
+function useDecoded(url: string | null, registerDecoded = false): { url: string | null; ok: boolean } {
   const [done, setDone] = useState<{ url: string | null; ok: boolean }>({ url: null, ok: false });
   useEffect(() => {
     if (!url) return;
@@ -37,10 +37,10 @@ function useDecoded(url: string | null): { url: string | null; ok: boolean } {
     im.src = url;
     const p = typeof im.decode === 'function' ? im.decode() : new Promise<void>((res, rej) => { im.onload = () => res(); im.onerror = () => rej(); });
     // A decode error settles this URL too (ok: false): a backdrop would show at the cap anyway; a logo falls back to text.
-    p.then(() => { if (live) setDone({ url, ok: true }); }, () => { if (live) setDone({ url, ok: false }); });
+    p.then(() => { if (live) { if (registerDecoded) markDecoded(url, im); setDone({ url, ok: true }); } }, () => { if (live) setDone({ url, ok: false }); });
     // Drop the pending download too (a closed sheet or a new candidate), not just its result.
     return () => { live = false; cancelImage(im); };
-  }, [url]);
+  }, [url, registerDecoded]);
   return done;
 }
 
@@ -70,12 +70,12 @@ export function useSheetHero(art: string | null | undefined, artSettled: boolean
   logoSettled: boolean, openKey: unknown, present: boolean = artSettled, alt: string | null = null): SheetHero {
   const [st, setSt] = useState<St>(() => fresh(openKey));
   const cur = st.key === openKey ? st : fresh(openKey);
-  const artOk = useDecoded(cur.artDone ? null : art ?? null);
+  const artOk = useDecoded(cur.artDone ? null : art ?? null, true);
   // cw-logo: the logo decode reuses the tap's own load when there is one (useDecoded), never a second download.
   const logoOk = useDecoded(cur.title ? null : logo ?? null);
   // `alt`: a second sharp backdrop (an owned movie's Plex art), loaded in parallel: the reveal takes `art` when it has
   // decoded, else `alt` (never past the reveal: the latch is final).
-  const altOk = useDecoded(cur.artDone || !alt || alt === art ? null : alt);
+  const altOk = useDecoded(cur.artDone || !alt || alt === art ? null : alt, true);
   useEffect(() => {
     setSt(s => (s.key === openKey ? s : fresh(openKey)));
     const t = window.setTimeout(() => setSt(s => (s.key === openKey && !s.capped ? { ...s, capped: true } : s)), capLeft());

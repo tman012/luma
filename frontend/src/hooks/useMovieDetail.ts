@@ -292,13 +292,7 @@ export function useMovieDetail(
   const inline = completed.ratings;
   const inlineSettled = completed.settled;
   useEffect(() => {
-    if (!movieTitle) return;
-    if (inline !== undefined) {
-      setRatings(hasAnyRating(inline) ? inline : null);
-      setRatingsLoading(false);
-      setRatingsSettled(inlineSettled);
-      return;
-    }
+    if (!movieTitle || inline !== undefined) return;
 
     const controller = new AbortController();
     let cancelled = false;
@@ -456,12 +450,13 @@ export function useMovieDetail(
   const local = useLocalArt('movie', detail?.tmdbId ?? tmdbId);
   const shown = useMemo(() => withLocalArt(detail, local), [detail, local?.backdrop, local?.logo]);
 
+  const hasInline = inline !== undefined;
   return {
     detail: shown,
-    ratings,
+    ratings: hasInline ? (hasAnyRating(inline) ? inline : null) : ratings,
     loading,
-    ratingsLoading,
-    ratingsSettled,
+    ratingsLoading: hasInline ? false : ratingsLoading,
+    ratingsSettled: hasInline ? inlineSettled : ratingsSettled,
     error,
     trailerKey,
     sheetColors,

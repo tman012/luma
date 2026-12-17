@@ -110,6 +110,15 @@ export function isDecoded(url: string | null | undefined): boolean {
   return !!url && !!entries.get(url)?.done;
 }
 
+/** Records an image decoded outside `loadImage` (e.g. a sheet hero's own decode on a cold open) so surfaces
+ *  checking `isDecoded(url)` paint it on their very first frame instead of waiting for an `onLoad` re-render. */
+export function markDecoded(url: string | null | undefined, img: HTMLImageElement): void {
+  if (!url) return;
+  const hit = entries.get(url);
+  if (hit?.done) { touch(url, hit); return; }
+  touch(url, { img, ready: Promise.resolve(), done: true });
+}
+
 /** The decoded image for `url`, once isDecoded (a canvas draws it: PlexBlur), else null. */
 export function decodedImage(url: string | null | undefined): HTMLImageElement | null {
   const e = url ? entries.get(url) : undefined;

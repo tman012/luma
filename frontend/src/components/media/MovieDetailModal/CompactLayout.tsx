@@ -61,6 +61,7 @@ function ActionButton({
 }) {
   return (
     <div
+      className="m-interactive"
       onClick={onClick}
       style={{
         display: 'flex',
@@ -161,10 +162,13 @@ export function CompactLayout(props: MovieModalViewProps) {
   const ratingsSettle = useRatingsSettle(effRatings.ratings,
     !!liveDetail && !ratingsLoading && props.ratingsSettled !== false && effRatings.settled, props.openKey, !!liveDetail);
   const hasRatings = !!ratingsSettle.ratings;
-  // ONE reveal: backdrop, title/logo, meta, ratings and buttons together, in one fade (useOneReveal).
+  // ONE reveal: backdrop, title/logo, meta, ratings and buttons together, in one coordinated wave (useOneReveal).
+  // When inline ratings are finishing from local cache (ratingsPartial), give them a brief bounded window to land
+  // inside the same reveal wave rather than popping in separately right after.
   useEndPriorityOnError(!loading && !!error && !liveDetail);
   const reveal = useOneReveal(props.openKey, !loading && !error && !!liveDetail, sheetHero.state !== 'hold', ratingsSettle.shown,
-    sheetHero.deadline, !!trailerKey, liveDetail?.isOwned ?? false, ownedKnown, sheetHero.artDeadline);
+    sheetHero.deadline, !!trailerKey, liveDetail?.isOwned ?? false, ownedKnown, sheetHero.artDeadline,
+    !!liveDetail?.ratingsPartial && !ratingsSettle.shown);
   // The revealed text stays for the open: a late TMDb answer changes nothing visible.
   const detail = useRevealFreeze(liveDetail, reveal.revealed, props.openKey, MOVIE_TEXT);
   // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
@@ -263,7 +267,8 @@ export function CompactLayout(props: MovieModalViewProps) {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
         const sc = topScrimRef.current;
-        const scrollY = el.scrollTop;
+        // Clamp at 0 so iOS rubber-band overscroll never pulls the artwork down off the sheet's rounded top edge.
+        const scrollY = Math.max(0, el.scrollTop);
         if (sc) sc.style.opacity = String(Math.min(1, Math.max(0, (scrollY - 24) / 96)));
         const bdTransform = `translate3d(0, ${-Math.min(scrollY * 0.4, 250)}px, 0)`;
         // Fade out backdrop over the first 300px of scroll
@@ -540,6 +545,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                     /* Watch button — full-width white pill */
                     <button data-box="watchlist"
                       type="button"
+                      className="m-interactive"
                       data-owned-watch=""
                       onClick={() => setShowPlayback(true)}
                       style={{
@@ -576,6 +582,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                     >
                       <button
                         type="button"
+                        className="m-interactive"
                         onClick={() => {
                           setRemoveWatchlistError(null);
                           setShowRemoveConfirm(true);
@@ -610,6 +617,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                     /* Add to Watchlist — full-width white pill */
                     <button data-box="watchlist"
                       type="button"
+                      className="m-interactive"
                       onClick={handleUpgradeToggle}
                       style={{
                         ...PILL,
@@ -981,6 +989,7 @@ export function CompactLayout(props: MovieModalViewProps) {
         {canShowFileInfo && (
           <button
             type="button"
+            className="m-interactive"
             data-file-info-button
             onClick={() => setShowFileInfo(true)}
             style={{

@@ -52,9 +52,11 @@ export function useBackdropEffects(): BackdropEffects {
   );
 
   const headerContainerMask: React.CSSProperties = useMemo(() => {
+    // Eased multi-stop alpha rolloff melts the artwork seamlessly into Plex's UltraBlur with no 50% Mach-band crease.
+    const mask = 'linear-gradient(to bottom, black 0%, black 42%, rgba(0,0,0,0.92) 54%, rgba(0,0,0,0.68) 68%, rgba(0,0,0,0.34) 82%, rgba(0,0,0,0.1) 92%, transparent 100%)';
     return {
-      WebkitMaskImage: 'linear-gradient(to bottom, black 50%, transparent 100%)',
-      maskImage: 'linear-gradient(to bottom, black 50%, transparent 100%)',
+      WebkitMaskImage: mask,
+      maskImage: mask,
     };
   }, []);
 

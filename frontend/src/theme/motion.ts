@@ -3,14 +3,13 @@
 
 /** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
  *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
- *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET; enter 560 -> 360 ms on Dec 17, 2026 (the owner:
- *  popups as fast as Plex's, primary content fully in by about 400 ms), 360 -> 340 ms the same day (the owner's
- *  coordinated reveal: a 300-350 ms slide). */
+ *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET; enter refined to a silky iOS-grade
+ *  380 ms decelerate (no overshoot or bounce) with a calm 340 ms dismiss glide. */
 export const SHEET_MOTION = {
-  enterMs: 340, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
-  scrimEnterMs: 340, scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)',       // starts on the same frame as the sheet
-  exitMs: 340, exitEase: 'cubic-bezier(0.4,0,1,1)',                     // sheet exit
-  scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.4,0,1,1)',           // scrim exit
+  enterMs: 380, enterEase: 'cubic-bezier(0.22,1,0.36,1)',                // silky iOS-like decelerate, no overshoot or bounce
+  scrimEnterMs: 380, scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',       // soft start, starts on the same frame as the sheet
+  exitMs: 340, exitEase: 'cubic-bezier(0.32,0,0.67,0)',                  // gentle dismiss glide
+  scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.32,0,0.67,0)',        // scrim exit
   dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this
 } as const;
 /** The overlays with their own transitions (Similar, search, the remote): a decelerate in, a lighter accelerate out. */
@@ -20,30 +19,23 @@ export const MODAL_MOTION = {
 } as const;
 /** Content and artwork that arrive after a surface is already open fade in over this (one reveal, opacity only). */
 export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' } as const;
-/** The movie and TV popups' content arriving into Plex's blur (Dec 16, the owner: "gently fade into the colorblur",
- *  then "no flashing, no staggered loading, smooth clean opening"). The sheet slides up on the blur alone; once it has
- *  settled and the content is ready, everything (art, title, details, and a blur that was not there at the tap) fades
- *  in together, once. No steps. Late details use the same reveal.
- *  Dec 16 (restored server CPU, the owner: a ~200-300 ms reveal, 4-6 px of movement, no abrupt first frames): the ease
- *  starts slowly (the old `ease` curve put 43% opacity on screen in the first fifth) and lands softly; the title and
- *  details settle up as they fade (since Dec 17 each group's own `risePx`, SHEET_REVEAL_GROUPS), the lower sections'
- *  staged mounts `sectionRisePx`; art and blur only fade. */
-export const SHEET_REVEAL = { ms: 300, ease: 'cubic-bezier(0.33,0,0.2,1)', sectionRisePx: 4 } as const;
-/** The movie and TV popups' opening reveal (components/layout/sheetReveal.ts): five groups that start together the
- *  moment the content is ready, each with its own small delay and length, so they overlap into one motion rather than
- *  run as steps (Dec 17, the owner: "a gentle, coordinated, progressive reveal ... one continuous, cohesive
- *  transition"; offsets of 30-70 ms and fades of 150-250 ms as a starting point). The title and its line first, the art
- *  at a slower pace of its own (opacity only), the ratings and buttons as the sheet lands, the description last. All on
- *  SHEET_REVEAL.ease, which starts slowly: no abrupt first frame. Content ready at the tap starts SHEET_REVEAL_START_MS
- *  into the slide, so the first frames show the sheet and its blur rising. */
+/** The movie and TV popups' content arriving into Plex's blur: flat start (y1 = 0, no abrupt first frame) and a
+ *  calm settle; each reveal group carries its own overlap delay and subtle 4 px rise (SHEET_REVEAL_GROUPS), and
+ *  lower staged sections share `sectionRisePx`; art and blur only fade. */
+export const SHEET_REVEAL = { ms: 320, ease: 'cubic-bezier(0.33,0,0.2,1)', sectionRisePx: 4 } as const;
+/** The movie and TV popups' opening reveal (components/layout/sheetReveal.ts): five overlapping groups that start
+ *  together once content is ready, artwork leading so the title and controls emerge naturally out of the scene rather
+ *  than floating ahead of it. All on SHEET_REVEAL.ease (flat start, no overshoot) with a gentle 4 px text settle.
+ *  Content ready at the tap waits SHEET_REVEAL_START_MS into the sheet's upward glide so the reveal breathes through
+ *  the sheet's deceleration rather than rushing at the bottom of the screen. */
 export const SHEET_REVEAL_GROUPS = {
-  title:   { delayMs: 0,   ms: 240, risePx: 6 },
-  art:     { delayMs: 20,  ms: 340, risePx: 0 },
-  meta:    { delayMs: 50,  ms: 240, risePx: 6 },
-  actions: { delayMs: 100, ms: 240, risePx: 4 },
-  rest:    { delayMs: 150, ms: 240, risePx: 4 },
+  art:     { delayMs: 0,   ms: 360, risePx: 0 },
+  title:   { delayMs: 40,  ms: 280, risePx: 4 },
+  meta:    { delayMs: 85,  ms: 260, risePx: 4 },
+  actions: { delayMs: 130, ms: 260, risePx: 4 },
+  rest:    { delayMs: 175, ms: 280, risePx: 4 },
 } as const;
-export const SHEET_REVEAL_START_MS = 50;
+export const SHEET_REVEAL_START_MS = 90;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;

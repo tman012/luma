@@ -1,7 +1,7 @@
 import { StagedProvider } from '@/components/motion/useStagedMount';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { META_ROW, OVERVIEW_CLAMP, OVERVIEW_TEXT, OVERVIEW_WRAP, PILL, ReservedRows, ratingsExpectedAtTap } from '../sheetRows';
-import { APP_BG } from '@/theme/motion';
+import { APP_BG, MODAL_MOTION } from '@/theme/motion';
 import { SheetFrame, SheetCard, SeedLayer, useSeededHero } from '@/components/layout/SheetFrame';
 import { detailSheetReady } from '@/loading/sheetOpenGate';
 import { PhoneCastRow } from '@/components/media/PhoneCastRow';
@@ -68,6 +68,9 @@ function NotInLibrary() {
 // ActionButton — circular icon button with label underneath
 // ---------------------------------------------------------------------------
 
+/** The strip behind ✕ that fades in as the content scrolls (same top chrome as MovieDetailModal). */
+const TOP_STRIP_H = 92;
+
 function ActionButton({
   icon,
   label,
@@ -81,16 +84,12 @@ function ActionButton({
   disabled?: boolean;
   testId?: string;
 }) {
-  const [pressed, setPressed] = useState(false);
-  const runPress = useCallback(() => {
-    setPressed(true);
-    setTimeout(() => setPressed(false), 180);
-  }, []);
   return (
     <div
       data-testid={testId}
+      className={disabled ? undefined : 'm-interactive'}
       aria-disabled={disabled || undefined}
-      onClick={() => { if (disabled) return; runPress(); onClick(); }}
+      onClick={() => { if (disabled) return; onClick(); }}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -98,8 +97,6 @@ function ActionButton({
         gap: '6px',
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.5 : 1,
-        transform: pressed ? 'scale(var(--m-press-scale))' : 'scale(1)',
-        transition: 'transform var(--m-dur-press) var(--m-ease-standard)',
       }}
     >
       <div
@@ -202,10 +199,20 @@ export function CompactLayout(props: TvModalViewProps) {
   // The row settles once and fades in together (useRatingsSettle); a later answer is dropped for this open.
   const ratingsSettle = useRatingsSettle(ratingsState.ratings, !!liveShow && ratingsDone(ratingsState, liveShow?.title), props.openKey, !!liveShow);
   const hasRatings = !!ratingsSettle.ratings;
-  // ONE reveal: backdrop, title/logo, meta, ratings and buttons together, in one fade (useOneReveal).
+  // Determine if we're in active episode-mode display
+  // isEpisodeIntent: episodeContext is set → hide show content immediately
+  // inEpisodeMode: data has loaded → render EpisodeHeader
+  const isEpisodeIntent = !showFullShow && !!episodeContext;
+  const inEpisodeMode = isEpisodeIntent && !!episodeData && !episodeLoading;
+
+  // ONE reveal: backdrop, title/logo, meta, ratings and buttons together, in one coordinated wave (useOneReveal).
+  // Hold briefly when episode details or partial local ratings are actively finishing so they reveal cohesively.
   useEndPriorityOnError(!loading && !!error && !liveShow);
+  const episodePending = isEpisodeIntent && !inEpisodeMode && episodeLoading;
+  const ratingsPending = !isEpisodeIntent && !!liveShow?.ratingsPartial && !ratingsSettle.shown;
   const reveal = useOneReveal(props.openKey, !loading && !error && !!liveShow, sheetHero.state !== 'hold', ratingsSettle.shown,
-    sheetHero.deadline, false, false, true, sheetHero.artDeadline);
+    sheetHero.deadline, false, false, true, sheetHero.artDeadline,
+    episodePending || ratingsPending, episodePending ? 450 : undefined);
   // The revealed text stays for the open: a late TMDb answer changes nothing visible.
   const show = useRevealFreeze(liveShow, reveal.revealed, props.openKey, TV_TEXT);
   // Plex's colour blur (PlexBlur) from the sheet's first frame, as Plex shows it: the tapped card's colours, or the
@@ -220,12 +227,6 @@ export function CompactLayout(props: TvModalViewProps) {
     if (composed && (ratingsLoading || hasRatings)) setReserveRatings(true);
   }, [composed, ratingsLoading, hasRatings]);
 
-  // Determine if we're in active episode-mode display
-  // isEpisodeIntent: episodeContext is set → hide show content immediately
-  // inEpisodeMode: data has loaded → render EpisodeHeader
-  const isEpisodeIntent = !showFullShow && !!episodeContext;
-  const inEpisodeMode = isEpisodeIntent && !!episodeData && !episodeLoading;
-
   const [plotExpanded, setPlotExpanded] = useState(false);
   const [addErrorToast, setAddErrorToast] = useState<{ msg: string; ok: boolean } | null>(null);
   // Season action sheet: which season number has the bottom sheet open
@@ -238,6 +239,8 @@ export function CompactLayout(props: TvModalViewProps) {
   const modalHost = useModalHost();
   const { registerBackHandler } = modalHost;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const topScrimRef = useRef<HTMLDivElement>(null);
+  const topBackdropRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
 
   // System/gesture back while a nested sheet is open -> close that sheet only
@@ -319,7 +322,7 @@ export function CompactLayout(props: TvModalViewProps) {
   // Plex-like backdrop effects: crop/zoom header + UltraBlur color bleed
   const backdropEffects = useBackdropEffects();
 
-  // Parallax scroll handler (backdrop: translate up + fade out)
+  // Parallax scroll handler (backdrop: translate up + fade out; top strip fades in cleanly like MovieDetailModal)
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -327,11 +330,16 @@ export function CompactLayout(props: TvModalViewProps) {
     const handleScroll = () => {
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
-        const bd = backdropRef.current;
-        if (bd) {
-          const scrollY = el.scrollTop;
-          bd.style.transform = `translate3d(0, ${-Math.min(scrollY * 0.4, 250)}px, 0)`;
-          bd.style.opacity = String(Math.max(0, 1 - scrollY / 300));
+        const sc = topScrimRef.current;
+        // Clamp at 0 so iOS rubber-band overscroll never pulls the artwork down off the sheet's rounded top edge.
+        const scrollY = Math.max(0, el.scrollTop);
+        if (sc) sc.style.opacity = String(Math.min(1, Math.max(0, (scrollY - 24) / 96)));
+        const bdTransform = `translate3d(0, ${-Math.min(scrollY * 0.4, 250)}px, 0)`;
+        const bdOpacity = String(Math.max(0, 1 - scrollY / 300));
+        for (const bd of [backdropRef.current, topBackdropRef.current]) {
+          if (!bd) continue;
+          bd.style.transform = bdTransform;
+          bd.style.opacity = bdOpacity;
         }
       });
     };
@@ -573,7 +581,6 @@ export function CompactLayout(props: TvModalViewProps) {
 
                 {/* === EPISODE MODE HEADER === */}
                 {inEpisodeMode && episodeData && (
-                  <div data-reveal-group="meta">
                   <EpisodeHeader
                     episodeData={episodeData}
                     onPlay={episodeData.isOwned && episodeContext?.episodeRatingKey
@@ -605,7 +612,6 @@ export function CompactLayout(props: TvModalViewProps) {
                         })
                       : undefined}
                   />
-                  </div>
                 )}
 
                 {/* === SHOW MODE — meta, rating, actions (hidden in episode mode) === */}
@@ -657,6 +663,7 @@ export function CompactLayout(props: TvModalViewProps) {
                       /* Watch button — full-width white pill */
                       <button data-box="watchlist"
                         type="button"
+                        className="m-interactive"
                         data-owned-watch=""
                         onClick={() => {
                           if (activeSeasonData && activeSeasonPlexData?.ratingKey) {
@@ -945,32 +952,74 @@ export function CompactLayout(props: TvModalViewProps) {
         </div>
         </StagedProvider>
 
-        {/* Close button — bare white X, fixed top-left */}
+        {/* Top strip — fades in as the content scrolls so text never sits visibly under ✕ (parity with MovieDetailModal). */}
+        <div
+          ref={topScrimRef}
+          aria-hidden="true"
+          data-top-scrim
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: `${TOP_STRIP_H}px`,
+            zIndex: 10,
+            pointerEvents: 'none',
+            overflow: 'hidden',
+            backgroundColor: APP_BG,
+            WebkitMaskImage: 'linear-gradient(to bottom, black 0px, black 34px, rgba(0,0,0,0.6) 58px, transparent 92px)',
+            maskImage: 'linear-gradient(to bottom, black 0px, black 34px, rgba(0,0,0,0.6) 58px, transparent 92px)',
+            opacity: 0,
+            willChange: 'opacity',
+          }}
+        >
+          <PlexBlur colors={ultraBlurColors} rows={TOP_STRIP_H} hold={!reveal.revealed} />
+          {detailsIn && (
+            <BackdropHero
+              backdropUrl={sheetArt}
+              posterUrl={posterFill}
+              effects={backdropEffects}
+              phase={phase}
+              containerRef={topBackdropRef}
+              hold={!reveal.revealed} instant
+            />
+          )}
+        </div>
+
+        {/* Close button — circular frosted glass pill, matching MovieDetailModal */}
         <button
           type="button"
           onClick={onClose}
           style={{
             position: 'absolute',
-            top: '8px',
-            left: '15px',
+            top: '12px',
+            left: '16px',
             zIndex: 20,
-            background: 'none',
+            width: '40px',
+            height: '40px',
+            borderRadius: '50%',
+            background: 'rgba(0,0,0,0.3)',
+            backdropFilter: 'blur(12px) saturate(1.4)',
+            WebkitBackdropFilter: 'blur(12px) saturate(1.4)',
             border: 'none',
-            padding: '8px',
+            padding: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             color: '#fff',
             cursor: 'pointer',
-            filter: 'drop-shadow(0 1px 4px rgba(0,0,0,0.6))',
+            WebkitTapHighlightColor: 'transparent',
           }}
           className="m-interactive"
           aria-label="Close"
         >
           <svg
-            width="28"
-            height="28"
+            width="20"
+            height="20"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.5"
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
@@ -1216,12 +1265,14 @@ function SeasonsShelf({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    requestAnimationFrame(() => setEntered(true));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => setEntered(true)); });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, []);
 
   const handleDismiss = useCallback(() => {
     setDismissing(true);
-    setTimeout(onClose, 300);
+    setTimeout(onClose, MODAL_MOTION.exitMs);
   }, [onClose]);
 
   useEffect(() => {
@@ -1261,7 +1312,7 @@ function SeasonsShelf({
           borderRadius: '20px 20px 0 0',
           overflow: 'hidden',
           transform: `translateY(${sheetTranslate})`,
-          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
+          transition: dragOffset > 0 ? 'none' : dismissing ? 'transform var(--m-dur-modal-exit) var(--m-ease-modal-exit)' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
           willChange: 'transform',
         }}
       >
@@ -1449,12 +1500,14 @@ function EpisodesBrowsingSheet({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    requestAnimationFrame(() => setEntered(true));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => setEntered(true)); });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, []);
 
   const handleDismiss = useCallback(() => {
     setDismissing(true);
-    setTimeout(onClose, 300);
+    setTimeout(onClose, MODAL_MOTION.exitMs);
   }, [onClose]);
 
   useEffect(() => {
@@ -1495,7 +1548,7 @@ function EpisodesBrowsingSheet({
           borderRadius: '20px 20px 0 0',
           overflow: 'hidden',
           transform: `translateY(${sheetTranslate})`,
-          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
+          transition: dragOffset > 0 ? 'none' : dismissing ? 'transform var(--m-dur-modal-exit) var(--m-ease-modal-exit)' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
           willChange: 'transform',
         }}
       >

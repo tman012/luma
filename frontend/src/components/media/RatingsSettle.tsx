@@ -10,6 +10,7 @@ import type { Ratings } from '@/utils/modalParsers';
 import { MOTION } from '@/theme/motion';
 import { fadeInAfterReveal } from '@/components/layout/sheetReveal';
 import { RatingsBar } from '@/components/media/RatingsBar';
+import { buildRatingItems, ratingIconDecoded } from '@/utils/ratingIcons';
 import type { RatingsSettleState } from '@/hooks/useRatingsSettle';
 
 /** The last wait for the row's own <img> elements, past the shared deadline (decoded icons resolve at once). */
@@ -21,9 +22,12 @@ export function RatingsSettle({ settle, reserve, barStyle }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [painted, setPainted] = useState<Ratings | null | undefined>(undefined);
-  const visible = settle.shown && painted === settle.ratings;
+  // Bundled rating icons are decoded at boot: when already decoded, render visible on the very first commit so
+  // cached ratings reveal cohesively inside the opening choreography instead of waiting an extra decode tick.
+  const predecoded = !settle.ratings || buildRatingItems(settle.ratings).every((i) => ratingIconDecoded(i.icon));
+  const visible = settle.shown && (predecoded || painted === settle.ratings);
   useLayoutEffect(() => {
-    if (!settle.shown) return;
+    if (!settle.shown || predecoded) return;
     const imgs = Array.from(box.current?.querySelectorAll('img') ?? []);
     const decodes = imgs.filter(i => typeof i.decode === 'function');
     if (!decodes.length) { setPainted(settle.ratings); return; }
@@ -32,7 +36,7 @@ export function RatingsSettle({ settle, reserve, barStyle }: {
     const t = window.setTimeout(done, RATINGS_ELEMENT_DECODE_MS);
     Promise.all(decodes.map(i => i.decode().catch(() => {}))).then(done);
     return () => { live = false; window.clearTimeout(t); };
-  }, [settle.shown, settle.ratings]);
+  }, [settle.shown, settle.ratings, predecoded]);
   useLayoutEffect(() => {
     if (visible) fadeInAfterReveal(box.current, MOTION.dur.contentFade, MOTION.ease.contentFade);
   }, [visible]);

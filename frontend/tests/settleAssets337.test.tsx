@@ -17,11 +17,12 @@ const { useRatingsSettle } = await import('@/hooks/useRatingsSettle');
 const { SURFACE_DEADLINE_MS } = await import('@/loading/revealGate');
 const { RATINGS_ELEMENT_DECODE_MS } = await import('@/components/media/RatingsSettle');
 const { RATING_ICONS } = await import('@/utils/ratingIcons');
+const { _resetImageLoader } = await import('@/loading/imageLoader');
 const { cardSrcSet, CARD_MAX_DENSITY } = await import('@/components/home/homeApi');
 const { RatingsSettle } = await import('@/components/media/RatingsSettle');
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => { _resetImageLoader(); pending.clear(); vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const flush = async () => { await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); }); };
 const R = (p: Partial<Ratings>): Ratings => ({ imdb: null, rotten_tomatoes_critic: null, rotten_tomatoes_audience: null, metacritic: null, tmdb: null, ...p } as Ratings);

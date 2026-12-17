@@ -39,14 +39,14 @@ const SELECTORS: Record<RevealGroup, string> = {
   rest: '[data-reveal-group="rest"]',
 };
 
-/** The elements of each group in the sheet, outermost only (an element inside another group's moves with it), and
- *  none of the seed's placeholders (they leave with the seed). */
+/** The elements of each group in the sheet, outermost only (an element inside another group's moves with it),
+ *  skipping the hidden scroll-top scrim replica and the seed's placeholders (they leave with the seed). */
 export function revealGroups(root: ParentNode): Array<[RevealGroup, HTMLElement]> {
   const found: Array<[RevealGroup, HTMLElement]> = [];
   const seen = new Set<Element>();
   for (const g of Object.keys(SELECTORS) as RevealGroup[]) {
     for (const el of Array.from(root.querySelectorAll<HTMLElement>(SELECTORS[g]))) {
-      if (seen.has(el) || (g !== 'art' && el.closest('[data-seed-layer]'))) continue;
+      if (seen.has(el) || el.closest('[data-top-scrim]') || (g !== 'art' && el.closest('[data-seed-layer]'))) continue;
       seen.add(el);
       found.push([g, el]);
     }
@@ -77,17 +77,18 @@ export function playSheetReveal(root: HTMLElement): Animation[] {
   return plan.map(([el, t, frames]) => playOnce(el, frames, { duration: t.ms, delay: t.delayMs, easing: SHEET_REVEAL.ease }));
 }
 
-/** For content that appears after the reveal (ratings that answer late, a blur painted late): one fade from 0 to its
- *  own opacity. Nothing while the sheet is still held: the reveal brings it in with its group. */
-export function fadeInAfterReveal(el: HTMLElement | null, ms: number, easing: string): Animation | null {
+/** For content that appears after the reveal (ratings that answer late, a blur painted late, reviews): one fade from 0
+ *  to its own opacity (with an optional subtle vertical settle). Nothing while the sheet is still held: the reveal
+ *  brings it in with its group. */
+export function fadeInAfterReveal(el: HTMLElement | null, ms: number, easing: string, risePx = 0): Animation | null {
   if (!el || el.closest(`[${SHEET_HOLD_ATTR}]`)) return null;
-  return fadeIn(el, ms, easing);
+  return fadeIn(el, ms, easing, risePx);
 }
 
 /** One fade in from 0 to the element's own opacity. */
-export function fadeIn(el: HTMLElement, ms: number, easing: string): Animation | null {
+export function fadeIn(el: HTMLElement, ms: number, easing: string, risePx = 0): Animation | null {
   if (reducedMotion() || typeof el.animate !== 'function') return null;
   // Its group's reveal may still run on it, towards the value it had then (0 for ratings that had not answered).
   el.getAnimations?.().forEach((a) => a.cancel());
-  return playOnce(el, fadeFrames(el), { duration: ms, easing });
+  return playOnce(el, fadeFrames(el, risePx), { duration: ms, easing });
 }

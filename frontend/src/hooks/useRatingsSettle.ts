@@ -62,5 +62,8 @@ export function useRatingsSettle(value: Ratings | null | undefined, settled: boo
   useEffect(() => {
     if (ready) setSt({ ...cur, capped: true, shown: true, ratings: has ? value! : null });
   }, [ready, value, has, cur]);
+  // Return synchronously on the render that latches (matching useOneReveal), so cached ratings join the opening reveal
+  // on the same commit instead of lagging into a second visible stage.
+  if (ready) return { ratings: has ? value! : null, shown: true };
   return { ratings: cur.ratings, shown: cur.shown };
 }

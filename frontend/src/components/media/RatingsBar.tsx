@@ -43,6 +43,7 @@ export function RatingsBar({ ratings, style }: RatingsBarProps) {
             alt={item.label}
             width={w}
             height={h}
+            decoding="sync"
             style={{ height: `${h}px`, width: `${w}px`, display: 'block', flexShrink: 0 }}
           />
           <span

@@ -7,15 +7,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { endSheetPriority, sheetOpens } from '@/loading/sheetPriority';
 
+/** Brief bounded wait so fast-finishing partial ratings or episode details join the opening reveal wave instead of
+ *  arriving as a separate visible loading stage right after the reveal starts. */
+export const COHESIVE_WAIT_MS = 240;
+
 export interface OneReveal { revealed: boolean; trailer: boolean; owned: boolean }
 export function useOneReveal(openKey: unknown, detailsIn: boolean, heroLatched: boolean, ratingsShown: boolean,
-  deadline: boolean, hasTrailer: boolean, owned = false, ownedKnown = true, artDeadline = false): OneReveal {
+  deadline: boolean, hasTrailer: boolean, owned = false, ownedKnown = true, artDeadline = false,
+  cohesiveWait = false, cohesiveCapMs = COHESIVE_WAIT_MS): OneReveal {
   const [st, setSt] = useState<{ key: unknown; trailer: boolean; owned: boolean } | null>(null);
+  const [waitExpiredKey, setWaitExpiredKey] = useState<unknown>(null);
   const cur = st && st.key === openKey ? st : null;
-  // Ratings settle into a reserved row after this reveal. The old surface and art deadlines must not
-  // release a sheet whose hero is still holding (they are reported by callers and ignored here).
+  // Ratings settle into a reserved row if still slow past the brief cohesive window. The old surface and art
+  // deadlines must not release a sheet whose hero is still holding (reported by callers and ignored here).
   void ratingsShown; void deadline; void artDeadline;
-  const ready = !cur && detailsIn && heroLatched && ownedKnown;
+  const baseReady = !cur && detailsIn && heroLatched && ownedKnown;
+  const holdingCohesive = baseReady && cohesiveWait && waitExpiredKey !== openKey;
+  useEffect(() => {
+    if (!holdingCohesive) return;
+    const t = window.setTimeout(() => setWaitExpiredKey(openKey), cohesiveCapMs);
+    return () => window.clearTimeout(t);
+  }, [holdingCohesive, openKey, cohesiveCapMs]);
+  const ready = baseReady && !holdingCohesive;
   useEffect(() => { if (ready) setSt({ key: openKey, trailer: hasTrailer, owned }); }, [ready, openKey, hasTrailer, owned]);
   useEffect(() => { if (ready) endSheetPriority(); }, [ready]);
   // Closed before its reveal: its window ends too (unless a newer open has begun its own; v341l).

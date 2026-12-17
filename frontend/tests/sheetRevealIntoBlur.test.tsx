@@ -132,31 +132,31 @@ describe('the popups slide up on the blur, and their content comes in as overlap
 });
 
 describe('the choreography', () => {
-  it('overlaps: each group starts before the one before it has ended, by 30-70 ms, on 150-350 ms fades, all in by ~400 ms (the owner\'s starting points)', () => {
-    const order = ['title', 'art', 'meta', 'actions', 'rest'] as const;
+  it('overlaps: artwork leads, each group starts before the previous ends by 30-70 ms, on smooth flat-start fades', () => {
+    const order = ['art', 'title', 'meta', 'actions', 'rest'] as const;
     const g = SHEET_REVEAL_GROUPS;
     expect(Object.keys(g).sort()).toEqual([...order].sort());
     for (let i = 1; i < order.length; i++) {
       const prev = g[order[i - 1]!], cur = g[order[i]!];
       expect(cur.delayMs).toBeGreaterThanOrEqual(prev.delayMs);
       expect(cur.delayMs).toBeLessThan(prev.delayMs + prev.ms);
-    }
-    for (const k of ['meta', 'actions', 'rest'] as const) {
-      const step = g[k].delayMs - g[order[order.indexOf(k) - 1]!].delayMs;
+      const step = cur.delayMs - prev.delayMs;
       expect(step).toBeGreaterThanOrEqual(30); expect(step).toBeLessThanOrEqual(70);
     }
-    for (const k of order) { expect(g[k].ms).toBeGreaterThanOrEqual(150); expect(g[k].ms).toBeLessThanOrEqual(350); }
-    expect(Math.max(...order.map((k) => g[k].delayMs + g[k].ms))).toBeLessThanOrEqual(420);
+    for (const k of order) { expect(g[k].ms).toBeGreaterThanOrEqual(200); expect(g[k].ms).toBeLessThanOrEqual(380); }
+    expect(Math.max(...order.map((k) => g[k].delayMs + g[k].ms))).toBeLessThanOrEqual(480);
+    expect(g.art.delayMs).toBe(0);                                   // artwork blooms first, setting the scene
     expect(g.art.ms).toBeGreaterThan(g.title.ms);                    // the art at its own, slower pace
     expect(g.art.risePx).toBe(0);
-    expect(SHEET_MOTION.enterMs).toBeGreaterThanOrEqual(300); expect(SHEET_MOTION.enterMs).toBeLessThanOrEqual(350);
+    expect(SHEET_MOTION.enterMs).toBeGreaterThanOrEqual(340); expect(SHEET_MOTION.enterMs).toBeLessThanOrEqual(420);
     const [, y1] = SHEET_REVEAL.ease.match(/cubic-bezier\(([^)]+)\)/)![1]!.split(',').map(Number);
     expect(y1).toBe(0);                                              // no abrupt first frame, no overshoot
   });
 
-  it('takes each element once, the outermost; never the seed\'s placeholders; no settle for a box with a transform of its own', () => {
+  it('takes each element once, the outermost; never the seed\'s placeholders or the hidden top scroll scrim; no settle for a box with a transform of its own', () => {
     stubAnimate();
     document.body.innerHTML = `<div id="r">
+      <div data-top-scrim=""><div data-backdrop-loaded="true" id="scrim-art"></div></div>
       <div data-seed-layer=""><div data-reveal-group="actions" id="seedrow"></div></div>
       <div data-reveal-group="actions" id="outer"><div data-reveal-group="actions" id="inner"></div></div>
       <div data-reveal-group="meta" id="moved" style="transform: translateY(4px)"></div></div>`;
@@ -225,14 +225,19 @@ describe('the pieces in the popups', () => {
     expect(src('components/media/PlexBlur.tsx')).not.toMatch(/transition:/);
   });
 
-  it('both popups mark their groups, and Plex\'s blur is outside every held box (on the sheet from the first frame)', () => {
+  it('both popups mark their groups, share the top scroll scrim and frosted close chrome, and keep Plex\'s blur outside every held box', () => {
     for (const k of ['MovieDetailModal', 'TvDetailModal']) {
       const c = src(`components/media/${k}/CompactLayout.tsx`);
       expect(c).toMatch(/<SheetCard background=\{APP_BG\} hold=\{reveal\.revealed\}>\s*<PlexBlur colors=\{ultraBlurColors\} hold=\{!reveal\.revealed\} \/>/);
       expect(c).toContain('data-box="meta" data-reveal-group="meta"');
       expect(c).toContain('<div data-reveal-group="rest">');
+      expect(c).toContain('data-top-scrim');
       expect(c.match(/data-reveal-group="actions"/g)!.length).toBeGreaterThanOrEqual(2);
     }
     expect(src('components/media/RatingsSettle.tsx')).toContain('data-reveal-group="actions"');
+    const ep = src('components/media/TvDetailModal/EpisodeHeader.tsx');
+    expect(ep).toContain('data-reveal-group="meta"');
+    expect(ep).toContain('data-reveal-group="actions"');
+    expect(ep).toContain('data-reveal-group="rest"');
   });
 });

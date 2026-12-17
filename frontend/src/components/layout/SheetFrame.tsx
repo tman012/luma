@@ -81,9 +81,11 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   /** performance.now() when the current slide lands. */
   const enterStarted = useRef(0);
   const reveals = useRef<Animation[]>([]);
-  // Unmount: nothing left running on a detached card (Reviewer: the prime's rAF; the prime is gone, the enter is
-  // started synchronously, so cancel whatever animations are still live).
-  useLayoutEffect(() => () => { anims.current.forEach((a) => a.cancel()); anims.current = []; }, []);
+  // Unmount: nothing left running on a detached card (cancel both slide and in-flight reveal animations).
+  useLayoutEffect(() => () => {
+    anims.current.forEach((a) => a.cancel()); anims.current = [];
+    reveals.current.forEach((a) => a.cancel()); reveals.current = [];
+  }, []);
 
   // Scroll lock + app background paint, from the frame the sheet is actually shown until unmount.
   useLayoutEffect(() => {

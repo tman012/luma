@@ -181,6 +181,7 @@ export function EpisodeHeader({
     <div style={{ textAlign: 'center' }}>
       {/* Identity block — title / meta only (no episode thumb). Clear tap opens Sources. */}
       <div
+        data-reveal-group="meta"
         role={identityInteractive ? 'button' : undefined}
         tabIndex={identityInteractive ? 0 : undefined}
         onClick={identityInteractive ? onIdentityClick : undefined}
@@ -250,7 +251,7 @@ export function EpisodeHeader({
       </div>
 
       {/* Action pills — Watch + Series/Episodes/Seasons/Sources. */}
-      <div style={{
+      <div data-reveal-group="actions" style={{
         marginTop: '16px',
         padding: '0 16px',
         display: 'flex',
@@ -262,7 +263,7 @@ export function EpisodeHeader({
       }}>
         <>
             {isOwned && onPlay && (
-              <button type="button" onClick={onPlay} style={primaryPill}>
+              <button type="button" className="m-interactive" onClick={onPlay} style={primaryPill}>
                 <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="6,3 20,12 6,21" />
                 </svg>
@@ -282,6 +283,7 @@ export function EpisodeHeader({
                 {onViewShow && (
                   <button
                     type="button"
+                    className="m-interactive"
                     onClick={onViewShow}
                     style={{
                       display: 'flex',
@@ -320,6 +322,7 @@ export function EpisodeHeader({
                 {onOpenEpisodes && (
                   <button
                     type="button"
+                    className="m-interactive"
                     onClick={onOpenEpisodes}
                     style={{
                       display: 'flex',
@@ -357,6 +360,7 @@ export function EpisodeHeader({
                 {onOpenSeasons && (
                   <button
                     type="button"
+                    className="m-interactive"
                     onClick={onOpenSeasons}
                     style={{
                       display: 'flex',
@@ -395,6 +399,7 @@ export function EpisodeHeader({
                 {onOpenSources && (
                   <button
                     type="button"
+                    className="m-interactive"
                     data-testid="episode-sources"
                     onClick={openSources}
                     style={{
@@ -439,6 +444,7 @@ export function EpisodeHeader({
       {/* Plot under action buttons — mirrors series modal (clamp + More/Less) */}
       {overview && (
         <div
+          data-reveal-group="rest"
           style={{
             padding: '16px 16px 0',
             textAlign: 'left',

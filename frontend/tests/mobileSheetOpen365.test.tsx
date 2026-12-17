@@ -110,6 +110,14 @@ describe('v365: the phone sheet draws one palette', () => {
     expect(fades.filter((f) => f.el === el)).toHaveLength(1);   // one fade
 
     expect(render(<PlexBlur colors={null} />).container.innerHTML).toBe('');
+
+    // Colours arriving after PlexBlur mounted with null still fade in smoothly even if the 4 KB render already decoded.
+    decoded.add(plexBlurUrl(FINAL)!);
+    const lateColors = render(<div data-sheet-card=""><PlexBlur colors={null} /></div>);
+    lateColors.rerender(<div data-sheet-card=""><PlexBlur colors={FINAL} /></div>);
+    const lateEl = lateColors.container.querySelector<HTMLCanvasElement>('canvas')!;
+    expect(lateEl.hasAttribute('data-blur-late')).toBe(true);
+    expect(fades.filter((f) => f.el === lateEl)).toHaveLength(1);
   });
 
   it('both phone sheets open on APP_BG with Plex\'s blur in the card from the first render, not after the reveal', () => {
@@ -159,10 +167,10 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready; Dec 17: only the release of the hold changed, it no longer waits for the slide to end; later the same day it plays the reveal groups (sheetReveal.ts) instead of a timed fade)', () => {
+  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready; Dec 17: only the release of the hold changed, it no longer waits for the slide to end; later the same day it plays the reveal groups (sheetReveal.ts) instead of a timed fade, and cancels reveal animations on unmount)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));
     const body = frame.replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('ba87aacd61a6a07348dd437311c18b0b0bc0aed50c233e99765a7c26147ab68f');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('8971c28bec6531097de224fdd9bd150b33d60708efe0c075e7d497dc595b635c');
   });
 });

@@ -82,6 +82,9 @@ const FILL: CSSProperties = { position: 'absolute', top: 0, left: 0, width: '100
  *  layer under it. New colours fade in over the render they replace, which leaves once the new one is in. */
 export function PlexBlur({ colors, rows, hold = false }: { colors: UltraBlurColors | null; rows?: number; hold?: boolean }) {
   const url = plexBlurUrl(colors);
+  // Only a blur whose colours AND decoded render were present on the sheet's own first render paints instantly;
+  // colours arriving later always fade in smoothly (even if the 4 KB render finished decoding beforehand).
+  const mountedWithBlur = useRef(!!url && !!decodedImage(url)).current;
   const [layers, setLayers] = useState<string[]>(url ? [url] : []);
   if (url && layers[layers.length - 1] !== url) setLayers([...layers.slice(-1), url]);
   const top = layers[layers.length - 1];
@@ -92,14 +95,14 @@ export function PlexBlur({ colors, rows, hold = false }: { colors: UltraBlurColo
     return () => window.clearTimeout(t);
   }, [layers, inAt, top]);
   if (!url && !layers.length) return null;
-  return <>{layers.map((u, i) => <BlurCanvas key={u} url={u} rows={rows} replaces={i > 0} hold={hold} onShown={setInAt} />)}</>;
+  return <>{layers.map((u, i) => <BlurCanvas key={u} url={u} rows={rows} replaces={i > 0} initialReady={i === 0 && mountedWithBlur} hold={hold} onShown={setInAt} />)}</>;
 }
 
-function BlurCanvas({ url, rows, replaces, hold, onShown }: { url: string; rows?: number; replaces: boolean; hold: boolean; onShown: (url: string) => void }) {
+function BlurCanvas({ url, rows, replaces, initialReady, hold, onShown }: { url: string; rows?: number; replaces: boolean; initialReady: boolean; hold: boolean; onShown: (url: string) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState(false);
   // Decoded at the first frame (the tap or the warm-up loaded it): painted at once, no fade.
-  const instant = useRef(!replaces && !!decodedImage(url)).current;
+  const instant = useRef(!replaces && initialReady && !!decodedImage(url)).current;
 
   useLayoutEffect(() => {
     const canvas = ref.current;

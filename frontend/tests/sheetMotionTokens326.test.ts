@@ -4,10 +4,10 @@ import { MOTION, SHEET_MOTION, motionCss } from '@/theme/motion';
 
 describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
   it('tokens (Designer, MOTION.md amendment 11:32 PM ET) come from SHEET_MOTION only', () => {
-    // Enter 560 -> 360 ms (Dec 17, popups as fast as Plex's) -> 340 ms (Dec 17, the owner's 300-350 ms slide).
-    expect(SHEET_MOTION).toEqual({ enterMs: 340, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)', scrimEnterMs: 340,
-      scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)', exitMs: 340, exitEase: 'cubic-bezier(0.4,0,1,1)', scrimExitMs: 340,
-      scrimExitEase: 'cubic-bezier(0.4,0,1,1)', dragMinMs: 220 });
+    // Enter refined to a silky iOS-grade 380 ms decelerate (no overshoot), calm 340 ms dismiss glide.
+    expect(SHEET_MOTION).toEqual({ enterMs: 380, enterEase: 'cubic-bezier(0.22,1,0.36,1)', scrimEnterMs: 380,
+      scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)', exitMs: 340, exitEase: 'cubic-bezier(0.32,0,0.67,0)', scrimExitMs: 340,
+      scrimExitEase: 'cubic-bezier(0.32,0,0.67,0)', dragMinMs: 220 });
     expect(MOTION.dur.sheetEnter).toBe(SHEET_MOTION.enterMs);
     expect(MOTION.ease.sheet).toBe(SHEET_MOTION.enterEase);
     expect(MOTION.dur.sheetExit).toBe(SHEET_MOTION.exitMs);
@@ -16,8 +16,8 @@ describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
     expect(MOTION.dur.dismissExit).toBe(340);
     const css = readFileSync('src/index.css', 'utf8');
     expect(css).not.toMatch(/--m-(dur-)?sheet-(enter|exit)\s*:|--m-ease-sheet(-exit)?\s*:|--m-dur-sheet-drag-min\s*:/);
-    expect(motionCss()).toContain('--m-sheet-enter:340ms;');
-    expect(motionCss()).toContain('--m-ease-sheet-exit:cubic-bezier(0.4,0,1,1);');
+    expect(motionCss()).toContain('--m-sheet-enter:380ms;');
+    expect(motionCss()).toContain('--m-ease-sheet-exit:cubic-bezier(0.32,0,0.67,0);');
     expect(document.getElementById('luma-sheet-motion')?.textContent).toBe(motionCss());
   });
   it('SheetFrame and the drag release read them; the scrim uses its own tokens', () => {

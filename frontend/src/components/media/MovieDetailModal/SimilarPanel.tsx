@@ -19,6 +19,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSimilarMovies } from '@/hooks/useSimilarMovies';
 import { openModalForItem } from '@/utils/modalNavigation';
+import { warmDetail } from '@/services/modalPrefetch';
+import { MODAL_MOTION } from '@/theme/motion';
 import type { NormalizedMediaItem } from '@/types/media';
 
 interface SimilarPanelProps {
@@ -189,12 +191,14 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
   const [entered, setEntered] = useState(false);
 
   useEffect(() => {
-    requestAnimationFrame(() => setEntered(true));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => setEntered(true)); });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, []);
 
   const handleDismiss = useCallback(() => {
     setDismissing(true);
-    setTimeout(onClose, 250);
+    setTimeout(onClose, MODAL_MOTION.exitMs);
   }, [onClose]);
 
   const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
@@ -214,6 +218,8 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
   // the current one), so the panel tears down with its parent — no need to
   // close it first.
   const handleItemClick = useCallback((item: NormalizedMediaItem) => {
+    const kind = item.mediaType === 'tv' ? 'tv' : 'movie';
+    void warmDetail(kind, item.ratingKey ?? undefined, item.tmdbId ?? undefined, { open: true }).catch(() => {});
     openModalForItem(modalHost, item, 'similar_movies');
   }, [modalHost]);
 
@@ -315,7 +321,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
           borderRadius: '20px 20px 0 0',
           overflow: 'hidden',
           transform: `translateY(${sheetTranslate})`,
-          transition: dragOffset > 0 ? 'none' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
+          transition: dragOffset > 0 ? 'none' : dismissing ? 'transform var(--m-dur-modal-exit) var(--m-ease-modal-exit)' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
           willChange: 'transform',
         }}
       >

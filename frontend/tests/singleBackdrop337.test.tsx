@@ -3,6 +3,7 @@ import { renderHook, act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { useSheetHero, BACKDROP_CAP_MS, BACKDROP_ART_DEADLINE_MS } from '@/hooks/useSheetBackdrop';
+import { _resetImageLoader, isDecoded } from '@/loading/imageLoader';
 import type { BackdropEffects } from '@/hooks/useBackdropEffects';
 import { BackdropHero } from '@/components/media/BackdropHero';
 
@@ -17,7 +18,7 @@ class FakeImage {
   get src() { return this.s; }
   decode = () => new Promise<void>((r, j) => { decodes.set(this.s, r); fails.set(this.s, j); });
 }
-beforeEach(() => { decodes.clear(); fails.clear(); vi.useFakeTimers(); vi.stubGlobal('Image', FakeImage); });
+beforeEach(() => { _resetImageLoader(); decodes.clear(); fails.clear(); vi.useFakeTimers(); vi.stubGlobal('Image', FakeImage); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 const decode = async (u: string) => { await act(async () => { decodes.get(u)!(); await Promise.resolve(); await Promise.resolve(); }); };
 
@@ -31,6 +32,8 @@ describe('one backdrop per sheet open', () => {
     expect(h.result.current).toBeNull();
     await decode('/final-1280.jpg');
     expect(h.result.current).toBe('/final-1280.jpg');
+    // Registered in imageLoader so BackdropHero paints loaded=true on frame 0 even on unwarmed opens.
+    expect(isDecoded('/final-1280.jpg')).toBe(true);
     h.rerender({ c: '/other.jpg', s: true, k: 'a' });
     act(() => { vi.advanceTimersByTime(5000); });
     expect(h.result.current).toBe('/final-1280.jpg');

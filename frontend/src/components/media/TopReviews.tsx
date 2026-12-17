@@ -11,9 +11,11 @@
  * with snap (inner scroll only — the page never pans sideways).
  */
 import { useSheetDrag } from '@/hooks/useSheetDrag';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RATING_ICONS } from '@/utils/ratingIcons';
+import { MODAL_MOTION, SHEET_REVEAL } from '@/theme/motion';
+import { fadeInAfterReveal } from '@/components/layout/sheetReveal';
 import { apiFetch } from '../../apiClient';
 
 export interface TopReview {
@@ -281,11 +283,17 @@ export function TopReviewsRow({
   reviews: TopReview[];
   onOpen: (r: TopReview) => void;
 }) {
-  if (reviews.length === 0) return null;
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const has = reviews.length > 0;
+  useLayoutEffect(() => {
+    if (!has) return;
+    fadeInAfterReveal(sectionRef.current, SHEET_REVEAL.ms, SHEET_REVEAL.ease, SHEET_REVEAL.sectionRisePx);
+  }, [has]);
+  if (!has) return null;
 
   const pad = 16;
   return (
-    <div data-reviews-section style={{ marginBottom: 20, textAlign: 'left' }}>
+    <div ref={sectionRef} data-reviews-section style={{ marginBottom: 20, textAlign: 'left' }}>
       <h2
         style={{
           fontSize: 18,
@@ -332,13 +340,14 @@ export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: (
   const [revealed, setRevealed] = useState(!review.has_spoilers);
 
   useEffect(() => {
-    const raf = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(raf);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(() => setEntered(true)); });
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); };
   }, []);
 
   const handleDismiss = useCallback(() => {
     setDismissing(true);
-    window.setTimeout(onClose, 250);
+    window.setTimeout(onClose, MODAL_MOTION.exitMs);
   }, [onClose]);
 
   // ESC closes this sheet only (system back is wired by the host layout's
@@ -436,7 +445,8 @@ export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: (
       onClick={(e) => { if (e.target === e.currentTarget) handleDismiss(); }}
       style={{
         position: 'fixed', inset: 0, zIndex: 10060, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
-        background: visible ? 'rgba(0,0,0,0.45)' : 'transparent', transition: 'background 0.25s ease',
+        background: visible ? 'rgba(0,0,0,0.45)' : 'transparent',
+        transition: `background ${dismissing ? 'var(--m-dur-modal-exit) var(--m-ease-modal-exit)' : 'var(--m-dur-modal-enter) var(--m-ease-standard)'}`,
       }}
     >
       <div className="luma-bleed-panel"
@@ -446,7 +456,7 @@ export function ReviewSheet({ review, onClose }: { review: TopReview; onClose: (
           display: 'flex', flexDirection: 'column', background: 'var(--color-luma-navy, #111318)',
           borderRadius: '20px 20px 0 0', boxShadow: '0 -12px 40px rgba(0,0,0,0.45), var(--luma-bleed-shadow)', overflow: 'hidden',
           transform: `translateY(${dismissing ? '100%' : entered ? `${dragOffset}px` : '100%'})`,
-          transition: dragOffset > 0 ? 'none' : 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)',
+          transition: dragOffset > 0 ? 'none' : dismissing ? 'transform var(--m-dur-modal-exit) var(--m-ease-modal-exit)' : 'transform var(--m-dur-modal-enter) var(--m-ease-modal-enter)',
           willChange: 'transform',
         }}
       >

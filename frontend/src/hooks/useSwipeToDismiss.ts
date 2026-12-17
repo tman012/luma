@@ -41,6 +41,9 @@ export function useSwipeToDismiss({
     startX: 0,
     startTime: 0,
     currentY: 0,
+    prevY: 0,
+    prevTime: 0,
+    lastTime: 0,
     isDragging: false,
     isTracking: false,
     translateY: 0,
@@ -84,9 +87,14 @@ export function useSwipeToDismiss({
 
     const touch = e.touches[0]!;
     const s = stateRef.current;
+    const now = Date.now();
     s.startY = touch.clientY;
     s.startX = touch.clientX;
-    s.startTime = Date.now();
+    s.startTime = now;
+    s.currentY = touch.clientY;
+    s.prevY = touch.clientY;
+    s.prevTime = now;
+    s.lastTime = now;
     s.isTracking = true;
     s.isDragging = false;
     s.translateY = 0;
@@ -134,10 +142,18 @@ export function useSwipeToDismiss({
     const ACTIVATE_PX = 14;
     if (!s.isDragging && deltaY < ACTIVATE_PX) return;
 
+    const now = Date.now();
+    // Keep a recent sample window (~40-100 ms) so a pause-then-flick dismisses naturally like iOS.
+    if (now - s.prevTime > 80) {
+      s.prevY = s.currentY;
+      s.prevTime = s.lastTime;
+    }
     s.isDragging = true;
     s.currentY = touch.clientY;
+    s.lastTime = now;
 
-    const dampened = deltaY * 0.6;
+    // Subtract the activation deadzone so the sheet begins moving smoothly from 0 px with no jump.
+    const dampened = Math.max(0, deltaY - ACTIVATE_PX) * 0.68;
     s.translateY = dampened;
 
     const containerH = el.parentElement?.clientHeight ?? window.innerHeight;
@@ -165,9 +181,12 @@ export function useSwipeToDismiss({
       return;
     }
 
-    const deltaY = s.currentY - s.startY;
-    const elapsed = Date.now() - s.startTime;
-    const velocity = elapsed > 0 ? deltaY / elapsed : 0;
+    const now = Date.now();
+    const recentElapsed = now - s.prevTime;
+    const recentVel = recentElapsed > 0 && recentElapsed < 200 ? (s.currentY - s.prevY) / recentElapsed : 0;
+    const totalElapsed = now - s.startTime;
+    const totalVel = totalElapsed > 0 ? (s.currentY - s.startY) / totalElapsed : 0;
+    const velocity = Math.max(recentVel, totalVel);
     const containerH = el.parentElement?.clientHeight ?? window.innerHeight;
     const threshold = containerH * DISMISS_FRACTION;
 
