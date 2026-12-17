@@ -51,6 +51,8 @@ export { LOGO_RETRIES, LOGO_RETRY_MS } from '@/services/modalPrefetch';
 export function useTvDetail(
   ratingKeyProp?: number,
   tmdbId?: number,
+  /** Bump to retry/refetch in place (e.g. inline offline retry). */
+  reloadNonce = 0,
 ): UseTvDetailResult {
   // A Plex key Plex no longer has (removed after the search index was built): the show opens from TMDb alone.
   const [goneKey, setGoneKey] = useState<number | undefined>(undefined);
@@ -341,7 +343,7 @@ export function useTvDetail(
 
     fetchDetail();
     return () => { cancelled = true; controller.abort(); };
-  }, [ratingKey, tmdbId]);
+  }, [ratingKey, tmdbId, reloadNonce]);
 
   // -------------------------------------------------------------------------
   // Per-item ownership check — when modal opens with only tmdbId (no ratingKey),

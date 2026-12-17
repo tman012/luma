@@ -83,9 +83,10 @@ export function useMovieDetail(
     tmdbFetchedRef.current = false;
 
     async function fetchDetail() {
-      // A reload keeps the current content on screen until the new data lands.
+      // A reload keeps any loaded content on screen until the new data lands, while clearing an error state.
       // Another title opened: drop the old one so its backdrop never shows.
-      if (!reloadNonce) { setLoading(true); setDetail(null); }
+      setLoading(true);
+      if (!reloadNonce) setDetail(null);
       setError(false);
 
       try {

@@ -13,15 +13,32 @@ function hexToRgb(hex: string | null | undefined): [number, number, number] | nu
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function rgba(rgb: [number, number, number] | null, alpha: number, fallback: string): string {
-  if (!rgb) return fallback;
+function dampenedRgb(rgb: [number, number, number]): [number, number, number] {
   // Gently dampen very bright colors so white foreground typography stays readable on Layer 2.
   const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
   const scale = lum > 0.65 ? 0.62 : lum > 0.45 ? 0.78 : 0.92;
-  const r = Math.round(rgb[0] * scale);
-  const g = Math.round(rgb[1] * scale);
-  const b = Math.round(rgb[2] * scale);
+  return [Math.round(rgb[0] * scale), Math.round(rgb[1] * scale), Math.round(rgb[2] * scale)];
+}
+
+function rgba(rgb: [number, number, number] | null, alpha: number, fallback: string): string {
+  if (!rgb) return fallback;
+  const [r, g, b] = dampenedRgb(rgb);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Hex color matching the top edge of the Layer 0 ambient gradient, for `<meta name="theme-color">`. */
+export function ambientTopColor(colors: UltraBlurColors | null | undefined): string {
+  const tl = hexToRgb(colors?.topLeft);
+  const tr = hexToRgb(colors?.topRight);
+  const pick = tl && tr
+    ? [Math.round((tl[0] + tr[0]) / 2), Math.round((tl[1] + tr[1]) / 2), Math.round((tl[2] + tr[2]) / 2)] as [number, number, number]
+    : (tl ?? tr ?? hexToRgb(colors?.bottomLeft) ?? hexToRgb(colors?.bottomRight));
+  if (!pick) return '#161426';
+  const [r, g, b] = dampenedRgb(pick);
+  // Blend over #12131a at ~0.72 alpha so the status bar seamlessly matches Layer 0's top gradient stop.
+  const mix = (c: number, base: number) => Math.round(c * 0.72 + base * 0.28);
+  const hex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${hex(mix(r, 0x12))}${hex(mix(g, 0x13))}${hex(mix(b, 0x1a))}`;
 }
 
 /** Multi-stop dark radial mesh gradient style for Layer 0 (z-0). */

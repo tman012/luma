@@ -95,6 +95,8 @@ export interface TvModalViewProps {
   seed?: MediaSeed;
   /** Called by DetailSheet when its Framer Motion exit animation finishes (unmounts modal). */
   onExitComplete?: () => void;
+  /** Retry fetching show details inline after an offline/network error. */
+  onRetry?: () => void;
 }
 
 export interface TvDetailModalProps {

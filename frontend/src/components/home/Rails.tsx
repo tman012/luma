@@ -1,7 +1,7 @@
 import { ownedKey } from '@/services/ownership';
 /** Phone-first rails on Luma's purple-navy glass. */
 import { CARD_SIZES, cardSrcSet, img, type Card, type Rail } from './homeApi';
-import { plexSheetArt, PLEX_ART_PATH } from '@/utils/image';
+import { backdropUrl as tmdbBackdrop, finalBackdropUrl, logoImg, plexSheetArt, PLEX_ART_PATH } from '@/utils/image';
 import type { KnownLogo } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { FONT } from '@/components/start/StartUI';
@@ -58,6 +58,16 @@ export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): Know
 /** Warm the detail popup (metadata, backdrop, logo, color blur); `images: false` warms its metadata only. */
 export function warmCard(c: Card, images = true): Promise<void> {
   const { kind, ratingKey, tmdbId } = cardIds(c);
+  if (images) {
+    if (c.clearlogo_url && !c.wl_images) {
+      const lu = logoImg(c.clearlogo_url);
+      if (lu) void preloadImage(lu, 'low');
+    }
+    if (!c.art_path && !c.wl_images && c.backdrop_path) {
+      const bu = finalBackdropUrl(tmdbBackdrop(c.backdrop_path));
+      if (bu) void preloadImage(bu, 'low');
+    }
+  }
   return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId), colors: cardColorsOf(c, ratingKey), images }).catch(() => {});
 }
 
@@ -251,6 +261,7 @@ export const railCss = `
 const cardButton: React.CSSProperties = {
   display: 'block', padding: 0, margin: 0, border: 0, background: 'none', color: 'inherit',
   font: 'inherit', textAlign: 'left', cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+  touchAction: 'manipulation', WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none',
 };
 const railWrap: React.CSSProperties = { marginTop: 28 };
 const railTitle: React.CSSProperties = {
@@ -266,7 +277,10 @@ const posterCard: React.CSSProperties = { flex: 'none', width: 'clamp(112px, 30v
 const posterImg: React.CSSProperties = { position: 'relative', width: '100%', aspectRatio: '2 / 3', borderRadius: 12, overflow: 'hidden' };
 const wideCard: React.CSSProperties = { flex: 'none', width: 'clamp(240px, 72vw, 320px)', scrollSnapAlign: 'start' };
 const wideImg: React.CSSProperties = { position: 'relative', width: '100%', aspectRatio: '16 / 9', borderRadius: 14, overflow: 'hidden' };
-const fill: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' };
+const fill: React.CSSProperties = {
+  position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
+  WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+};
 const cardTitle: React.CSSProperties = {
   marginTop: 8, fontSize: 14, fontWeight: 500, color: 'rgba(255,255,255,0.92)', fontFamily: FONT,
   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',

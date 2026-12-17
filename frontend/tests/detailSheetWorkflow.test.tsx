@@ -13,7 +13,8 @@ import { resolve } from 'node:path';
 import { ClearLogoSlot, DetailSheet, DetailStackReveal } from '@/components/layout/DetailSheet';
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
 import { TvDetailModal } from '@/components/media/TvDetailModal';
-import { ambientGradientStyle } from '@/utils/ambientGradient';
+import { ambientGradientStyle, ambientTopColor } from '@/utils/ambientGradient';
+import { PosterCard } from '@/components/home/Rails';
 import { SHEET_MOTION, DETAIL_MOTION, MOTION } from '@/theme/motion';
 import { _resetImageLoader } from '@/loading/imageLoader';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
@@ -375,5 +376,184 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
     expect(DETAIL_MOTION.detailRevealSec).toBe(0.14);
     expect(DETAIL_MOTION.logoFadeSec).toBe(0.25);
     expect(DETAIL_MOTION.heroFadeSec).toBe(0.35);
+  });
+});
+
+describe('PWA & Framer Motion hardening', () => {
+  it('syncs <meta name="theme-color"> to top ambient gradient on open and restores Home color on close', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = '#15102a';
+    document.head.appendChild(meta);
+
+    try {
+      const { rerender, unmount } = render(
+        <DetailSheet
+          name="MovieDetailModal"
+          open
+          phase="entering"
+          composed={false}
+          paletteColors={SAMPLE_SEED.paletteColors!}
+          heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
+          onClose={vi.fn()}
+          scrollRef={{ current: null }}
+        >
+          {() => null}
+        </DetailSheet>,
+      );
+
+      expect(meta.getAttribute('content')).toBe(ambientTopColor(SAMPLE_SEED.paletteColors));
+      expect(meta.getAttribute('content')).not.toBe('#15102a');
+
+      // Closing restores Home's theme-color immediately
+      rerender(
+        <DetailSheet
+          name="MovieDetailModal"
+          open={false}
+          phase="exiting"
+          composed={false}
+          paletteColors={SAMPLE_SEED.paletteColors!}
+          heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
+          onClose={vi.fn()}
+          scrollRef={{ current: null }}
+        >
+          {() => null}
+        </DetailSheet>,
+      );
+      expect(meta.getAttribute('content')).toBe('#15102a');
+      unmount();
+      expect(meta.getAttribute('content')).toBe('#15102a');
+    } finally {
+      meta.remove();
+    }
+  });
+
+  it('uses iOS-safe fixed body scroll lock, overscroll-behavior-y: contain, async decoding, and snap-on-settle radius', async () => {
+    vi.useFakeTimers();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 240 });
+
+    const { unmount } = render(
+      <DetailSheet
+        name="MovieDetailModal"
+        open
+        phase="entering"
+        composed={false}
+        paletteColors={SAMPLE_SEED.paletteColors!}
+        heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
+        onClose={vi.fn()}
+        scrollRef={{ current: null }}
+      >
+        {() => (
+          <ClearLogoSlot logoUrl={SAMPLE_SEED.clearLogoUrl} title="The Matrix" logoSettled />
+        )}
+      </DetailSheet>,
+    );
+
+    const dialog = document.querySelector<HTMLElement>('[data-modal="MovieDetailModal"]')!;
+    const scroller = dialog.querySelector<HTMLElement>('[data-sheet-layer="content"]')!;
+    const heroImg = dialog.querySelector<HTMLImageElement>('[data-sheet-layer="hero"] img')!;
+    const logoImg = dialog.querySelector<HTMLImageElement>('[data-hero-logo]')!;
+
+    // iOS-safe body scroll lock preserves scrollY
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.top).toBe('-240px');
+    expect(scroller.style.overscrollBehaviorY).toBe('contain');
+
+    // Non-blocking async decoding on both Hero Artwork and ClearLogo
+    expect(heroImg.getAttribute('decoding')).toBe('async');
+    expect(logoImg.getAttribute('decoding')).toBe('async');
+
+    // Corner radius stays 28px in transit and snaps to 0px once settled (never animated per frame)
+    expect(dialog.style.borderTopLeftRadius).toBe('28px');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+    });
+    expect(dialog.style.borderTopLeftRadius).toBe('0px');
+
+    unmount();
+    expect(document.body.style.position).toBe('');
+    expect(document.body.style.overflow).toBe('');
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 240);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    scrollToSpy.mockRestore();
+  });
+
+  it('Home PosterCard prefetches on pointerDown and sets native touch properties', () => {
+    const fetchMock = vi.fn(() => Promise.resolve(json({})));
+    vi.stubGlobal('fetch', fetchMock);
+    const onOpen = vi.fn();
+    render(
+      <PosterCard
+        card={{
+          key: 'tmdb-movie-603',
+          type: 'movie',
+          title: 'The Matrix',
+          subtitle: '1999',
+          tmdb_id: 603,
+          poster: '/poster.jpg',
+          backdrop_path: '/matrix-bg.jpg',
+          clearlogo_url: '/matrix-logo.png',
+        }}
+        onOpen={onOpen}
+      />,
+    );
+    const btn = screen.getByTestId('card-tmdb-movie-603');
+    expect(btn.style.touchAction).toBe('manipulation');
+    fireEvent.pointerDown(btn);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('Phase 3 offline/failed fetch keeps Phase 1 visible and recovers via inline Retry', async () => {
+    vi.useFakeTimers();
+    let fail = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((u: string) => {
+        if (String(u).includes('/api/movie/603')) {
+          if (fail) return Promise.reject(new TypeError('Failed to fetch'));
+          return Promise.resolve(
+            json({
+              id: 603,
+              title: 'The Matrix',
+              release_date: '1999-03-31',
+              runtime: 136,
+              overview: 'Recovered overview text.',
+              genres: [{ name: 'Action' }],
+              credits: { cast: [], crew: [] },
+              videos: { results: [] },
+            }),
+          );
+        }
+        if (String(u).includes('/api/clearlogo/')) return Promise.resolve(json({ clearlogo_url: null }));
+        if (String(u).includes('/api/plex/lookup')) return Promise.resolve(json({ owned: false }));
+        return Promise.resolve(json({}));
+      }),
+    );
+
+    render(<MovieDetailModal tmdbId={603} seed={SAMPLE_SEED} onClose={vi.fn()} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+    });
+
+    // Phase 1 metadata remains visible alongside compact inline error + Retry
+    expect(document.querySelector('[data-box="meta"]')?.textContent).toContain('1999');
+    expect(document.querySelector('[data-detail-error]')).not.toBeNull();
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+
+    fail = false;
+    fireEvent.click(retryBtn);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(document.querySelector('[data-detail-error]')).toBeNull();
+    expect(document.querySelector('[data-detail-stack]')?.textContent).toContain('Recovered overview text.');
   });
 });

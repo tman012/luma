@@ -11,6 +11,8 @@ export interface MovieModalViewProps {
   seed?: MediaSeed;
   /** Called by DetailSheet when its Framer Motion exit animation finishes (unmounts modal). */
   onExitComplete?: () => void;
+  /** Retry fetching details inline after an offline/network error. */
+  onRetry?: () => void;
   // Data from useMovieDetail
   detail: MediaDetail | null;
   ratings: Ratings | null;

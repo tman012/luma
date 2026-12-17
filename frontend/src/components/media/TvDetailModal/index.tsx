@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { invalidateDetails } from '@/services/modalPrefetch';
 import { useSurfacePresence } from '@/components/motion/useSurfacePresence';
 import { useDetailMounted } from '@/loading/sheetOpenGate';
 import { useTvDetail } from '@/hooks/useTvDetail';
@@ -22,7 +23,8 @@ export function TvDetailModal({
   seed,
 }: TvDetailModalProps) {
   // Data fetching via shared hook
-  const tvData = useTvDetail(ratingKey, tmdbId);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const tvData = useTvDetail(ratingKey, tmdbId, reloadNonce);
   const {
     show,
     seasons,
@@ -211,6 +213,10 @@ export function TvDetailModal({
     openKey: `${ratingKey ?? ''}:${tmdbId ?? ''}`,
     seed,
     onExitComplete: completeExit,
+    onRetry: () => {
+      invalidateDetails();
+      setReloadNonce((n) => n + 1);
+    },
     setShowAddShow: requestAddToWatchlist,
     onSourcesGrabbed: handleSourcesGrabbed,
     onShowAdded: handleShowAdded,

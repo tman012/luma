@@ -22,7 +22,7 @@ import {
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion';
 import { APP_BG, DETAIL_MOTION, MOTION, SHEET_MOTION } from '@/theme/motion';
-import { ambientGradientStyle } from '@/utils/ambientGradient';
+import { ambientGradientStyle, ambientTopColor } from '@/utils/ambientGradient';
 import { PlexBlur } from '@/components/media/PlexBlur';
 import { isDecoded } from '@/loading/imageLoader';
 import { SHEET_MOVING_EVENT } from '@/services/modalPrefetch';
@@ -40,16 +40,99 @@ const TOP_STRIP_H = 'calc(max(16px, env(safe-area-inset-top, 0px)) + 56px)';
 const FOCUSABLE_SEL =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Ref-counted iOS-safe background scroll lock + `<meta name="theme-color">` stack for stacked sheets. */
+let scrollLockCount = 0;
+let savedScrollY = 0;
+let savedBodyStyles: {
+  overflow: string;
+  position: string;
+  top: string;
+  left: string;
+  right: string;
+  width: string;
+} | null = null;
+let savedHtmlOverflow = '';
+
+function acquireIosScrollLock(): void {
+  const h = document.documentElement;
+  const b = document.body;
+  scrollLockCount += 1;
+  h.dataset.lumaSheet = String(scrollLockCount);
+  if (scrollLockCount > 1) return;
+  savedScrollY = typeof window !== 'undefined' ? window.scrollY || window.pageYOffset || 0 : 0;
+  savedHtmlOverflow = h.style.overflow;
+  savedBodyStyles = {
+    overflow: b.style.overflow,
+    position: b.style.position,
+    top: b.style.top,
+    left: b.style.left,
+    right: b.style.right,
+    width: b.style.width,
+  };
+  h.style.overflow = 'hidden';
+  b.style.overflow = 'hidden';
+  b.style.position = 'fixed';
+  b.style.top = savedScrollY ? `-${savedScrollY}px` : '0px';
+  b.style.left = '0';
+  b.style.right = '0';
+  b.style.width = '100%';
+}
+
+function releaseIosScrollLock(): void {
+  const h = document.documentElement;
+  const b = document.body;
+  scrollLockCount = Math.max(0, scrollLockCount - 1);
+  if (scrollLockCount > 0) {
+    h.dataset.lumaSheet = String(scrollLockCount);
+    return;
+  }
+  delete h.dataset.lumaSheet;
+  h.style.overflow = savedHtmlOverflow;
+  if (savedBodyStyles) {
+    b.style.overflow = savedBodyStyles.overflow;
+    b.style.position = savedBodyStyles.position;
+    b.style.top = savedBodyStyles.top;
+    b.style.left = savedBodyStyles.left;
+    b.style.right = savedBodyStyles.right;
+    b.style.width = savedBodyStyles.width;
+    savedBodyStyles = null;
+  } else {
+    b.style.overflow = '';
+  }
+  if (savedScrollY > 0 && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, savedScrollY);
+  }
+  savedScrollY = 0;
+}
+
+const themeColorStack: Array<{ id: symbol; color: string }> = [];
+let baseThemeColor: string | null = null;
+
+function syncThemeColorMeta(): void {
+  if (typeof document === 'undefined') return;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) return;
+  if (themeColorStack.length === 0) {
+    if (baseThemeColor !== null) {
+      meta.setAttribute('content', baseThemeColor);
+      baseThemeColor = null;
+    }
+    return;
+  }
+  if (baseThemeColor === null) {
+    baseThemeColor = meta.getAttribute('content') ?? '#15102a';
+  }
+  meta.setAttribute('content', themeColorStack[themeColorStack.length - 1]!.color);
+}
+
+/** Pure GPU transform variants: top corner radius stays 28px during transit and snaps to 0px on settle
+ *  to prevent per-frame border-radius mask re-rasterization alongside backdrop-filter controls on iOS Safari. */
 const sheetVariants: Variants = {
   initial: {
     y: '100%',
-    borderTopLeftRadius: SHEET_MOTION.radiusPx,
-    borderTopRightRadius: SHEET_MOTION.radiusPx,
   },
   animate: {
     y: '0%',
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
     transition: {
       duration: SHEET_MOTION.enterMs / 1000,
       ease: [...SHEET_MOTION.enterCurve],
@@ -57,8 +140,6 @@ const sheetVariants: Variants = {
   },
   exit: {
     y: '100%',
-    borderTopLeftRadius: SHEET_MOTION.radiusPx,
-    borderTopRightRadius: SHEET_MOTION.radiusPx,
     transition: {
       duration: SHEET_MOTION.exitMs / 1000,
       ease: [...SHEET_MOTION.exitCurve],
@@ -67,12 +148,10 @@ const sheetVariants: Variants = {
 };
 
 const reducedSheetVariants: Variants = {
-  initial: { opacity: 0, y: '0%', borderTopLeftRadius: 0, borderTopRightRadius: 0 },
+  initial: { opacity: 0, y: '0%' },
   animate: {
     opacity: 1,
     y: '0%',
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
     transition: { duration: DETAIL_MOTION.reducedFadeSec, ease: DETAIL_MOTION.ease },
   },
   exit: {
@@ -131,6 +210,9 @@ export function TopControlButton({
         color: '#fff',
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
+        touchAction: 'manipulation',
+        WebkitTouchCallout: 'none',
+        userSelect: 'none',
       }}
       {...dataAttr}
     >
@@ -196,7 +278,8 @@ function HeroArtworkLayer({
           ref={imgRef}
           src={src}
           alt=""
-          decoding="sync"
+          decoding="async"
+          draggable={false}
           initial={{ opacity: 0 }}
           animate={{ opacity: loaded ? 1 : 0 }}
           transition={{
@@ -211,6 +294,8 @@ function HeroArtworkLayer({
             objectFit: 'cover',
             objectPosition: '50% 35%',
             display: 'block',
+            WebkitTouchCallout: 'none',
+            userSelect: 'none',
           }}
         />
       )}
@@ -299,7 +384,8 @@ export function ClearLogoSlot({
           alt={title}
           width={300}
           height={CLEARLOGO_SLOT_HEIGHT}
-          decoding="sync"
+          decoding="async"
+          draggable={false}
           initial={{ opacity: 0 }}
           animate={{ opacity: logoLoaded ? 1 : 0 }}
           transition={{
@@ -320,6 +406,8 @@ export function ClearLogoSlot({
             objectFit: 'contain',
             objectPosition: 'center bottom',
             filter: 'drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55))',
+            WebkitTouchCallout: 'none',
+            userSelect: 'none',
           }}
         />
       )}
@@ -437,14 +525,20 @@ export function DetailSheet({
   const [isSheetSettled, setIsSheetSettled] = useState(() => phase === 'visible');
   const settledRef = useRef(phase === 'visible');
 
-  // Keep data-phase and pointer-events in sync on the exiting DOM node while AnimatePresence plays exit
-  // (so LIVE_SHEET_SEL lets a tap mid-exit open the next title immediately).
+  // Keep data-phase, pointer-events, and transit corner radius in sync on the exiting DOM node while
+  // AnimatePresence plays exit (so LIVE_SHEET_SEL lets a tap mid-exit open the next title immediately,
+  // and corners snap cleanly back to 28px for the exit slide).
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
     el.setAttribute('data-phase', phase);
     el.style.pointerEvents = phase === 'exiting' ? 'none' : '';
-  }, [phase]);
+    if (phase === 'exiting' && !prefersReduced) {
+      const r = `${SHEET_MOTION.radiusPx}px`;
+      el.style.borderTopLeftRadius = r;
+      el.style.borderTopRightRadius = r;
+    }
+  }, [phase, prefersReduced]);
 
   const markSettled = useCallback(() => {
     if (settledRef.current) return;
@@ -461,18 +555,45 @@ export function DetailSheet({
     return () => window.clearTimeout(t);
   }, [markSettled, prefersReduced]);
 
-  // Lock background scroll while open (ref-counted across stacked sheets).
+  // Lock background scroll in an iOS WebKit-safe way (ref-counted across stacked sheets).
   useLayoutEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    const h = document.documentElement;
-    const n = Number(h.dataset.lumaSheet || 0) + 1;
-    document.body.style.overflow = 'hidden';
-    h.dataset.lumaSheet = String(n);
+    acquireIosScrollLock();
     return () => {
-      document.body.style.overflow = prevOverflow;
-      const left = Number(h.dataset.lumaSheet || 1) - 1;
-      if (left > 0) h.dataset.lumaSheet = String(left);
-      else delete h.dataset.lumaSheet;
+      releaseIosScrollLock();
+    };
+  }, []);
+
+  // Dynamically sync `<meta name="theme-color">` with Layer 0's top ambient gradient; restore on close/unmount.
+  const themeTokenRef = useRef<symbol | null>(null);
+  const topThemeColor = useMemo(() => ambientTopColor(paletteColors), [paletteColors]);
+  useEffect(() => {
+    if (!open) {
+      if (themeTokenRef.current) {
+        const idx = themeColorStack.findIndex((e) => e.id === themeTokenRef.current);
+        if (idx >= 0) themeColorStack.splice(idx, 1);
+        themeTokenRef.current = null;
+        syncThemeColorMeta();
+      }
+      return;
+    }
+    if (!themeTokenRef.current) {
+      const id = Symbol('detail-sheet-theme');
+      themeTokenRef.current = id;
+      themeColorStack.push({ id, color: topThemeColor });
+    } else {
+      const entry = themeColorStack.find((e) => e.id === themeTokenRef.current);
+      if (entry) entry.color = topThemeColor;
+    }
+    syncThemeColorMeta();
+  }, [open, topThemeColor]);
+  useEffect(() => {
+    return () => {
+      if (themeTokenRef.current) {
+        const idx = themeColorStack.findIndex((e) => e.id === themeTokenRef.current);
+        if (idx >= 0) themeColorStack.splice(idx, 1);
+        themeTokenRef.current = null;
+        syncThemeColorMeta();
+      }
     };
   }, []);
 
@@ -582,6 +703,8 @@ export function DetailSheet({
               height: '100dvh',
               zIndex: MOTION.z.sheet,
               overflow: 'hidden',
+              borderTopLeftRadius: prefersReduced || (isSheetSettled && phase !== 'exiting') ? 0 : SHEET_MOTION.radiusPx,
+              borderTopRightRadius: prefersReduced || (isSheetSettled && phase !== 'exiting') ? 0 : SHEET_MOTION.radiusPx,
               backgroundColor: APP_BG,
               willChange: 'transform',
               pointerEvents: phase === 'exiting' ? 'none' : undefined,
@@ -627,6 +750,8 @@ export function DetailSheet({
                 overflowX: 'hidden',
                 WebkitOverflowScrolling: 'touch',
                 overscrollBehavior: 'contain',
+                overscrollBehaviorY: 'contain',
+                paddingBottom: 'env(safe-area-inset-bottom, 0px)',
                 touchAction: 'pan-y',
               }}
             >

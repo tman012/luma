@@ -90,6 +90,10 @@ function ActionButton({
         gap: '6px',
         cursor: disabled ? 'default' : 'pointer',
         opacity: disabled ? 0.5 : 1,
+        WebkitTapHighlightColor: 'transparent',
+        touchAction: 'manipulation',
+        WebkitTouchCallout: 'none',
+        userSelect: 'none',
       }}
     >
       <div
@@ -143,6 +147,7 @@ export function CompactLayout(props: TvModalViewProps) {
     phase,
     onClose,
     onExitComplete,
+    onRetry,
     showAddShow,
     setShowAddShow,
     onPersonSearch,
@@ -626,36 +631,65 @@ export function CompactLayout(props: TvModalViewProps) {
               </div>
             )}
 
-            {/* Error state */}
+            {/* Phase 3 offline/error fallback — compact inline retry while keeping Phase 1 visible */}
             {!loading && error && (
               <div
+                role="alert"
+                data-detail-error=""
                 style={{
+                  margin: '24px 16px 0',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
                   display: 'flex',
-                  flexDirection: 'column',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '48px 16px',
-                  gap: '16px',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  textAlign: 'left',
                 }}
               >
-                <p style={{ fontSize: '16px', color: 'rgba(255,255,255,0.8)', margin: 0 }}>
+                <span style={{ fontSize: '14px', color: 'rgba(255,255,255,0.78)' }}>
                   Couldn’t load details
-                </p>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  style={{
-                    padding: '10px 28px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: 'var(--color-accent)',
-                    color: '#fff',
-                    fontSize: '15px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Close
-                </button>
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  {onRetry && (
+                    <button
+                      type="button"
+                      className="m-interactive"
+                      onClick={onRetry}
+                      style={{
+                        padding: '8px 16px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        background: '#ffffff',
+                        color: '#000000',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Retry
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="m-interactive"
+                    onClick={onClose}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(255,255,255,0.18)',
+                      background: 'rgba(255,255,255,0.06)',
+                      color: 'rgba(255,255,255,0.88)',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             )}
 

@@ -146,6 +146,10 @@ export function MovieDetailModal({
     ratingKey: ids.ratingKey,
     seed,
     onExitComplete: completeExit,
+    onRetry: () => {
+      invalidateDetails();
+      setReloadNonce((n) => n + 1);
+    },
     onSourcesGrabbed: handleSourcesGrabbed,
     onUpgradeAdded: handleUpgradeAdded,
     onWatchlistRemoved: handleWatchlistRemoved,

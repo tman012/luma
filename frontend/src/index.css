@@ -243,6 +243,7 @@ input[type="search"]::-webkit-search-cancel-button {
    until the sheet starts moving; eases back out. Hover: pointer devices only. Focus: keyboard only. Selected: stays
    at rest. Transform and opacity only. */
 .luma-pressable,.m-interactive{transition:transform var(--m-dur-press) var(--m-ease-standard),opacity var(--m-dur-hover) var(--m-ease-standard)}
+.m-interactive{touch-action:manipulation;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:scale(var(--m-press-scale));transition:none}
 .luma-glass-ctrl{transition:background-color 80ms ease-out,box-shadow 80ms ease-out,transform 80ms ease-out}
 .luma-glass-ctrl:active{background-color:rgba(255,255,255,0.28)!important;box-shadow:0 0 0 6px rgba(255,255,255,0.16)}
