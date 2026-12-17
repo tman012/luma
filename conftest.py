@@ -404,13 +404,14 @@ def signed_in_gate(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fresh_art_cache(tmp_path_factory):
-    """Every test starts with an empty artwork disk cache (app/art_cache.py), so a stored image never answers a later
-    test's request. The directory is created only if the test uses the cache. Not through `monkeypatch`: an autouse
+    """Every test starts with an empty artwork disk cache (app/art_cache.py) and metadata cache (app/meta_cache.py), so
+    a stored image or detail answer never answers a later test's request. The directory is created only if the test uses the cache. Not through `monkeypatch`: an autouse
     fixture that takes it changes when every test's own monkeypatch is undone (reset_shared_state then ran while a
     test's DATABASE_PATH was still set)."""
-    names = ('LUMA_ART_CACHE_DIR', 'LUMA_ART_CACHE_MIN_FREE_GB')
+    names = ('LUMA_ART_CACHE_DIR', 'LUMA_ART_CACHE_MIN_FREE_GB', 'LUMA_META_CACHE_PATH')
     before = {n: os.environ.get(n) for n in names}
     os.environ['LUMA_ART_CACHE_DIR'] = str(tmp_path_factory.getbasetemp() / f'art-{uuid.uuid4().hex}')
+    os.environ['LUMA_META_CACHE_PATH'] = str(tmp_path_factory.getbasetemp() / f'meta-{uuid.uuid4().hex}.sqlite3')
     os.environ['LUMA_ART_CACHE_MIN_FREE_GB'] = '0'
     yield
     for n, v in before.items():

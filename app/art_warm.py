@@ -232,7 +232,9 @@ def start(get_plex: Callable[[], Any]) -> bool:
                     plex = get_plex()
                     if plex is not None and getattr(plex, 'is_configured', False):
                         n = enqueue(library_jobs(plex), PRIO_LIBRARY)
-                        logger.info('Art warm: library pass queued %d images', n)
+                        from app import detail_routes
+                        d = detail_routes.warm_library(plex)       # and every owned title's popup details
+                        logger.info('Art warm: library pass queued %d images, %d titles\' details', n, d)
                         last_library = time.monotonic()
                 except Exception as e:  # noqa: BLE001
                     logger.warning('Art warm: library pass failed: %s', type(e).__name__)

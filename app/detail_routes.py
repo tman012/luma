@@ -1,14 +1,19 @@
 """Movie and TV details for the popups (/api/movie/<id>, /api/tv/<id>).
 
-Moved out of app.main unchanged (Dec 17, 2026). The endpoints keep their names (movie_details, tv_details): app.main's
+Moved out of app.main (Dec 17, 2026). The endpoints keep their names (movie_details, tv_details): app.main's
 inline-ratings hook and log redaction key on them. app.main passes in the TMDb client, its library helpers and the
 shared 30-minute detail cache (the seasons route reads and warms the same cache).
+
+Under that memory cache, TMDb's answers are kept on disk (app/meta_cache.py: served stale while refreshed, kept across
+restarts), and warm_titles / warm_library fetch them before anyone opens the title.
 """
 import threading
 import time
 from typing import Any, Callable, Dict, Optional
 
 from flask import jsonify
+
+from app import meta_cache
 
 _deps: Dict[str, Any] = {}
 
@@ -37,6 +42,37 @@ def _store(cache_key: str, details: Any) -> None:
         _deps['cache'][cache_key] = (time.time(), details)
 
 
+def _tmdb_details(kind: str, tmdb_id: int) -> Optional[Dict[str, Any]]:
+    """TMDb's details through the disk cache (None without a TMDb key, or when TMDb has none and none is stored)."""
+    tmdb = _deps['tmdb']()
+    if not tmdb.api_key:
+        return None
+    get = tmdb.get_movie_details if kind == 'movie' else tmdb.get_tv_details
+    return meta_cache.store().fetch(f'tmdb:{kind}:{int(tmdb_id)}', lambda: get(tmdb_id))
+
+
+def _warm_job(kind: str, tmdb_id: int):
+    tmdb = _deps['tmdb']()
+    get = tmdb.get_movie_details if kind == 'movie' else tmdb.get_tv_details
+    return f'tmdb:{kind}:{int(tmdb_id)}', lambda: get(tmdb_id)
+
+
+def warm_titles(titles, priority: int = meta_cache.PRIO_HOME) -> int:
+    """Queues TMDb details for (kind 'movie'|'tv', tmdb id) pairs not stored fresh. Cheap (no network here)."""
+    if not _deps or not _deps['tmdb']().api_key:
+        return 0
+    jobs = [_warm_job(k, int(i)) for k, i in titles if k in ('movie', 'tv') and str(i).isdigit() and int(i) > 0]
+    return meta_cache.warm(jobs, priority)
+
+
+def warm_library(plex) -> int:
+    """Every owned movie and show's TMDb details (the daily library pass, app/art_warm.py)."""
+    index = plex.build_ownership_index() or {}
+    titles = [('movie', i) for i in (index.get('movies_by_tmdb') or {})]
+    titles += [('tv', i) for i in (index.get('tv_by_tmdb') or {})]
+    return warm_titles(titles, meta_cache.PRIO_LIBRARY)
+
+
 def movie_details(tmdb_id):
     """Get detailed information about a specific movie (cached 30m)."""
     cache_key = f"movie:{tmdb_id}"
@@ -44,10 +80,9 @@ def movie_details(tmdb_id):
     if data is not None:
         return jsonify(_deps['with_plex_owned'](data, 'movie', tmdb_id))
 
-    tmdb = _deps['tmdb']()
-    details = tmdb.get_movie_details(tmdb_id) or _deps['plex_details']('movie', tmdb_id)
+    details = _tmdb_details('movie', tmdb_id) or _deps['plex_details']('movie', tmdb_id)
     if not details:
-        if not tmdb.api_key:
+        if not _deps['tmdb']().api_key:
             return jsonify({'error': 'TMDb not configured', 'needs_setup': 'tmdb'}), 404
         return jsonify({'error': 'Movie not found'}), 404
 
@@ -64,10 +99,9 @@ def tv_details(tmdb_id):
     if isinstance(data, dict) and data.get("credits") is not None:
         return jsonify(_deps['with_plex_owned'](data, 'show', tmdb_id))
 
-    tmdb = _deps['tmdb']()
-    details = tmdb.get_tv_details(tmdb_id) or _deps['plex_details']('tv', tmdb_id)
+    details = _tmdb_details('tv', tmdb_id) or _deps['plex_details']('tv', tmdb_id)
     if not details:
-        if not tmdb.api_key:
+        if not _deps['tmdb']().api_key:
             return jsonify({'error': 'TMDb not configured', 'needs_setup': 'tmdb'}), 404
         return jsonify({'error': 'TV show not found'}), 404
 
