@@ -216,7 +216,6 @@ def warm(jobs: Iterable[Tuple[str, Fetch]], priority: int) -> int:
             _queued.add(key)
             n += 1
         if n:
-            _start_worker()
             _cv.notify_all()
     return n
 
@@ -246,11 +245,11 @@ def _reset_queue() -> None:
         _queued.clear()
 
 
-def _start_worker() -> None:
-    """The one warm thread, started on the first queued job (never in tests that queue nothing)."""
+def start() -> bool:
+    """Start-up (app/art_warm.py's start, from start_services): the one warm thread. Queued work waits for it."""
     global _worker_started
-    if _worker_started or os.environ.get('LUMA_SKIP_BACKGROUND_THREADS') == '1':
-        return
+    if _worker_started:
+        return False
     _worker_started = True
 
     def loop():
@@ -261,3 +260,4 @@ def _start_worker() -> None:
                 logger.debug('Metadata warm failed: %s', type(e).__name__)
             time.sleep(WARM_GAP_S)
     threading.Thread(target=loop, name='meta-warm', daemon=True).start()
+    return True

@@ -212,6 +212,8 @@ def start(get_plex: Callable[[], Any]) -> bool:
     _started = True
     for i in range(WORKERS):
         threading.Thread(target=_worker, name=f'art-warm-{i}', daemon=True).start()
+    from app import meta_cache
+    meta_cache.start()                      # the popups' details warm on their own thread (app/meta_cache.py)
 
     def loop():
         time.sleep(START_DELAY_S)          # after start-up's own work
