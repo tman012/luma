@@ -153,6 +153,16 @@ Formats: measured on 25 real TMDb backdrops at 1280x720, the JPEG originals are 
 here), while the iPhone decodes JPEG in hardware. Luma serves the provider's bytes as they are; sizes come from
 TMDb's own size steps and Plex's transcoder, chosen per surface (cards at 2x, popup art at 1280, logos w500).
 
+### New titles (Dec 17, 2026)
+
+`app/library_watch.py` prepares a title Plex adds or changes without waiting for anyone to load Home or open it.
+Every 30 s it reads `/library/sections` (one request, ~16 ms); for a library whose `contentChangedAt` moved (every
+library every 10 minutes) it asks `/library/sections/<id>/all?updatedAt>=<cursor>` per type (15-50 ms each; Plex
+answers with the TMDb id and the blur colours). Each title's card poster, popup art, blur render, TMDb details and
+logo are queued ahead of all routine warming, and the title is checked every 5 s until all are stored; each logs
+`ready N s after Plex added it`. Cursor and pending titles survive restarts (`library_watch.json` in the cache
+folder). The daily library pass stays as the reconciliation.
+
 ## Server
 
 Read-only calls against the live server, December 14, 2026 (CPU at 800 MHz).

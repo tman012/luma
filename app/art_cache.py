@@ -143,6 +143,37 @@ class ArtCache:
         self._note_use(key)
         return ctype, body
 
+    def has(self, key: str) -> bool:
+        """Whether an unexpired image is stored under `key` (no read of the image, no use counted)."""
+        with self._lock:
+            row = self._conn().execute('SELECT expires FROM entries WHERE key = ?', (key,)).fetchone()
+        return bool(row) and (row[0] is None or row[0] >= time.time())
+
+    def drop_plex_title(self, rating_key: str, current: Optional[Dict[str, str]] = None) -> int:
+        """Removes a Plex title's stored images: every one when it left the library (current None), else only the
+        versions Plex replaced: an image of a kind in `current` ({'thumb': its path now, ...}) whose path differs.
+        Plex puts a version stamp in the path (/library/metadata/<key>/thumb/<stamp>), so new art is a new key and the
+        old copy would otherwise wait for eviction. Returns how many entries went."""
+        rk = str(rating_key)
+        if not rk.isdigit():
+            return 0
+        prefix = f'/library/metadata/{rk}/'
+        with self._lock:
+            keys = [k for (k,) in self._conn().execute(
+                "SELECT key FROM entries WHERE key LIKE ?", (f'plex|%|{prefix}%',)).fetchall()]
+        gone = 0
+        for key in keys:
+            parts = key.split('|')
+            path = parts[2] if len(parts) > 3 else ''
+            if not path.startswith(prefix):
+                continue
+            kind = path[len(prefix):].split('/', 1)[0]
+            if current is not None and (kind not in current or current[kind] == path):
+                continue
+            self._drop_key(key)
+            gone += 1
+        return gone
+
     def _note_use(self, key: str) -> None:
         with self._lock:
             _, n = self._pending.get(key, (0.0, 0))

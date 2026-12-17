@@ -370,19 +370,28 @@ def _blur_dir():
     return d
 
 
-@bp.route('/api/plex/ultrablur/image')
-def get_plex_ultrablur_image():
-    """Plex's render of four corner colours (?topLeft=rrggbb&topRight=&bottomRight=&bottomLeft=), PNG, kept on disk."""
-    from flask import Response
-    corners = [request.args.get(k, '') for k in ('topLeft', 'topRight', 'bottomRight', 'bottomLeft')]
-    if not all(_HEX6.match(c) for c in corners):
-        return Response('Four rrggbb colours required', status=400, mimetype='text/plain', headers=_NO_STORE)
-    name = '-'.join(c.lower() for c in corners) + '.png'
-    path = _blur_dir() / name
+def _blur_path(corners: list):
+    return _blur_dir() / ('-'.join(c.lower() for c in corners) + '.png')
+
+
+def blur_stored(corners: list) -> bool:
+    return _blur_path(corners).is_file()
+
+
+class BlurUnavailable(Exception):
+    """Plex could not render the blur: `status` and `text` are the route's answer."""
+    def __init__(self, status: int, text: str):
+        super().__init__(text)
+        self.status, self.text = status, text
+
+
+def blur_png(corners: list) -> bytes:
+    """Plex's render of four rrggbb corners, from the disk copy or rendered by Plex and stored. Raises BlurUnavailable."""
+    path = _blur_path(corners)
     if path.is_file():
-        return Response(path.read_bytes(), mimetype='image/png', headers=_BLUR_CACHE_HEADERS)
+        return path.read_bytes()
     if not plex_service.is_configured:
-        return Response('Plex not configured', status=503, mimetype='text/plain', headers=_NO_STORE)
+        raise BlurUnavailable(503, 'Plex not configured')
     try:
         resp = plex_service._session.get(
             f'{plex_service.plex_url}/services/ultrablur/image',
@@ -391,12 +400,43 @@ def get_plex_ultrablur_image():
             timeout=10)
     except requests.RequestException as e:
         logger.warning('Plex blur render failed: %s', e)
-        return Response('Plex unreachable', status=502, mimetype='text/plain', headers=_NO_STORE)
+        raise BlurUnavailable(502, 'Plex unreachable') from e
     body = resp.content
     if resp.status_code != 200 or not body.startswith(b'\x89PNG') or len(body) > 200_000:
         logger.warning('Plex blur render refused: HTTP %s, %d bytes', resp.status_code, len(body))
-        return Response('Plex render failed', status=502, mimetype='text/plain', headers=_NO_STORE)
+        raise BlurUnavailable(502, 'Plex render failed')
     tmp = path.with_suffix('.tmp')
     tmp.write_bytes(body)
     tmp.replace(path)
+    return body
+
+
+def corners_of(el) -> list:
+    """The four rrggbb corners (no '#') of a Plex list element's <UltraBlurColors>, or [] when it has none."""
+    ub = el.find('UltraBlurColors') if el is not None else None
+    if ub is None:
+        return []
+    out = [ub.get(k, '') for k in ('topLeft', 'topRight', 'bottomRight', 'bottomLeft')]
+    return out if all(_HEX6.match(c) for c in out) else []
+
+
+def remember_colors(rating_key: int, el) -> None:
+    """Fills the colours cache for a title from a Plex list element that carries them (no Plex read)."""
+    import time
+    ub = el.find('UltraBlurColors') if el is not None else None
+    if ub is not None:
+        _cache_put(_ultrablur_cache, int(rating_key), {'colors': _palette_from_corners(_corners_from(ub)), 'ts': time.time()})
+
+
+@bp.route('/api/plex/ultrablur/image')
+def get_plex_ultrablur_image():
+    """Plex's render of four corner colours (?topLeft=rrggbb&topRight=&bottomRight=&bottomLeft=), PNG, kept on disk."""
+    from flask import Response
+    corners = [request.args.get(k, '') for k in ('topLeft', 'topRight', 'bottomRight', 'bottomLeft')]
+    if not all(_HEX6.match(c) for c in corners):
+        return Response('Four rrggbb colours required', status=400, mimetype='text/plain', headers=_NO_STORE)
+    try:
+        body = blur_png(corners)
+    except BlurUnavailable as e:
+        return Response(e.text, status=e.status, mimetype='text/plain', headers=_NO_STORE)
     return Response(body, mimetype='image/png', headers=_BLUR_CACHE_HEADERS)

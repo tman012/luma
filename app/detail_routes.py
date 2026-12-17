@@ -57,12 +57,13 @@ def _warm_job(kind: str, tmdb_id: int):
     return f'tmdb:{kind}:{int(tmdb_id)}', lambda: get(tmdb_id)
 
 
-def warm_titles(titles, priority: int = meta_cache.PRIO_HOME) -> int:
-    """Queues TMDb details for (kind 'movie'|'tv', tmdb id) pairs not stored fresh. Cheap (no network here)."""
+def warm_titles(titles, priority: int = meta_cache.PRIO_HOME, max_age: float = meta_cache.FRESH_S) -> int:
+    """Queues TMDb details for (kind 'movie'|'tv', tmdb id) pairs not stored, or stored longer than max_age ago.
+    Cheap (no network here)."""
     if not _deps or not _deps['tmdb']().api_key:
         return 0
     jobs = [_warm_job(k, int(i)) for k, i in titles if k in ('movie', 'tv') and str(i).isdigit() and int(i) > 0]
-    return meta_cache.warm(jobs, priority)
+    return meta_cache.warm(jobs, priority, max_age)
 
 
 def warm_library(plex) -> int:

@@ -68,7 +68,11 @@ def test_stored_or_queued_keys_are_not_queued_again(monkeypatch):
     art_cache.store().put('https://image.tmdb.org/t/p/w342/p.jpg', JPG)
     assert art_warm.enqueue([('https://image.tmdb.org/t/p/w342/p.jpg', lambda: None)], 1) == 0
     assert art_warm.enqueue([('k', lambda: None)], 1) == 1
-    assert art_warm.enqueue([('k', lambda: None)], 0) == 0
+    assert art_warm.enqueue([('k', lambda: None)], 1) == 0
+    assert art_warm.enqueue([('k', lambda: None)], 2) == 0
+    # Dec 17, 2026: more urgent than where it waits (a title just added to Plex, app/library_watch.py) queues it again,
+    # ahead; it was "never again" before. test_library_watch checks the copy that runs second does nothing.
+    assert art_warm.enqueue([('k', lambda: None)], 0) == 1
 
 
 def test_unsafe_paths_are_never_queued(monkeypatch):

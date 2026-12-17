@@ -34,7 +34,7 @@ MAX_ENTRIES = 20000
 TRIM_EVERY = 200                 # puts between two size checks
 WARM_GAP_S = 0.25                # between two background fetches (TMDb's rate limit is far above 4/s)
 WARM_QUEUE_MAX = 20000
-PRIO_HOME, PRIO_LIBRARY = 0, 1
+PRIO_NEW, PRIO_HOME, PRIO_LIBRARY = -1, 0, 1     # PRIO_NEW: just added to Plex (app/library_watch.py)
 
 Fetch = Callable[[], Optional[Dict[str, Any]]]
 
@@ -195,25 +195,27 @@ def store() -> MetaCache:
 # -- the background queue ---------------------------------------------------------------------------------------------
 
 _heap: List[Tuple[int, int, str, Fetch]] = []
-_queued: set = set()
+_queued: Dict[str, int] = {}     # key -> the priority it is queued at
 _seq = itertools.count()
 _cv = threading.Condition()
 _worker_started = False
 
 
-def warm(jobs: Iterable[Tuple[str, Fetch]], priority: int) -> int:
-    """Queues (key, fetch) for titles not stored fresh. Returns how many were queued. Cheap: no network here."""
+def warm(jobs: Iterable[Tuple[str, Fetch]], priority: int, max_age: float = FRESH_S) -> int:
+    """Queues (key, fetch) for titles not stored or older than max_age (a show with a new episode asks for a younger
+    copy than FRESH_S). Returns how many were queued. Cheap: no network here. A key queued at a lower priority (the
+    daily pass) is queued again ahead; the copy that runs second finds it stored and skips it."""
     n = 0
     s = store()
     with _cv:
         for key, fetch in jobs:
-            if key in _queued or len(_heap) >= WARM_QUEUE_MAX:
+            if (key in _queued and _queued[key] <= priority) or len(_heap) >= WARM_QUEUE_MAX:
                 continue
             age = s.age(key)
-            if age is not None and age < FRESH_S:
+            if age is not None and age < max_age:
                 continue
-            heapq.heappush(_heap, (priority, next(_seq), key, fetch))
-            _queued.add(key)
+            heapq.heappush(_heap, (priority, next(_seq), key, fetch, max_age))
+            _queued[key] = priority
             n += 1
         if n:
             _cv.notify_all()
@@ -227,14 +229,15 @@ def run_next(block: bool = True) -> bool:
             if not block:
                 return False
             _cv.wait()
-        _p, _n, key, fetch = heapq.heappop(_heap)
+        _p, _n, key, fetch, max_age = heapq.heappop(_heap)
     try:
         age = store().age(key)
-        if age is None or age >= FRESH_S:
+        if age is None or age >= max_age:
             store()._fetch_once(key, fetch)
     finally:
         with _cv:
-            _queued.discard(key)
+            if _queued.get(key) == _p:
+                del _queued[key]
     return True
 
 

@@ -2,6 +2,7 @@
 before anyone taps, and keeps the cache within its limits.
 
 What, in order (lower runs first):
+ -1  titles Plex has just added or changed (app/library_watch.py)
   0  Continue Watching cards and the art of the popups they open
   1  the other Home rails: recently added per library, Trending, Anticipated, the Watchlist, What you're missing
   2  every other title in the Plex libraries (poster and popup art), once a day
@@ -38,7 +39,7 @@ PHONE_PLEX_WIDE_W = 960
 PHONE_PLEX_SHEET = (1280, 720)
 PHONE_LOGO_SIZE = 'w500'
 
-PRIO_CONTINUE, PRIO_HOME, PRIO_LIBRARY = 0, 1, 2
+PRIO_NEW, PRIO_CONTINUE, PRIO_HOME, PRIO_LIBRARY = -1, 0, 1, 2   # PRIO_NEW: just added to Plex (app/library_watch.py)
 WORKERS = max(1, int(os.environ.get('LUMA_ART_WARM_WORKERS') or 3))
 MIN_GAP_S = 0.05
 QUEUE_MAX = 20000
@@ -50,7 +51,7 @@ START_DELAY_S = 60
 Job = Tuple[str, Callable[[], Any]]          # (cache key, a call that stores it)
 
 _heap: List[Tuple[int, int, str, Callable[[], Any]]] = []
-_queued: set = set()
+_queued: Dict[str, int] = {}                 # key -> the priority it is queued at
 _seq = itertools.count()
 _cv = threading.Condition()
 _started = False
@@ -63,8 +64,10 @@ def enqueue(jobs: Iterable[Job], priority: int) -> int:
     store = art_cache.store()
     with _cv:
         for key, work in jobs:
-            if key in _queued:
+            if key in _queued and _queued[key] <= priority:
                 continue
+            # Queued at a lower priority (the daily pass), now more urgent (a title just added): queued again ahead;
+            # whichever copy runs second finds the image stored and skips it.
             if store.get(key) is not None:
                 _stats['skipped'] += 1
                 continue
@@ -72,7 +75,7 @@ def enqueue(jobs: Iterable[Job], priority: int) -> int:
                 _stats['dropped'] += 1
                 continue
             heapq.heappush(_heap, (priority, next(_seq), key, work))
-            _queued.add(key)
+            _queued[key] = priority
             n += 1
         if n:
             _cv.notify_all()
@@ -97,7 +100,7 @@ def run_next() -> None:
         logger.debug('Art warm: %s failed: %s', key.split('|')[0], type(e).__name__)
     finally:
         with _cv:
-            _queued.discard(key)
+            _queued.pop(key, None)
 
 
 def _worker() -> None:
@@ -212,8 +215,9 @@ def start(get_plex: Callable[[], Any]) -> bool:
     _started = True
     for i in range(WORKERS):
         threading.Thread(target=_worker, name=f'art-warm-{i}', daemon=True).start()
-    from app import meta_cache
+    from app import library_watch, meta_cache
     meta_cache.start()                      # the popups' details warm on their own thread (app/meta_cache.py)
+    library_watch.start(get_plex)           # titles Plex adds or changes, prepared within a minute or two
 
     def loop():
         time.sleep(START_DELAY_S)          # after start-up's own work
