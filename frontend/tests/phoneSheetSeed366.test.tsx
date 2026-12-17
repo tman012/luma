@@ -93,11 +93,11 @@ describe('v366: nothing full-viewport shows before or apart from the sliding she
   });
 });
 
-describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold; Dec 17: only the release of the hold changed, it no longer waits for the slide to end, and a fade under the slide ends with it)', () => {
+describe('v366: close, drag-to-dismiss and the edge-swipe back keep their SW 365 bytes (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold; Dec 17: only the release of the hold changed, it no longer waits for the slide to end; later the same day it plays the reveal groups (sheetReveal.ts) instead of a timed fade)', () => {
   it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (frame, scrim, card)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const body = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card')).replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('74910d31c22738bc275a281fe1444cfcc63bc24e66fafaeade9bc1a8df763a60');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('ba87aacd61a6a07348dd437311c18b0b0bc0aed50c233e99765a7c26147ab68f');
   });
 });
 

@@ -8,7 +8,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { plexBlurUrl } from '@/services/modalColors';
 import type { UltraBlurColors } from '@/utils/modalParsers';
-import { MOTION, REVEAL_TRANSITION, SHEET_REVEAL_TRANSITION, reducedMotion } from '@/theme/motion';
+import { MOTION, SHEET_REVEAL, reducedMotion } from '@/theme/motion';
+import { fadeIn, fadeInAfterReveal } from '@/components/layout/sheetReveal';
 import { decodedImage, loadImage } from '@/loading/imageLoader';
 
 /** Plex's grain: the noise=1 render minus the noise=0 one has a standard deviation of 0.74 levels per channel. Rounding
@@ -131,14 +132,21 @@ function BlurCanvas({ url, rows, replaces, hold, onShown }: { url: string; rows?
     return () => { live = false; stopIdle(); };
   }, [url, rows, onShown]);
 
-  const fade = !instant && !reducedMotion();
-  // The first blur of an open that was not painted at the tap joins the sheet's one reveal (`hold` until then, and
-  // data-blur-late keeps it out while the sheet slides): it never fades in on its own before the content.
+  // The first blur of an open that was not painted at the tap joins the sheet's reveal (`hold` until then, and
+  // data-blur-late keeps it out while the sheet slides): it never fades in on its own before the content, and comes in
+  // with the art (sheetReveal.ts); painted after the reveal, it fades in itself. New colours fade in over the render they
+  // replace. Web Animations, not CSS transitions (WebKit replays transitions that ran under the slide, Dec 17).
   const late = !instant && !replaces;
   const visible = shown && !(late && hold);
+  useLayoutEffect(() => {
+    const canvas = ref.current;
+    if (!visible || instant || !canvas) return;
+    if (late) fadeInAfterReveal(canvas, SHEET_REVEAL.ms, SHEET_REVEAL.ease);
+    else fadeIn(canvas, MOTION.dur.reveal, MOTION.ease.reveal);
+  }, [visible, instant, late]);
   return (
     <canvas ref={ref} aria-hidden="true" data-plex-blur={shown ? 'shown' : 'loading'} data-blur-late={late ? '' : undefined}
-      style={{ ...FILL, opacity: visible ? 1 : 0, transition: fade ? (late ? SHEET_REVEAL_TRANSITION : REVEAL_TRANSITION) : 'none' }} />
+      style={{ ...FILL, opacity: visible ? 1 : 0 }} />
   );
 }
 

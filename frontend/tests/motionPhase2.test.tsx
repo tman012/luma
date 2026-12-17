@@ -144,9 +144,10 @@ describe('SimpleSheet', () => {
   it('a scrim tap, Escape or the close api plays the shared exit once, then calls onClosed once', async () => {
     vi.useFakeTimers();
     const onClosed = mount();
+    const opened = animations.length;   // the enter's (since Dec 17 its 340 ms equal the exit's, so counted from here)
     fireEvent.click(document.querySelector('[data-sheet-scrim]')!);
     fireEvent.keyDown(window, { key: 'Escape' });
-    const exits = animations.filter((a) => a.options.duration === SHEET_MOTION.exitMs);
+    const exits = animations.slice(opened).filter((a) => a.options.duration === SHEET_MOTION.exitMs);
     expect(exits.length).toBe(2);   // the panel and the scrim, once
     expect(onClosed).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(MOTION.dur.sheetExit + 50); });

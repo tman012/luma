@@ -74,12 +74,19 @@ describe('ratings settle into one row', () => {
   });
 
   it('the row reserves its height and fades in once with the content-settle fade', () => {
+    // A Web Animation since Dec 17 (sheetReveal.ts: WebKit replayed CSS transitions that ran under the slide).
+    const fades: { el: Element; opts: KeyframeAnimationOptions }[] = [];
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (this: Element, _k: Keyframe[], opts: KeyframeAnimationOptions) {
+      fades.push({ el: this, opts }); return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    };
     const hold = render(<RatingsSettle settle={{ shown: false, ratings: null }} reserve={32} />);
     const el = hold.container.firstChild as HTMLElement;
-    expect([el.style.minHeight, el.style.opacity]).toEqual(['32px', '0']);
-    expect(el.style.transition).toBe(`opacity ${MOTION.dur.contentFade}ms ${MOTION.ease.contentFade}`);
+    expect([el.style.minHeight, el.style.opacity, el.style.transition]).toEqual(['32px', '0', '']);
+    expect(fades).toEqual([]);
     hold.rerender(<RatingsSettle settle={{ shown: true, ratings: all }} reserve={32} />);
     expect(el.style.opacity).toBe('0.9');
+    expect(fades.map((f) => [f.el, f.opts.duration, f.opts.easing])).toEqual([[el, MOTION.dur.contentFade, MOTION.ease.contentFade]]);
+    delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
     expect(el.querySelectorAll('img').length).toBe(3);
   });
 
@@ -115,7 +122,6 @@ describe('ratings settle into one row', () => {
     await flush();
     expect(h.result.current).toEqual({ shown: true, ratings: all });
     const el = render(<RatingsSettle settle={h.result.current} reserve={32} />).container.firstChild as HTMLElement;
-    expect(el.style.transition).toBe(`opacity ${MOTION.dur.contentFade}ms ${MOTION.ease.contentFade}`);
     expect(el.style.minHeight).toBe('32px');                              // the reserved slot: no shift
     h.rerender({ v: imdb, s: true, k: 'a', a: true });
     await flush();

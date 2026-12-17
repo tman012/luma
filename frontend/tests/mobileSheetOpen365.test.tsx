@@ -17,6 +17,7 @@ vi.mock('@/loading/imageLoader', () => ({
   loadImage: (u: string) => new Promise<void>((res) => setTimeout(() => { decoded.add(u); res(); }, 30)),
 }));
 
+import { SHEET_REVEAL } from '@/theme/motion';
 import { GRAIN_STD, PlexBlur, grainNoise, _resetPlexBlur } from '@/components/media/PlexBlur';
 import { modalColors, peekModalColors, plexBlurUrl, primeModalColors, _resetModalColors } from '@/services/modalColors';
 import { useModalColors } from '@/hooks/useModalColors';
@@ -42,8 +43,16 @@ beforeEach(() => {
 });
 
 describe('v365: the phone sheet draws one palette', () => {
-  beforeEach(() => { vi.useFakeTimers(); _resetModalColors(); _resetPlexBlur(); decoded.clear(); });
-  afterEach(() => { vi.useRealTimers(); });
+  // Fades are Web Animations since Dec 17 (sheetReveal.ts): recorded here.
+  const fades: { el: Element; keyframes: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
+  beforeEach(() => {
+    vi.useFakeTimers(); _resetModalColors(); _resetPlexBlur(); decoded.clear(); fades.length = 0;
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (this: Element, keyframes: Keyframe[], opts: KeyframeAnimationOptions) {
+      fades.push({ el: this, keyframes, opts });
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    };
+  });
+  afterEach(() => { vi.useRealTimers(); delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate; });
 
   it('the phone sheet gets Plex\'s palette: the tapped card\'s colours at once, else the fetched one', async () => {
     primeModalColors('movie', 9, 5, CARD);
@@ -71,7 +80,9 @@ describe('v365: the phone sheet draws one palette', () => {
     expect(el.style.opacity).toBe('0');                       // painted, but held for the one reveal
     late.rerender(<div data-sheet-card=""><PlexBlur colors={CARD} hold={false} /></div>);
     expect(el.style.opacity).toBe('1');
-    expect(el.style.transition).toBe('opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)');
+    expect(el.style.transition).toBe('');                     // no CSS transition (WebKit replayed them under the slide)
+    // Outside a held sheet it fades itself in once; inside one, the reveal's art group brings it in (sheetRevealIntoBlur).
+    expect(fades.filter((f) => f.el === el).map((f) => [f.keyframes, f.opts.duration])).toEqual([[[{ opacity: 0 }, { opacity: 1 }], SHEET_REVEAL.ms]]);
     // A blur already decoded at the tap is the sheet's own background: hold never hides it.
     decoded.add(plexBlurUrl(FINAL)!);
     const early = render(<div data-sheet-card=""><PlexBlur colors={FINAL} hold /></div>);
@@ -86,7 +97,7 @@ describe('v365: the phone sheet draws one palette', () => {
     const now = early.container.querySelector<HTMLCanvasElement>('canvas')!;
     expect(now.dataset.plexBlur).toBe('shown');
     expect(now.style.opacity).toBe('1');
-    expect(now.style.transition).toBe('none');
+    expect(fades.filter((f) => f.el === now)).toEqual([]);   // shown at once, no fade
     expect(drawImage).toHaveBeenCalledTimes(1);
 
     const late = render(<div data-sheet-card=""><PlexBlur colors={CARD} /></div>);
@@ -96,7 +107,7 @@ describe('v365: the phone sheet draws one palette', () => {
     await act(async () => { vi.advanceTimersByTime(40); for (let i = 0; i < 6; i++) await Promise.resolve(); });
     expect(el.dataset.plexBlur).toBe('shown');
     expect(el.style.opacity).toBe('1');
-    expect(el.style.transition).toContain('opacity');
+    expect(fades.filter((f) => f.el === el)).toHaveLength(1);   // one fade
 
     expect(render(<PlexBlur colors={null} />).container.innerHTML).toBe('');
   });
@@ -148,10 +159,10 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready; Dec 17: only the release of the hold changed, it no longer waits for the slide to end, and a fade under the slide ends with it)', () => {
+  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready; Dec 17: only the release of the hold changed, it no longer waits for the slide to end; later the same day it plays the reveal groups (sheetReveal.ts) instead of a timed fade)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));
     const body = frame.replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('74910d31c22738bc275a281fe1444cfcc63bc24e66fafaeade9bc1a8df763a60');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('ba87aacd61a6a07348dd437311c18b0b0bc0aed50c233e99765a7c26147ab68f');
   });
 });

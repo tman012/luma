@@ -4,10 +4,11 @@
 /** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
  *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
  *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET; enter 560 -> 360 ms on Dec 17, 2026 (the owner:
- *  popups as fast as Plex's, primary content fully in by about 400 ms). */
+ *  popups as fast as Plex's, primary content fully in by about 400 ms), 360 -> 340 ms the same day (the owner's
+ *  coordinated reveal: a 300-350 ms slide). */
 export const SHEET_MOTION = {
-  enterMs: 360, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
-  scrimEnterMs: 360, scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)',       // starts on the same frame as the sheet
+  enterMs: 340, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
+  scrimEnterMs: 340, scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)',       // starts on the same frame as the sheet
   exitMs: 340, exitEase: 'cubic-bezier(0.4,0,1,1)',                     // sheet exit
   scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.4,0,1,1)',           // scrim exit
   dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this
@@ -25,12 +26,24 @@ export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' }
  *  in together, once. No steps. Late details use the same reveal.
  *  Dec 16 (restored server CPU, the owner: a ~200-300 ms reveal, 4-6 px of movement, no abrupt first frames): the ease
  *  starts slowly (the old `ease` curve put 43% opacity on screen in the first fifth) and lands softly; the title and
- *  details settle up `risePx` as they fade, the lower sections `sectionRisePx`; art and blur only fade. */
-export const SHEET_REVEAL = { ms: 300, ease: 'cubic-bezier(0.33,0,0.2,1)', risePx: 6, sectionRisePx: 4 } as const;
-/** Content ready while the sheet is still rising fades in over the slide's remaining time, ending as it lands (Dec 17:
- *  WebKit restarted a fade that was still under the slide when the slide's animation ended, so the content dipped to
- *  ~40% on the landing frame). Less than this left: it waits and fades in after the slide on SHEET_REVEAL, as before. */
-export const SHEET_REVEAL_IN_SLIDE_MIN_MS = 200;
+ *  details settle up as they fade (since Dec 17 each group's own `risePx`, SHEET_REVEAL_GROUPS), the lower sections'
+ *  staged mounts `sectionRisePx`; art and blur only fade. */
+export const SHEET_REVEAL = { ms: 300, ease: 'cubic-bezier(0.33,0,0.2,1)', sectionRisePx: 4 } as const;
+/** The movie and TV popups' opening reveal (components/layout/sheetReveal.ts): five groups that start together the
+ *  moment the content is ready, each with its own small delay and length, so they overlap into one motion rather than
+ *  run as steps (Dec 17, the owner: "a gentle, coordinated, progressive reveal ... one continuous, cohesive
+ *  transition"; offsets of 30-70 ms and fades of 150-250 ms as a starting point). The title and its line first, the art
+ *  at a slower pace of its own (opacity only), the ratings and buttons as the sheet lands, the description last. All on
+ *  SHEET_REVEAL.ease, which starts slowly: no abrupt first frame. Content ready at the tap starts SHEET_REVEAL_START_MS
+ *  into the slide, so the first frames show the sheet and its blur rising. */
+export const SHEET_REVEAL_GROUPS = {
+  title:   { delayMs: 0,   ms: 240, risePx: 6 },
+  art:     { delayMs: 20,  ms: 340, risePx: 0 },
+  meta:    { delayMs: 50,  ms: 240, risePx: 6 },
+  actions: { delayMs: 100, ms: 240, risePx: 4 },
+  rest:    { delayMs: 150, ms: 240, risePx: 4 },
+} as const;
+export const SHEET_REVEAL_START_MS = 50;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
@@ -104,10 +117,6 @@ export const APP_BG = '#111318';
 export const reducedMotion = (): boolean =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** `transition` for opacity that reveals content or artwork into an open surface (the CSS twins follow reduced motion). */
-export const REVEAL_TRANSITION = 'opacity var(--m-dur-reveal) var(--m-ease-reveal)';
-/** `transition` for a popup's content into the blur: art, title, details and a late blur together (SHEET_REVEAL). */
-export const SHEET_REVEAL_TRANSITION = 'opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)';
 
 /** `transition` for opacity that follows a state change on an open surface (content hidden behind a shelf, a toast). */
 export const SURFACE_FADE = 'opacity var(--m-dur-standard) var(--m-ease-standard)';
@@ -122,10 +131,10 @@ export const motionCss = (): string => `:root{--m-sheet-enter:${SHEET_MOTION.ent
   + `--m-ease-modal-enter:${MODAL_MOTION.enterEase};--m-ease-modal-exit:${MODAL_MOTION.exitEase};`
   + `--m-dur-reveal:${REVEAL_MOTION.ms}ms;--m-ease-reveal:${REVEAL_MOTION.ease};`
   + `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms;--m-ease-sheet-reveal:${SHEET_REVEAL.ease};`
-  + `--m-sheet-reveal-rise:${SHEET_REVEAL.risePx}px;--m-sheet-section-rise:${SHEET_REVEAL.sectionRisePx}px;`
+  + `--m-sheet-section-rise:${SHEET_REVEAL.sectionRisePx}px;`
   + `--m-dur-hover:${STATE_MOTION.hoverMs}ms;--m-dur-selected:${STATE_MOTION.selectedMs}ms}`
   + `@media (prefers-reduced-motion: reduce){:root{--m-sheet-enter:${MOTION.dur.fast}ms;--m-dur-sheet-enter:${MOTION.dur.fast}ms;--m-sheet-exit:${MOTION.dur.fast}ms;--m-dur-sheet-exit:${MOTION.dur.fast}ms;`
-  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-reveal-rise:0px;--m-sheet-section-rise:0px;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
+  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-section-rise:0px;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
 if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-motion')) {
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);

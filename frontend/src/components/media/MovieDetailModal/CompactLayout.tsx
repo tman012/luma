@@ -505,7 +505,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                   }}>
                   {/* Meta info line: year • runtime • content_rating • genres */}
                   {metaItems.length > 0 && (
-                    <div data-box="meta"
+                    <div data-box="meta" data-reveal-group="meta"
                       style={{
                         ...META_ROW,
                         color: 'rgba(255, 255, 255, 0.9)',
@@ -535,7 +535,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                   <RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || !effRatings.settled || hasRatings)) ? RATINGS_SLOT_SM : 0} />
 
                   {/* Primary action area */}
-                  <div>
+                  <div data-reveal-group="actions">
                   {isOwned ? (
                     /* Watch button — full-width white pill */
                     <button data-box="watchlist"
@@ -644,7 +644,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                     With 5–6 buttons (Collection present) the circles and labels
                     scale down with the viewport (vw) instead of overflowing. */}
                 <div
-                  data-action-row
+                  data-action-row data-reveal-group="actions"
                   onClick={(e) => e.stopPropagation()}
                   style={{
                     display: 'grid',
@@ -768,6 +768,8 @@ export function CompactLayout(props: MovieModalViewProps) {
                   )}
                 </div>
 
+                {/* The description and everything below it: the reveal's last group (sheetReveal.ts). */}
+                <div data-reveal-group="rest">
                 {/* Plot summary */}
                 {detail.summary && (
                   <div style={OVERVIEW_WRAP}>
@@ -880,6 +882,8 @@ export function CompactLayout(props: MovieModalViewProps) {
                     </div>
                   </div>
                 )}
+
+                </div>{/* end the reveal's last group */}
 
                 {/* Bottom spacing — content padding keeps last items above home indicator */}
                 <div style={{ height: 'calc(var(--luma-end-pad) + 40px)' }} />

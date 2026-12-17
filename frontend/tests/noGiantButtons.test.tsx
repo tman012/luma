@@ -61,7 +61,7 @@ describe('the TV popup watchlist (Dec 16)', () => {
     expect(c).not.toContain('tv-owned-watchlist');           // owned shows have no watchlist button
   });
   it("'Not in Library' sits centred above the round buttons when the show or season isn't in Plex", () => {
-    const line = c.indexOf('{!(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && <NotInLibrary />}');
+    const line = c.indexOf('{!(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && <div data-reveal-group="actions"><NotInLibrary /></div>}');
     expect(line).toBeGreaterThan(0);
     expect(c.indexOf('{/* Action buttons row — circular icons */}', line)).toBeGreaterThan(line);
     expect(c).toMatch(/textAlign: 'center'[^\n]*\n?[^\n]*>\s*Not in Library/);

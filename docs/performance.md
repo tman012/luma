@@ -45,15 +45,14 @@ request for the tunnel):
 
 | Step | Cost | Now |
 |---|---|---|
-| The sheet held its content until its 560 ms slide had ended, then faded it in (300 ms) | ~0.9 s on every open, even a repeat one | The slide is 360 ms. Content ready while it rises fades in over the slide's remaining time (at least SHEET_REVEAL_IN_SLIDE_MIN_MS, 200 ms), ending as it lands; later content fades in after the landing |
+| The sheet held its content until its 560 ms slide had ended, then faded it in (300 ms) | ~0.9 s on every open, even a repeat one | The slide is 340 ms; content ready while it rises comes in as overlapping groups from then on (see "Popup reveal choreography") |
 | Every movie/TV detail reply waited up to 0.6 s (`RATINGS_BUDGET_S`) for OMDb and a Rotten Tomatoes scrape | detail replies 0.4-1.0 s live | The reply carries the ratings at hand (waits 50 ms at most); the sheet completes the rest from `/api/ratings/inline` into the row it reserved |
 | TMDb details lived 30 minutes in memory, gone at every restart | 110-180 ms TMDb call per cold open | Kept on disk (`app/meta_cache.py`, 24 h fresh, 30 days served while refreshed), warmed for Home's rails and the library |
 | An iPhone warms only the first 8 Home titles (no Network Information API) | later titles opened cold | Titles past the cap warm their metadata (no artwork) |
 
 WebKit replays an opacity transition that ran under the sheet's slide when the slide's animation ends (recorded: the
-content dipped from 100% to ~40% on the landing frame, then back). So a fade that starts under the slide is timed to
-end with it, and SheetFrame marks the root `data-reveal-settled` in the slide's finish callback, which turns those
-boxes' transitions off (index.css). 35 recorded WebKit opens after the change: no dip.
+content dipped from 100% to ~40% on the landing frame, then back). Since v421 the reveal uses no CSS transitions at all
+(below).
 
 Benchmark: a Home rail of 20 movie cards, tap, record every frame (scratch Luma, 390x844 at 3x, 120 ms added to every
 request). "Meaningful": art or title at half opacity. "Complete": art, title and details fully in and the sheet landed.
@@ -74,6 +73,50 @@ Warm: a title Home had warmed; repeat: opened before; cold: scrolled into view j
 The first tap to respond on screen (the sheet has moved): ~90 ms in Chromium, ~100-130 ms in WebKit, unchanged.
 Playwright's WebKit on this Linux server renders in software (100-200 ms frames, a first open that blocks ~1 s), so its
 frame times and p95s are not an iPhone's; the iPhone numbers come from the live server log.
+
+### Popup reveal choreography (Dec 17, 2026, v421)
+
+The owner asked for a coordinated, overlapping reveal instead of one fade. How it works:
+
+- SheetFrame renders `data-sheet-hold` from the first commit; index.css keeps the backdrop, seed, title box, file info
+  button and the details at opacity 0 under it. Plex's blur is on the card from the first frame and is never held.
+- The sheet slides up at once (340 ms, `SHEET_MOTION.enterMs`). What decides "ready" is unchanged: details in, the
+  backdrop decoded and the logo decision made (`useOneReveal`, `useSheetHero`).
+- When it is ready, and no sooner than `SHEET_REVEAL_START_MS` (50 ms) into the slide, SheetFrame lifts the hold and
+  `playSheetReveal` (`components/layout/sheetReveal.ts`) starts every group in the same task. The groups come from
+  marks in the layouts: the title box, `[data-backdrop-loaded]` (art), `data-reveal-group="meta" | "actions" | "rest"`.
+- `SHEET_REVEAL_GROUPS` (theme/motion.ts): title at 0 ms, art at +20 ms, meta at +50, actions at +100 (ratings, the
+  primary button, the round buttons) and rest at +150 (the description and everything below). Each lasts 240 ms (art
+  340 ms, opacity only), on `SHEET_REVEAL.ease` (flat start, no overshoot), and text settles 4-6 px. Each group starts
+  before the one before it has ended.
+- Each group is one Web Animation from 0 to the element's resting opacity (read once when it starts: 1, or 0.9 for the
+  ratings row), with fill `both`, cancelled once finished. React owns none of it, so a later render, a ratings answer
+  or a late image cannot restart it. Content that arrives after the reveal (ratings, a late blur) fades itself in once
+  (`fadeInAfterReveal`); while the sheet is held, its group brings it in.
+- Why fill `both`: live WebKit sometimes gives a running animation, on its last frame, the value it would have with no
+  animation (the title box read 0.29 at 239 of its 240 ms, then 1). On a bare page with eight boxes this happened in
+  6-8 of 320 runs with fill `backwards` or none, whatever the easing, and in 0 of 640 with fill `both`. A paused,
+  sought animation never showed it.
+
+Recorded per frame (scratch Luma, 390x844 at 3x, 120 ms added to every request, 150 ms more on details), p50 in ms
+from the tap:
+
+| | Sheet moving | Landed | Title starts | Art | Meta | Actions | Rest starts | All in |
+|---|---|---|---|---|---|---|---|---|
+| Chromium, warm movie | 92 | 392 | 159 | 197 | 209 | 259 | 310 | 492 |
+| Chromium, TV | 82 | 391 | 149 | 186 | 201 | 248 | 298 | 482 |
+| Chromium, cold movie | 93 | 391 | 175 | 208 | 225 | 275 | 325 | 508 |
+| WebKit, warm movie | 134 | 465 | 201 | 292 | 298 | 310 | 360 | 536 |
+| WebKit, TV | 121 | 457 | 185 | 236 | 249 | 283 | 337 | 505 |
+| WebKit, cold movie | 131 | 421 | 287 | 322 | 381 | 381 | 426 | 656 |
+
+Compared with v420 (one fade): the first content is on screen sooner (Chromium warm, half opacity at 209 ms instead of
+241 ms), and everything is in ~70 ms later (492 ms instead of 424 ms), because the last group starts 150 ms after the
+first. Flicker check, 45 opens per browser (movies and TV, cold, warm, repeat, a rail fling then a tap, and opens after
+churn), counting any group that drops more than 0.1 after reaching 0.3, and any visible detail outside a group: 0 in
+Chromium, 0 in WebKit (2 of 29 WebKit opens before fill `both`). Two runs of 30 rapid open/close cycles, half closed
+mid-reveal, left no popup, running animation or hold mark behind. Playwright's WebKit here draws a frame about every
+100 ms, so its group starts are coarse; it is the same engine as the iPhone, not the same machine.
 
 ### Popup open, frame by frame
 

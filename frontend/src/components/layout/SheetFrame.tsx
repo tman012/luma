@@ -12,26 +12,22 @@
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { APP_BG, MOTION, SHEET_REVEAL_IN_SLIDE_MIN_MS, reducedMotion } from '@/theme/motion';
+import { APP_BG, MOTION, SHEET_REVEAL_START_MS, reducedMotion } from '@/theme/motion';
+import { SHEET_HOLD_ATTR, playSheetReveal } from './sheetReveal';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
 import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
 
-/** On the sheet root from its first commit until the content is ready (`revealed`), then off one painted frame later:
- *  the movie and TV popups keep their content hidden under it (index.css), so the art, title and details fade in once,
- *  together, from a frame painted hidden, whether that is while the sheet rises or after it has landed.
+/** On the sheet root from its first commit until the content is ready (`revealed`) and its reveal plays
+ *  (sheetReveal.ts): the movie and TV popups keep their content hidden under it (index.css), so every group comes in
+ *  from a frame painted hidden, whether the sheet is still rising or has landed.
  *  Dec 16 (the owner's screen recording): it used to be set by a layout effect after the children's (PlexBlur's reads
  *  the card's size, which computes styles first), so the first frame's art started visible and faded out while the
  *  sheet slid; and it came off at the slide's end even when the content landed later, so the art's own box had
  *  already faded most of the way in, empty, and the image popped in at ~85%. */
-export const SHEET_HOLD_ATTR = 'data-sheet-hold';
-/** On the root when the content's fade began while the sheet was rising (its duration then is the slide's remaining
- *  time, `--m-dur-sheet-reveal` on the root); SHEET_SETTLED_ATTR is added the moment the slide ends: index.css then
- *  turns those boxes' transitions off, so WebKit cannot replay the fade when the slide's animation ends. */
-export const REVEAL_IN_SLIDE_ATTR = 'data-reveal-in-slide';
-export const SHEET_SETTLED_ATTR = 'data-reveal-settled';
+export { SHEET_HOLD_ATTR };
 
 export type SheetPhase = 'entering' | 'visible' | 'exiting' | 'gone';
 
@@ -83,7 +79,8 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   const [entering, setEntering] = useState(true);
   const [held, setHeld] = useState(true);
   /** performance.now() when the current slide lands. */
-  const enterEnds = useRef(0);
+  const enterStarted = useRef(0);
+  const reveals = useRef<Animation[]>([]);
   // Unmount: nothing left running on a detached card (Reviewer: the prime's rAF; the prime is gone, the enter is
   // started synchronously, so cancel whatever animations are still live).
   useLayoutEffect(() => () => { anims.current.forEach((a) => a.cancel()); anims.current = []; }, []);
@@ -167,10 +164,9 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     entered.current = true;
     setEntering(true);
     setHeld(true);
-    const root = rootRef.current;
-    root?.removeAttribute(REVEAL_IN_SLIDE_ATTR); root?.removeAttribute(SHEET_SETTLED_ATTR);
-    root?.style.removeProperty('--m-dur-sheet-reveal');
-    enterEnds.current = performance.now() + (rm ? MOTION.dur.fast : MOTION.dur.sheetEnter);
+    reveals.current.forEach((a) => a.cancel());       // another open in the same frame: the last reveal is over
+    reveals.current = [];
+    enterStarted.current = performance.now();
     card.style.willChange = 'transform';
     // WAAPI from the first frame (a re-render can't reset it the way it resets inline styles).
     const enter = rm
@@ -190,9 +186,6 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     const finish = () => {
       if (done) return; done = true;
       window.clearTimeout(fallback);
-      // Synchronously, before the next style pass (a React commit could come after it): see REVEAL_IN_SLIDE_ATTR.
-      const r = rootRef.current;
-      if (r?.hasAttribute(REVEAL_IN_SLIDE_ATTR)) { r.setAttribute(SHEET_SETTLED_ATTR, ''); r.style.removeProperty('--m-dur-sheet-reveal'); }
       setEntering(false);
       card.style.willChange = '';
       anims.current = anims.current.filter((a) => a !== enter && a !== fade);
@@ -205,25 +198,28 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     start();
   }, [phase, go]);
 
-  // The content is ready and committed (hidden): the hold comes off from a frame on, so that frame paints it hidden and
-  // every piece fades in from 0 together (in the same frame it would appear without its fade). It does not wait for
-  // the slide to end (Dec 17, the owner: popups must open as fast as Plex's): a prepared title's content fades in as the
-  // sheet rises, one opacity fade, so it is fully in about when the slide lands; a slow one fades in when it is ready.
-  // Ready while the sheet rises: the fade takes the slide's remaining time, so it ends as the sheet lands; with less
-  // than SHEET_REVEAL_IN_SLIDE_MIN_MS left it waits for the landing (this effect runs again when `entering` clears).
+  // The content is ready and committed (hidden): its reveal plays (sheetReveal.ts), at once, also while the sheet rises
+  // (Dec 17, the owner: the title and its line appear as the sheet slides up, the buttons as it lands). Content ready
+  // at the tap waits SHEET_REVEAL_START_MS into the slide, so the first frames are the sheet and its blur. The hold
+  // comes off and the groups' animations start in the same task, before the next frame: no frame shows them at full
+  // opacity first, and nothing React renders later can restart them.
   useEffect(() => {
     if (!revealed || !held) return;
-    const raf = requestAnimationFrame(() => {
-      const left = entering ? enterEnds.current - performance.now() : 0;
-      if (entering && left < SHEET_REVEAL_IN_SLIDE_MIN_MS) return;
-      const root = rootRef.current;
-      if (entering && root) {
-        root.style.setProperty('--m-dur-sheet-reveal', `${Math.round(left)}ms`);
-        root.setAttribute(REVEAL_IN_SLIDE_ATTR, '');
-      }
-      setHeld(false);
-    });
-    return () => cancelAnimationFrame(raf);
+    let raf = 0;
+    const play = () => {
+      raf = requestAnimationFrame(() => {
+        const root = rootRef.current;
+        if (root) {
+          root.removeAttribute(SHEET_HOLD_ATTR);
+          reveals.current = playSheetReveal(root);
+        }
+        setHeld(false);
+      });
+    };
+    const wait = entering ? enterStarted.current + SHEET_REVEAL_START_MS - performance.now() : 0;
+    const t = wait > 0 ? window.setTimeout(play, wait) : 0;
+    if (wait <= 0) play();
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(t); };
   }, [revealed, held, entering]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).

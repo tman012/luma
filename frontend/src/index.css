@@ -248,25 +248,12 @@ input[type="search"]::-webkit-search-cancel-button {
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
 @media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
-/* The sheet's ONE reveal (useOneReveal): the details hold until the hero latches, then fade in with the art and the
-   title, together (SHEET_REVEAL). */
-[data-reveal-gate] > :not([data-hero-keep]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal),transform var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
-[data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0;transform:translate3d(0,var(--m-sheet-reveal-rise),0)}
-@media (prefers-reduced-motion: reduce){[data-reveal-gate] > :not([data-hero-keep]){transition:none}}
-/* Dec 16 (the owner: "gently fade into the colorblur", then "no flashing, no staggered loading"): the movie and TV
-   popups slide up on Plex's blur alone (it is outside the content); once the sheet has settled and the content is
-   ready (SheetFrame's data-sheet-hold comes off, a frame after both) the art, the title and the details fade in
-   together, in one fade, each from a frame painted at 0. These boxes own that fade: nothing inside them fades on its
-   own. A blur that was not painted at the tap (data-blur-late) waits for the same moment. */
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) :is([data-backdrop-loaded],[data-seed-layer],[data-file-info-button]){transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"]) [data-title-box]{transition:opacity var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal),transform var(--m-dur-sheet-reveal) var(--m-ease-sheet-reveal)}
+/* The movie and TV popups' reveal (components/layout/sheetReveal.ts, Dec 17: overlapping groups, played with Web
+   Animations, never CSS transitions, which WebKit replays when the sheet's slide ends). Until it plays (SheetFrame's
+   data-sheet-hold) the content is at 0; the animations hold each group at 0 through its own delay, and the boxes'
+   own opacity is 1 from then on, with nothing to transition. The details also hold while their gate does. */
+[data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}
 :is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
-/* The title and details settle up a few px as they fade (SHEET_REVEAL.risePx); art and blur only fade. */
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] :is([data-title-box],[data-reveal-gate] > :not([data-hero-keep])){transform:translate3d(0,var(--m-sheet-reveal-rise),0)}
-/* A lower section (cast, seasons, more like this) that mounts after its reserved box: the same reveal, a smaller settle. */
-@keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}
 :is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] [data-blur-late]{opacity:0 !important}
-/* Dec 17: content that faded in while the sheet rose (SheetFrame's data-reveal-in-slide, timed to end as it lands) has
-   its transitions off from the landing on: WebKit replayed those fades when the slide's animation ended (a dip to ~40%
-   on the landing frame). */
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-reveal-settled] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){transition:none}
+/* A lower section (cast, seasons, more like this) that mounts after its reserved box: a small fade and settle. */
+@keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}

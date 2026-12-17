@@ -551,7 +551,7 @@ export function CompactLayout(props: TvModalViewProps) {
                     Hidden in episode mode so opening Episodes sheet (which sets
                     seasonDetailMode) does not alter episode chrome underneath. */}
                 {activeSeasonData && !isEpisodeIntent && (
-                  <div style={{ textAlign: 'center', marginTop: '6px', marginBottom: '2px' }}>
+                  <div data-reveal-group="title" style={{ textAlign: 'center', marginTop: '6px', marginBottom: '2px' }}>
                     {seasonEyebrow(activeSeasonData.name, seasonDetailMode!) && (
                       <p data-season-eyebrow style={{ fontSize: '12px', fontWeight: 600, color: 'rgba(255,255,255,0.55)', margin: '0 0 3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>
                         {seasonEyebrow(activeSeasonData.name, seasonDetailMode!)}
@@ -573,6 +573,7 @@ export function CompactLayout(props: TvModalViewProps) {
 
                 {/* === EPISODE MODE HEADER === */}
                 {inEpisodeMode && episodeData && (
+                  <div data-reveal-group="meta">
                   <EpisodeHeader
                     episodeData={episodeData}
                     onPlay={episodeData.isOwned && episodeContext?.episodeRatingKey
@@ -604,6 +605,7 @@ export function CompactLayout(props: TvModalViewProps) {
                         })
                       : undefined}
                   />
+                  </div>
                 )}
 
                 {/* === SHOW MODE — meta, rating, actions (hidden in episode mode) === */}
@@ -611,7 +613,7 @@ export function CompactLayout(props: TvModalViewProps) {
                   <>
                     {/* Meta info line: year . seasons . network . content_rating */}
                     {metaItems.length > 0 && (
-                      <div data-box="meta"
+                      <div data-box="meta" data-reveal-group="meta"
                         style={{
                           ...META_ROW,
                           color: 'rgba(255, 255, 255, 0.9)',
@@ -643,7 +645,7 @@ export function CompactLayout(props: TvModalViewProps) {
                     {activeSeasonData && <div style={{ marginTop: '10px' }} />}
 
                     {/* Primary action area */}
-                    <div>
+                    <div data-reveal-group="actions">
                     {/* Ownership the seed couldn't know: only an owned title has the Watch pill, so its box stays
                         reserved (empty) for the sheet's life unless Watch lands in it; the rows below never move. */}
                     {seedOwned === null && !activeSeasonData && !showOwnedNow && (
@@ -714,10 +716,10 @@ export function CompactLayout(props: TvModalViewProps) {
                     </div>{/* end action stagger wrapper */}
 
                     {/* Not in Library (Dec 16, the owner): centred above the buttons when Plex lacks the show, or the season. */}
-                    {!(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && <NotInLibrary />}
+                    {!(activeSeasonData ? seasonDetailIsOwned : showOwnedNow) && <div data-reveal-group="actions"><NotInLibrary /></div>}
 
                     {/* Action buttons row — circular icons */}
-                    <div
+                    <div data-reveal-group="actions"
                       style={{
                         display: 'flex',
                         justifyContent: 'center',
@@ -867,6 +869,8 @@ export function CompactLayout(props: TvModalViewProps) {
                   </>
                 )}
 
+                {/* The description and everything below it: the reveal's last group (sheetReveal.ts). */}
+                <div data-reveal-group="rest">
                 {/* Plot summary — season overview in season detail mode, show overview otherwise */}
                 {!isEpisodeIntent && (activeSeasonData?.overview || show.summary) && (
                   <div style={OVERVIEW_WRAP}>
@@ -925,6 +929,7 @@ export function CompactLayout(props: TvModalViewProps) {
                 {/* Cast & Crew — horizontal scroll with circular photos */}
                 {/* Creators appear first, then cast */}
                 <PhoneCastRow cast={allCastForDisplay} ready={composed} onPersonSearch={onPersonSearch} />
+                </div>{/* end the reveal's last group */}
 
                 {/* Bottom spacing — extends past safe area */}
                 <div
