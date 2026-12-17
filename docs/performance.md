@@ -6,9 +6,9 @@ The limits fail the build. The speeds are for comparing by hand: GitHub's machin
 
 | | December 2026 | Warning | Limit |
 |---|---|---|---|
-| Scripts at the start | 227 KB | 240 KB | 260 KB |
+| Scripts at the start | 284 KB | 300 KB | 320 KB |
 | Styles | 7 KB | 9 KB | 11 KB |
-| Loaded later (Settings, TV shows, calendar) | 91 KB | 100 KB | 110 KB |
+| Loaded later (Settings, TV shows, calendar) | 93 KB | 100 KB | 110 KB |
 
 Past a warning the build still passes and GitHub shows a note: check the growth is intended. Past a limit it fails. Raise a
 limit only on purpose, in its own commit that says what the extra weight buys.

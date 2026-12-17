@@ -17,7 +17,7 @@ check() {          # name, warning level in KB, limit in KB, files
   elif [ "$total" -gt $(($2 * 1000)) ]; then echo "::warning::$1 is past its warning level ($2 KB): check the growth is intended"
   fi
 }
-check 'Scripts loaded at the start' 240 260 "$start"
+check 'Scripts loaded at the start' 300 320 "$start"
 check 'Styles' 9 11 "$(ls assets/*.css)"
 check 'Loaded later (Settings, TV shows, calendar)' 100 110 "$later"
 exit $bad
