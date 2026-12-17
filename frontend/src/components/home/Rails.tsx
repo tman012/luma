@@ -55,10 +55,10 @@ export function cardLogoOf(c: Card, kind: 'movie' | 'tv', tmdbId?: number): Know
   return undefined;
 }
 
-/** Warm the detail popup (metadata, backdrop, logo, color blur). */
-export function warmCard(c: Card): Promise<void> {
+/** Warm the detail popup (metadata, backdrop, logo, color blur); `images: false` warms its metadata only. */
+export function warmCard(c: Card, images = true): Promise<void> {
   const { kind, ratingKey, tmdbId } = cardIds(c);
-  return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId), colors: cardColorsOf(c, ratingKey) }).catch(() => {});
+  return warmDetail(kind, ratingKey, tmdbId, { art: cardArt(c), logo: cardLogoOf(c, kind, tmdbId), colors: cardColorsOf(c, ratingKey), images }).catch(() => {});
 }
 
 /** The proxy's exact art pattern (app/main.py _PLEX_IMG_PATH, art only). */
@@ -104,7 +104,7 @@ function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card
       const e = entries[entries.length - 1];
       cancel();
       if (e?.isIntersecting) warmBlur(card);
-      cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP) : () => {};
+      cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP, () => warmCard(card, false)) : () => {};
     }, { rootMargin: '150px' });
     io.observe(el);
     return () => { io.disconnect(); cancel(); };

@@ -29,7 +29,7 @@ function stubAnimate() {
 const root = () => document.querySelector('[data-modal="MovieDetailModal"]') as HTMLElement;
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-describe('the popups slide up on the blur alone, then their content fades in', () => {
+describe('the popups slide up on the blur, and their content fades in once, as soon as it is ready', () => {
   it('the mark is on the root before any child\'s layout effect runs (Dec 16: PlexBlur measured the card first, so the art computed visible and faded out while the sheet slid)', () => {
     stubAnimate();
     const seen: boolean[] = [];
@@ -44,7 +44,7 @@ describe('the popups slide up on the blur alone, then their content fades in', (
     expect(seen).toEqual([true]);
   });
 
-  it('content that is ready only after the slide stays held until then, and comes off a painted frame later (the art popped in at ~85%)', async () => {
+  it('content that is ready only after the slide stays held until it is ready, and comes off a painted frame later (the art popped in at ~85%)', async () => {
     const finish = stubAnimate();
     const ui = (revealed: boolean) => <SheetFrame name="MovieDetailModal" phase="visible" composed go revealed={revealed} onScrimClick={() => {}}>
       <SheetCard background="#111318"><p>details</p></SheetCard>
@@ -59,14 +59,12 @@ describe('the popups slide up on the blur alone, then their content fades in', (
     expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
   });
 
-  it('the sheet is marked from its first frame until the frame after the slide has ended', async () => {
-    const finish = stubAnimate();
+  it('content ready at the tap is marked on its first frame and comes off a painted frame later, while the sheet still slides (Dec 17: it waited for the 560 ms slide, so even a repeat open took ~0.93 s)', async () => {
+    stubAnimate();   // the slide never finishes in this test
     render(<SheetFrame name="MovieDetailModal" phase="visible" composed go onScrimClick={() => {}}>
       <SheetCard background="#111318"><p>details</p></SheetCard>
     </SheetFrame>);
-    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);
-    await act(async () => { finish(); await Promise.resolve(); });
-    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);     // the held content commits hidden first
+    expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);     // the ready content commits hidden first
     await act(async () => { await frame(); await frame(); });
     expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
   });

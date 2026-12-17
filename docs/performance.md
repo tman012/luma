@@ -38,10 +38,33 @@ fixed animation times, not waiting. The rest came from the CPU repair, not from 
 
 Memory must be flat between the two `memory_after` lines.
 
+### Popup open, tap to complete (Dec 17, 2026)
+
+What a tap waited on before, measured on the live server log and the scratch Luma (phone size, 120 ms added to every
+request for the tunnel):
+
+| Step | Cost | Now |
+|---|---|---|
+| The sheet held its content until its 560 ms slide had ended, then faded it in (300 ms) | ~0.9 s on every open, even a repeat one | Content fades in as soon as it is ready, while the sheet rises; the slide is 360 ms |
+| Every movie/TV detail reply waited up to 0.6 s (`RATINGS_BUDGET_S`) for OMDb and a Rotten Tomatoes scrape | detail replies 0.4-1.0 s live | The reply carries the ratings at hand (waits 50 ms at most); the sheet completes the rest from `/api/ratings/inline` into the row it reserved |
+| TMDb details lived 30 minutes in memory, gone at every restart | 110-180 ms TMDb call per cold open | Kept on disk (`app/meta_cache.py`, 24 h fresh, 30 days served while refreshed), warmed for Home's rails and the library |
+| An iPhone warms only the first 8 Home titles (no Network Information API) | later titles opened cold | Titles past the cap warm their metadata (no artwork) |
+
+Benchmark: tap a card, record every frame. "Meaningful": art or title at half opacity. "Complete": art, title and
+details fully in and the sheet landed. Chromium, p50:
+
+| | Before (v418) | After |
+|---|---|---|
+| Repeat open: complete | 930 ms | 413 ms |
+| Warm open: meaningful / complete | 791 / 958 ms | 241 / 426 ms |
+
+Playwright's WebKit on this Linux server renders in software (100-200 ms frames) and is not a stand-in for an iPhone's
+frame times; its open times followed Chromium's (repeat open 955 -> 452 ms).
+
 ### Popup open, frame by frame
 
 A per-frame recording of the sheet's position and each content group's on-screen opacity (scratch Luma, phone size, 3x).
-The sheet slides up for 560 ms on Plex's blur alone, then the content fades in once:
+Until Dec 17 the sheet slid up for 560 ms on Plex's blur alone, then the content faded in once:
 
 | | Before (v413) | After (v415) |
 |---|---|---|

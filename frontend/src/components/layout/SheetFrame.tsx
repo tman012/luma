@@ -19,9 +19,9 @@ import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
 
-/** On the sheet root from its first commit until the slide has ended AND the content is ready (`revealed`), then off
- *  one painted frame later: the movie and TV popups keep their content hidden under it (index.css), so the sheet slides
- *  up on Plex's blur alone and the art, title and details fade in once, together, from a frame painted hidden.
+/** On the sheet root from its first commit until the content is ready (`revealed`), then off one painted frame later:
+ *  the movie and TV popups keep their content hidden under it (index.css), so the art, title and details fade in once,
+ *  together, from a frame painted hidden, whether that is while the sheet rises or after it has landed.
  *  Dec 16 (the owner's screen recording): it used to be set by a layout effect after the children's (PlexBlur's reads
  *  the card's size, which computes styles first), so the first frame's art started visible and faded out while the
  *  sheet slid; and it came off at the slide's end even when the content landed later, so the art's own box had
@@ -191,13 +191,15 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     start();
   }, [phase, go]);
 
-  // The slide has ended and the content is ready and committed (hidden): the hold comes off from a frame on, so that
-  // frame paints it hidden and every piece fades in from 0 together. In the same frame it would appear without its fade.
+  // The content is ready and committed (hidden): the hold comes off from a frame on, so that frame paints it hidden and
+  // every piece fades in from 0 together (in the same frame it would appear without its fade). It does not wait for
+  // the slide to end (Dec 17, the owner: popups must open as fast as Plex's): a prepared title's content fades in as the
+  // sheet rises, one opacity fade, so it is fully in about when the slide lands; a slow one fades in when it is ready.
   useEffect(() => {
-    if (entering || !revealed || !held) return;
+    if (!revealed || !held) return;
     const raf = requestAnimationFrame(() => setHeld(false));
     return () => cancelAnimationFrame(raf);
-  }, [entering, revealed, held]);
+  }, [revealed, held]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).
   // `entered` must reset or the next open skips its slide and a held reload stays on screen.

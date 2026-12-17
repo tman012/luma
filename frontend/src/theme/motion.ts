@@ -3,10 +3,11 @@
 
 /** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
  *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
- *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET. */
+ *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET; enter 560 -> 360 ms on Dec 17, 2026 (the owner:
+ *  popups as fast as Plex's, primary content fully in by about 400 ms). */
 export const SHEET_MOTION = {
-  enterMs: 560, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
-  scrimEnterMs: 560, scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)',       // starts on the same frame as the sheet
+  enterMs: 360, enterEase: 'cubic-bezier(0.22,0.61,0.36,1)',            // soft decelerate, no overshoot or bounce
+  scrimEnterMs: 360, scrimEnterEase: 'cubic-bezier(0.4,0,0.2,1)',       // starts on the same frame as the sheet
   exitMs: 340, exitEase: 'cubic-bezier(0.4,0,1,1)',                     // sheet exit
   scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.4,0,1,1)',           // scrim exit
   dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this

@@ -326,12 +326,15 @@ export function resetWarmGroup(group: string): void {
   groupCount.delete(group);
 }
 
-/** Queue a warm-up; returns a cancel that drops it if it hasn't started. */
-export function scheduleWarm(key: string, run: () => Promise<void>, group?: string): () => void {
+/** Queue a warm-up; returns a cancel that drops it if it hasn't started. `light`: what to run instead past the
+ *  unknown-link cap (the title's small metadata answers without its artwork), so a tap on any title near the screen
+ *  never waits on the API (Dec 17: iPhone opens past the first eight Home titles waited on /api/movie). */
+export function scheduleWarm(key: string, run: () => Promise<void>, group?: string, light?: () => Promise<void>): () => void {
   if (!canPrefetch()) return () => {};
   if (started.has(key) || queue.some((j) => j.key === key)) return () => {};
-  if (!groupAllows(group)) return () => {};
-  const job = { key, run };
+  const full = groupAllows(group);
+  if (!full && !light) return () => {};
+  const job = { key, run: full ? run : light! };
   queue.push(job);
   pump();
   return () => {

@@ -148,10 +148,10 @@ describe('v365: the phone blur costs no filter raster', () => {
 });
 
 describe('v365: close, drag-to-dismiss and the edge-swipe back are untouched', () => {
-  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready)', () => {
+  it('SheetFrame keeps its enter, exit, drag-follow and edge-back code (the frame, scrim and card) as of SW 364 (re-pinned Dec 15: only the open hold left SheetFrame; Dec 16: only the data-sheet-entering mark was added; Dec 16 evening: only that mark changed, now data-sheet-hold, rendered from the first commit and held until the content is ready; Dec 17: only the release of the hold changed, it no longer waits for the slide to end)', () => {
     const s = read('components/layout/SheetFrame.tsx');
     const frame = s.slice(s.indexOf('export function SheetFrame('), s.indexOf('/** The sheet card'));
     const body = frame.replace('export { SHEET_NEUTRAL };\n\n', '');
-    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('649cb66db833b3823cf43f0a240c4f05a041fdeb57fbcc900136e6a7abdc4de5');
+    expect(crypto.createHash('sha256').update(body).digest('hex')).toBe('869144d197bead8071db020dc3fd68ddf483bc67a0c4f2ed05c627c6786f419e');
   });
 });

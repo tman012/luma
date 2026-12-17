@@ -58,6 +58,19 @@ describe('background warm limits', () => {
       done();
     }, 0));
   });
+  it('past the cap a light warm-up (metadata only) runs in place of the full one, when the caller gives one', async () => {
+    setConn(undefined);
+    const full = Array.from({ length: UNKNOWN_LINK_CAP + 3 }, () => vi.fn(async () => {}));
+    const light = Array.from({ length: UNKNOWN_LINK_CAP + 3 }, () => vi.fn(async () => {}));
+    full.forEach((r, i) => scheduleWarm(`l${i}`, r, 'home', light[i]));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(full.filter((r) => r.mock.calls.length).length).toBe(UNKNOWN_LINK_CAP);
+    expect(light.slice(0, UNKNOWN_LINK_CAP).some((r) => r.mock.calls.length)).toBe(false);
+    expect(light.slice(UNKNOWN_LINK_CAP).every((r) => r.mock.calls.length === 1)).toBe(true);
+  });
+  it('Home warms titles past the cap with their metadata only (no artwork)', () => {
+    expect(src('components/home/Rails.tsx')).toContain('scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP, () => warmCard(card, false))');
+  });
   it('with the API present the cap does not apply', async () => {
     const runs = Array.from({ length: UNKNOWN_LINK_CAP + 3 }, () => vi.fn(async () => {}));
     runs.forEach((r, i) => scheduleWarm(`w${i}`, r, 'home'));
