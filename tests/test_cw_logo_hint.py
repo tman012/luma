@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-from app import home_rails, tv_plex
+from app import home_rails, image_routes, tv_plex
 import app.main as m
 
 pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
@@ -148,7 +148,7 @@ def test_img_tmdb_accepts_logo_size_w300_and_serves_a_repeat_from_memory(test_ap
         seen.append(url)
         return 200, 'image/png', b'PNGDATA'
     client = test_app.test_client()
-    with mock.patch.object(m, '_img_fetch', side_effect=fake_fetch):
+    with mock.patch.object(image_routes, '_img_fetch', side_effect=fake_fetch):
         r1 = client.get('/api/img/tmdb?path=/l.png&size=w300')
         r2 = client.get('/api/img/tmdb?path=/l.png&size=w300')
     assert r1.status_code == 200 and r2.data == b'PNGDATA'

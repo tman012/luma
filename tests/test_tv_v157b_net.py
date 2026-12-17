@@ -4,7 +4,7 @@ import pytest
 import requests
 
 import app.main
-from app import connectors
+from app import connectors, image_routes
 from tests.test_file_management import HDR, minimal as minimal_app, store  # noqa: F401
 from tests.test_home_rails import REMOTE
 from tests.test_tv_libraries import owner, tv_env  # noqa: F401
@@ -44,7 +44,7 @@ def test_a_redirect_is_not_followed(proxy, host):
 
 @pytest.mark.parametrize('host', [None, 'tvdb'])
 def test_a_declared_size_over_the_cap_is_refused_unread(proxy, host, monkeypatch):
-    monkeypatch.setattr(app.main, 'IMG_PROXY_MAX_BYTES', 1000)
+    monkeypatch.setattr(image_routes, "IMG_PROXY_MAX_BYTES", 1000)
     ans = _Resp(body=b'x' * 10, length=5000)
     ans.iter_content = lambda **k: pytest.fail('read past a too-large Content-Length')
     _Sess.answer = ans
@@ -53,15 +53,15 @@ def test_a_declared_size_over_the_cap_is_refused_unread(proxy, host, monkeypatch
 
 @pytest.mark.parametrize('host', [None, 'tvdb'])
 def test_a_body_running_past_the_cap_is_cut_off(proxy, host, monkeypatch):
-    monkeypatch.setattr(app.main, 'IMG_PROXY_MAX_BYTES', 100_000)
+    monkeypatch.setattr(image_routes, "IMG_PROXY_MAX_BYTES", 100_000)
     ans = _Resp(body=b'x' * 300_000)                                  # no Content-Length (chunked)
     _Sess.answer = ans
     assert _img(proxy, '/abc.jpg', host).status_code == 502 and ans.closed
-    assert app.main.IMG_PROXY_MAX_BYTES == 100_000
+    assert image_routes.IMG_PROXY_MAX_BYTES == 100_000
 
 
 def test_the_cap_is_10_mb():
-    assert app.main.IMG_PROXY_MAX_BYTES == 10 * 1024 * 1024
+    assert image_routes.IMG_PROXY_MAX_BYTES == 10 * 1024 * 1024
 
 
 def test_tmdb_branch_refuses_dot_dot_and_double_slash(proxy):
