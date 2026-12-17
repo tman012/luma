@@ -253,7 +253,7 @@ input[type="search"]::-webkit-search-cancel-button {
    data-sheet-hold) the content is at 0; the animations hold each group at 0 through its own delay, and the boxes'
    own opacity is 1 from then on, with nothing to transition. The details also hold while their gate does. */
 [data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
 :is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] [data-blur-late]{opacity:0 !important}
 /* A lower section (cast, seasons, more like this) that mounts after its reserved box: a small fade and settle. */
 @keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}

@@ -142,6 +142,7 @@ export function MovieDetailModal({
     ...viewProps,
     // Keyed by the resolved ids and the match reload, so a Fix Match starts a new ratings row.
     openKey: `${ids.ratingKey ?? ''}:${ids.tmdbId ?? ''}:${reloadNonce}`,
+    ratingKey: ids.ratingKey,
     onSourcesGrabbed: handleSourcesGrabbed,
     onUpgradeAdded: handleUpgradeAdded,
     onWatchlistRemoved: handleWatchlistRemoved,

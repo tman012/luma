@@ -5,6 +5,8 @@ import type { FixMatchResult } from './FixMatchSheet';
 export interface MovieModalViewProps {
   /** Identifies one open of the sheet (the title it was opened for): its backdrop latches once per open. */
   openKey?: string;
+  /** Plex ratingKey known at tap time (lets top-right ⓘ render on frame 0 alongside ✕). */
+  ratingKey?: number;
   // Data from useMovieDetail
   detail: MediaDetail | null;
   ratings: Ratings | null;

@@ -6,7 +6,7 @@
  *  different times, overlapping naturally", replacing the single fade of Dec 16):
  *  - art: the backdrop (and a blur that was not there at the tap), longer, opacity only: a slower, cinematic pace;
  *  - title: the logo or the title; meta: the year, runtime and genres line;
- *  - actions: ratings, the primary button, the round buttons and the file info button;
+ *  - actions: ratings, the primary button and the round buttons (the top chrome ✕ / ⓘ rides with the sheet);
  *  - rest: the description and everything below it.
  *
  *  Web Animations, never CSS transitions: WebKit replays CSS opacity transitions that ran under the sheet's slide when
@@ -35,7 +35,7 @@ const SELECTORS: Record<RevealGroup, string> = {
   art: '[data-backdrop-loaded],[data-seed-layer],[data-blur-late]',
   title: '[data-title-box],[data-reveal-group="title"]',
   meta: '[data-reveal-group="meta"]',
-  actions: '[data-reveal-group="actions"],[data-file-info-button]',
+  actions: '[data-reveal-group="actions"]',
   rest: '[data-reveal-group="rest"]',
 };
 

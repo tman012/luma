@@ -308,8 +308,10 @@ export function CompactLayout(props: MovieModalViewProps) {
   // The button set is decided at the reveal (useOneReveal): ownership as known then, for this open.
   const isOwned = reveal.revealed ? reveal.owned : (detail?.isOwned ?? false);
   const similarTmdbId = detail?.tmdbId ?? props.resolvedTmdbId ?? null;
-  // ⓘ File Info — Plex items only, signed-in users only (shows NAS paths)
-  const canShowFileInfo = authenticated && isOwned && !!detail?.ratingKey;
+  // ⓘ File Info — Plex items only, signed-in users only (shows NAS paths). Known at tap time via props.ratingKey
+  // so ⓘ mounts on frame 0 alongside the ✕ close button instead of fading or popping in later.
+  const fileInfoRatingKey = detail ? (isOwned ? detail.ratingKey : undefined) : props.ratingKey;
+  const canShowFileInfo = authenticated && !!fileInfoRatingKey;
   // Action row sizing — count must mirror the conditional buttons below.
   const actionCount =
     (trailerKey && reveal.trailer ? 1 : 0) + (isOwned ? 1 : 0) + (isOwner ? 1 : 0) /* Sources: admins only, grabs are admin-only */ +
@@ -1011,8 +1013,6 @@ export function CompactLayout(props: MovieModalViewProps) {
               color: '#fff',
               cursor: 'pointer',
               WebkitTapHighlightColor: 'transparent',
-              // Part of the one reveal: its opacity and fade are the sheet's hold (index.css), never its own.
-              pointerEvents: reveal.revealed ? undefined : 'none',
             }}
             aria-label="File info"
           >
@@ -1040,10 +1040,10 @@ export function CompactLayout(props: MovieModalViewProps) {
       )}
 
       {/* File Info sheet (ⓘ) */}
-      {showFileInfo && detail?.ratingKey && (
+      {showFileInfo && fileInfoRatingKey && (
         <FileInfoSheet
-          title={detail.title}
-          ratingKey={detail.ratingKey}
+          title={detail?.title || hero.title}
+          ratingKey={fileInfoRatingKey}
           copies={fileInfoCopies}
 
           onClose={() => setShowFileInfo(false)}

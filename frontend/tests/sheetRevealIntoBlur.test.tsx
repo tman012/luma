@@ -153,9 +153,10 @@ describe('the choreography', () => {
     expect(y1).toBe(0);                                              // no abrupt first frame, no overshoot
   });
 
-  it('takes each element once, the outermost; never the seed\'s placeholders or the hidden top scroll scrim; no settle for a box with a transform of its own', () => {
+  it('takes each element once, the outermost; never the seed\'s placeholders, top scroll scrim, or top-chrome buttons (✕ / ⓘ); no settle for a box with a transform of its own', () => {
     stubAnimate();
     document.body.innerHTML = `<div id="r">
+      <button data-file-info-button="" id="info"></button>
       <div data-top-scrim=""><div data-backdrop-loaded="true" id="scrim-art"></div></div>
       <div data-seed-layer=""><div data-reveal-group="actions" id="seedrow"></div></div>
       <div data-reveal-group="actions" id="outer"><div data-reveal-group="actions" id="inner"></div></div>
@@ -213,10 +214,11 @@ describe('the choreography', () => {
 });
 
 describe('the pieces in the popups', () => {
-  it('index.css only holds (opacity 0 under the mark); none of these boxes has a CSS transition left for WebKit to replay', () => {
+  it('index.css only holds (opacity 0 under the mark); top chrome (✕ / ⓘ) rides with the sheet unheld and none of these boxes has a CSS transition left for WebKit to replay', () => {
     const css = src('index.css');
     const scope = ':is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])';
-    expect(css).toContain(`${scope}[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
+    expect(css).toContain(`${scope}[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}`);
+    expect(css).not.toContain('data-file-info-button');
     expect(css).toContain(`${scope}[data-sheet-hold] [data-blur-late]{opacity:0 !important}`);
     expect(css).not.toMatch(/data-reveal-gate[^{]*\{transition/);
     expect(css).not.toMatch(/\[data-(title-box|backdrop-loaded|file-info-button)\][^{]*\{transition/);
