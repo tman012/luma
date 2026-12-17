@@ -66,6 +66,12 @@ export function BackdropHero({
     [phase, instant, effects.headerContainerMask],
   );
 
+  // decoding="sync" (Dec 17, the owner's iPhone still flashed after v417): WebKit draws a large image that has no decoded
+  // bitmap at that moment asynchronously, so the first frame after a reveal from opacity 0 is empty and the art pops
+  // in a frame or two later. The loader's decode() (isDecoded) only keeps a bitmap while iOS chooses to: it drops
+  // decoded images under memory pressure (Home holds ~100 posters), which made it title by title and intermittent.
+  // Measured in Playwright WebKit (a 2560x1440 JPEG revealed from a masked opacity-0 box): a blank frame in 4 of 4 runs
+  // without a decoded bitmap, 0 of 4 with decoding="sync". Chromium paints these synchronously either way.
   // Each image is its own element (keyed by URL) and stays invisible until it
   // has loaded, then fades in over navy: opening another title never shows
   // the previous title's art, and nothing jumps while the new one decodes.
@@ -89,6 +95,7 @@ export function BackdropHero({
           ref={markLoaded}
           src={backdropUrl}
           alt=""
+          decoding="sync"
           onLoad={() => setLoadedSrc(backdropUrl)}
           style={{ ...effects.headerImgStyle, ...fade, opacity: loaded ? 1 : 0 }}
         />
@@ -98,6 +105,7 @@ export function BackdropHero({
           ref={markLoaded}
           src={posterUrl}
           alt=""
+          decoding="sync"
           onLoad={() => setLoadedSrc(posterUrl)}
           style={{
             width: '100%',

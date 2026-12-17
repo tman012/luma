@@ -27,4 +27,11 @@ describe('details popup backdrop', () => {
     fireEvent.load(img);
     expect(img.style.opacity).toBe('1');
   });
+
+  it('paints its art synchronously (WebKit drew an undecoded large image a frame late, a blank frame after the reveal)', () => {
+    const view = render(hero('/api/img/plex?url=/library/metadata/1/art/1'));
+    expect(view.container.querySelector('img')!.getAttribute('decoding')).toBe('sync');
+    view.rerender(<BackdropHero backdropUrl={null} posterUrl="/api/img/tmdb?path=/p.jpg&size=w500" effects={effects} phase="visible" />);
+    expect(view.container.querySelector('img')!.getAttribute('decoding')).toBe('sync');
+  });
 });
