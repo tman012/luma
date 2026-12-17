@@ -134,14 +134,20 @@ const sheetVariants: Variants = {
       },
     },
   },
-  exit: {
-    y: '100%',
-    opacity: 0.65,
-    transition: {
-      duration: SHEET_MOTION.exitMs / 1000,
-      ease: [...SHEET_MOTION.exitCurve],
-    },
-  },
+  exit: (swipeDismissed: boolean) =>
+    swipeDismissed
+      ? {
+          opacity: 0,
+          transition: { duration: 0.01 },
+        }
+      : {
+          y: '100%',
+          opacity: 0.65,
+          transition: {
+            duration: SHEET_MOTION.exitMs / 1000,
+            ease: [...SHEET_MOTION.exitCurve],
+          },
+        },
 };
 
 const reducedSheetVariants: Variants = {
@@ -634,12 +640,13 @@ export function DetailSheet({
 
   const ambientStyle = useMemo<CSSProperties>(() => ambientGradientStyle(paletteColors), [paletteColors]);
   const variants = prefersReduced ? reducedSheetVariants : sheetVariants;
+  const swipeDismissed = !open && (sheetRef.current?.hasAttribute('data-swipe-dismissed') ?? false);
 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
     <>
-      <AnimatePresence onExitComplete={onExitComplete}>
+      <AnimatePresence custom={swipeDismissed} onExitComplete={onExitComplete}>
         {open && (
           <motion.div
             key={name}
@@ -654,6 +661,7 @@ export function DetailSheet({
             data-phase={phase}
             data-no-scrim=""
             data-sheet-settled={isSheetSettled ? 'true' : 'false'}
+            custom={swipeDismissed}
             initial="initial"
             animate="animate"
             exit="exit"
@@ -668,27 +676,37 @@ export function DetailSheet({
               outline: 'none',
             }}
           >
-            <motion.div
-              className="luma-bleed-down"
-              data-sheet-card=""
-              variants={variants}
-              onAnimationComplete={(definition) => {
-                if (definition === 'animate') markSettled();
-              }}
+            {/* Decoupled swipe wrapper: owned solely by useSwipeToDismiss so Framer Motion never overwrites drag transform. */}
+            <div
+              data-swipe-wrapper=""
               style={{
                 position: 'absolute',
-                top: SHEET_CARD_TOP,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                overflow: 'hidden',
-                borderTopLeftRadius: `${SHEET_MOTION.radiusPx}px`,
-                borderTopRightRadius: `${SHEET_MOTION.radiusPx}px`,
-                backgroundColor: APP_BG,
-                boxShadow: '0 -1px 0 rgba(255, 255, 255, 0.08)',
-                willChange: 'transform, opacity',
+                inset: 0,
+                willChange: 'transform',
               }}
             >
+              <motion.div
+                className="luma-bleed-down"
+                data-sheet-card=""
+                custom={swipeDismissed}
+                variants={variants}
+                onAnimationComplete={(definition) => {
+                  if (definition === 'animate') markSettled();
+                }}
+                style={{
+                  position: 'absolute',
+                  top: SHEET_CARD_TOP,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  overflow: 'hidden',
+                  borderTopLeftRadius: `${SHEET_MOTION.radiusPx}px`,
+                  borderTopRightRadius: `${SHEET_MOTION.radiusPx}px`,
+                  backgroundColor: APP_BG,
+                  boxShadow: '0 -1px 0 rgba(255, 255, 255, 0.08)',
+                  willChange: 'transform, opacity',
+                }}
+              >
               {/* Layer 0 (z-0): Full-bleed dynamic ambient gradient from paletteColors (never flashes solid black) */}
               <div
                 data-sheet-layer="ambient"
@@ -788,7 +806,8 @@ export function DetailSheet({
                   {rightControl}
                 </div>
               </div>
-            </motion.div>
+              </motion.div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

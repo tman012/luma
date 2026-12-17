@@ -50,9 +50,11 @@ export function useSwipeToDismiss({
     backdropOpacity: 1,
   });
 
-  const frameRef = useRef(0);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  /** True once a swipe crossed the dismiss threshold and is sliding off-screen; prevents the
+   *  `enabled` -> false transition on phase='exiting' from snapping the sheet back to y=0. */
+  const dismissingRef = useRef(false);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { timersRef.current.forEach(clearTimeout); }, []);
@@ -63,18 +65,39 @@ export function useSwipeToDismiss({
     s.isDragging = false;
     s.translateY = 0;
     s.backdropOpacity = 1;
-    cancelAnimationFrame(frameRef.current);
-    if (opts?.clearDom !== false) {
+    if (opts?.clearDom !== false && !dismissingRef.current) {
       const el = scrollRef.current;
       if (el) applyTransform(el, 0, 1, '');
     }
   }, [scrollRef]);
 
   // If swipe is disabled (nested sheet open) or unmounts mid-gesture, drop any
-  // stuck card transform so the underlying modal can scroll again.
+  // stuck card transform so the underlying modal can scroll again — unless we
+  // ourselves are finishing a swipe-to-dismiss exit off the bottom of the screen.
   useEffect(() => {
-    if (!enabled) resetGesture();
+    if (!enabled && !dismissingRef.current) resetGesture();
   }, [enabled, resetGesture]);
+
+  // Non-passive native touchmove listener: once a downward pull at scrollTop <= 0 activates,
+  // preventDefault() stops iOS Safari's native overscroll rubber-band bounce from fighting our
+  // translate3d drag transform. Normal upward/sideways scrolls remain untouched.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onNativeTouchMove = (e: TouchEvent) => {
+      const s = stateRef.current;
+      if (!enabledRef.current || !s.isTracking || el.scrollTop > 0) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      const deltaY = touch.clientY - s.startY;
+      const deltaX = touch.clientX - s.startX;
+      if (deltaY > 0 && Math.abs(deltaY) >= Math.abs(deltaX) && (s.isDragging || deltaY >= 14)) {
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+    return () => el.removeEventListener('touchmove', onNativeTouchMove);
+  }, [scrollRef]);
 
   const onTouchStart = useCallback((e: React.TouchEvent) => {
     const el = scrollRef.current;
@@ -152,21 +175,16 @@ export function useSwipeToDismiss({
     s.currentY = touch.clientY;
     s.lastTime = now;
 
-    // Subtract the activation deadzone so the sheet begins moving smoothly from 0 px with no jump.
-    const dampened = Math.max(0, deltaY - ACTIVATE_PX) * 0.68;
+    // Subtract the activation deadzone so the sheet begins moving smoothly from 0 px with no jump,
+    // tracking nearly 1:1 with the finger for a responsive native sheet feel.
+    const dampened = Math.max(0, deltaY - ACTIVATE_PX) * 0.92;
     s.translateY = dampened;
 
-    const containerH = el.parentElement?.clientHeight ?? window.innerHeight;
+    const containerH = el.parentElement?.clientHeight || window.innerHeight;
     const progress = Math.min(dampened / (containerH * DISMISS_FRACTION), 1);
     s.backdropOpacity = 1 - progress * 0.7;
 
-    // React's touchmove listener is passive, so preventDefault() here was a
-    // no-op that only logged a warning; touch-action on the sheet handles it.
-
-    cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(() => {
-      applyTransform(el, dampened, s.backdropOpacity, '');
-    });
+    applyTransform(el, dampened, s.backdropOpacity, '');
   }, [scrollRef, resetGesture]);
 
   const finishGesture = useCallback(() => {
@@ -187,26 +205,29 @@ export function useSwipeToDismiss({
     const totalElapsed = now - s.startTime;
     const totalVel = totalElapsed > 0 ? (s.currentY - s.startY) / totalElapsed : 0;
     const velocity = Math.max(recentVel, totalVel);
-    const containerH = el.parentElement?.clientHeight ?? window.innerHeight;
+    const containerH = el.parentElement?.clientHeight || window.innerHeight;
     const threshold = containerH * DISMISS_FRACTION;
 
-    if (enabledRef.current && (velocity > 0.5 || s.translateY > threshold)) {
+    if (enabledRef.current && (velocity > 0.45 || s.translateY > threshold)) {
       s.isDragging = false;
-      // Continue from where the finger left it: max(sheetDragMin, exit x remaining / height), the sheet exit curve.
+      dismissingRef.current = true;
+      // Continue smoothly from where the finger left it off the bottom of the screen.
       const outMs = Math.round(Math.max(MOTION.dur.sheetDragMin, MOTION.dur.sheetExit * Math.max(0, containerH - s.translateY) / containerH));
       applyTransform(el, containerH, 0, `transform ${outMs}ms ${MOTION.ease.sheetExit}`, `opacity ${outMs}ms ${MOTION.ease.sheetScrimExit}`);
+      const overlay = el.closest('[data-modal]') as HTMLElement | null;
+      overlay?.setAttribute('data-swipe-dismissed', 'true');
       timersRef.current.push(setTimeout(() => onDismiss(), outMs));
     } else {
       s.isDragging = false;
-      // Snap back from where it is with the sheet curve (no overshoot), duration scaled by the distance left.
+      // Snap back smoothly from where it is with the sheet curve (no overshoot), duration scaled by the distance left.
       const backMs = Math.round(Math.max(MOTION.dur.sheetDragMin, MOTION.dur.sheetEnter * Math.min(1, s.translateY / containerH)));
       s.translateY = 0;
       s.backdropOpacity = 1;
       applyTransform(el, 0, 1, `transform ${backMs}ms ${MOTION.ease.sheet}`, `opacity ${backMs}ms ${MOTION.ease.sheetScrimEnter}`);
 
       timersRef.current.push(setTimeout(() => {
-        if (el) applyTransform(el, 0, 1, '');
-      }, backMs + 10));
+        if (el && !dismissingRef.current) applyTransform(el, 0, 1, '');
+      }, backMs + 16));
     }
   }, [scrollRef, onDismiss, resetGesture]);
 
@@ -229,7 +250,9 @@ export function useSwipeToDismiss({
   };
 }
 
-/** Apply transform + backdrop opacity directly to DOM for 60fps during drag */
+/** Apply transform + backdrop opacity directly to DOM for 60/120fps during drag.
+ *  Prefers `[data-swipe-wrapper]` (decoupled from Framer Motion's transform on `[data-sheet-card]`),
+ *  falling back to `[data-sheet-card]` for non-DetailSheet surfaces. */
 function applyTransform(
   scrollEl: HTMLElement,
   translateY: number,
@@ -237,16 +260,14 @@ function applyTransform(
   transition: string,
   scrimTransition = '',
 ) {
-  const card = (scrollEl.closest('[data-sheet-card]') as HTMLElement | null) ?? scrollEl.parentElement;
-  if (card) {
-    const base = 'translate3d(0, 0, 0)';
-    card.style.transform = translateY > 0 ? `translate3d(0, ${translateY}px, 0)` : base;
-    card.style.transition = transition ? transition : '';
-    if (card.hasAttribute('data-no-scrim')) {
-      const r = translateY > 0 ? `${Math.min(28, Math.round(translateY * 0.25))}px` : '0px';
-      card.style.borderTopLeftRadius = r;
-      card.style.borderTopRightRadius = r;
-    }
+  const target =
+    (scrollEl.closest('[data-swipe-wrapper]') as HTMLElement | null) ??
+    (scrollEl.closest('[data-sheet-card]') as HTMLElement | null) ??
+    scrollEl.parentElement;
+  if (target) {
+    target.style.transition = transition ? transition : '';
+    target.style.transform =
+      translateY > 0 ? `translate3d(0, ${translateY}px, 0)` : transition ? 'translate3d(0, 0, 0)' : '';
   }
 
   const overlay = scrollEl.closest('[data-modal]') as HTMLElement | null;

@@ -7,10 +7,12 @@
  *  - Phase 4: Hero artwork independent crossfade + cached `complete` check (never stalls at opacity 0)
  *  - Dismissal, state preservation on exit, Escape key, focus restoration, and reduced-motion support */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ClearLogoSlot, DetailSheet, DetailStackReveal, SHEET_CARD_TOP } from '@/components/layout/DetailSheet';
+import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
 import { TvDetailModal } from '@/components/media/TvDetailModal';
 import { ambientGradientStyle } from '@/utils/ambientGradient';
@@ -543,5 +545,61 @@ describe('PWA & Framer Motion hardening', () => {
 
     expect(document.querySelector('[data-detail-error]')).toBeNull();
     expect(document.querySelector('[data-detail-stack]')?.textContent).toContain('Recovered overview text.');
+  });
+
+  it('swipe-to-dismiss transforms decoupled [data-swipe-wrapper] and never snaps back when phase flips to exiting', () => {
+    vi.useFakeTimers();
+    const onDismiss = vi.fn();
+
+    function SwipeableSheet({ phase }: { phase: 'visible' | 'exiting' }) {
+      const scrollRef = useRef<HTMLDivElement>(null);
+      const { handlers } = useSwipeToDismiss({
+        scrollRef,
+        onDismiss,
+        enabled: phase === 'visible',
+      });
+      return (
+        <DetailSheet
+          name="MovieDetailModal"
+          open={phase !== 'exiting'}
+          phase={phase}
+          composed
+          paletteColors={SAMPLE_SEED.paletteColors!}
+          heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
+          onClose={onDismiss}
+          scrollRef={scrollRef}
+          swipeHandlers={handlers}
+        >
+          {() => <div style={{ height: 1200 }}>Body</div>}
+        </DetailSheet>
+      );
+    }
+
+    const { rerender } = render(<SwipeableSheet phase="visible" />);
+    const dialog = document.querySelector<HTMLElement>('[data-modal="MovieDetailModal"]')!;
+    const wrapper = dialog.querySelector<HTMLElement>('[data-swipe-wrapper]')!;
+    const scroller = dialog.querySelector<HTMLElement>('[data-sheet-layer="content"]')!;
+
+    // Drag down smoothly past threshold -> transforms [data-swipe-wrapper]
+    fireEvent.touchStart(scroller, { touches: [{ clientX: 150, clientY: 100 }] });
+    vi.advanceTimersByTime(30);
+    fireEvent.touchMove(scroller, { touches: [{ clientX: 150, clientY: 320 }] });
+    expect(wrapper.style.transform).toContain('translate3d(0,');
+
+    // Flick release -> continues off-screen and marks data-swipe-dismissed="true"
+    fireEvent.touchEnd(scroller);
+    expect(dialog.getAttribute('data-swipe-dismissed')).toBe('true');
+    const dismissedTransform = wrapper.style.transform;
+    expect(dismissedTransform).toContain('translate3d(0,');
+
+    // Advance past outMs -> onDismiss fires, parent flips phase to 'exiting' (enabled -> false)
+    act(() => {
+      vi.advanceTimersByTime(SHEET_MOTION.exitMs + 50);
+    });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    // Re-rendering with phase="exiting" must NOT snap wrapper back to translate3d(0, 0, 0)
+    rerender(<SwipeableSheet phase="exiting" />);
+    expect(wrapper.style.transform).toBe(dismissedTransform);
   });
 });
