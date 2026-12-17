@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-SRC = (Path(__file__).resolve().parents[1] / 'app' / 'main.py').read_text()
+SRC = (Path(__file__).resolve().parents[1] / 'app' / 'image_routes.py').read_text()   # out of main.py, Dec 17 2026
 
 
 def test_clamp_allows_2560_and_still_caps():
