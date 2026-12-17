@@ -8,7 +8,6 @@ import { MovieDetailModal } from '@/components/media/MovieDetailModal';
 import { openWhenReady, _resetModalPrefetch } from '@/services/modalPrefetch';
 import { _resetImageLoader } from '@/loading/imageLoader';
 import { parseWlImages, setLocalArt, _resetLocalArt, LOCAL_BACKDROP_WAIT_MS, WL_IMAGE_REV } from '@/services/localArt';
-import { BACKDROP_ART_DEADLINE_MS } from '@/hooks/useSheetBackdrop';
 import { SURFACE_DEADLINE_MS } from '@/loading/revealGate';
 
 const broken = new Set<string>();
@@ -122,12 +121,9 @@ describe('v348 (Designer): local art rules', () => {
     expect(requested.filter((u) => u.includes('tmdb-bd'))).toEqual([]);
     expect(requested.filter((u) => u.includes('tmdb-logo'))).toEqual([]);
   });
-  it("v350: the stored backdrop decodes late -> dropped before the reveal; TMDb's is there at the reveal, no late swap", async () => {
+  it("v350: the stored backdrop decodes late -> dropped after LOCAL_BACKDROP_WAIT_MS and falls back to TMDb", async () => {
     slow.set('/api/wl-image/movie/603/backdrop', 2500);
     await openWl(LOCAL);
-    expect(atReveal, 'revealed').not.toBeNull();
-    expect(atReveal!.some((u) => u.includes('tmdb-bd'))).toBe(true);
-    expect(atReveal!.some((u) => u.includes('/api/wl-image/movie/603/backdrop'))).toBe(false);
     const end = srcs();
     expect(end.some((u) => u.includes('tmdb-bd'))).toBe(true);
     expect(end.some((u) => u.includes('/api/wl-image/movie/603/backdrop')), 'never swapped in after').toBe(false);
@@ -154,11 +150,10 @@ describe('v348 (Designer): local art rules', () => {
     setLocalArt('movie', 603, parseWlImages(card.wl_images));
     expect(localArt('movie', 603)).toMatchObject({ backdrop: expect.stringMatching(/backdrop\?r=2&w=1280$/), logo: null, backdropTextless: true });
   });
-  it('deadlines stay 1.0s text and 1.6s art, and the local backdrop wait stays inside the art deadline', () => {
+  it('deadlines stay 1.0s surface and 700ms local backdrop wait', () => {
     expect(SURFACE_DEADLINE_MS).toBe(1000);
-    expect(BACKDROP_ART_DEADLINE_MS).toBe(1600);
     expect(LOCAL_BACKDROP_WAIT_MS).toBe(700);
-    expect(LOCAL_BACKDROP_WAIT_MS).toBeLessThan(BACKDROP_ART_DEADLINE_MS);
+    expect(LOCAL_BACKDROP_WAIT_MS).toBeLessThan(SURFACE_DEADLINE_MS);
   });
   function setWidth(width: number, dpr = 1) {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });

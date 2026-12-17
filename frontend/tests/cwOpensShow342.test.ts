@@ -20,6 +20,7 @@ describe('Continue Watching uses the shared open path and the sheet with a logo'
     expect(rails).toMatch(/testId="rail-continue"[\s\S]{0,200}<WideCard key=\{c\.key\} card=\{c\} onOpen=\{onOpen\}/);
   });
   it('the show sheet renders the hero logo', () => {
-    expect(tvc).toMatch(/data-hero-logo=""/);
+    expect(tvc).toMatch(/<ClearLogoSlot/);
+    expect(readFileSync('src/components/layout/DetailSheet.tsx', 'utf8')).toMatch(/data-hero-logo=""/);
   });
 });

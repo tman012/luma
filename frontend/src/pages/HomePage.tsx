@@ -13,9 +13,10 @@ import { runHomeGateRetrying } from '@/startup/homeGate';
 import { RailGate } from '@/startup/railGate';
 import { decodeAll, firstScreenImages } from '@/startup/decode';
 import { img } from '@/components/home/homeApi';
+import { backdropUrl as tmdbBackdrop, finalBackdropUrl, logoImg } from '@/utils/image';
 import { openWhenReady } from '@/services/modalPrefetch';
 import { localArt, parseWlImages, setLocalArt } from '@/services/localArt';
-import { useModalHost } from '@/contexts/ModalHostContext';
+import { useModalHost, type MediaSeed } from '@/contexts/ModalHostContext';
 import type { Card } from '@/components/home/homeApi';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { dismissMissing, fetchHome, type HomeData } from '@/components/home/homeApi';
@@ -266,22 +267,52 @@ export function firstPosterUrls(data: HomeData | null, vw: number): string[] {
 
 export { decodeAll };
 
+/** Build Phase-1 summary seed props directly from the clicked Home card. */
+export function cardSeed(c: Card): MediaSeed {
+  const { kind, ratingKey, tmdbId } = cardIds(c);
+  const yearMatch = typeof c.year === 'number' && c.year > 0
+    ? c.year
+    : /^\d{4}$/.test(c.subtitle || '') ? Number(c.subtitle) : null;
+  const local = c.wl_images ? localArt(kind, tmdbId) : null;
+  const heroArt = local?.backdrop
+    || cardArt(c)[0]
+    || (c.backdrop_path ? finalBackdropUrl(tmdbBackdrop(c.backdrop_path)) : null)
+    || null;
+  const logoUrl = local?.logo || (c.clearlogo_url ? logoImg(c.clearlogo_url) : null) || null;
+  return {
+    id: ratingKey ?? tmdbId ?? c.key,
+    title: c.title,
+    year: yearMatch,
+    durationMs: c.duration_ms ?? null,
+    genres: c.genres,
+    contentRating: c.content_rating ?? null,
+    network: c.network ?? null,
+    seasonsCount: c.seasons_count ?? null,
+    paletteColors: cardColorsOf(c, ratingKey) ?? null,
+    clearLogoUrl: logoUrl,
+    hasLogo: c.has_logo,
+    heroArtworkUrl: heroArt,
+    posterUrl: img(c.poster),
+  };
+}
+
 /** Opens main's movie or TV popup; episodes and seasons open their show. */
 export function openDetail(modals: { openMovie: (o: object) => void; openTv: (o: object) => void }, c: Card) {
+  const seed = cardSeed(c);
   if (c.tmdb_id) {
     return c.type === 'movie'
-      ? modals.openMovie({ tmdbId: c.tmdb_id, ...(cardIds(c).ratingKey ? { ratingKey: cardIds(c).ratingKey } : {}), origin: 'trakt_movies' })
+      ? modals.openMovie({ tmdbId: c.tmdb_id, ...(cardIds(c).ratingKey ? { ratingKey: cardIds(c).ratingKey } : {}), origin: 'trakt_movies', seed })
       // An owned show (a Plex card) also passes its Plex key: the sheet opens over the Plex art (see openIds).
-      : modals.openTv({ tmdbId: c.tmdb_id, ...(cardIds(c).ratingKey ? { ratingKey: cardIds(c).ratingKey } : {}), origin: 'trakt_shows' });
+      : modals.openTv({ tmdbId: c.tmdb_id, ...(cardIds(c).ratingKey ? { ratingKey: cardIds(c).ratingKey } : {}), origin: 'trakt_shows', seed });
   }
   const key = Number(c.key);
   // cw-logo: with the card's TMDb hint the sheet opens like a search row (Plex key + TMDb id): the logo starts at once.
   const hint = c.tmdb_hint ? { tmdbId: c.tmdb_hint } : {};
-  if (c.type === 'movie') return modals.openMovie({ ratingKey: key, ...hint, origin: 'continue_watching' });
+  if (c.type === 'movie') return modals.openMovie({ ratingKey: key, ...hint, origin: 'continue_watching', seed });
   const show = Number(c.show_key || c.key);
   // A Continue Watching episode opens its show's sheet, as every other rail's TV card does (same sheet, show logo,
   // one reveal); the episode-intent sheet (episodeContext) hid the show's hero and logo.
-  modals.openTv({ ratingKey: show, ...hint, origin: 'recently_added_tv' });
+  modals.openTv({ ratingKey: show, ...hint, origin: 'recently_added_tv', seed });
 }
 
 /** The parts of a /api/home answer Home renders, tolerating {} or a missing / malformed field. */

@@ -74,6 +74,6 @@ describe('P3 image loader and bundled icons', () => {
 
   it('phone movie: a ratings source still out at compose (RT reviews) keeps the row reserved', () => {
     const c = src('src/components/media/MovieDetailModal/CompactLayout.tsx');
-    expect(c).toMatch(/composed && \(ratingsLoading \|\| !effRatings\.settled \|\| hasRatings\)/);
+    expect(c).toMatch(/detailsIn && \(ratingsLoading \|\| !effRatings\.settled \|\| hasRatings\)/);
   });
 });

@@ -2,11 +2,10 @@
  *  stage), bounded cohesive wait holds briefly for partial ratings / episode data without stalling, swipe-to-dismiss
  *  starts smoothly from 0 px with flick detection, and cast photos dissolve in without hard-swapping. */
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useRef } from 'react';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
 import { RatingsSettle } from '@/components/media/RatingsSettle';
-import { useOneReveal, COHESIVE_WAIT_MS } from '@/hooks/useOneReveal';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import { CastPhoto } from '@/components/media/CastPhoto';
 import { RATING_ICONS } from '@/utils/ratingIcons';
@@ -48,30 +47,6 @@ describe('cached ratings join the opening reveal synchronously', () => {
     expect(slot.dataset.ratings).toBe('shown');
     expect(slot.style.opacity).toBe('0.9');
     expect(slot.querySelector('img')?.getAttribute('decoding')).toBe('sync');
-  });
-});
-
-describe('useOneReveal bounded cohesive wait', () => {
-  beforeEach(() => { vi.useFakeTimers(); });
-
-  it('holds briefly while partial ratings or episode data finish, releases immediately when ready, and caps cleanly', () => {
-    type P = { k: string; cw: boolean; cap?: number };
-    const h = renderHook(({ k, cw, cap }: P) =>
-      useOneReveal(k, true, true, false, false, false, false, true, false, cw, cap),
-    { initialProps: { k: 'a', cw: true } });
-
-    expect(h.result.current.revealed).toBe(false);
-    // Data finishes before the cap -> reveals immediately on that render.
-    h.rerender({ k: 'a', cw: false });
-    expect(h.result.current.revealed).toBe(true);
-
-    // Slow source -> caps at COHESIVE_WAIT_MS and reveals cleanly.
-    h.rerender({ k: 'b', cw: true });
-    expect(h.result.current.revealed).toBe(false);
-    act(() => { vi.advanceTimersByTime(COHESIVE_WAIT_MS - 1); });
-    expect(h.result.current.revealed).toBe(false);
-    act(() => { vi.advanceTimersByTime(1); });
-    expect(h.result.current.revealed).toBe(true);
   });
 });
 

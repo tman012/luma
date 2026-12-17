@@ -1,16 +1,27 @@
 /** Motion tokens (MOTION.md §0): the one place durations and easings are defined. The sheet, modal, reveal and state
  *  tokens' CSS twins are written from here (motionCss); the older press/standard ones live in index.css :root as --m-*. */
 
-/** Phone sheet motion: the ONE place to change it (enter, exit, scrim, drag). Everything that moves the phone
- *  sheet (SheetFrame, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
- *  MOTION. Designer tokens, MOTION.md amendment 2026-10-30 11:32 PM ET; enter refined to a silky iOS-grade
- *  380 ms decelerate (no overshoot or bounce) with a calm 340 ms dismiss glide. */
+/** Phone sheet motion: the ONE place to change it (enter, exit, radius, scrim, drag). Everything that moves the phone
+ *  sheet (DetailSheet, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
+ *  MOTION. Silky iOS-grade 380 ms decelerate on enter (28px -> 0 corner morph) and 280 ms dismiss glide. */
 export const SHEET_MOTION = {
   enterMs: 380, enterEase: 'cubic-bezier(0.22,1,0.36,1)',                // silky iOS-like decelerate, no overshoot or bounce
-  scrimEnterMs: 380, scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',       // soft start, starts on the same frame as the sheet
-  exitMs: 340, exitEase: 'cubic-bezier(0.32,0,0.67,0)',                  // gentle dismiss glide
-  scrimExitMs: 340, scrimExitEase: 'cubic-bezier(0.32,0,0.67,0)',        // scrim exit
+  enterCurve: [0.22, 1, 0.36, 1] as const,
+  scrimEnterMs: 380, scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',       // soft start (used by SimpleSheet/PersonDetail)
+  exitMs: 280, exitEase: 'cubic-bezier(0.4,0,0.2,1)',                    // crisp 280 ms dismiss glide
+  exitCurve: [0.4, 0, 0.2, 1] as const,
+  scrimExitMs: 280, scrimExitEase: 'cubic-bezier(0.4,0,0.2,1)',          // scrim exit
+  radiusPx: 28,                                                          // top corner radius morph (28 -> 0 on enter, 0 -> 28 on exit)
   dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this
+} as const;
+/** Media detail modal staged hydration phases (DetailSheet + Movie/TV CompactLayouts). */
+export const DETAIL_MOTION = {
+  logoFadeSec: 0.25,
+  detailRevealSec: 0.14,
+  heroFadeSec: 0.35,
+  reducedFadeSec: 0.12,
+  pressFeedbackSec: 0.08,
+  ease: 'easeOut' as const,
 } as const;
 /** The overlays with their own transitions (Similar, search, the remote): a decelerate in, a lighter accelerate out. */
 export const MODAL_MOTION = {
@@ -23,19 +34,6 @@ export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' }
  *  calm settle; each reveal group carries its own overlap delay and subtle 4 px rise (SHEET_REVEAL_GROUPS), and
  *  lower staged sections share `sectionRisePx`; art and blur only fade. */
 export const SHEET_REVEAL = { ms: 320, ease: 'cubic-bezier(0.33,0,0.2,1)', sectionRisePx: 4 } as const;
-/** The movie and TV popups' opening reveal (components/layout/sheetReveal.ts): five overlapping groups that start
- *  together once content is ready, artwork leading so the title and controls emerge naturally out of the scene rather
- *  than floating ahead of it. All on SHEET_REVEAL.ease (flat start, no overshoot) with a gentle 4 px text settle.
- *  Content ready at the tap waits SHEET_REVEAL_START_MS into the sheet's upward glide so the reveal breathes through
- *  the sheet's deceleration rather than rushing at the bottom of the screen. */
-export const SHEET_REVEAL_GROUPS = {
-  art:     { delayMs: 0,   ms: 360, risePx: 0 },
-  title:   { delayMs: 40,  ms: 280, risePx: 4 },
-  meta:    { delayMs: 85,  ms: 260, risePx: 4 },
-  actions: { delayMs: 130, ms: 260, risePx: 4 },
-  rest:    { delayMs: 175, ms: 280, risePx: 4 },
-} as const;
-export const SHEET_REVEAL_START_MS = 90;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;

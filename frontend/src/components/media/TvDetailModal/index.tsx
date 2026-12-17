@@ -19,6 +19,7 @@ export function TvDetailModal({
   episodeContext,
   initialSeason,
   searchQuery,
+  seed,
 }: TvDetailModalProps) {
   // Data fetching via shared hook
   const tvData = useTvDetail(ratingKey, tmdbId);
@@ -110,11 +111,11 @@ export function TvDetailModal({
     return () => { cancelled = true; };
   }, [showOwned, show?.ratingKey]);
 
-  // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
-  // mounted sheet, and Escape / Back only while this sheet is the top one.
+  // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, AnimatePresence exit
+  // completion (`completeExit`) with safety fallback timer, and Escape / Back only while active.
   const nestedOpen = !!showSources || showAddShow || showFullPlot || showPlayback;
-  const { phase, requestClose: handleClose } = useSurfacePresence({
-    onExited: onClose, active, escapeBlocked: nestedOpen,
+  const { phase, requestClose: handleClose, completeExit } = useSurfacePresence({
+    onExited: onClose, active, escapeBlocked: nestedOpen, managedExit: true,
     onClosing: () => { setShowSources(null); setShowAddShow(false); setShowFullPlot(false); onLeave?.(); },
   });
 
@@ -208,6 +209,8 @@ export function TvDetailModal({
   const extendedProps = {
     ...viewProps,
     openKey: `${ratingKey ?? ''}:${tmdbId ?? ''}`,
+    seed,
+    onExitComplete: completeExit,
     setShowAddShow: requestAddToWatchlist,
     onSourcesGrabbed: handleSourcesGrabbed,
     onShowAdded: handleShowAdded,

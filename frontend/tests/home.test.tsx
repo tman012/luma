@@ -151,7 +151,7 @@ describe('Home', () => {
     fireEvent.click(screen.getByTestId('card-21'));
     expect(screen.getByTestId('card-21').getAttribute('data-pressed')).toBe('true');
     await waitFor(() => expect(modals.openMovie).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(modals.openMovie).toHaveBeenCalledWith({ ratingKey: 21, origin: 'continue_watching' }), { timeout: 1500 });
+    await waitFor(() => expect(modals.openMovie).toHaveBeenCalledWith(expect.objectContaining({ ratingKey: 21, origin: 'continue_watching' })), { timeout: 1500 });
     // v325 motion P1: a tap is held while its sheet is up (double-tap guard); closing the sheet frees it.
     const sheetUpDown = async () => {
       const m = document.createElement('div'); m.setAttribute('data-modal', 'MovieDetailModal'); document.body.appendChild(m);
@@ -161,10 +161,10 @@ describe('Home', () => {
     };
     await sheetUpDown();
     fireEvent.click(screen.getByTestId('card-10'));
-    await waitFor(() => expect(modals.openTv).toHaveBeenLastCalledWith({ ratingKey: 9, origin: 'recently_added_tv' }), { timeout: 1500 });
+    await waitFor(() => expect(modals.openTv).toHaveBeenLastCalledWith(expect.objectContaining({ ratingKey: 9, origin: 'recently_added_tv' })), { timeout: 1500 });
     await sheetUpDown();
     fireEvent.click(screen.getByTestId('card-31'));
-    await waitFor(() => expect(modals.openTv).toHaveBeenLastCalledWith({ ratingKey: 31, origin: 'recently_added_tv' }), { timeout: 1500 });
+    await waitFor(() => expect(modals.openTv).toHaveBeenLastCalledWith(expect.objectContaining({ ratingKey: 31, origin: 'recently_added_tv' })), { timeout: 1500 });
     // Continue cards keep the backdrop look (art + progress bar).
     expect(screen.getByTestId('card-10').querySelector('[data-testid="progress"]')).toBeTruthy();
   });

@@ -28,8 +28,8 @@ describe('movie ratings parity (phone = web)', () => {
   });
   it('the sheet uses the shared merge', () => {
     const compact = readFileSync(resolve(dir, 'CompactLayout.tsx'), 'utf8');
-    expect(compact).toMatch(/useEffectiveRatingsState\(ratings/);
-    expect(compact).toMatch(/useRatingsSettle\(effRatings\.ratings/);   // v336: rendered through the settled row
+    expect(compact).toMatch(/useEffectiveRatingsState\(\s*ratings/);
+    expect(compact).toMatch(/useRatingsSettle\(\s*effRatings\.ratings/);
     expect(compact).not.toMatch(/<RatingsBar ratings=\{ratings\}/);
   });
 });

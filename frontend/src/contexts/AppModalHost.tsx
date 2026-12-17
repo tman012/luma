@@ -445,6 +445,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
                 episodeContext={l.target.episodeContext}
                 initialSeason={l.target.initialSeason}
                 searchQuery={l.target.searchQuery}
+                seed={l.target.seed}
               />
             ) : l.target ? (
               <MovieDetailModal
@@ -457,6 +458,7 @@ export function AppModalHost({ children }: { children: ReactNode }) {
                 onPersonSearch={l.target.onPersonSearch}
                 restoreSimilar={l.target.restoreSimilar}
                 searchQuery={l.target.searchQuery}
+                seed={l.target.seed}
               />
             ) : null}
           </ModalHostContext.Provider>

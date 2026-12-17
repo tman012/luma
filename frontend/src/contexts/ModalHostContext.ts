@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { UltraBlurColors } from '@/utils/modalParsers';
 
 /** Fine-grained source tag for modal instrumentation */
 export type ModalSource =
@@ -30,6 +31,23 @@ export interface EpisodeContext {
   seasonNumber: number;
   episodeNumber: number;
   episodeRatingKey?: number;
+}
+
+/** Pre-hydrated summary props passed directly from the clicked card for Phase-1 t=0ms rendering. */
+export interface MediaSeed {
+  id?: string | number;
+  title?: string;
+  year?: number | string | null;
+  durationMs?: number | null;
+  genres?: string[];
+  contentRating?: string | null;
+  network?: string | null;
+  seasonsCount?: number | null;
+  paletteColors?: UltraBlurColors | null;
+  clearLogoUrl?: string | null;
+  hasLogo?: boolean;
+  heroArtworkUrl?: string | null;
+  posterUrl?: string | null;
 }
 
 export interface ModalOpenOptions {
@@ -65,6 +83,8 @@ export interface ModalOpenOptions {
    * to retype after a fuzzy TMDb match.
    */
   searchQuery?: string;
+  /** Pre-hydrated summary props from the clicked card (Phase 1 instant shell). */
+  seed?: MediaSeed;
 }
 
 export interface ModalHostContextValue {

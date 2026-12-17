@@ -25,6 +25,14 @@ export interface Card {
   wl_images?: unknown;
   /** Plex's UltraBlurColors for the title the tap opens ('#rrggbb' corners): the popup's blur from its first frame. */
   ultrablur?: UltraBlurColors;
+  /** Phase-1 pre-hydrated metadata carried on Home cards (zero-CLS instant render at t = 0ms). */
+  duration_ms?: number | null;
+  content_rating?: string | null;
+  genres?: string[];
+  network?: string | null;
+  seasons_count?: number | null;
+  year?: number | null;
+  backdrop_path?: string | null;
 }
 export interface Rail {
   id: string; title: string; type: string; items: Card[];

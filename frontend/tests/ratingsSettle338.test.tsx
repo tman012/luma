@@ -101,7 +101,7 @@ describe('ratings settle into one row', () => {
     for (const f of ['MovieDetailModal/CompactLayout', 'TvDetailModal/CompactLayout']) {
       const s = src(`components/media/${f}.tsx`);
       expect(s).toMatch(/useRatingsSettle\(/);
-      expect(s).toMatch(/<RatingsSettle settle=\{ratingsSettle\}/);
+      expect(s).toMatch(/<RatingsSettle[\s\S]{0,60}settle=\{ratingsSettle\}/);
     }
     expect(src('hooks/useMovieDetail.ts')).toMatch(/\.finally\(\(\) => \{ if \(!cancelled\) setRatingsSettled\(true\); \}\)/);
   });

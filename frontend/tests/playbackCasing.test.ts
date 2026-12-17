@@ -6,7 +6,7 @@ const read = (f: string) => readFileSync(resolve(__dirname, '../src', f), 'utf8'
 describe('prod casing', () => {
   it('phone TV popup uses prod Season/Seasons string', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');
-    expect(s).toContain("`${show.numberOfSeasons} Season${show.numberOfSeasons !== 1 ? 's' : ''}`");
+    expect(s).toMatch(/\$\{seasonsNum\} Season\$\{seasonsNum !== 1 \? 's' : ''\}/);
     expect(s).not.toContain('seasonsLabel(');
   });
 });

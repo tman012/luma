@@ -29,11 +29,11 @@ describe('v326 one close per sheet (Back + close button within 300 ms)', () => {
       expect(s).not.toMatch(/setTimeout\(\(\) => \{\s*setPhase\('gone'\)/);
     });
   it('DISMISS_EXIT_MS is the motion token; the enter has a fallback; the page paint is a scoped selector', () => {
-    expect(MOTION.dur.dismissExit).toBe(340);
+    expect(MOTION.dur.dismissExit).toBe(280);
     expect(readFileSync('src/contexts/AppModalHost.tsx', 'utf8')).toContain('const DISMISS_EXIT_MS = MOTION.dur.dismissExit;');
     expect(ENTER_FALLBACK_SLACK_MS).toBe(200);
-    const sf = readFileSync('src/components/layout/SheetFrame.tsx', 'utf8');
-    expect(sf).not.toContain('documentElement.style.background');
+    const ds = readFileSync('src/components/layout/DetailSheet.tsx', 'utf8');
+    expect(ds).not.toContain('documentElement.style.background');
     expect(readFileSync('src/index.css', 'utf8')).toMatch(/html\[data-luma-sheet\],\nhtml\[data-luma-sheet\] body \{/);
   });
 });

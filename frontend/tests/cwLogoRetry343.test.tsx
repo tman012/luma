@@ -6,7 +6,8 @@ import { useTvDetail } from '@/hooks/useTvDetail';
 import { openDetail } from '@/pages/HomePage';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { _resetModalColors } from '@/services/modalColors';
-import { logoInput } from '@/hooks/useTitleReveal';
+const logoInput = (d: { clearLogoUrl?: string | null; logoSettled?: boolean } | null | undefined) =>
+  d?.clearLogoUrl || (d?.logoSettled ? null : undefined);
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const SHOW = 4501, TMDB = 6191, EP = 4591;

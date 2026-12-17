@@ -1,5 +1,5 @@
 import type { MediaDetail, Ratings, UltraBlurColors } from '@/utils/modalParsers';
-import type { ModalSource } from '@/contexts/ModalHostContext';
+import type { MediaSeed, ModalSource } from '@/contexts/ModalHostContext';
 import type { FixMatchResult } from './FixMatchSheet';
 
 export interface MovieModalViewProps {
@@ -7,6 +7,10 @@ export interface MovieModalViewProps {
   openKey?: string;
   /** Plex ratingKey known at tap time (lets top-right ⓘ render on frame 0 alongside ✕). */
   ratingKey?: number;
+  /** Pre-hydrated summary props from the clicked card (Phase 1 instant shell). */
+  seed?: MediaSeed;
+  /** Called by DetailSheet when its Framer Motion exit animation finishes (unmounts modal). */
+  onExitComplete?: () => void;
   // Data from useMovieDetail
   detail: MediaDetail | null;
   ratings: Ratings | null;
@@ -72,4 +76,6 @@ export interface MovieDetailModalProps {
   restoreSimilar?: boolean;
   /** Original app-search query — seeds Sources plain-text override. */
   searchQuery?: string;
+  /** Pre-hydrated summary props from the clicked card (Phase 1 instant shell). */
+  seed?: MediaSeed;
 }

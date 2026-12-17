@@ -1,12 +1,11 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { act, render, renderHook } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CastPhoto } from '@/components/media/CastPhoto';
 import { castThumb, CAST_THUMB_W } from '@/utils/image';
 import { getCastImageUrl } from '@/utils/modalParsers';
 import { openWhenReady, remainingCap, OPEN_CAP_MS, _resetModalPrefetch } from '@/services/modalPrefetch';
-import { useTitleReveal } from '@/hooks/useTitleReveal';
 import { warmResults, WARM_FULL_ROWS } from '@/services/searchApi';
 import * as prefetch from '@/services/modalPrefetch';
 
@@ -73,10 +72,6 @@ describe('the 600 ms cap counts from the tap', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(OPEN_CAP_MS); });
     expect(open).toHaveBeenCalled();
     expect(remainingCap(600)).toBe(0);
-    // A title that mounts now reveals (text fallback) at once, not 600 ms later.
-    const { result } = renderHook(() => useTitleReveal(undefined, 'T'));
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(result.current).toBe('text');
   });
 
   it('without a recent tap the hooks keep their own default', () => {

@@ -237,14 +237,20 @@ function applyTransform(
   transition: string,
   scrimTransition = '',
 ) {
-  const card = scrollEl.parentElement;
+  const card = (scrollEl.closest('[data-sheet-card]') as HTMLElement | null) ?? scrollEl.parentElement;
   if (card) {
     const base = 'translate3d(0, 0, 0)';
     card.style.transform = translateY > 0 ? `translate3d(0, ${translateY}px, 0)` : base;
     card.style.transition = transition ? transition : '';
+    if (card.hasAttribute('data-no-scrim')) {
+      const r = translateY > 0 ? `${Math.min(28, Math.round(translateY * 0.25))}px` : '0px';
+      card.style.borderTopLeftRadius = r;
+      card.style.borderTopRightRadius = r;
+    }
   }
 
   const overlay = scrollEl.closest('[data-modal]') as HTMLElement | null;
+  if (overlay?.hasAttribute('data-no-scrim')) return;
   const scrim = overlay?.querySelector<HTMLElement>('[data-sheet-scrim]');
   if (scrim) { scrim.style.transition = scrimTransition; scrim.style.opacity = String(MOTION.scrim * backdropOpacity); }
   else if (overlay) {

@@ -9,8 +9,9 @@ import { openDetail } from '@/pages/HomePage';
 import { cardIds } from '@/components/home/Rails';
 import { _resetModalPrefetch } from '@/services/modalPrefetch';
 import { _resetModalColors } from '@/services/modalColors';
-import { logoInput } from '@/hooks/useTitleReveal';
 import type { Card } from '@/components/home/homeApi';
+const logoInput = (d: { clearLogoUrl?: string | null; logoSettled?: boolean } | null | undefined) =>
+  d?.clearLogoUrl || (d?.logoSettled ? null : undefined);
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const LOGO = 'https://image.tmdb.org/t/p/original/logo.png';
@@ -38,7 +39,8 @@ describe('CW cards open what they show, with the TMDb id the logo needs', () => 
   });
   it('no hint (Plex names no TMDb id on the card): the Plex key alone, as before', () => {
     const c = card({ key: '4591', type: 'episode', show_key: '4501' });
-    expect(opened(c)).toEqual({ ratingKey: 4501, origin: 'recently_added_tv' });
+    expect(opened(c)).toMatchObject({ ratingKey: 4501, origin: 'recently_added_tv' });
+    expect(opened(c)).not.toHaveProperty('tmdbId');
     expect(cardIds(c)).toEqual({ kind: 'tv', ratingKey: 4501 });
   });
 });

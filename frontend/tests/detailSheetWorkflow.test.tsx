@@ -1,0 +1,379 @@
+/** Full-screen 4-layer / 4-phase Framer Motion media detail modal workflow tests:
+ *  - Portal into document.body (fixed inset-0, 100dvh, scroll lock, overscroll-behavior: contain, no scrim, no layoutId)
+ *  - 4 decoupled z-index layers (z-0 ambient gradient, z-10 hero artwork + scrim, z-20 scroller, z-30 top controls)
+ *  - Phase 1: Instant pre-hydrated metadata row + reserved ClearLogo slot + top controls at t=0ms
+ *  - Phase 2: ClearLogo async fade-in, cached `complete` check, and typographic fallback on missing/error
+ *  - Phase 3: Lower detail stack unmounted until isSheetSettled && detailData, then mounted as one motion.div
+ *  - Phase 4: Hero artwork independent crossfade + cached `complete` check (never stalls at opacity 0)
+ *  - Dismissal, state preservation on exit, Escape key, focus restoration, and reduced-motion support */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { ClearLogoSlot, DetailSheet, DetailStackReveal } from '@/components/layout/DetailSheet';
+import { MovieDetailModal } from '@/components/media/MovieDetailModal';
+import { TvDetailModal } from '@/components/media/TvDetailModal';
+import { ambientGradientStyle } from '@/utils/ambientGradient';
+import { SHEET_MOTION, DETAIL_MOTION, MOTION } from '@/theme/motion';
+import { _resetImageLoader } from '@/loading/imageLoader';
+import { _resetModalPrefetch } from '@/services/modalPrefetch';
+import { _resetModalColors } from '@/services/modalColors';
+import type { MediaSeed } from '@/contexts/ModalHostContext';
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({
+    implicit: false,
+    authenticated: true,
+    loading: false,
+    user: { id: 1, username: 'taylor', isAdmin: true, is_admin: true },
+    isAdmin: true,
+  }),
+}));
+
+vi.mock('@/contexts/ModalHostContext', async (orig) => ({
+  ...(await orig<typeof import('@/contexts/ModalHostContext')>()),
+  useModalHost: () => ({
+    openMovie: vi.fn(),
+    openTv: vi.fn(),
+    openPerson: vi.fn(),
+    close: vi.fn(),
+    registerBackHandler: vi.fn(),
+  }),
+}));
+
+const json = (b: unknown) =>
+  new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+const SAMPLE_SEED: MediaSeed = {
+  id: 603,
+  title: 'The Matrix',
+  year: 1999,
+  durationMs: 136 * 60_000,
+  genres: ['Action', 'Sci-Fi'],
+  contentRating: 'R',
+  paletteColors: {
+    topLeft: '#1a3a2a',
+    topRight: '#0f2419',
+    bottomRight: '#0a1810',
+    bottomLeft: '#122b1e',
+  },
+  clearLogoUrl: 'https://image.tmdb.org/t/p/w500/matrix-logo.png',
+  heroArtworkUrl: 'https://image.tmdb.org/t/p/w1280/matrix-hero.jpg',
+};
+
+beforeEach(() => {
+  _resetImageLoader();
+  _resetModalPrefetch();
+  _resetModalColors();
+  document.body.style.overflow = '';
+  delete document.documentElement.dataset.lumaSheet;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  document.body.style.overflow = '';
+  delete document.documentElement.dataset.lumaSheet;
+});
+
+describe('ambientGradientStyle (Layer 0)', () => {
+  it('derives a multi-stop dark radial mesh gradient from paletteColors (never solid black)', () => {
+    const s = ambientGradientStyle(SAMPLE_SEED.paletteColors);
+    expect(String(s.backgroundImage)).toContain('radial-gradient(');
+    expect(String(s.backgroundColor)).not.toBe('#000');
+    expect(String(s.backgroundColor)).not.toBe('#000000');
+  });
+
+  it('provides a dark ambient mesh fallback when paletteColors is null', () => {
+    const s = ambientGradientStyle(null);
+    expect(String(s.backgroundImage)).toContain('radial-gradient(');
+    expect(String(s.backgroundColor)).toBe('#12131c');
+  });
+});
+
+describe('DetailSheet 4-layer architecture, portal, scroll lock & focus', () => {
+  it('portals into document.body with 4 z-index layers, no scrim, no layoutId, and locks body scroll', () => {
+    const trigger = document.createElement('button');
+    trigger.textContent = 'Trigger';
+    document.body.appendChild(trigger);
+    trigger.focus();
+
+    const scrollRef = { current: null };
+    const onClose = vi.fn();
+    const { unmount } = render(
+      <DetailSheet
+        name="MovieDetailModal"
+        open
+        phase="entering"
+        composed={false}
+        paletteColors={SAMPLE_SEED.paletteColors!}
+        heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
+        onClose={onClose}
+        scrollRef={scrollRef}
+      >
+        {() => <div data-testid="inner">Content</div>}
+      </DetailSheet>,
+    );
+
+    const dialog = document.body.querySelector<HTMLElement>('[data-modal="MovieDetailModal"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.parentElement).toBe(document.body);
+    expect(dialog!.style.position).toBe('fixed');
+    expect(dialog!.style.height).toBe('100dvh');
+    expect(dialog!.style.overflow).toBe('hidden');
+    expect(dialog!.style.willChange).toBe('transform');
+
+    // No backdrop dimming scrim
+    expect(document.body.querySelector('[data-sheet-scrim]')).toBeNull();
+    // Scroll lock active
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // 4 distinct z-index layers: z-0 ambient, z-10 hero, z-20 content, z-30 controls
+    const ambient = dialog!.querySelector<HTMLElement>('[data-sheet-layer="ambient"]');
+    const hero = dialog!.querySelector<HTMLElement>('[data-sheet-layer="hero"]');
+    const content = dialog!.querySelector<HTMLElement>('[data-sheet-layer="content"]');
+    const controls = dialog!.querySelector<HTMLElement>('[data-sheet-layer="controls"]');
+    expect(ambient?.style.zIndex).toBe('0');
+    expect(hero?.style.zIndex).toBe('10');
+    expect(content?.style.zIndex).toBe('20');
+    expect(controls?.style.zIndex).toBe('30');
+    expect(content?.style.overscrollBehavior).toBe('contain');
+    expect(hero?.style.height).toBe('48dvh');
+    expect(hero?.querySelector('[data-hero-scrim]')).not.toBeNull();
+
+    // Focus moved into modal on mount, restored on unmount
+    expect(document.activeElement).toBe(dialog);
+    unmount();
+    expect(document.body.style.overflow).toBe('');
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
+  it('uses no layoutId anywhere in DetailSheet or DetailModals', () => {
+    for (const p of [
+      '../src/components/layout/DetailSheet.tsx',
+      '../src/components/media/MovieDetailModal/CompactLayout.tsx',
+      '../src/components/media/TvDetailModal/CompactLayout.tsx',
+    ]) {
+      const code = readFileSync(resolve(__dirname, p), 'utf8');
+      expect(code).not.toMatch(/\blayoutId\s*=/);
+    }
+  });
+});
+
+describe('Phase 2 ClearLogo & Phase 4 Hero Artwork cached-image handling', () => {
+  it('ClearLogoSlot detects already-complete cached images on mount and falls back to title on error', () => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+    const nwDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true });
+    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 400 });
+
+    try {
+      const { rerender } = render(
+        <ClearLogoSlot logoUrl="https://cdn.example/cached-logo.png" title="Heat" logoSettled />,
+      );
+      const box = document.querySelector<HTMLElement>('[data-title-box]');
+      expect(box?.getAttribute('data-hero-title')).toBe('logo');
+      expect(box?.style.height).toBe('140px');
+
+      // Error switches cleanly to typographic fallback title
+      const img = document.querySelector<HTMLImageElement>('[data-hero-logo]')!;
+      fireEvent.error(img);
+      expect(box?.getAttribute('data-hero-title')).toBe('text');
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Heat');
+
+      // Missing logo renders typographic title immediately when settled
+      rerender(<ClearLogoSlot logoUrl={null} title="Jaws" logoSettled />);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Jaws');
+    } finally {
+      if (desc) Object.defineProperty(HTMLImageElement.prototype, 'complete', desc);
+      else delete (HTMLImageElement.prototype as unknown as { complete?: unknown }).complete;
+      if (nwDesc) Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', nwDesc);
+      else delete (HTMLImageElement.prototype as unknown as { naturalWidth?: unknown }).naturalWidth;
+    }
+  });
+
+  it('HeroArtworkLayer marks cached complete hero images as loaded on repeat opens', () => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete');
+    const nwDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth');
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', { configurable: true, get: () => true });
+    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', { configurable: true, get: () => 1280 });
+
+    try {
+      render(
+        <DetailSheet
+          name="MovieDetailModal"
+          open
+          phase="entering"
+          composed={false}
+          paletteColors={SAMPLE_SEED.paletteColors!}
+          heroArtworkUrl="https://cdn.example/cached-hero.jpg"
+          onClose={vi.fn()}
+          scrollRef={{ current: null }}
+        >
+          {() => null}
+        </DetailSheet>,
+      );
+      const hero = document.querySelector<HTMLElement>('[data-sheet-layer="hero"]');
+      expect(hero?.getAttribute('data-backdrop-loaded')).toBe('true');
+    } finally {
+      if (desc) Object.defineProperty(HTMLImageElement.prototype, 'complete', desc);
+      else delete (HTMLImageElement.prototype as unknown as { complete?: unknown }).complete;
+      if (nwDesc) Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', nwDesc);
+      else delete (HTMLImageElement.prototype as unknown as { naturalWidth?: unknown }).naturalWidth;
+    }
+  });
+});
+
+describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => {
+  it('Phase 1 renders metadata immediately at t=0ms while Phase 3 stays unmounted until sheet settle + detailData', async () => {
+    vi.useFakeTimers();
+    let resolveMovie!: (r: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((u: string) => {
+        if (String(u).includes('/api/movie/603')) {
+          return new Promise<Response>((res) => {
+            resolveMovie = res;
+          });
+        }
+        if (String(u).includes('/api/clearlogo/')) return Promise.resolve(json({ clearlogo_url: SAMPLE_SEED.clearLogoUrl }));
+        if (String(u).includes('/api/plex/lookup')) return Promise.resolve(json({ owned: false }));
+        return Promise.resolve(json({}));
+      }),
+    );
+
+    const onClose = vi.fn();
+    render(<MovieDetailModal tmdbId={603} seed={SAMPLE_SEED} onClose={onClose} />);
+
+    // t = 0ms: Phase 1 metadata row is immediately visible (Year, Runtime, Genres, bordered Content Rating pill)
+    const meta = document.querySelector<HTMLElement>('[data-box="meta"]');
+    expect(meta?.textContent).toContain('1999');
+    expect(meta?.textContent).toContain('2h 16m');
+    expect(meta?.textContent).toContain('Action, Sci-Fi');
+    expect(document.querySelector('[data-content-rating-pill]')?.textContent).toBe('R');
+
+    // Phase 3 lower stack is UNMOUNTED during slide-up (even before or right after detail arrives)
+    expect(document.querySelector('[data-detail-stack]')).toBeNull();
+
+    // Resolve API BEFORE sheet finishes settling -> Phase 3 MUST still wait for isSheetSettled!
+    await act(async () => {
+      resolveMovie(
+        json({
+          id: 603,
+          title: 'The Matrix',
+          release_date: '1999-03-31',
+          runtime: 136,
+          overview: 'A computer hacker learns about the true nature of reality.',
+          genres: [{ name: 'Action' }, { name: 'Sci-Fi' }],
+          credits: {
+            cast: [{ id: 1, name: 'Keanu Reeves', character: 'Neo' }],
+            crew: [{ id: 2, name: 'Lana Wachowski', job: 'Director' }],
+          },
+          videos: { results: [] },
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Still unmounted before sheet settles
+    expect(document.querySelector('[data-detail-stack]')).toBeNull();
+
+    // Advance past enter + settle fallback -> Phase 3 mounts together as a single [data-detail-stack]
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+    });
+
+    const stack = document.querySelector('[data-detail-stack]');
+    expect(stack).not.toBeNull();
+    expect(stack!.textContent).toContain('A computer hacker learns about the true nature of reality.');
+    expect(document.querySelector('[data-directed-by]')?.textContent).toContain('Directed by Lana Wachowski');
+
+    // Dismissal via Escape keeps loaded content visible during exit before onClose unmounts it
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.querySelector('[data-modal="MovieDetailModal"]')?.getAttribute('data-phase')).toBe('exiting');
+    expect(document.querySelector('[data-detail-stack]')).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // After exit finishes, onClose is called
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHEET_MOTION.exitMs + 60);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('TvDetailModal renders Phase 1 TV metadata immediately and Phase 3 with Created by after settle', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((u: string) => {
+        if (String(u).includes('/api/tv/1396')) {
+          return Promise.resolve(
+            json({
+              id: 1396,
+              name: 'Breaking Bad',
+              first_air_date: '2008-01-20',
+              overview: 'A chemistry teacher turns to cooking meth.',
+              number_of_seasons: 5,
+              networks: [{ name: 'AMC' }],
+              created_by: [{ id: 66633, name: 'Vince Gilligan' }],
+              credits: { cast: [{ id: 17419, name: 'Bryan Cranston', character: 'Walter White' }] },
+            }),
+          );
+        }
+        if (String(u).includes('/api/tv/seasons/')) return Promise.resolve(json({ success: true, seasons: [] }));
+        if (String(u).includes('/api/clearlogo/')) return Promise.resolve(json({ clearlogo_url: null }));
+        return Promise.resolve(json({}));
+      }),
+    );
+
+    const tvSeed: MediaSeed = {
+      id: 1396,
+      title: 'Breaking Bad',
+      year: 2008,
+      seasonsCount: 5,
+      network: 'AMC',
+      contentRating: 'TV-MA',
+      hasLogo: false,
+      paletteColors: SAMPLE_SEED.paletteColors,
+    };
+
+    render(<TvDetailModal tmdbId={1396} seed={tvSeed} onClose={vi.fn()} />);
+
+    const meta = document.querySelector<HTMLElement>('[data-box="meta"]');
+    expect(meta?.textContent).toContain('2008');
+    expect(meta?.textContent).toContain('5 Seasons');
+    expect(meta?.textContent).toContain('AMC');
+    expect(document.querySelector('[data-content-rating-pill]')?.textContent).toBe('TV-MA');
+    expect(document.querySelector('[data-detail-stack]')).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+    });
+
+    const stack = document.querySelector('[data-detail-stack]');
+    expect(stack).not.toBeNull();
+    expect(stack!.textContent).toContain('A chemistry teacher turns to cooking meth.');
+    expect(document.querySelector('[data-created-by]')?.textContent).toContain('Created by Vince Gilligan');
+  });
+
+  it('DetailStackReveal stays unmounted when ready=false and mounts once ready=true', () => {
+    const { rerender } = render(
+      <DetailStackReveal ready={false}>
+        <span>Lower stack</span>
+      </DetailStackReveal>,
+    );
+    expect(screen.queryByText('Lower stack')).toBeNull();
+    rerender(
+      <DetailStackReveal ready>
+        <span>Lower stack</span>
+      </DetailStackReveal>,
+    );
+    expect(screen.getByText('Lower stack')).toBeTruthy();
+    expect(DETAIL_MOTION.detailRevealSec).toBe(0.14);
+    expect(DETAIL_MOTION.logoFadeSec).toBe(0.25);
+    expect(DETAIL_MOTION.heroFadeSec).toBe(0.35);
+  });
+});

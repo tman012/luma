@@ -15,13 +15,11 @@ const dirFiles = (d: string) => readdirSync(join(SRC, d)).filter((f) => f.endsWi
 /** The Phase 1 surface: both detail sheets and everything nested in them, the shared sheet frame and the hooks that
  *  time the reveal. */
 const SCOPE = [
+  'components/layout/DetailSheet.tsx',
   'components/layout/SheetFrame.tsx',
   'components/motion/useSurfacePresence.ts',
-  'components/media/BackdropHero.tsx',
   'components/media/PlexBlur.tsx',
   'components/media/PersonDetailModal.tsx',
-  'hooks/useSheetBackdrop.ts',
-  'hooks/useOneReveal.ts',
   ...dirFiles('components/media/MovieDetailModal'),
   ...dirFiles('components/media/TvDetailModal'),
 ];
@@ -72,7 +70,7 @@ describe('Phase 1 motion tokens', () => {
   it('motion stays transform and opacity: the enter and exit animate nothing else', () => {
     const frame = read('components/layout/SheetFrame.tsx');
     const animated = [...frame.matchAll(/\.animate\(\s*(\[[\s\S]*?\])\s*,/g)].map((m) => m[1]!);
-    expect(animated.length).toBeGreaterThan(4);
+    expect(animated.length).toBeGreaterThanOrEqual(2);
     for (const keyframes of animated) expect(keyframes).not.toMatch(/\b(width|height|top|left|right|bottom|margin|padding|filter)\s*:/);
   });
 

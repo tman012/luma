@@ -34,18 +34,23 @@ export interface SurfacePresenceOptions {
   escapeBlocked?: boolean;
   /** Runs when a close starts (the owner closes its nested layers here). */
   onClosing?: () => void;
+  /** When true, the surface calls `completeExit()` from AnimatePresence `onExitComplete`;
+   *  the timer stays only as a safety fallback (sheetExit + settleSlack) so nothing can hang. */
+  managedExit?: boolean;
 }
 
-export function useSurfacePresence({ onExited, active = true, escapeBlocked = false, onClosing }: SurfacePresenceOptions) {
+export function useSurfacePresence({ onExited, active = true, escapeBlocked = false, onClosing, managedExit = false }: SurfacePresenceOptions) {
   const [phase, setPhase] = useState<SurfacePhase>('entering');
   const closeOnce = useCloseOnce();
   const exitedRef = useRef(onExited);
   const closingRef = useRef(onClosing);
   const timer = useRef(0);
   const phaseRef = useRef<SurfacePhase>('entering');
+  const managedRef = useRef(managedExit);
   exitedRef.current = onExited;
   closingRef.current = onClosing;
   phaseRef.current = phase;
+  managedRef.current = managedExit;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setPhase((p) => (p === 'entering' ? 'visible' : p)));
@@ -53,18 +58,23 @@ export function useSurfacePresence({ onExited, active = true, escapeBlocked = fa
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  const completeExit = useCallback(() => {
+    if (phaseRef.current === 'gone') return;
+    window.clearTimeout(timer.current);
+    phaseRef.current = 'gone';
+    setPhase('gone');
+    exitedRef.current();
+  }, []);
+
   const requestClose = useCallback(() => {
     if (phaseRef.current === 'exiting' || phaseRef.current === 'gone' || !closeOnce()) return;
     closingRef.current?.();
     phaseRef.current = 'exiting';
     setPhase('exiting');
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      phaseRef.current = 'gone';
-      setPhase('gone');
-      exitedRef.current();
-    }, MOTION.dur.sheetExit);
-  }, [closeOnce]);
+    const waitMs = managedRef.current ? MOTION.dur.sheetExit + 45 : MOTION.dur.sheetExit;
+    timer.current = window.setTimeout(completeExit, waitMs);
+  }, [closeOnce, completeExit]);
 
   // Back: the host waits out the exit itself and unmounts this surface, so only the phase changes here.
   useEffect(() => {
@@ -86,5 +96,5 @@ export function useSurfacePresence({ onExited, active = true, escapeBlocked = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [active, escapeBlocked, requestClose]);
 
-  return { phase, requestClose, exiting: phase === 'exiting' || phase === 'gone' };
+  return { phase, requestClose, completeExit, exiting: phase === 'exiting' || phase === 'gone' };
 }

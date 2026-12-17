@@ -29,7 +29,7 @@ describe('ratings inline with details', () => {
     expect(s).toMatch(/if \(!movieTitle \|\| inline !== undefined\) return;/);
     expect(s).toMatch(/const hasInline = inline !== undefined;/);
     expect(src('components/media/MovieDetailModal/effectiveRatings.ts')).toMatch(/const needRt = !inline &&/);
-    expect(src('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/liveDetail\?\.ratings !== undefined\)/);
+    expect(src('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/detail\?\.ratings !== undefined/);
   });
   it('background detail requests carry the warm id; a guarded reply is fetched again by the open', () => {
     const s = src('services/modalPrefetch.ts');

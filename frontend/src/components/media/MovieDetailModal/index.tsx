@@ -20,6 +20,7 @@ export function MovieDetailModal({
   onPersonSearch,
   restoreSimilar = false,
   searchQuery,
+  seed,
 }: MovieDetailModalProps) {
   // Data fetching via shared hook
   // Fix Match can move the item to a different title, so the ids are local state
@@ -71,11 +72,11 @@ export function MovieDetailModal({
     return () => { cancelled = true; };
   }, [resolvedTmdbId]);
 
-  // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, the exit timer owned by this
-  // mounted sheet, and Escape / Back only while this sheet is the top one.
+  // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, AnimatePresence exit
+  // completion (`completeExit`) with safety fallback timer, and Escape / Back only while active.
   const nestedOpen = showSources || showUpgrade || showFullPlot || showTrailer || showReviews || showPlayback || showSimilar;
-  const { phase, requestClose: handleClose } = useSurfacePresence({
-    onExited: onClose, active, escapeBlocked: nestedOpen,
+  const { phase, requestClose: handleClose, completeExit } = useSurfacePresence({
+    onExited: onClose, active, escapeBlocked: nestedOpen, managedExit: true,
     onClosing: () => { setShowSources(false); onLeave?.(); },
   });
 
@@ -143,6 +144,8 @@ export function MovieDetailModal({
     // Keyed by the resolved ids and the match reload, so a Fix Match starts a new ratings row.
     openKey: `${ids.ratingKey ?? ''}:${ids.tmdbId ?? ''}:${reloadNonce}`,
     ratingKey: ids.ratingKey,
+    seed,
+    onExitComplete: completeExit,
     onSourcesGrabbed: handleSourcesGrabbed,
     onUpgradeAdded: handleUpgradeAdded,
     onWatchlistRemoved: handleWatchlistRemoved,

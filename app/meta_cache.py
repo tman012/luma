@@ -79,6 +79,26 @@ class MetaCache:
             logger.warning('Metadata cache: unreadable entry %s (%s), refetching', key, type(e).__name__)
             return None
 
+    def get_many(self, keys: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+        """Read-only batch lookup for Home card pre-hydration (one SELECT, zero writes)."""
+        unique = list(dict.fromkeys(k for k in keys if k))
+        if not unique:
+            return {}
+        placeholders = ','.join('?' for _ in unique)
+        with self._lock:
+            rows = self._conn().execute(
+                f'SELECT key, body FROM meta WHERE key IN ({placeholders})', unique
+            ).fetchall()
+        out: Dict[str, Dict[str, Any]] = {}
+        for k, blob in rows:
+            try:
+                data = json.loads(zlib.decompress(blob))
+                if isinstance(data, dict):
+                    out[k] = data
+            except (zlib.error, ValueError):
+                continue
+        return out
+
     def put(self, key: str, data: Dict[str, Any]) -> None:
         body = zlib.compress(json.dumps(data, separators=(',', ':')).encode(), 6)
         now = time.time()

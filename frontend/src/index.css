@@ -244,16 +244,11 @@ input[type="search"]::-webkit-search-cancel-button {
    at rest. Transform and opacity only. */
 .luma-pressable,.m-interactive{transition:transform var(--m-dur-press) var(--m-ease-standard),opacity var(--m-dur-hover) var(--m-ease-standard)}
 .luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:scale(var(--m-press-scale));transition:none}
+.luma-glass-ctrl{transition:background-color 80ms ease-out,box-shadow 80ms ease-out,transform 80ms ease-out}
+.luma-glass-ctrl:active{background-color:rgba(255,255,255,0.28)!important;box-shadow:0 0 0 6px rgba(255,255,255,0.16)}
 @media (hover:hover){.m-interactive:hover{opacity:.88}}
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
 @media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
-/* The movie and TV popups' reveal (components/layout/sheetReveal.ts, Dec 17: overlapping groups, played with Web
-   Animations, never CSS transitions, which WebKit replays when the sheet's slide ends). Until it plays (SheetFrame's
-   data-sheet-hold) the content is at 0; the animations hold each group at 0 through its own delay, and the boxes'
-   own opacity is 1 from then on, with nothing to transition. The details also hold while their gate does. */
-[data-reveal-gate="hold"] > :not([data-hero-keep]){opacity:0}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-reveal-gate] > :not([data-hero-keep])){opacity:0}
-:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] [data-blur-late]{opacity:0 !important}
 /* A lower section (cast, seasons, more like this) that mounts after its reserved box: a small fade and settle. */
 @keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}

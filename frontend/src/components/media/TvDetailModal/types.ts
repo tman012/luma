@@ -1,6 +1,6 @@
 import type { TvShowDetail, UltraBlurColors, CastMember } from '@/utils/modalParsers';
 import type { TvSeason, OwnershipMap, TvStatus } from '@/services/tvApi';
-import type { ModalSource, EpisodeContext } from '@/contexts/ModalHostContext';
+import type { MediaSeed, ModalSource, EpisodeContext } from '@/contexts/ModalHostContext';
 import type { PlexSeason } from '@/services/playbackApi';
 
 export interface SourcesTarget {
@@ -91,6 +91,10 @@ export interface TvModalViewProps {
   setShuffleTarget?: (target: { ratingKey: number; label: string } | null) => void;
   /** Original app-search query — seeds Sources plain-text override. */
   searchQuery?: string;
+  /** Pre-hydrated summary props from the clicked card (Phase 1 instant shell). */
+  seed?: MediaSeed;
+  /** Called by DetailSheet when its Framer Motion exit animation finishes (unmounts modal). */
+  onExitComplete?: () => void;
 }
 
 export interface TvDetailModalProps {
@@ -109,4 +113,6 @@ export interface TvDetailModalProps {
   initialSeason?: number;
   /** Original app-search query — seeds Sources plain-text override. */
   searchQuery?: string;
+  /** Pre-hydrated summary props from the clicked card (Phase 1 instant shell). */
+  seed?: MediaSeed;
 }

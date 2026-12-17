@@ -574,6 +574,29 @@ def _fill_missing_colors(cw_items: List[Dict[str, Any]], rails: List[Dict[str, A
     ub.fill_tmdb_colors_later(tmdb)
 
 
+def _card_phase1_meta(el: ET.Element, kind: str) -> Dict[str, Any]:
+    """Basic Phase-1 modal metadata already present on a Plex <Video>/<Directory> element."""
+    meta: Dict[str, Any] = {}
+    cr = (el.get('contentRating') or '').strip()
+    if cr:
+        meta['content_rating'] = cr
+    genres = [g.get('tag', '').strip() for g in el.findall('Genre') if (g.get('tag') or '').strip()]
+    if genres:
+        meta['genres'] = genres[:2]
+    if kind == 'movie':
+        dur = int(el.get('duration') or 0)
+        if dur > 0:
+            meta['duration_ms'] = dur
+    else:
+        studio = (el.get('studio') or '').strip()
+        if studio:
+            meta['network'] = studio
+        cc = int(el.get('childCount') or 0)
+        if cc > 0:
+            meta['seasons_count'] = cc
+    return meta
+
+
 def _card(el: ET.Element, wide: bool = False) -> Optional[Dict[str, Any]]:
     """A rail card from a Plex <Video> or <Directory>."""
     kind = el.get('type', '')
@@ -620,6 +643,7 @@ def _card(el: ET.Element, wide: bool = False) -> Optional[Dict[str, Any]]:
         ub = _ultrablur_of(el.find('UltraBlurColors'))
         if ub:
             card['ultrablur'] = ub
+        card.update(_card_phase1_meta(el, kind))
     if wide:
         card['art'] = _img(el.get('art') or el.get('grandparentArt'), WIDE_W)
         duration = int(el.get('duration') or 0)
@@ -777,15 +801,98 @@ def home():
                  (': ' + ', '.join(dropped)) if dropped else '')
     if cw_items is None and not out_rails and dropped:
         return jsonify({'continue_watching': [], 'rails': [], 'plex': False})
-    cw_items = with_logos([with_colors(c) for c in cw_items or []], CW_LOGO_BUDGET_S)
+    cw_items = with_meta(with_logos([with_colors(c) for c in cw_items or []], CW_LOGO_BUDGET_S))
     _fill_missing_colors(cw_items, out_rails)
     for r in out_rails:
-        r['items'] = with_logos(r['items'])
+        r['items'] = with_meta(with_logos(r['items']))
     resp = jsonify({'continue_watching': cw_items, 'rails': out_rails, 'plex': True})
     resp.headers['Cache-Control'] = 'no-store'
     art_warm.warm_home(cw_items, out_rails, plex)      # their images go to the disk cache in the background
     detail_routes.warm_titles(card_titles(cw_items + [i for r in out_rails for i in r.get('items') or []]))
     return resp
+
+
+def _tmdb_cert(kind: str, data: Dict[str, Any]) -> Optional[str]:
+    """US content rating from a cached TMDb movie/TV details dict (memory only)."""
+    if kind == 'movie':
+        results = (data.get('release_dates') or {}).get('results') or []
+        us = next((r for r in results if isinstance(r, dict) and r.get('iso_3166_1') == 'US'), None)
+        if us:
+            for d in us.get('release_dates') or []:
+                cert = (d.get('certification') or '').strip() if isinstance(d, dict) else ''
+                if cert:
+                    return cert
+    else:
+        results = (data.get('content_ratings') or {}).get('results') or []
+        us = next((r for r in results if isinstance(r, dict) and r.get('iso_3166_1') == 'US'), None)
+        if us and isinstance(us.get('rating'), str) and us['rating'].strip():
+            return us['rating'].strip()
+    return None
+
+
+def _meta_extra(card: Dict[str, Any], kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Build missing Phase-1 metadata fields for one card from a cached TMDb details dict."""
+    extra: Dict[str, Any] = {}
+    if not card.get('genres'):
+        gs = [g.get('name', '').strip() for g in (data.get('genres') or []) if isinstance(g, dict) and (g.get('name') or '').strip()]
+        if gs:
+            extra['genres'] = gs[:2]
+    if not card.get('content_rating'):
+        cert = _tmdb_cert(kind, data)
+        if cert:
+            extra['content_rating'] = cert
+    if kind == 'movie':
+        rt = data.get('runtime')
+        if not card.get('duration_ms') and isinstance(rt, (int, float)) and rt > 0:
+            extra['duration_ms'] = int(rt) * 60_000
+    else:
+        ns = data.get('number_of_seasons')
+        if not card.get('seasons_count') and isinstance(ns, int) and ns > 0:
+            extra['seasons_count'] = ns
+        nets = data.get('networks') or []
+        if not card.get('network') and nets and isinstance(nets[0], dict) and nets[0].get('name'):
+            extra['network'] = str(nets[0]['name']).strip()
+        sub = card.get('subtitle')
+        fa = str(data.get('first_air_date') or '')
+        if not card.get('year') and not (isinstance(sub, str) and len(sub) == 4 and sub.isdigit()) and len(fa) >= 4 and fa[:4].isdigit():
+            extra['year'] = int(fa[:4])
+    bp_path = data.get('backdrop_path')
+    if not card.get('art_path') and not card.get('backdrop_path') and isinstance(bp_path, str) and bp_path.startswith('/'):
+        extra['backdrop_path'] = bp_path
+    return extra
+
+
+def with_meta(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Enrich Home cards with basic Phase-1 modal metadata from disk meta_cache (zero network, one SELECT)."""
+    if not cards:
+        return cards
+    from app import meta_cache
+    key_map = []
+    for c in cards:
+        tid = c.get('tmdb_id') or c.get('tmdb_hint') if isinstance(c, dict) else None
+        if isinstance(tid, int) and tid > 0:
+            kind = 'movie' if c.get('type') == 'movie' else 'tv'
+            key_map.append((c, kind, f'tmdb:{kind}:{tid}'))
+        else:
+            key_map.append((c, None, None))
+    keys = [k for _, _, k in key_map if k]
+    if not keys:
+        return cards
+    try:
+        cached = meta_cache.store().get_many(keys)
+    except Exception:  # noqa: BLE001 - cache read failure must never fail Home
+        return cards
+    if not cached:
+        return cards
+    out: List[Dict[str, Any]] = []
+    for c, kind, k in key_map:
+        d = cached.get(k) if k else None
+        if not d or not kind or not isinstance(c, dict):
+            out.append(c)
+            continue
+        extra = _meta_extra(c, kind, d)
+        out.append({**c, **extra} if extra else c)
+    return out
 
 
 def card_titles(cards):
