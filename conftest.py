@@ -122,6 +122,7 @@ def reset_shared_state(request):
     from app import login_limiter
     login_limiter._fail.clear()
     _quiet_logo_warm()
+    _quiet_colour_fill()
     # Global security settings (auth_required, trusted_proxies, hostnames...)
     # are restored after the test too, so a test that changes them cannot put
     # later tests behind sign-in.
@@ -169,6 +170,21 @@ def _quiet_logo_warm():
         main._logo_warming.clear()
         main._logo_cache.clear()
         main._logo_cache_ts.clear()
+
+
+def _quiet_colour_fill():
+    """The same for Home's background colour reads (app/ultrablur_routes.py _fill_pool): a TMDb colours read queued by
+    one test landed in test_img_proxy_traversal's recorded requests (CI order, Dec 17, 2026). The pool is replaced by
+    a fresh one once its running read ends; queued reads are dropped and nothing counts as in progress."""
+    import sys
+    from concurrent.futures import ThreadPoolExecutor
+    ub = sys.modules.get('app.ultrablur_routes')
+    if ub is None:
+        return
+    pool, ub._fill_pool = ub._fill_pool, ThreadPoolExecutor(max_workers=1, thread_name_prefix='ultrablur-fill')
+    pool.shutdown(wait=True, cancel_futures=True)
+    ub._filling.clear()
+    ub._tmdb_filling.clear()
 
 
 def _snapshot_main_settings():
@@ -333,6 +349,23 @@ def _no_tvmaze():
     tv_airtimes.configure(get=lambda path, params: None, sleep=lambda s: None)
     yield
     tv_airtimes.configure()
+
+
+@pytest.fixture(autouse=True)
+def _no_background_wym_build():
+    """What you're missing's background rebuild (wym_full.rebuild_soon) never starts in tests. serve() starts one when no
+    list is stored, so any test reaching the rail did; the thread outlived it, downloaded the real IMDb lists and asked
+    TMDb through a later test's patched requests.get (CI, Dec 17, 2026: test_fast_search counted 99 /find calls where it
+    expected none). A test that wants a build calls wym_full.build() or rebuild() itself; one that patches
+    rebuild_soon still does. No monkeypatch here (requesting it reorders other fixtures' teardown)."""
+    import sys
+    wf = sys.modules.get('app.automation.wym_full')
+    if wf is None:
+        from app.automation import wym_full as wf
+    real = wf.rebuild_soon
+    wf.rebuild_soon = lambda: True
+    yield
+    wf.rebuild_soon = real
 
 
 @pytest.fixture(autouse=True)

@@ -62,13 +62,15 @@ def _restart():
 def test_a_cold_start_rail_is_served_within_budget_once_warmed(minimal, trakt, slow):
     c = _client(minimal)
     _connect(c)
-    slow['delay'] = {rid: 0.4 for rid in TRAKT_IDS}
+    # Trakt answers in 1.5 s: a Home that waited for it takes that long. The bound sits well below it, not at it, so a
+    # busy machine's slower Home (0.42 s seen with six suites running at once, Dec 17, 2026) is not taken for a wait.
+    slow['delay'] = {rid: 1.5 for rid in TRAKT_IDS}
     assert sorted(home_rails.warm_trakt()) == sorted(TRAKT_IDS)
     assert _wait(_saved)
     before = dict(slow['calls'])
     t = time.monotonic()
     rails = _home(c)
-    assert time.monotonic() - t < 0.4                       # no Trakt wait: the warmed cards
+    assert time.monotonic() - t < 1.0                       # no Trakt wait: the warmed cards
     assert all(rails[rid] for rid in TRAKT_IDS)
     assert slow['calls'] == before
 
@@ -158,10 +160,10 @@ def test_stale_cards_are_served_while_one_background_refresh_runs(minimal, trakt
             home_rails._trakt_saved[rid]['at'] = old
             home_rails._trakt_saved[rid]['cards'] = [{'key': 'tmdb-movie-1', 'type': 'movie', 'title': 'Old',
                                                       'subtitle': '', 'tmdb_id': 1, 'poster': None}]
-    slow['delay'] = {rid: 0.5 for rid in TRAKT_IDS}
+    slow['delay'] = {rid: 1.5 for rid in TRAKT_IDS}          # as above: a wait would take 1.5 s
     t = time.monotonic()
     rails = _home(c)
-    assert time.monotonic() - t < 0.4
+    assert time.monotonic() - t < 1.0
     assert all([x['title'] for x in rails[rid]] == ['Old'] for rid in TRAKT_IDS)
     assert _wait(lambda: all(home_rails._entry(rid)['at'] > old for rid in TRAKT_IDS))
     assert home_rails.trakt_last('trakt_anticipated_shows')[0]['title'] == 'Ant show 0'

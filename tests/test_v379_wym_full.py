@@ -215,3 +215,11 @@ def test_anime_is_off_until_switched_on(full, monkeypatch):
     assert 14 not in got and 15 in got                    # Japanese animation out, Western animation in
     wf.save_list_settings({'anime': True})
     assert 14 in ids(wf.serve({}))
+
+
+def test_serving_with_no_list_starts_no_background_build_in_tests(full):
+    """conftest's _no_background_wym_build: serve() with nothing stored asks for a rebuild, which in tests must not
+    become a thread that outlives the test (it reached the real IMDb and TMDb through later tests' mocks)."""
+    import threading
+    wf.serve({})
+    assert not [t for t in threading.enumerate() if t.name == 'wym-full-build']
