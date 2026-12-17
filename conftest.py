@@ -1,6 +1,7 @@
 """Pytest configuration for Luma tests."""
 
 import os
+import uuid
 import tempfile
 import pytest
 from pathlib import Path
@@ -399,3 +400,21 @@ def signed_in_gate(monkeypatch):
     real = app.main._is_auth_exempt
     monkeypatch.setattr(app.main, '_is_auth_exempt', lambda path, method: True)
     return real
+
+
+@pytest.fixture(autouse=True)
+def fresh_art_cache(tmp_path_factory):
+    """Every test starts with an empty artwork disk cache (app/art_cache.py), so a stored image never answers a later
+    test's request. The directory is created only if the test uses the cache. Not through `monkeypatch`: an autouse
+    fixture that takes it changes when every test's own monkeypatch is undone (reset_shared_state then ran while a
+    test's DATABASE_PATH was still set)."""
+    names = ('LUMA_ART_CACHE_DIR', 'LUMA_ART_CACHE_MIN_FREE_GB')
+    before = {n: os.environ.get(n) for n in names}
+    os.environ['LUMA_ART_CACHE_DIR'] = str(tmp_path_factory.getbasetemp() / f'art-{uuid.uuid4().hex}')
+    os.environ['LUMA_ART_CACHE_MIN_FREE_GB'] = '0'
+    yield
+    for n, v in before.items():
+        if v is None:
+            os.environ.pop(n, None)
+        else:
+            os.environ[n] = v

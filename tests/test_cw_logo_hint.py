@@ -5,7 +5,7 @@ from unittest import mock
 
 import pytest
 
-from app import home_rails, image_routes, tv_plex
+from app import art_cache, home_rails, image_routes, tv_plex
 import app.main as m
 
 pytestmark = pytest.mark.usefixtures('signed_in_gate')   # v385: everyone signs in
@@ -140,31 +140,32 @@ def test_logo_cache_peek_never_fetches():
     m._logo_cache.clear(); m._logo_cache_ts.clear()
 
 
-def test_img_tmdb_accepts_logo_size_w300_and_serves_a_repeat_from_memory(test_app):
-    m._TMDB_IMG_MEM.clear()
+PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 32
+
+
+def test_img_tmdb_accepts_logo_size_w300_and_serves_a_repeat_from_the_disk_cache(test_app):
     seen = []
 
     def fake_fetch(url):
         seen.append(url)
-        return 200, 'image/png', b'PNGDATA'
+        return 200, 'image/png', PNG
     client = test_app.test_client()
     with mock.patch.object(image_routes, '_img_fetch', side_effect=fake_fetch):
         r1 = client.get('/api/img/tmdb?path=/l.png&size=w300')
         r2 = client.get('/api/img/tmdb?path=/l.png&size=w300')
-    assert r1.status_code == 200 and r2.data == b'PNGDATA'
+    assert r1.status_code == 200 and r2.data == PNG
     assert seen == ['https://image.tmdb.org/t/p/w300/l.png']
-    m._TMDB_IMG_MEM.clear()
 
 
-def test_logo_warm_resolves_and_pulls_the_image_into_memory():
-    m._TMDB_IMG_MEM.clear(); m._logo_cache.clear(); m._logo_cache_ts.clear()
+def test_logo_warm_resolves_and_stores_the_image_on_disk():
+    m._logo_cache.clear(); m._logo_cache_ts.clear()
     with mock.patch.object(m, '_fetch_one_logo', return_value='/w.png'), \
-         mock.patch.object(m, '_img_fetch', return_value=(200, 'image/png', b'X')) as f:
+         mock.patch.object(image_routes, '_img_fetch', return_value=(200, 'image/png', PNG)) as f:
         futs = m._warm_logos([(9, 'tv')])
         assert futs[(9, 'tv')].result(timeout=5) == '/w.png'
-    assert m._tmdb_img_mem_get('https://image.tmdb.org/t/p/w300/w.png')
-    assert {c.args[0] for c in f.call_args_list} == {'https://image.tmdb.org/t/p/w300/w.png', 'https://image.tmdb.org/t/p/original/w.png'}
-    m._TMDB_IMG_MEM.clear()
+    # Only the size the popup loads (logoImg: w500); it fetched w300 and the original before, which no phone asked for.
+    assert art_cache.store().get('https://image.tmdb.org/t/p/w500/w.png') == ('image/png', PNG)
+    assert [c.args[0] for c in f.call_args_list] == ['https://image.tmdb.org/t/p/w500/w.png']
 
 
 # v344: a title with no TMDb id never raises (LIVE 1:41 AM: int('None')): it answers no-logo, 200, no TMDb call.

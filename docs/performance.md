@@ -68,6 +68,54 @@ slid); the seed layer showed the final art with no hold; and the hero's box fade
 and title faded again at the reveal. SheetFrame now renders `data-sheet-hold` from its first commit and lifts it a
 painted frame after the slide has ended and the content is ready; only the boxes fade.
 
+Dec 17 (v418): the owner's iPhone still flashed on some opens after v417, which had shown 0 of 48 bad opens in
+Chromium. Cause: the popup's backdrop `<img>` was the one revealed image without `decoding="sync"`. WebKit draws a
+large image that has no decoded bitmap at that moment asynchronously, so the first frame after the reveal is empty and
+the art pops in a frame or two later; it does not draw layers held at opacity 0, so the hold never pre-paints it. The
+loader's `decode()` only keeps a bitmap while iOS lets it: iOS drops decoded images under memory pressure (Home holds
+about 100 decoded posters), which is why it varied by title and from one open to the next. Chromium paints these
+synchronously either way, so no Chromium recording could show it.
+
+| Playwright WebKit, a 2560x1440 JPEG revealed from a masked opacity-0 box (4 runs each, recorded frames) | Blank frame after the reveal |
+|---|---|
+| No `decoding` attribute, bitmap not decoded (what iOS does after it drops one) | 4 of 4 |
+| No `decoding` attribute, bitmap decoded beforehand on a detached Image (what the loader does) | 0 of 4 |
+| `decoding="async"`, not decoded | 4 of 4 |
+| `decoding="sync"`, decoded or not | 0 of 4 |
+
+Fix: `decoding="sync"` on BackdropHero's backdrop and poster (the logo and the seed poster already had it). Not yet
+confirmed on the iPhone itself: desktop WebKit is the same engine, not the same memory pressure.
+
+## Artwork delivery (Dec 17, 2026)
+
+Every image Luma proxies (`/api/img/plex`, `/api/img/tmdb`, TheTVDB through the same route) is kept on the server's
+own SSD by `app/art_cache.py`: `<LUMA_CACHE_DIR>/art`, the `luma_cache` volume, so it survives restarts, rebuilds and
+deploys. Limits: `LUMA_ART_CACHE_GB` (default 30) and `LUMA_ART_CACHE_MIN_FREE_GB` (default 20 free on that disk).
+Library (Plex) art is kept longest; then the most used and most recent. Identical images share one file. Writes are
+temp file, check, rename; start-up removes leftovers. One upstream fetch per image however many ask at once; an
+upstream outage serves the stored copy.
+
+`app/art_warm.py` fills it before anyone taps: Continue Watching first, then the other Home rails after every Home
+load, then every library title's poster and popup art once a day, three workers that wait whenever a person is
+loading an image. Its maintenance line, every 10 minutes:
+
+    docker logs luma 2>&1 | grep 'Art cache:'
+
+Browser caching: TMDb paths and stamped Plex paths (`/thumb/1797393463`) name one image for good, so they are
+`immutable` for a year (TMDb public, Plex private with `Vary: Cookie`); bare Plex paths keep a day.
+
+| Before (live v417, Dec 16-17) | |
+|---|---|
+| Server-side image cache | TMDb: a 24 MB memory LRU of images under 256 KB only (every popup backdrop went to TMDb on every request); Plex: none (every request went to Plex); lost on every restart |
+| Browser cache | TMDb a week; Plex a day |
+| Logo warm-up | fetched w300 and the original; the popup loads w500, so neither was ever used |
+| Live image answers (175 requests from the iPhone and a desktop) | Plex median 48 ms (p90 211), Plex popup art 62 ms (p90 303), TMDb 63 ms (p90 173), TMDb backdrops 84 ms |
+
+Formats: measured on 25 real TMDb backdrops at 1280x720, the JPEG originals are 146 KB median; re-encoded, WebP q85 is
+99 KB and AVIF q65 75 KB, but both lose quality on the way and decode 2-3 times slower in software (3.6 / 10.7 / 6.9 ms
+here), while the iPhone decodes JPEG in hardware. Luma serves the provider's bytes as they are; sizes come from
+TMDb's own size steps and Plex's transcoder, chosen per surface (cards at 2x, popup art at 1280, logos w500).
+
 ## Server
 
 Read-only calls against the live server, December 14, 2026 (CPU at 800 MHz).

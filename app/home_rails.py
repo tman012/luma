@@ -25,7 +25,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, request
 
-from app import first_run
+from app import art_warm, first_run
 from app.paths import atomic_write_json, read_text
 
 logger = logging.getLogger(__name__)
@@ -783,6 +783,7 @@ def home():
         r['items'] = with_logos(r['items'])
     resp = jsonify({'continue_watching': cw_items, 'rails': out_rails, 'plex': True})
     resp.headers['Cache-Control'] = 'no-store'
+    art_warm.warm_home(cw_items, out_rails, plex)      # their images go to the disk cache in the background
     return resp
 
 

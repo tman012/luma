@@ -6,11 +6,12 @@ Moved out of app.main unchanged (Dec 17, 2026); app.main passes in its per-reque
 import logging
 import re
 import threading
-from collections import OrderedDict
 from typing import Any, Callable
 
 import requests
 from flask import Blueprint, Response, request
+
+from app import art_cache
 
 logger = logging.getLogger(__name__)
 bp = Blueprint('image_proxy', __name__)
@@ -34,6 +35,9 @@ _PLEX_NO_STORE = {'Cache-Control': 'private, no-store', 'X-Content-Type-Options'
 # backdrop and logo. Vary: Cookie so a browser never hands one account's copy
 # to another. Errors and refusals stay no-store.
 _PLEX_IMG_CACHE = {'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Cookie'}
+# A path with Plex's update stamp never changes (a new image gets a new stamp): the browser keeps it for a year.
+_PLEX_IMG_CACHE_VERSIONED = {**_PLEX_IMG_CACHE, 'Cache-Control': 'private, max-age=31536000, immutable'}
+_PLEX_VERSIONED = re.compile(r'/(?:thumb|art|clearLogo|banner|poster|composite)/[0-9]+$')
 _PLEX_IMG_TYPES = frozenset({'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'})
 _PLEX_IMG_MAX_BYTES = 20 * 1024 * 1024
 
@@ -112,63 +116,89 @@ def img_plex_proxy():
     if not plex_url or not plex_token:
         return Response('Plex not configured', status=503, mimetype='text/plain', headers=_PLEX_NO_STORE)
 
+    versioned = people or bool(_PLEX_VERSIONED.search(plex_path))
     try:
-        original_url = f"{plex_url}{plex_path}"
-        if req_w or req_h:
-            # Plex's photo transcoder needs both width and height. With only
-            # one given, fit inside a box twice as long the other way
-            # (minSize=0), so the requested side is the one that limits.
-            from urllib.parse import quote
-            fit = 0 if not (req_w and req_h) else 1
-            w = req_w or min(2000, req_h * 2)
-            h = req_h or min(2000, req_w * 2)
-            full_url = (f"{plex_url}/photo/:/transcode?minSize={fit}&upscale=0"
-                        f"&width={w}&height={h}&url={quote(plex_path, safe='')}")
-        else:
-            full_url = original_url
-        resp = requests.get(
-            full_url,
-            headers={'X-Plex-Token': plex_token},
-            timeout=15,
-            stream=True,
-            # Never follow a redirect: it would carry the Plex token to another host.
-            allow_redirects=False,
-        )
-        if resp.status_code != 200 and full_url != original_url and not people:
-            # Transcoder refused: serve the original rather than no image.
-            resp.close()
-            resp = requests.get(original_url, headers={'X-Plex-Token': plex_token}, timeout=15, stream=True,
-                                allow_redirects=False)
-        try:
-            if 300 <= resp.status_code < 400:
-                return Response('Redirect refused', status=502, mimetype='text/plain', headers=_PLEX_NO_STORE)
-
-            if resp.status_code != 200:
-                # Never cached: the reply can depend on who is signed in.
-                return Response('Image not found', status=404, mimetype='text/plain', headers=_PLEX_NO_STORE)
-
-            # Only ever answer with an image; anything else from upstream is refused.
-            ctype = (resp.headers.get('Content-Type') or '').split(';')[0].strip().lower()
-            if ctype not in _PLEX_IMG_TYPES:
-                return Response('Not an image', status=502, mimetype='text/plain', headers=_PLEX_NO_STORE)
-
-            too_big = Response('Image too large', status=502, mimetype='text/plain', headers=_PLEX_NO_STORE)
-            try:
-                if int(resp.headers.get('Content-Length') or 0) > _PLEX_IMG_MAX_BYTES:
-                    return too_big
-            except ValueError:
-                pass
-            body = bytearray()
-            for chunk in resp.iter_content(chunk_size=65536):
-                body += chunk
-                if len(body) > _PLEX_IMG_MAX_BYTES:
-                    return too_big
-            return Response(bytes(body), content_type=ctype, headers=_PLEX_IMG_CACHE)
-        finally:
-            resp.close()
+        with art_cache.store().foreground():
+            (status, ctype, body), _src = plex_image(plex_url, plex_token, plex_path, req_w, req_h, people)
+    except _Refused as r:
+        return Response(r.message, status=r.status, mimetype='text/plain', headers=_PLEX_NO_STORE)
     except requests.RequestException as e:
         logger.error(f"Plex image proxy error: {e}")
         return Response('Error fetching image', status=502, mimetype='text/plain', headers=_PLEX_NO_STORE)
+    return Response(body, content_type=ctype, headers=_PLEX_IMG_CACHE_VERSIONED if versioned else _PLEX_IMG_CACHE)
+
+
+def plex_image(plex_url: str, plex_token: str, plex_path: str, w=None, h=None, people: bool = False):
+    """((status, content type, body), source) for one Plex image at one size: from the disk cache, else from Plex and
+    stored. The proxy and the background warmer (app/art_warm.py) both use it, so they share one entry per image.
+    One entry per Plex server, image and size (never per token: the same server's image is the same bytes). A path that
+    ends in Plex's update stamp (/thumb/1797393463) names one version for good; a bare one (/thumb) can change, so it
+    is fetched again after a day. Raises _Refused or requests.RequestException (unless a stored copy can answer)."""
+    versioned = people or bool(_PLEX_VERSIONED.search(plex_path))
+    return art_cache.store().fetch(
+        f"plex|{plex_url.rstrip('/')}|{plex_path}|{w or 0}x{h or 0}",
+        lambda: _plex_fetch(plex_url, plex_token, plex_path, w, h, people),
+        library=not people, ttl_s=None if versioned else 86400)
+
+
+class _Refused(Exception):
+    """An upstream answer Luma will not pass on (status and text for the client); never stored."""
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status, self.message = status, message
+
+
+def _plex_fetch(plex_url: str, plex_token: str, plex_path: str, req_w, req_h, people: bool):
+    """(200, content type, body) of one Plex image, or raises _Refused / requests.RequestException."""
+    original_url = f"{plex_url}{plex_path}"
+    if req_w or req_h:
+        # Plex's photo transcoder needs both width and height. With only
+        # one given, fit inside a box twice as long the other way
+        # (minSize=0), so the requested side is the one that limits.
+        from urllib.parse import quote
+        fit = 0 if not (req_w and req_h) else 1
+        w = req_w or min(2000, req_h * 2)
+        h = req_h or min(2000, req_w * 2)
+        full_url = (f"{plex_url}/photo/:/transcode?minSize={fit}&upscale=0"
+                    f"&width={w}&height={h}&url={quote(plex_path, safe='')}")
+    else:
+        full_url = original_url
+    resp = requests.get(
+        full_url,
+        headers={'X-Plex-Token': plex_token},
+        timeout=15,
+        stream=True,
+        # Never follow a redirect: it would carry the Plex token to another host.
+        allow_redirects=False,
+    )
+    if resp.status_code != 200 and full_url != original_url and not people:
+        # Transcoder refused: serve the original rather than no image.
+        resp.close()
+        resp = requests.get(original_url, headers={'X-Plex-Token': plex_token}, timeout=15, stream=True,
+                            allow_redirects=False)
+    try:
+        if 300 <= resp.status_code < 400:
+            raise _Refused(502, 'Redirect refused')
+        if resp.status_code != 200:
+            # Never cached: the reply can depend on who is signed in.
+            raise _Refused(404, 'Image not found')
+        # Only ever answer with an image; anything else from upstream is refused.
+        ctype = (resp.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+        if ctype not in _PLEX_IMG_TYPES:
+            raise _Refused(502, 'Not an image')
+        try:
+            if int(resp.headers.get('Content-Length') or 0) > _PLEX_IMG_MAX_BYTES:
+                raise _Refused(502, 'Image too large')
+        except ValueError:
+            pass
+        body = bytearray()
+        for chunk in resp.iter_content(chunk_size=65536):
+            body += chunk
+            if len(body) > _PLEX_IMG_MAX_BYTES:
+                raise _Refused(502, 'Image too large')
+        return 200, ctype, bytes(body)
+    finally:
+        resp.close()
 
 _TVDB_ART = 'https://artworks.thetvdb.com'
 IMG_PROXY_MAX_BYTES = 10 * 1024 * 1024          # one image through /api/img/tmdb, at most
@@ -179,12 +209,9 @@ class _ImgTooLarge(Exception):
 
 
 # cw-logo: one pooled keep-alive session for upstream images (a new Session per image paid a TLS handshake on every
-# first fetch), and a small in-memory LRU of small TMDb images (logos, ~10-60 KB) so a warmed logo is served at once.
+# first fetch). Repeats are served from the disk cache (app/art_cache.py), which replaced the 24 MB memory LRU of
+# small TMDb images (it never held a backdrop: anything over 256 KB was fetched from TMDb on every request).
 _IMG_SESSION_LOCAL = threading.local()
-_TMDB_IMG_MEM: 'OrderedDict[str, tuple]' = OrderedDict()
-_TMDB_IMG_MEM_LOCK = threading.Lock()
-TMDB_IMG_MEM_ITEM_MAX = 256 * 1024
-TMDB_IMG_MEM_TOTAL_MAX = 24 * 1024 * 1024
 
 
 def _img_session() -> requests.Session:
@@ -196,26 +223,6 @@ def _img_session() -> requests.Session:
         held = (requests.Session, sess)
         _IMG_SESSION_LOCAL.held = held
     return held[1]
-
-
-def _tmdb_img_mem_get(url: str):
-    with _TMDB_IMG_MEM_LOCK:
-        hit = _TMDB_IMG_MEM.get(url)
-        if hit:
-            _TMDB_IMG_MEM.move_to_end(url)
-        return hit
-
-
-def _tmdb_img_mem_put(url: str, ctype: str, body: bytes) -> None:
-    if not body or len(body) > TMDB_IMG_MEM_ITEM_MAX:
-        return
-    with _TMDB_IMG_MEM_LOCK:
-        _TMDB_IMG_MEM[url] = (ctype, body)
-        _TMDB_IMG_MEM.move_to_end(url)
-        total = sum(len(b) for _, b in _TMDB_IMG_MEM.values())
-        while total > TMDB_IMG_MEM_TOTAL_MAX and _TMDB_IMG_MEM:
-            _, (_, b) = _TMDB_IMG_MEM.popitem(last=False)
-            total -= len(b)
 
 
 def _img_fetch(url: str):
@@ -245,23 +252,38 @@ def _img_fetch(url: str):
             resp.close()
 
 
-def _img_response(url: str, label: str):
-    hit = _tmdb_img_mem_get(url) if label == 'TMDb' else None
-    if hit:
-        return Response(hit[1], content_type=hit[0], headers={'Cache-Control': 'public, max-age=604800'})
+# TMDb file paths name one image for good (a new image is a new path): the browser keeps it a year. TheTVDB keeps a week.
+_TMDB_IMG_CACHE = {'Cache-Control': 'public, max-age=31536000, immutable'}
+_TVDB_IMG_CACHE = {'Cache-Control': 'public, max-age=604800'}
+
+
+def _upstream(url: str):
+    """_img_fetch with an oversized image as a refusal the cache never stores."""
     try:
-        status, ctype, body = _img_fetch(url)
+        return _img_fetch(url)
     except _ImgTooLarge:
+        raise _Refused(502, 'Image too large') from None
+
+
+def cached_image(url: str):
+    """((status, content type, body), source) for one TMDb / TheTVDB image URL: from the disk cache, else fetched and
+    stored. Raises _Refused or requests.RequestException (unless a stored copy can answer). The logo warm-up uses it."""
+    return art_cache.store().fetch(url, lambda: _upstream(url))
+
+
+def _img_response(url: str, label: str):
+    try:
+        with art_cache.store().foreground():
+            (status, ctype, body), _src = cached_image(url)
+    except _Refused as r:
         logger.warning('%s image proxy: upstream image over %d bytes refused', label, IMG_PROXY_MAX_BYTES)
-        return 'Image too large', 502
+        return r.message, r.status
     except requests.RequestException as e:
         logger.error('%s image proxy error: %s', label, type(e).__name__)
         return 'Error fetching image', 502
     if status != 200 or not body:
         return 'Image not found', 404
-    if label == 'TMDb':
-        _tmdb_img_mem_put(url, ctype, body)
-    return Response(body, content_type=ctype, headers={'Cache-Control': 'public, max-age=604800'})
+    return Response(body, content_type=ctype, headers=_TMDB_IMG_CACHE if label == 'TMDb' else _TVDB_IMG_CACHE)
 
 
 def _img_tvdb(path: str):

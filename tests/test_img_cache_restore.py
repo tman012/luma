@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 LAN = {'REMOTE_ADDR': '192.168.1.20'}
 WAN = {'REMOTE_ADDR': '203.0.113.9'}
 DAY = 'private, max-age=86400'
+# Dec 17, 2026: a path with Plex's update stamp (or a people photo, named by its hash) never changes: a year, immutable.
+YEAR = 'private, max-age=31536000, immutable'
 NO_STORE = 'private, no-store'
 PEOPLE = 'https://metadata-static.plex.tv/b/people/b604d520903d1d1f445458008ab9d1f3.jpg'
 
@@ -67,11 +69,12 @@ def _vary(r):
     {'url': '/library/sections/2/composite/1700000000'},
     {'url': PEOPLE, 'w': '120'},
 ])
-def test_served_images_kept_by_this_browser_for_a_day(proxy, query):
+def test_served_images_kept_by_this_browser_for_a_day_or_a_year_when_versioned(proxy, query):
     c, _ = proxy
     r = c.get('/api/img/plex', query_string=query, environ_base=LAN)
     assert r.status_code == 200 and r.data == b'img'
-    assert r.headers['Cache-Control'] == DAY
+    versioned = query['url'] == PEOPLE or query['url'][-1].isdigit()
+    assert r.headers['Cache-Control'] == (YEAR if versioned else DAY)
     assert _vary(r) == ['cookie']
     assert r.headers['X-Content-Type-Options'] == 'nosniff'
     assert 'public' not in r.headers['Cache-Control']

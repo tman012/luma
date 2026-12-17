@@ -546,7 +546,7 @@ def start_services(app_instance):
         logger.warning(f"VAPID key setup skipped: {e}")
     
     # The services Luma runs (v385: the only mode; the old full build's caches, automations and schedulers are gone).
-    logger.info('Background services: search index, library mover, TV rescan, What you\'re missing, ownership warm-up, Trakt rails, Downloads guard')
+    logger.info('Background services: search index, library mover, TV rescan, What you\'re missing, ownership warm-up, artwork cache, Trakt rails, Downloads guard')
     if not skip_bg:
         try:
             fast_search_index.start()
@@ -583,6 +583,11 @@ def start_services(app_instance):
             logger.error(f"Failed to start the ownership index warm-up: {type(e).__name__}")
         # v263: Home's Trakt rails warm up after the same startup delay (reads Trakt, TMDb and OMDb, writes
         # only home_trakt_rails.json in the data dir; instance.DATA_DIR_ONLY)
+        try:
+            from app import art_warm
+            art_warm.start(lambda: plex_service)
+        except Exception as e:
+            logger.error(f"Failed to start the artwork cache warm-up: {type(e).__name__}")
         try:
             from app import home_rails as _home_rails_warm
             _home_rails_warm.start_trakt_warm()
@@ -4556,9 +4561,9 @@ _logo_warming: set = set()
 LOGO_WARM_WORKERS = 4
 
 
-def _warm_logos(pairs, logo_size: str = 'w300'):
+def _warm_logos(pairs):
     """Background: resolve these (tmdb_id, media_type) logos into the cache and pull their logo image into the
-    small image LRU, a bounded pool, each id once at a time. Returns {pair: future}."""
+    disk art cache, a bounded pool, each id once at a time. Returns {pair: future}."""
     global _LOGO_WARM_POOL
     from concurrent.futures import ThreadPoolExecutor
     out = {}
@@ -4574,12 +4579,10 @@ def _warm_logos(pairs, logo_size: str = 'w300'):
                 try:
                     path = _fetch_one_logo(tid, mtype)
                     if path:
-                        for size in {logo_size, 'original'}:
-                            url = f"https://image.tmdb.org/t/p/{size}{path}"
-                            if not _tmdb_img_mem_get(url):
-                                st, ct, body = _img_fetch(url)
-                                if st == 200 and body:
-                                    _tmdb_img_mem_put(url, ct, body)
+                        # The one size the popup loads (frontend logoImg). It warmed w300 and the original before
+                        # (Dec 17, 2026), neither of which a phone ever asked for.
+                        from app.art_warm import PHONE_LOGO_SIZE
+                        _image_routes.cached_image(f"https://image.tmdb.org/t/p/{PHONE_LOGO_SIZE}{path}")
                     return path
                 except Exception:  # noqa: BLE001 - a warm only
                     return None
@@ -4590,10 +4593,10 @@ def _warm_logos(pairs, logo_size: str = 'w300'):
     return out
 
 
-# Image proxies (/api/img/plex, /api/img/tmdb): app/image_routes.py. _warm_logos and the watchlist image store use
-# its upstream fetch and small TMDb image memory.
+# Image proxies (/api/img/plex, /api/img/tmdb): app/image_routes.py. The logo warm-up fills its disk cache; the
+# watchlist image store uses its upstream fetch.
 from app import image_routes as _image_routes  # noqa: E402
-from app.image_routes import _img_fetch, _tmdb_img_mem_get, _tmdb_img_mem_put, _TMDB_IMG_MEM  # noqa: E402,F401
+from app.image_routes import _img_fetch  # noqa: E402
 _image_routes.init(plex_for_request=lambda: get_plex_for_request(), settings_manager=settings)
 app.register_blueprint(_image_routes.bp)
 

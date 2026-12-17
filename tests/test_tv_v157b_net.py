@@ -14,7 +14,6 @@ from tests.test_tv_polish_v156 import _Resp, _Sess
 @pytest.fixture
 def proxy(owner, monkeypatch):  # noqa: F811
     _Sess.calls, _Sess.answer = [], _Resp()
-    app.main._TMDB_IMG_MEM.clear()   # cw-logo: the small TMDb image memory cache starts empty for every test
     monkeypatch.setattr(app.main.requests, 'Session', _Sess)
     monkeypatch.setattr(app.main.requests, 'get', lambda *a, **k: pytest.fail('a bare requests.get'))
     return owner
