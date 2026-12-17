@@ -3,13 +3,13 @@
  *  still sliding, so they arrived with it. Now the sheet slides up on Plex's blur alone (SheetFrame marks it
  *  data-sheet-hold, index.css holds the content), and once it has settled and the content is ready the art, the title and the details
  *  fade in together on SHEET_REVEAL, the text settling up a few px. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect, useRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { SheetFrame, SheetCard, SHEET_HOLD_ATTR } from '@/components/layout/SheetFrame';
-import { SHEET_REVEAL, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
+import { SheetFrame, SheetCard, SHEET_HOLD_ATTR, REVEAL_IN_SLIDE_ATTR, SHEET_SETTLED_ATTR } from '@/components/layout/SheetFrame';
+import { MOTION, SHEET_REVEAL, SHEET_REVEAL_IN_SLIDE_MIN_MS, SHEET_REVEAL_TRANSITION } from '@/theme/motion';
 
 const src = (p: string) => readFileSync(resolve(__dirname, '../src', p), 'utf8');
 afterEach(cleanup);
@@ -42,6 +42,54 @@ describe('the popups slide up on the blur, and their content fades in once, as s
       <SheetCard background="#111318"><Probe /></SheetCard>
     </SheetFrame>);
     expect(seen).toEqual([true]);
+  });
+
+  it('ready mid-slide: the fade takes the slide\'s remaining time, and the moment the slide ends its transitions are off (Dec 17: WebKit replayed it on the landing frame, a dip to ~40%)', async () => {
+    const finish = stubAnimate();
+    let now = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const ui = (revealed: boolean) => <SheetFrame name="MovieDetailModal" phase="visible" composed go revealed={revealed} onScrimClick={() => {}}>
+        <SheetCard background="#111318"><p>details</p></SheetCard>
+      </SheetFrame>;
+      const r = render(ui(false));
+      now += 100;                                                   // ready 100 ms into the slide
+      r.rerender(ui(true));
+      await act(async () => { await frame(); await frame(); });
+      expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
+      expect(root().hasAttribute(REVEAL_IN_SLIDE_ATTR)).toBe(true);
+      expect(root().style.getPropertyValue('--m-dur-sheet-reveal')).toBe(`${MOTION.dur.sheetEnter - 100}ms`);
+      await act(async () => { finish(); await Promise.resolve(); });
+      expect(root().hasAttribute(SHEET_SETTLED_ATTR)).toBe(true);
+      expect(root().style.getPropertyValue('--m-dur-sheet-reveal')).toBe('');
+    } finally { clock.mockRestore(); }
+  });
+
+  it('ready with less than SHEET_REVEAL_IN_SLIDE_MIN_MS of the slide left: held until it lands, then the usual fade', async () => {
+    const finish = stubAnimate();
+    let now = 1000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const ui = (revealed: boolean) => <SheetFrame name="MovieDetailModal" phase="visible" composed go revealed={revealed} onScrimClick={() => {}}>
+        <SheetCard background="#111318"><p>details</p></SheetCard>
+      </SheetFrame>;
+      const r = render(ui(false));
+      now += MOTION.dur.sheetEnter - SHEET_REVEAL_IN_SLIDE_MIN_MS + 20;
+      r.rerender(ui(true));
+      await act(async () => { await frame(); await frame(); });
+      expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(true);
+      await act(async () => { finish(); await Promise.resolve(); });
+      await act(async () => { await frame(); await frame(); });
+      expect(root().hasAttribute(SHEET_HOLD_ATTR)).toBe(false);
+      expect(root().hasAttribute(REVEAL_IN_SLIDE_ATTR)).toBe(false);
+      expect(root().hasAttribute(SHEET_SETTLED_ATTR)).toBe(false);   // its fade keeps its transition
+    } finally { clock.mockRestore(); }
+  });
+
+  it('index.css turns the in-slide fade\'s transitions off once the sheet has landed', () => {
+    const css = readFileSync(resolve(__dirname, '../src/index.css'), 'utf8');
+    expect(css).toContain(':is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-reveal-settled] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){transition:none}');
+    expect(SHEET_REVEAL_IN_SLIDE_MIN_MS).toBeGreaterThanOrEqual(200);    // the owner's ~200-300 ms reveal
   });
 
   it('content that is ready only after the slide stays held until it is ready, and comes off a painted frame later (the art popped in at ~85%)', async () => {

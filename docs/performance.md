@@ -45,21 +45,35 @@ request for the tunnel):
 
 | Step | Cost | Now |
 |---|---|---|
-| The sheet held its content until its 560 ms slide had ended, then faded it in (300 ms) | ~0.9 s on every open, even a repeat one | Content fades in as soon as it is ready, while the sheet rises; the slide is 360 ms |
+| The sheet held its content until its 560 ms slide had ended, then faded it in (300 ms) | ~0.9 s on every open, even a repeat one | The slide is 360 ms. Content ready while it rises fades in over the slide's remaining time (at least SHEET_REVEAL_IN_SLIDE_MIN_MS, 200 ms), ending as it lands; later content fades in after the landing |
 | Every movie/TV detail reply waited up to 0.6 s (`RATINGS_BUDGET_S`) for OMDb and a Rotten Tomatoes scrape | detail replies 0.4-1.0 s live | The reply carries the ratings at hand (waits 50 ms at most); the sheet completes the rest from `/api/ratings/inline` into the row it reserved |
 | TMDb details lived 30 minutes in memory, gone at every restart | 110-180 ms TMDb call per cold open | Kept on disk (`app/meta_cache.py`, 24 h fresh, 30 days served while refreshed), warmed for Home's rails and the library |
 | An iPhone warms only the first 8 Home titles (no Network Information API) | later titles opened cold | Titles past the cap warm their metadata (no artwork) |
 
-Benchmark: tap a card, record every frame. "Meaningful": art or title at half opacity. "Complete": art, title and
-details fully in and the sheet landed. Chromium, p50:
+WebKit replays an opacity transition that ran under the sheet's slide when the slide's animation ends (recorded: the
+content dipped from 100% to ~40% on the landing frame, then back). So a fade that starts under the slide is timed to
+end with it, and SheetFrame marks the root `data-reveal-settled` in the slide's finish callback, which turns those
+boxes' transitions off (index.css). 35 recorded WebKit opens after the change: no dip.
 
-| | Before (v418) | After |
-|---|---|---|
-| Repeat open: complete | 930 ms | 413 ms |
-| Warm open: meaningful / complete | 791 / 958 ms | 241 / 426 ms |
+Benchmark: a Home rail of 20 movie cards, tap, record every frame (scratch Luma, 390x844 at 3x, 120 ms added to every
+request). "Meaningful": art or title at half opacity. "Complete": art, title and details fully in and the sheet landed.
+Warm: a title Home had warmed; repeat: opened before; cold: scrolled into view just before the tap. p50 / p95 in ms:
 
-Playwright's WebKit on this Linux server renders in software (100-200 ms frames) and is not a stand-in for an iPhone's
-frame times; its open times followed Chromium's (repeat open 955 -> 452 ms).
+| Chromium | Meaningful before | after | Complete before | after |
+|---|---|---|---|---|
+| Warm | 791 / 995 | 241 / 258 | 958 / 1162 | 424 / 442 |
+| Repeat | 763 / 778 | 224 / 263 | 930 / 944 | 424 / 441 |
+| Cold | 776 / 959 | 575 / 579 | 943 / 1126 | 742 / 747 |
+
+| WebKit | Meaningful before | after | Complete before | after |
+|---|---|---|---|---|
+| Warm | 849 / 1390 | 363 / 837 | 954 / 1390 | 449 / 1086 |
+| Repeat | 865 / 868 | 347 / 386 | 955 / 971 | 428 / 463 |
+| Cold (past the 8-title cap) | 875 / 1335 | 372 / 670 | 981 / 1401 | 502 / 794 |
+
+The first tap to respond on screen (the sheet has moved): ~90 ms in Chromium, ~100-130 ms in WebKit, unchanged.
+Playwright's WebKit on this Linux server renders in software (100-200 ms frames, a first open that blocks ~1 s), so its
+frame times and p95s are not an iPhone's; the iPhone numbers come from the live server log.
 
 ### Popup open, frame by frame
 

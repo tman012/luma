@@ -266,3 +266,7 @@ input[type="search"]::-webkit-search-cancel-button {
 /* A lower section (cast, seasons, more like this) that mounts after its reserved box: the same reveal, a smaller settle. */
 @keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}
 :is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-sheet-hold] [data-blur-late]{opacity:0 !important}
+/* Dec 17: content that faded in while the sheet rose (SheetFrame's data-reveal-in-slide, timed to end as it lands) has
+   its transitions off from the landing on: WebKit replayed those fades when the slide's animation ended (a dip to ~40%
+   on the landing frame). */
+:is([data-modal="MovieDetailModal"],[data-modal="TvDetailModal"])[data-reveal-settled] :is([data-backdrop-loaded],[data-seed-layer],[data-title-box],[data-file-info-button],[data-reveal-gate] > :not([data-hero-keep])){transition:none}

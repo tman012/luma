@@ -27,6 +27,10 @@ export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' }
  *  starts slowly (the old `ease` curve put 43% opacity on screen in the first fifth) and lands softly; the title and
  *  details settle up `risePx` as they fade, the lower sections `sectionRisePx`; art and blur only fade. */
 export const SHEET_REVEAL = { ms: 300, ease: 'cubic-bezier(0.33,0,0.2,1)', risePx: 6, sectionRisePx: 4 } as const;
+/** Content ready while the sheet is still rising fades in over the slide's remaining time, ending as it lands (Dec 17:
+ *  WebKit restarted a fade that was still under the slide when the slide's animation ended, so the content dipped to
+ *  ~40% on the landing frame). Less than this left: it waits and fades in after the slide on SHEET_REVEAL, as before. */
+export const SHEET_REVEAL_IN_SLIDE_MIN_MS = 200;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
 export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;

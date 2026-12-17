@@ -12,7 +12,7 @@
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { APP_BG, MOTION, reducedMotion } from '@/theme/motion';
+import { APP_BG, MOTION, SHEET_REVEAL_IN_SLIDE_MIN_MS, reducedMotion } from '@/theme/motion';
 import { useCloseOnce } from '@/components/motion/useSurfacePresence';
 import { BACKDROP_HEIGHT } from '@/hooks/useBackdropEffects';
 import { SHEET_MOVING_EVENT, tapShell } from '@/services/modalPrefetch';
@@ -27,6 +27,11 @@ import { SHEET_HELD_ATTR, settleAnimations } from '@/loading/sheetPresent';
  *  sheet slid; and it came off at the slide's end even when the content landed later, so the art's own box had
  *  already faded most of the way in, empty, and the image popped in at ~85%. */
 export const SHEET_HOLD_ATTR = 'data-sheet-hold';
+/** On the root when the content's fade began while the sheet was rising (its duration then is the slide's remaining
+ *  time, `--m-dur-sheet-reveal` on the root); SHEET_SETTLED_ATTR is added the moment the slide ends: index.css then
+ *  turns those boxes' transitions off, so WebKit cannot replay the fade when the slide's animation ends. */
+export const REVEAL_IN_SLIDE_ATTR = 'data-reveal-in-slide';
+export const SHEET_SETTLED_ATTR = 'data-reveal-settled';
 
 export type SheetPhase = 'entering' | 'visible' | 'exiting' | 'gone';
 
@@ -77,6 +82,8 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   const prevPhase = useRef<SheetPhase>(phase);
   const [entering, setEntering] = useState(true);
   const [held, setHeld] = useState(true);
+  /** performance.now() when the current slide lands. */
+  const enterEnds = useRef(0);
   // Unmount: nothing left running on a detached card (Reviewer: the prime's rAF; the prime is gone, the enter is
   // started synchronously, so cancel whatever animations are still live).
   useLayoutEffect(() => () => { anims.current.forEach((a) => a.cancel()); anims.current = []; }, []);
@@ -160,6 +167,10 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     entered.current = true;
     setEntering(true);
     setHeld(true);
+    const root = rootRef.current;
+    root?.removeAttribute(REVEAL_IN_SLIDE_ATTR); root?.removeAttribute(SHEET_SETTLED_ATTR);
+    root?.style.removeProperty('--m-dur-sheet-reveal');
+    enterEnds.current = performance.now() + (rm ? MOTION.dur.fast : MOTION.dur.sheetEnter);
     card.style.willChange = 'transform';
     // WAAPI from the first frame (a re-render can't reset it the way it resets inline styles).
     const enter = rm
@@ -179,6 +190,9 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
     const finish = () => {
       if (done) return; done = true;
       window.clearTimeout(fallback);
+      // Synchronously, before the next style pass (a React commit could come after it): see REVEAL_IN_SLIDE_ATTR.
+      const r = rootRef.current;
+      if (r?.hasAttribute(REVEAL_IN_SLIDE_ATTR)) { r.setAttribute(SHEET_SETTLED_ATTR, ''); r.style.removeProperty('--m-dur-sheet-reveal'); }
       setEntering(false);
       card.style.willChange = '';
       anims.current = anims.current.filter((a) => a !== enter && a !== fade);
@@ -195,11 +209,22 @@ export function SheetFrame({ name, variant = 'mobile', phase, composed, go = tru
   // every piece fades in from 0 together (in the same frame it would appear without its fade). It does not wait for
   // the slide to end (Dec 17, the owner: popups must open as fast as Plex's): a prepared title's content fades in as the
   // sheet rises, one opacity fade, so it is fully in about when the slide lands; a slow one fades in when it is ready.
+  // Ready while the sheet rises: the fade takes the slide's remaining time, so it ends as the sheet lands; with less
+  // than SHEET_REVEAL_IN_SLIDE_MIN_MS left it waits for the landing (this effect runs again when `entering` clears).
   useEffect(() => {
     if (!revealed || !held) return;
-    const raf = requestAnimationFrame(() => setHeld(false));
+    const raf = requestAnimationFrame(() => {
+      const left = entering ? enterEnds.current - performance.now() : 0;
+      if (entering && left < SHEET_REVEAL_IN_SLIDE_MIN_MS) return;
+      const root = rootRef.current;
+      if (entering && root) {
+        root.style.setProperty('--m-dur-sheet-reveal', `${Math.round(left)}ms`);
+        root.setAttribute(REVEAL_IN_SLIDE_ATTR, '');
+      }
+      setHeld(false);
+    });
     return () => cancelAnimationFrame(raf);
-  }, [revealed, held]);
+  }, [revealed, held, entering]);
 
   // Closed until the slide may start, and closed again if readiness drops (a reload).
   // `entered` must reset or the next open skips its slide and a held reload stays on screen.
