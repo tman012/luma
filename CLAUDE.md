@@ -60,6 +60,12 @@ Finish the job without stopping to ask: commit, push, merge to `main` and deploy
 Deploy only with `scripts/deploy.sh <commit>` (DEPLOY.md), never with a hand-typed build: it refuses anything but
 `origin/main` with passed checks and rolls back a failed start. Then check the live app and say what shipped.
 
+GitHub CI: a read-only token (Actions and Contents: read) is in `$LUMA_HOME/.github-token`, beside the repository, never
+in it (the same file `deploy.sh` reads). Use it to read check status, workflow runs and job logs
+(`/repos/tman012/luma/actions/runs/<id>/logs`); when a check fails, read its log before reproducing the failure locally.
+Never print, log, commit or copy the token's value; pass it only as an `Authorization` header read from the file. If
+GitHub answers 401 or 403 with it, tell the owner the token has expired or been revoked.
+
 Ask the owner first only for: deleting data or backups, `--allow-red` (deploying over a failed check), and changing
 another machine or service (Plex, Home Assistant, the tunnel). Everything else, decide and do. A `tv.db` schema change
 still needs its backup step and written way back (above), not a question.

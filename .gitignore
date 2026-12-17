@@ -104,3 +104,6 @@ android-kiosk/app/src/main/assets/model-en-us/
 /Caddyfile.local
 luma-qa/
 timings.jsonl
+
+# A GitHub token belongs beside the repository ($LUMA_HOME/.github-token), never in it or in an image
+.github-token

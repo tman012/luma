@@ -41,3 +41,6 @@ Dockerfile
 **/*.log
 **/*.tmp
 **/.DS_Store
+
+# A GitHub token belongs beside the repository ($LUMA_HOME/.github-token), never in it or in an image
+.github-token
