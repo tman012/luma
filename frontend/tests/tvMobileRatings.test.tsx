@@ -22,7 +22,8 @@ describe('shared TV ratings hook', () => {
 describe('the TV sheet renders the bar', () => {
   it('RatingsBar in the reserved slot, after the meta line and before the actions (as the movie sheet)', () => {
     const s = read('components/media/TvDetailModal/CompactLayout.tsx');
-    expect(s).toContain("useImdbRatingsState(liveShow?.title, liveShow?.ratings)");
+    expect(s).toContain("useCompletedRatings('tv', liveShow?.title, liveShow?.year, liveShow?.ratingKey, liveShow?.ratings, liveShow?.ratingsPartial)");
+    expect(s).toContain("useImdbRatingsState(liveShow?.title, tvRatings.ratings, tvRatings.ratings !== undefined && !tvRatings.settled)");
     const slot = s.indexOf('<RatingsSettle settle={ratingsSettle} reserve={reserveRatings || (composed && (ratingsLoading || hasRatings)) ? RATINGS_SLOT_SM : 0} />');   // v336: the settled row
     expect(slot).toBeGreaterThan(0);
     expect(s).toContain('useRatingsSettle(ratingsState.ratings');

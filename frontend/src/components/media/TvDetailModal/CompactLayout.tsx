@@ -35,6 +35,7 @@ import { posterUrl, finalBackdropUrl } from '@/utils/image';
 import { useSheetHero } from '@/hooks/useSheetBackdrop';
 import { RATINGS_SLOT_SM } from '@/components/media/RatingsBar';
 import { useImdbRatingsState, ratingsDone } from '@/hooks/useImdbRatings';
+import { useCompletedRatings } from '@/hooks/useCompletedRatings';
 import { useRatingsSettle } from '@/hooks/useRatingsSettle';
 import { RatingsSettle } from '@/components/media/RatingsSettle';
 import type { TvModalViewProps } from './types';
@@ -195,7 +196,8 @@ export function CompactLayout(props: TvModalViewProps) {
   }, [composed]);
   // Ratings arrive after the details: as on the movie
   // sheet, keep their row reserved once the sheet shows so nothing below moves.
-  const ratingsState = useImdbRatingsState(liveShow?.title, liveShow?.ratings);
+  const tvRatings = useCompletedRatings('tv', liveShow?.title, liveShow?.year, liveShow?.ratingKey, liveShow?.ratings, liveShow?.ratingsPartial);
+  const ratingsState = useImdbRatingsState(liveShow?.title, tvRatings.ratings, tvRatings.ratings !== undefined && !tvRatings.settled);
   const ratingsLoading = ratingsState.loading;
   // The row settles once and fades in together (useRatingsSettle); a later answer is dropped for this open.
   const ratingsSettle = useRatingsSettle(ratingsState.ratings, !!liveShow && ratingsDone(ratingsState, liveShow?.title), props.openKey, !!liveShow);

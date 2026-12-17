@@ -12,6 +12,7 @@ import {
 import { apiFetch } from '../apiClient';
 import type { Ratings as InlineRatings } from '@/utils/modalParsers';
 import { detailFetch, fetchClearlogo, plexRatingsPath, preloadImage, remainingCap } from '@/services/modalPrefetch';
+import { useCompletedRatings } from '@/hooks/useCompletedRatings';
 import { useModalColors } from './useModalColors';
 
 // ---------------------------------------------------------------------------
@@ -286,14 +287,16 @@ export function useMovieDetail(
   // -------------------------------------------------------------------------
   const movieTitle = detail?.title;
   const movieYear = detail?.year;
-  // Ratings the detail reply carried (the server asks Plex, OMDb and RT within its budget): no separate requests.
-  const inline = detail?.ratings;
+  // Ratings the detail reply carried, completed by useCompletedRatings when it answered before every source.
+  const completed = useCompletedRatings('movie', movieTitle, movieYear, ratingKey, detail?.ratings, detail?.ratingsPartial);
+  const inline = completed.ratings;
+  const inlineSettled = completed.settled;
   useEffect(() => {
     if (!movieTitle) return;
     if (inline !== undefined) {
       setRatings(hasAnyRating(inline) ? inline : null);
       setRatingsLoading(false);
-      setRatingsSettled(true);
+      setRatingsSettled(inlineSettled);
       return;
     }
 
@@ -356,7 +359,7 @@ export function useMovieDetail(
       cancelled = true;
       controller.abort();
     };
-  }, [movieTitle, movieYear, ratingKey, reloadNonce, inline]);
+  }, [movieTitle, movieYear, ratingKey, reloadNonce, inline, inlineSettled]);
 
   // -------------------------------------------------------------------------
   // Fetch UltraBlurColors — race Plex (fast) vs TMDb (slow but higher quality)

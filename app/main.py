@@ -4174,6 +4174,8 @@ def get_plex_ratings(rating_key):
 # ---------------------------------------------------------------------------
 
 RATINGS_BUDGET_S = 0.6
+# A detail reply waits only this long for its ratings (cached answers come back in about a millisecond).
+DETAIL_RATINGS_WAIT_S = 0.05
 _ratings_pool = None
 _ratings_pool_lock = threading.Lock()
 
@@ -4330,7 +4332,10 @@ def _detail_ratings_inline(response):
         year = str(yv)[:4] if yv else ''
         rk = (request.view_args or {}).get('rating_key')
         from app import omdb as _omdb
-        ratings, partial, skipped = inline_ratings(kind, title, year, rk, request.headers.get(_omdb.WARM_HEADER))
+        # Only the ratings already at hand: the popup completes the rest (app/ratings_routes.py) instead of every
+        # detail reply waiting up to RATINGS_BUDGET_S for a scrape.
+        ratings, partial, skipped = inline_ratings(kind, title, year, rk, request.headers.get(_omdb.WARM_HEADER),
+                                                   budget=DETAIL_RATINGS_WAIT_S)
         data['ratings'] = ratings
         if partial:
             data['ratings_partial'] = True
@@ -4340,6 +4345,13 @@ def _detail_ratings_inline(response):
     except Exception as e:             # noqa: BLE001 - a detail reply never fails on ratings
         logger.warning('inline ratings failed: %s', type(e).__name__)
     return response
+
+
+# The full ratings set a popup completes a detail reply's with: app/ratings_routes.py.
+from app import ratings_routes as _ratings_routes  # noqa: E402
+from app.omdb import WARM_HEADER as _OMDB_WARM_HEADER  # noqa: E402
+_ratings_routes.init(inline_ratings=lambda *a, **k: inline_ratings(*a, **k), warm_header=_OMDB_WARM_HEADER)
+app.register_blueprint(_ratings_routes.bp)
 
 
 @app.route('/api/plex/ratings/resolve')

@@ -24,7 +24,9 @@ describe('ratings inline with details', () => {
   });
   it('the movie sheet uses inline ratings and skips the Plex and RT requests', () => {
     const s = src('hooks/useMovieDetail.ts');
-    expect(s).toMatch(/if \(inline !== undefined\) \{\s*setRatings\(hasAnyRating\(inline\) \? inline : null\);\s*setRatingsLoading\(false\);\s*setRatingsSettled\(true\);\s*return;/);
+    // Dec 17: a reply that answered before every source (ratings_partial) settles once useCompletedRatings has the rest.
+    expect(s).toMatch(/const completed = useCompletedRatings\('movie', movieTitle, movieYear, ratingKey, detail\?\.ratings, detail\?\.ratingsPartial\);/);
+    expect(s).toMatch(/if \(inline !== undefined\) \{\s*setRatings\(hasAnyRating\(inline\) \? inline : null\);\s*setRatingsLoading\(false\);\s*setRatingsSettled\(inlineSettled\);\s*return;/);
     expect(src('components/media/MovieDetailModal/effectiveRatings.ts')).toMatch(/const needRt = !inline &&/);
     expect(src('components/media/MovieDetailModal/CompactLayout.tsx')).toMatch(/liveDetail\?\.ratings !== undefined\)/);
   });

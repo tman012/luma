@@ -14,8 +14,9 @@ function nonEmpty(r: Ratings | null | undefined): Ratings | null {
     ? { ...r, tmdb: null } : null;
 }
 
-export function useImdbRatingsState(title: string | null | undefined, inline?: Ratings | null): ImdbRatingsState {
-  return useMemo(() => ({ ratings: nonEmpty(inline), loading: false, doneFor: title || null }), [title, inline]);
+/** `loading`: the inline ratings are being completed (useCompletedRatings). */
+export function useImdbRatingsState(title: string | null | undefined, inline?: Ratings | null, loading = false): ImdbRatingsState {
+  return useMemo(() => ({ ratings: nonEmpty(inline), loading, doneFor: title || null }), [title, inline, loading]);
 }
 
 /** Whether the ratings answer is in for this title (a failure counts). */
