@@ -19,11 +19,14 @@ export const SHEET_MOTION = {
 export const DETAIL_MOTION = {
   enterDelaySec: 0.07,
   logoFadeSec: 0.48,
-  detailRevealSec: 0.46,
+  detailRevealSec: 0.82,
+  detailRevealDelaySec: 0.06,
   heroFadeSec: 0.6,
   reducedFadeSec: 0.14,
   pressFeedbackSec: 0.1,
   easeCurve: [0.22, 1, 0.36, 1] as const,
+  /** Soft flat-start dissolve for the lower detail stack (y1 = 0: no abrupt pop on frame 1). */
+  detailEaseCurve: [0.33, 0, 0.2, 1] as const,
   ease: 'easeOut' as const,
 } as const;
 /** The overlays with their own transitions (Similar, search, the remote): a decelerate in, a lighter accelerate out. */

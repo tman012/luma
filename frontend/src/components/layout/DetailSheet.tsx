@@ -434,8 +434,9 @@ export function ClearLogoSlot({
   );
 }
 
-/** Phase 3 — Lower detail stack mounted & revealed gently as a single motion.div
- *  ONLY after both `isSheetSettled` and `detailData` are ready. */
+/** Phase 3 — Lower detail stack mounted & dissolved in softly as a single motion.div
+ *  ONLY after both `isSheetSettled` and `detailData` are ready. Uses a flat-start curve (y1 = 0)
+ *  so the details glide gently into view without popping on frame 1. */
 export function DetailStackReveal({
   ready,
   children,
@@ -448,11 +449,12 @@ export function DetailStackReveal({
   return (
     <motion.div
       data-detail-stack=""
-      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
         duration: prefersReduced ? DETAIL_MOTION.reducedFadeSec : DETAIL_MOTION.detailRevealSec,
-        ease: [...DETAIL_MOTION.easeCurve],
+        delay: prefersReduced ? 0 : DETAIL_MOTION.detailRevealDelaySec,
+        ease: [...DETAIL_MOTION.detailEaseCurve],
       }}
     >
       {children}

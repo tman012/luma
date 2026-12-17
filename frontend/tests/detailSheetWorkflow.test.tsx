@@ -382,7 +382,8 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
       </DetailStackReveal>,
     );
     expect(screen.getByText('Lower stack')).toBeTruthy();
-    expect(DETAIL_MOTION.detailRevealSec).toBe(0.46);
+    expect(DETAIL_MOTION.detailRevealSec).toBe(0.82);
+    expect(DETAIL_MOTION.detailRevealDelaySec).toBe(0.06);
     expect(DETAIL_MOTION.logoFadeSec).toBe(0.48);
     expect(DETAIL_MOTION.heroFadeSec).toBe(0.6);
   });
