@@ -4,30 +4,30 @@ import { MOTION, SHEET_MOTION, motionCss } from '@/theme/motion';
 
 describe('v326 phone sheet slide tokens (MOTION.md amendment 7:30 PM)', () => {
   it('tokens come from SHEET_MOTION only', () => {
-    // Enter: silky iOS-grade 380 ms decelerate (28px -> 0 corner morph), exit: crisp 280 ms dismiss glide.
+    // Enter: unhurried gentle 520 ms decelerate (persistent 20px rounded corners below safe area), exit: smooth 360 ms glide.
     expect(SHEET_MOTION).toEqual({
-      enterMs: 380,
+      enterMs: 520,
       enterEase: 'cubic-bezier(0.22,1,0.36,1)',
       enterCurve: [0.22, 1, 0.36, 1],
-      scrimEnterMs: 380,
+      scrimEnterMs: 520,
       scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',
-      exitMs: 280,
+      exitMs: 360,
       exitEase: 'cubic-bezier(0.4,0,0.2,1)',
       exitCurve: [0.4, 0, 0.2, 1],
-      scrimExitMs: 280,
+      scrimExitMs: 360,
       scrimExitEase: 'cubic-bezier(0.4,0,0.2,1)',
-      radiusPx: 28,
-      dragMinMs: 220,
+      radiusPx: 20,
+      dragMinMs: 240,
     });
     expect(MOTION.dur.sheetEnter).toBe(SHEET_MOTION.enterMs);
     expect(MOTION.ease.sheet).toBe(SHEET_MOTION.enterEase);
     expect(MOTION.dur.sheetExit).toBe(SHEET_MOTION.exitMs);
     expect(MOTION.ease.sheetExit).toBe(SHEET_MOTION.exitEase);
     expect(MOTION.dur.sheetDragMin).toBe(SHEET_MOTION.dragMinMs);
-    expect(MOTION.dur.dismissExit).toBe(280);
+    expect(MOTION.dur.dismissExit).toBe(360);
     const css = readFileSync('src/index.css', 'utf8');
     expect(css).not.toMatch(/--m-(dur-)?sheet-(enter|exit)\s*:|--m-ease-sheet(-exit)?\s*:|--m-dur-sheet-drag-min\s*:/);
-    expect(motionCss()).toContain('--m-sheet-enter:380ms;');
+    expect(motionCss()).toContain('--m-sheet-enter:520ms;');
     expect(motionCss()).toContain('--m-ease-sheet-exit:cubic-bezier(0.4,0,0.2,1);');
     expect(document.getElementById('luma-sheet-motion')?.textContent).toBe(motionCss());
   });

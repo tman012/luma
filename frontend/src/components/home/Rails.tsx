@@ -8,6 +8,7 @@ import { FONT } from '@/components/start/StartUI';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import type { RailGate } from '@/startup/railGate';
 import { canPrefetch, preloadImage, scheduleWarm, startWarmLoad, warmDetail } from '@/services/modalPrefetch';
+import { afterSheetPriority, sheetOpening } from '@/loading/sheetPriority';
 import { modalColors, plexBlurUrl } from '@/services/modalColors';
 import { OwnedOrb, plexOwned, useRailOwnership, type CardOwnership } from './railOwnership';
 import { LONG_PRESS_STYLE, useLongPress } from './useLongPress';
@@ -102,22 +103,60 @@ function warmBlur(card: Card): void {
   if (canPrefetch()) void modalColors(kind, ratingKey, tmdbId).then((c) => preloadImage(plexBlurUrl(c), 'low'));
 }
 
+/** Wake a horizontal rail card's poster <img> once the card approaches the viewport.
+ *  iOS Safari / WebKit can drop native `loading="lazy"` triggers inside horizontal `overflow-x` rails,
+ *  especially after `sheetPriority` temporarily strips/restores `src` and `srcset` while a modal opens.
+ *  Promoting intersecting/near-viewport cards to `loading="eager"` (and retrying once if an aborted fetch left
+ *  `complete && naturalWidth === 0`) guarantees every scrolled card paints without loading far-off rails at boot. */
+export function ensureCardImage(host: HTMLElement | null): void {
+  if (!host) return;
+  const im = host.querySelector<HTMLImageElement>('img');
+  if (!im || im.hasAttribute('data-sheet-held')) return;
+  const src = im.getAttribute('src');
+  if (!src) return;
+  if (im.getAttribute('loading') === 'lazy') {
+    im.setAttribute('loading', 'eager');
+  }
+  if (im.complete && im.naturalWidth === 0 && im.dataset.lumaRetriedSrc !== src) {
+    im.dataset.lumaRetriedSrc = src;
+    const srcset = im.getAttribute('srcset');
+    im.removeAttribute('srcset');
+    im.removeAttribute('src');
+    if (srcset) im.setAttribute('srcset', srcset);
+    im.setAttribute('src', src);
+  }
+}
+
 /** Cards on or near the screen get warmed (4 at a time); one that scrolls
  *  away before its turn is dropped. Each one's blur (warmBlur) loads when it first comes near the screen, outside the
- *  warm-up's cap, so the popup draws it on its first frame. */
+ *  warm-up's cap, so the popup draws it on its first frame. Also wakes the card's lazy poster image reliably on iOS Safari. */
 function useWarmWhenVisible(ref: React.RefObject<HTMLElement | null>, card: Card, on: boolean): void {
   useEffect(() => {
     const el = ref.current;
-    if (!on || !el || typeof IntersectionObserver === 'undefined') return;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
     let cancel = () => {};
+    let alive = true;
+    const wakeImage = () => {
+      if (!alive) return;
+      if (sheetOpening()) {
+        afterSheetPriority(() => {
+          if (alive) ensureCardImage(el);
+        });
+      } else {
+        ensureCardImage(el);
+      }
+    };
     const io = new IntersectionObserver((entries) => {
       const e = entries[entries.length - 1];
       cancel();
-      if (e?.isIntersecting) warmBlur(card);
-      cancel = e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP, () => warmCard(card, false)) : () => {};
-    }, { rootMargin: '150px' });
+      if (e?.isIntersecting) {
+        wakeImage();
+        if (on) warmBlur(card);
+      }
+      cancel = on && e?.isIntersecting ? scheduleWarm(warmKey(card), () => warmCard(card), HOME_WARM_GROUP, () => warmCard(card, false)) : () => {};
+    }, { rootMargin: '250px' });
     io.observe(el);
-    return () => { io.disconnect(); cancel(); };
+    return () => { alive = false; io.disconnect(); cancel(); };
   }, [ref, card, on]);
 }
 

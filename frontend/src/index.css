@@ -27,14 +27,14 @@
   --m-dur-instant: 0ms; --m-dur-fast: 120ms; --m-dur-standard: 240ms;
   --m-dur-emphasized: 360ms;
   /* Phone sheet enter/exit/scrim/drag: SHEET_MOTION in src/theme/motion.ts only (one place). */
-  --m-dur-press: 100ms; --m-dur-image: 240ms; --m-dur-crossfade: 200ms;
-  --m-dur-dismiss-exit: 300ms; /* back (popstate) waits this long for the longest sheet/modal exit */
+  --m-dur-press: 140ms; --m-dur-image: 240ms; --m-dur-crossfade: 200ms;
+  --m-dur-dismiss-exit: 360ms; /* back (popstate) waits this long for the longest sheet/modal exit */
   --m-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --m-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
   --m-ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
   --m-ease-spring: linear(0, 0.25 7%, 0.6 16%, 0.86 27%, 0.97 38%, 1.005 50%, 1.002 65%, 1);
   --m-rise: 6px; --m-route-shift: 8px; --m-stagger: 30ms; --m-stagger-max: 240ms;
-  --m-press-scale: 0.98; --m-hover-scale: 1.02; --m-sheet-scrim: 0.6; --m-placeholder: #1b1d22;
+  --m-press-scale: 0.94; --m-hover-scale: 1.02; --m-sheet-scrim: 0.6; --m-placeholder: #1b1d22;
   --z-page: 0; --z-nav: 100; --z-overlay: 9000; --z-sheet: 10000; --z-sheet-nested: 10050; --z-toast: 10080; --z-system: 10100;
   /* old names alias the tokens */
   --motion-fade-dur: var(--m-dur-standard);
@@ -244,12 +244,14 @@ input[type="search"]::-webkit-search-cancel-button {
    at rest. Transform and opacity only. */
 .luma-pressable,.m-interactive{transition:transform var(--m-dur-press) var(--m-ease-standard),opacity var(--m-dur-hover) var(--m-ease-standard)}
 .m-interactive{touch-action:manipulation;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:scale(var(--m-press-scale));transition:none}
+.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:scale(var(--m-press-scale));transition:transform 70ms ease-out}
+.luma-pressable[data-tap-bounce="true"]{animation:lumaCardTapBounce var(--m-dur-tap-bounce, 240ms) var(--m-ease-standard) both}
+@keyframes lumaCardTapBounce{0%{transform:scale(var(--m-press-scale))}55%{transform:scale(1.035)}100%{transform:scale(1)}}
 .luma-glass-ctrl{transition:background-color 80ms ease-out,box-shadow 80ms ease-out,transform 80ms ease-out}
 .luma-glass-ctrl:active{background-color:rgba(255,255,255,0.28)!important;box-shadow:0 0 0 6px rgba(255,255,255,0.16)}
 @media (hover:hover){.m-interactive:hover{opacity:.88}}
 .m-interactive:focus-visible{outline:2px solid rgb(255 255 255 / .85);outline-offset:2px}
 .m-interactive[aria-selected="true"],.m-interactive[aria-pressed="true"],.m-interactive[data-selected="true"]{opacity:1}
-@media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}}
+@media (prefers-reduced-motion: reduce){.luma-pressable[data-pressed="true"],.m-interactive[data-pressed="true"],.m-interactive:active{transform:none;opacity:.8}.luma-pressable[data-tap-bounce="true"]{animation:none}}
 /* A lower section (cast, seasons, more like this) that mounts after its reserved box: a small fade and settle. */
 @keyframes m-sheet-section{from{opacity:0;transform:translate3d(0,var(--m-sheet-section-rise),0)}to{opacity:1;transform:none}}

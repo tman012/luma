@@ -26,21 +26,6 @@ function rgba(rgb: [number, number, number] | null, alpha: number, fallback: str
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Hex color matching the top edge of the Layer 0 ambient gradient, for `<meta name="theme-color">`. */
-export function ambientTopColor(colors: UltraBlurColors | null | undefined): string {
-  const tl = hexToRgb(colors?.topLeft);
-  const tr = hexToRgb(colors?.topRight);
-  const pick = tl && tr
-    ? [Math.round((tl[0] + tr[0]) / 2), Math.round((tl[1] + tr[1]) / 2), Math.round((tl[2] + tr[2]) / 2)] as [number, number, number]
-    : (tl ?? tr ?? hexToRgb(colors?.bottomLeft) ?? hexToRgb(colors?.bottomRight));
-  if (!pick) return '#161426';
-  const [r, g, b] = dampenedRgb(pick);
-  // Blend over #12131a at ~0.72 alpha so the status bar seamlessly matches Layer 0's top gradient stop.
-  const mix = (c: number, base: number) => Math.round(c * 0.72 + base * 0.28);
-  const hex = (n: number) => n.toString(16).padStart(2, '0');
-  return `#${hex(mix(r, 0x12))}${hex(mix(g, 0x13))}${hex(mix(b, 0x1a))}`;
-}
-
 /** Multi-stop dark radial mesh gradient style for Layer 0 (z-0). */
 export function ambientGradientStyle(colors: UltraBlurColors | null | undefined): CSSProperties {
   const tl = hexToRgb(colors?.topLeft);

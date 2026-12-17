@@ -1,10 +1,14 @@
-/** Full-screen 4-layer Framer Motion media detail sheet.
+/** Full-viewport portal + below-safe-area rounded 4-layer Framer Motion media detail sheet.
  *
- *  Layers (inside the animating motion.div sheet, overflow: hidden):
+ *  Outer portal root (`luma-fullscreen luma-bleed`, fixed inset-0, transparent — no backdrop dimming scrim):
+ *  Inner animating motion.div sheet card sits cleanly BELOW the top safe area (`max(env(safe-area-inset-top, 0px), 6px)`)
+ *  with persistent rounded top corners (`SHEET_MOTION.radiusPx`) and `overflow: hidden`.
+ *
+ *  Layers inside the sheet card:
  *   - Layer 0 (z-0):  Dynamic ambient multi-stop radial gradient derived from paletteColors (+ PlexBlur texture)
- *   - Layer 1 (z-10): Full-bleed Hero Artwork (48dvh, behind top safe area) + bottom vertical scrim (Phase 4)
+ *   - Layer 1 (z-10): Hero Artwork (48dvh) + bottom vertical scrim (Phase 4 gentle crossfade)
  *   - Layer 2 (z-20): Scrollable Content Stack (overscroll-behavior: contain) — Phase 1 meta, Phase 2 ClearLogo, Phase 3 detail stack
- *   - Layer 3 (z-30): Fixed top controls (X Close top-left, optional right button) pinned at max(16px, env(safe-area-inset-top))
+ *   - Layer 3 (z-30): Fixed top controls (X Close top-left, optional right button) pinned inside the rounded card at 14px
  *
  *  No backdrop dimming scrim, no layoutId shared-element zoom; underlying Home screen stays static (scale: 1).
  *  State is preserved throughout exit via AnimatePresence until exit completes. */
@@ -22,20 +26,22 @@ import {
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion';
 import { APP_BG, DETAIL_MOTION, MOTION, SHEET_MOTION } from '@/theme/motion';
-import { ambientGradientStyle, ambientTopColor } from '@/utils/ambientGradient';
+import { ambientGradientStyle } from '@/utils/ambientGradient';
 import { PlexBlur } from '@/components/media/PlexBlur';
 import { isDecoded } from '@/loading/imageLoader';
 import { SHEET_MOVING_EVENT } from '@/services/modalPrefetch';
 import type { UltraBlurColors } from '@/utils/modalParsers';
 
-/** Hero artwork region height (45–50dvh per spec). Fixed so Layer 2's ClearLogo overlap never shifts layout. */
+/** Sheet card top offset: cleanly below the top safe area / status bar with persistent rounded top corners. */
+export const SHEET_CARD_TOP = 'max(env(safe-area-inset-top, 0px), 6px)';
+/** Hero artwork region height (45–50dvh). Fixed so Layer 2's ClearLogo overlap never shifts layout. */
 export const HERO_HEIGHT = '48dvh';
 /** Fixed ClearLogo slot height — reserved from frame 1 for 0 CLS. */
 export const CLEARLOGO_SLOT_HEIGHT = 140;
 /** Top padding in Layer 2 so the ClearLogo sits over the lower gradient zone of the 48dvh Hero Artwork. */
-export const HERO_CONTENT_TOP = 'calc(48dvh - 124px)';
-/** Top scroll-fade strip height behind Layer 3 controls. */
-const TOP_STRIP_H = 'calc(max(16px, env(safe-area-inset-top, 0px)) + 56px)';
+export const HERO_CONTENT_TOP = 'calc(48dvh - 132px)';
+/** Top scroll-fade strip height behind Layer 3 controls (inside the below-safe-area card). */
+const TOP_STRIP_H = '72px';
 
 const FOCUSABLE_SEL =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -105,41 +111,32 @@ function releaseIosScrollLock(): void {
   savedScrollY = 0;
 }
 
-const themeColorStack: Array<{ id: symbol; color: string }> = [];
-let baseThemeColor: string | null = null;
-
-function syncThemeColorMeta(): void {
-  if (typeof document === 'undefined') return;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (!meta) return;
-  if (themeColorStack.length === 0) {
-    if (baseThemeColor !== null) {
-      meta.setAttribute('content', baseThemeColor);
-      baseThemeColor = null;
-    }
-    return;
-  }
-  if (baseThemeColor === null) {
-    baseThemeColor = meta.getAttribute('content') ?? '#15102a';
-  }
-  meta.setAttribute('content', themeColorStack[themeColorStack.length - 1]!.color);
-}
-
-/** Pure GPU transform variants: top corner radius stays 28px during transit and snaps to 0px on settle
- *  to prevent per-frame border-radius mask re-rasterization alongside backdrop-filter controls on iOS Safari. */
+/** Gentle GPU transform + opacity variants: brief beat for the tapped card's spring bounce,
+ *  then an unhurried glide-up with a soft fade into view while keeping persistent rounded top corners. */
 const sheetVariants: Variants = {
   initial: {
     y: '100%',
+    opacity: 0.45,
   },
   animate: {
     y: '0%',
+    opacity: 1,
     transition: {
-      duration: SHEET_MOTION.enterMs / 1000,
-      ease: [...SHEET_MOTION.enterCurve],
+      y: {
+        duration: SHEET_MOTION.enterMs / 1000,
+        delay: DETAIL_MOTION.enterDelaySec,
+        ease: [...SHEET_MOTION.enterCurve],
+      },
+      opacity: {
+        duration: (SHEET_MOTION.enterMs * 0.72) / 1000,
+        delay: DETAIL_MOTION.enterDelaySec,
+        ease: [...DETAIL_MOTION.easeCurve],
+      },
     },
   },
   exit: {
     y: '100%',
+    opacity: 0.65,
     transition: {
       duration: SHEET_MOTION.exitMs / 1000,
       ease: [...SHEET_MOTION.exitCurve],
@@ -193,8 +190,8 @@ export function TopControlButton({
       transition={{ duration: DETAIL_MOTION.pressFeedbackSec, ease: DETAIL_MOTION.ease }}
       style={{
         position: 'absolute',
-        top: 'max(16px, env(safe-area-inset-top, 0px))',
-        ...(side === 'left' ? { left: '16px' } : { right: '16px' }),
+        top: '14px',
+        ...(side === 'left' ? { left: '14px' } : { right: '14px' }),
         zIndex: 30,
         width: '40px',
         height: '40px',
@@ -284,7 +281,7 @@ function HeroArtworkLayer({
           animate={{ opacity: loaded ? 1 : 0 }}
           transition={{
             duration: prefersReduced ? DETAIL_MOTION.reducedFadeSec : DETAIL_MOTION.heroFadeSec,
-            ease: DETAIL_MOTION.ease,
+            ease: [...DETAIL_MOTION.easeCurve],
           }}
           onLoad={() => setLoadedUrl(src)}
           onError={() => setErroredUrl(src)}
@@ -386,11 +383,11 @@ export function ClearLogoSlot({
           height={CLEARLOGO_SLOT_HEIGHT}
           decoding="async"
           draggable={false}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: logoLoaded ? 1 : 0 }}
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
+          animate={logoLoaded ? { opacity: 1, y: 0 } : { opacity: 0, y: prefersReduced ? 0 : 5 }}
           transition={{
             duration: prefersReduced ? DETAIL_MOTION.reducedFadeSec : DETAIL_MOTION.logoFadeSec,
-            ease: DETAIL_MOTION.ease,
+            ease: [...DETAIL_MOTION.easeCurve],
           }}
           onLoad={() => setLoadedUrl(logoUrl)}
           onError={() => setFailedUrl(logoUrl)}
@@ -414,11 +411,11 @@ export function ClearLogoSlot({
       {showFallbackTitle && title && (
         <motion.h1
           data-hero-text=""
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{
             duration: prefersReduced ? DETAIL_MOTION.reducedFadeSec : DETAIL_MOTION.logoFadeSec,
-            ease: DETAIL_MOTION.ease,
+            ease: [...DETAIL_MOTION.easeCurve],
           }}
           style={{
             fontSize: '28px',
@@ -437,7 +434,7 @@ export function ClearLogoSlot({
   );
 }
 
-/** Phase 3 — Lower detail stack mounted & revealed as a single motion.div (0.14s easeOut)
+/** Phase 3 — Lower detail stack mounted & revealed gently as a single motion.div
  *  ONLY after both `isSheetSettled` and `detailData` are ready. */
 export function DetailStackReveal({
   ready,
@@ -451,11 +448,11 @@ export function DetailStackReveal({
   return (
     <motion.div
       data-detail-stack=""
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
         duration: prefersReduced ? DETAIL_MOTION.reducedFadeSec : DETAIL_MOTION.detailRevealSec,
-        ease: DETAIL_MOTION.ease,
+        ease: [...DETAIL_MOTION.easeCurve],
       }}
     >
       {children}
@@ -525,20 +522,14 @@ export function DetailSheet({
   const [isSheetSettled, setIsSheetSettled] = useState(() => phase === 'visible');
   const settledRef = useRef(phase === 'visible');
 
-  // Keep data-phase, pointer-events, and transit corner radius in sync on the exiting DOM node while
-  // AnimatePresence plays exit (so LIVE_SHEET_SEL lets a tap mid-exit open the next title immediately,
-  // and corners snap cleanly back to 28px for the exit slide).
+  // Keep data-phase and pointer-events in sync on the exiting DOM node while AnimatePresence plays exit
+  // (so LIVE_SHEET_SEL lets a tap mid-exit open the next title immediately).
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
     el.setAttribute('data-phase', phase);
     el.style.pointerEvents = phase === 'exiting' ? 'none' : '';
-    if (phase === 'exiting' && !prefersReduced) {
-      const r = `${SHEET_MOTION.radiusPx}px`;
-      el.style.borderTopLeftRadius = r;
-      el.style.borderTopRightRadius = r;
-    }
-  }, [phase, prefersReduced]);
+  }, [phase]);
 
   const markSettled = useCallback(() => {
     if (settledRef.current) return;
@@ -547,12 +538,19 @@ export function DetailSheet({
     sheetRef.current?.dispatchEvent(new CustomEvent('luma:sheet-entered', { bubbles: true }));
   }, []);
 
-  // Release tapped Home card press on mount & guard against missed animation callbacks in throttled/jsdom tabs.
+  // Release tapped Home card press as the sheet begins moving & guard against missed animation callbacks.
   useEffect(() => {
-    window.dispatchEvent(new Event(SHEET_MOVING_EVENT));
-    const fallbackMs = (prefersReduced ? DETAIL_MOTION.reducedFadeSec * 1000 : SHEET_MOTION.enterMs) + MOTION.dur.settleSlack;
+    const delayMs = prefersReduced ? 0 : Math.round(DETAIL_MOTION.enterDelaySec * 1000);
+    const moveTimer = delayMs > 0
+      ? window.setTimeout(() => window.dispatchEvent(new Event(SHEET_MOVING_EVENT)), delayMs)
+      : (window.dispatchEvent(new Event(SHEET_MOVING_EVENT)), 0);
+    const fallbackMs =
+      delayMs + (prefersReduced ? DETAIL_MOTION.reducedFadeSec * 1000 : SHEET_MOTION.enterMs) + MOTION.dur.settleSlack;
     const t = window.setTimeout(markSettled, fallbackMs);
-    return () => window.clearTimeout(t);
+    return () => {
+      if (moveTimer) window.clearTimeout(moveTimer);
+      window.clearTimeout(t);
+    };
   }, [markSettled, prefersReduced]);
 
   // Lock background scroll in an iOS WebKit-safe way (ref-counted across stacked sheets).
@@ -560,40 +558,6 @@ export function DetailSheet({
     acquireIosScrollLock();
     return () => {
       releaseIosScrollLock();
-    };
-  }, []);
-
-  // Dynamically sync `<meta name="theme-color">` with Layer 0's top ambient gradient; restore on close/unmount.
-  const themeTokenRef = useRef<symbol | null>(null);
-  const topThemeColor = useMemo(() => ambientTopColor(paletteColors), [paletteColors]);
-  useEffect(() => {
-    if (!open) {
-      if (themeTokenRef.current) {
-        const idx = themeColorStack.findIndex((e) => e.id === themeTokenRef.current);
-        if (idx >= 0) themeColorStack.splice(idx, 1);
-        themeTokenRef.current = null;
-        syncThemeColorMeta();
-      }
-      return;
-    }
-    if (!themeTokenRef.current) {
-      const id = Symbol('detail-sheet-theme');
-      themeTokenRef.current = id;
-      themeColorStack.push({ id, color: topThemeColor });
-    } else {
-      const entry = themeColorStack.find((e) => e.id === themeTokenRef.current);
-      if (entry) entry.color = topThemeColor;
-    }
-    syncThemeColorMeta();
-  }, [open, topThemeColor]);
-  useEffect(() => {
-    return () => {
-      if (themeTokenRef.current) {
-        const idx = themeColorStack.findIndex((e) => e.id === themeTokenRef.current);
-        if (idx >= 0) themeColorStack.splice(idx, 1);
-        themeTokenRef.current = null;
-        syncThemeColorMeta();
-      }
     };
   }, []);
 
@@ -686,130 +650,143 @@ export function DetailSheet({
             data-variant="mobile"
             data-composed={composed ? 'true' : 'false'}
             data-phase={phase}
-            data-sheet-card=""
             data-no-scrim=""
             data-sheet-settled={isSheetSettled ? 'true' : 'false'}
-            variants={variants}
             initial="initial"
             animate="animate"
             exit="exit"
-            onAnimationComplete={(definition) => {
-              if (definition === 'animate') markSettled();
-            }}
             style={{
               position: 'fixed',
               inset: 0,
               width: '100%',
               height: '100dvh',
               zIndex: MOTION.z.sheet,
-              overflow: 'hidden',
-              borderTopLeftRadius: prefersReduced || (isSheetSettled && phase !== 'exiting') ? 0 : SHEET_MOTION.radiusPx,
-              borderTopRightRadius: prefersReduced || (isSheetSettled && phase !== 'exiting') ? 0 : SHEET_MOTION.radiusPx,
-              backgroundColor: APP_BG,
-              willChange: 'transform',
+              background: 'transparent',
               pointerEvents: phase === 'exiting' ? 'none' : undefined,
               outline: 'none',
             }}
           >
-            {/* Layer 0 (z-0): Full-bleed dynamic ambient gradient from paletteColors (never flashes solid black) */}
-            <div
-              data-sheet-layer="ambient"
-              aria-hidden="true"
+            <motion.div
+              className="luma-bleed-down"
+              data-sheet-card=""
+              variants={variants}
+              onAnimationComplete={(definition) => {
+                if (definition === 'animate') markSettled();
+              }}
               style={{
                 position: 'absolute',
-                inset: 0,
-                zIndex: 0,
-                pointerEvents: 'none',
-                transition: 'background-image var(--m-dur-reveal) var(--m-ease-reveal)',
-                ...ambientStyle,
-              }}
-            >
-              <PlexBlur colors={paletteColors} />
-            </div>
-
-            {/* Layer 1 (z-10): Full-bleed Hero Artwork (48dvh, behind safe area) + vertical bottom scrim */}
-            <HeroArtworkLayer src={heroArtworkUrl} heroRef={heroLayerRef} />
-
-            {/* Layer 2 (z-20): Scrollable content stack */}
-            <div
-              ref={scrollRef}
-              data-sheet-layer="content"
-              data-scroll-container=""
-              className="luma-scroll-y"
-              onClick={onContentClick}
-              onTouchStart={swipeHandlers?.onTouchStart}
-              onTouchMove={swipeHandlers?.onTouchMove}
-              onTouchEnd={swipeHandlers?.onTouchEnd}
-              onTouchCancel={swipeHandlers?.onTouchCancel}
-              style={{
-                position: 'relative',
-                zIndex: 20,
-                width: '100%',
-                height: '100%',
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                WebkitOverflowScrolling: 'touch',
-                overscrollBehavior: 'contain',
-                overscrollBehaviorY: 'contain',
-                paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-                touchAction: 'pan-y',
-              }}
-            >
-              {children({ isSheetSettled })}
-            </div>
-
-            {/* Layer 3 (z-30): Fixed top controls — travel with sheet from frame 1 */}
-            <div
-              data-sheet-layer="controls"
-              style={{
-                position: 'absolute',
-                top: 0,
+                top: SHEET_CARD_TOP,
                 left: 0,
                 right: 0,
-                zIndex: 30,
-                pointerEvents: 'none',
+                bottom: 0,
+                overflow: 'hidden',
+                borderTopLeftRadius: `${SHEET_MOTION.radiusPx}px`,
+                borderTopRightRadius: `${SHEET_MOTION.radiusPx}px`,
+                backgroundColor: APP_BG,
+                boxShadow: '0 -1px 0 rgba(255, 255, 255, 0.08)',
+                willChange: 'transform, opacity',
               }}
             >
-              {/* Subtle scroll-activated top fade so scrolling content stays legible behind X / ⓘ */}
+              {/* Layer 0 (z-0): Full-bleed dynamic ambient gradient from paletteColors (never flashes solid black) */}
               <div
-                ref={topStripRef}
+                data-sheet-layer="ambient"
                 aria-hidden="true"
-                data-top-scrim=""
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 0,
+                  pointerEvents: 'none',
+                  transition: 'background-image var(--m-dur-reveal) var(--m-ease-reveal)',
+                  ...ambientStyle,
+                }}
+              >
+                <PlexBlur colors={paletteColors} />
+              </div>
+
+              {/* Layer 1 (z-10): Hero Artwork (48dvh) + vertical bottom scrim */}
+              <HeroArtworkLayer src={heroArtworkUrl} heroRef={heroLayerRef} />
+
+              {/* Layer 2 (z-20): Scrollable content stack */}
+              <div
+                ref={scrollRef}
+                data-sheet-layer="content"
+                data-scroll-container=""
+                className="luma-scroll-y"
+                onClick={onContentClick}
+                onTouchStart={swipeHandlers?.onTouchStart}
+                onTouchMove={swipeHandlers?.onTouchMove}
+                onTouchEnd={swipeHandlers?.onTouchEnd}
+                onTouchCancel={swipeHandlers?.onTouchCancel}
+                style={{
+                  position: 'relative',
+                  zIndex: 20,
+                  width: '100%',
+                  height: '100%',
+                  overflowY: 'auto',
+                  overflowX: 'hidden',
+                  WebkitOverflowScrolling: 'touch',
+                  overscrollBehavior: 'contain',
+                  overscrollBehaviorY: 'contain',
+                  paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+                  touchAction: 'pan-y',
+                }}
+              >
+                {children({ isSheetSettled })}
+              </div>
+
+              {/* Layer 3 (z-30): Fixed top controls — travel with rounded sheet from frame 1 */}
+              <div
+                data-sheet-layer="controls"
                 style={{
                   position: 'absolute',
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: TOP_STRIP_H,
+                  zIndex: 30,
                   pointerEvents: 'none',
-                  opacity: 0,
-                  willChange: 'opacity',
-                  background: 'linear-gradient(to bottom, rgba(17, 19, 24, 0.88) 0%, rgba(17, 19, 24, 0.55) 65%, transparent 100%)',
-                  backdropFilter: 'blur(12px)',
-                  WebkitBackdropFilter: 'blur(12px)',
                 }}
-              />
+              >
+                {/* Subtle scroll-activated top fade so scrolling content stays legible behind X / ⓘ */}
+                <div
+                  ref={topStripRef}
+                  aria-hidden="true"
+                  data-top-scrim=""
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: TOP_STRIP_H,
+                    pointerEvents: 'none',
+                    opacity: 0,
+                    willChange: 'opacity',
+                    background: 'linear-gradient(to bottom, rgba(17, 19, 24, 0.88) 0%, rgba(17, 19, 24, 0.55) 65%, transparent 100%)',
+                    backdropFilter: 'blur(12px)',
+                    WebkitBackdropFilter: 'blur(12px)',
+                  }}
+                />
 
-              <div style={{ pointerEvents: 'auto' }}>
-                <TopControlButton side="left" ariaLabel="Close" onClick={onClose}>
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </TopControlButton>
-                {rightControl}
+                <div style={{ pointerEvents: 'auto' }}>
+                  <TopControlButton side="left" ariaLabel="Close" onClick={onClose}>
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </TopControlButton>
+                  {rightControl}
+                </div>
               </div>
-            </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

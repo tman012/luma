@@ -121,7 +121,7 @@ describe('Phase 1 reduced motion', () => {
 
   it('a pressed control does not scale under reduced motion', () => {
     const css = read('index.css');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\{\.luma-pressable\[data-pressed="true"\],\.m-interactive\[data-pressed="true"\],\.m-interactive:active\{transform:none;opacity:\.8\}\}/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\{\.luma-pressable\[data-pressed="true"\],\.m-interactive\[data-pressed="true"\],\.m-interactive:active\{transform:none;opacity:\.8\}/);
     expect(css).toMatch(/--m-press-scale: 1;/);
   });
 });

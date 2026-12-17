@@ -32,10 +32,16 @@ export function afterSheetPriority(fn: () => void): void { if (!sheetOpening()) 
 
 /** A page image still loading (or not started) outside the sheet: its download is held until the reveal, so the
  *  tapped title's art goes first (v341k: on-screen rail posters too, and ones that mount or start after the tap). */
-function onScreen(img: HTMLImageElement): boolean {
+/** Whether `img` is on or within `margin` px of the viewport (horizontally or vertically). */
+function nearScreen(img: HTMLImageElement, margin = 320): boolean {
   if (typeof window === 'undefined' || typeof img.getBoundingClientRect !== 'function') return false;
   const r = img.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+  return r.width > 0 && r.height > 0
+    && r.bottom > -margin && r.right > -margin
+    && r.top < window.innerHeight + margin && r.left < window.innerWidth + margin;
+}
+function onScreen(img: HTMLImageElement): boolean {
+  return nearScreen(img, 0);
 }
 /** All layout reads first, then the writes (a read after each src removal forced a relayout per image). Whether an
  *  image is on screen is read here, as the user sees the page: at Close the sheet's scroll lock has moved it. */
@@ -111,6 +117,13 @@ function restore(p: Paused): void {
   p.img.removeAttribute('data-sheet-held');
   // Its own priority back (held images were low; left low, the on-screen posters queued behind the margin's: 3.7 s).
   if (p.prio == null) p.img.removeAttribute('fetchpriority'); else p.img.setAttribute('fetchpriority', p.prio);
+  // WebKit bug: stripping src/srcset from a loading="lazy" <img> inside a horizontal overflow-x rail and
+  // re-attaching them later can leave WebKit's LazyLoadImageObserver stuck without fetching the card right at
+  // the horizontal margin (observed in live iPhone logs on Recently Released). Promote any image on or near
+  // the viewport to loading="eager" before re-attaching srcset/src so Safari always initiates the load.
+  if (p.img.getAttribute('loading') === 'lazy' && (p.vis || nearScreen(p.img))) {
+    p.img.setAttribute('loading', 'eager');
+  }
   // Only an image still paused is restored (a re-render that set a new src while paused wins).
   if (p.srcset != null && !p.img.hasAttribute('srcset')) p.img.setAttribute('srcset', p.srcset);
   if (p.src != null && !p.img.hasAttribute('src')) p.img.setAttribute('src', p.src);

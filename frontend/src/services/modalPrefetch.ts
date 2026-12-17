@@ -7,6 +7,7 @@ import { _resetImageLoader, loadImage } from '@/loading/imageLoader';
  * their way instead of waiting on a metadata round-trip. */
 import { _resetSheetPriority, afterSheetPriority, beginSheetPriority, endSheetPriority, keepHomePostersOnOpen, SEARCH_SURFACE, sheetOpening, sheetOpens } from '@/loading/sheetPriority';
 import { SHEET_OPEN_BOUND_MS } from '@/loading/sheetOpenGate';
+import { STATE_MOTION } from '@/theme/motion';
 import { apiFetch } from '@/apiClient';
 import { backdropUrl as tmdbBackdrop, logoImg } from '@/utils/image';
 import { yieldToMain } from '@/utils/scheduling';
@@ -514,7 +515,19 @@ export async function openWhenReady(
   void preloadImage(plexBlurUrl(colors), 'high');
   shell = card ? { title: tapTitle(card), year: tapYear(card), poster: img?.currentSrc || img?.src || null, at: now(), owned: tapOwned(card, ratingKey), plex: !!ratingKey } : null;
   const cardWasConnected = !!card?.isConnected;
-  if (card) { if (pressed && pressed !== card) release(); pressed = card; card.setAttribute('data-pressed', 'true'); holdFor(card, SHEET_OPEN_BOUND_MS); }
+  if (card) {
+    if (pressed && pressed !== card) release();
+    pressed = card;
+    card.setAttribute('data-pressed', 'true');
+    // Tactile tap bounce: card springs back as the sheet starts rising, making the tap feel connected to the open.
+    card.removeAttribute('data-tap-bounce');
+    card.setAttribute('data-tap-bounce', 'true');
+    const targetCard = card;
+    window.setTimeout(() => {
+      targetCard.removeAttribute('data-tap-bounce');
+    }, STATE_MOTION.tapBounceMs + 30);
+    holdFor(card, SHEET_OPEN_BOUND_MS);
+  }
   // The art first (v341l): its request is queued before this open's detail calls, so a slow TMDb holding the
   // other connections never leaves it waiting for a socket (Tester I1440: art at +3.7 s behind TMDb calls).
   // The sheet then opens one task hop later (a MessageChannel yield: no timer, no network), so the press and warm-up

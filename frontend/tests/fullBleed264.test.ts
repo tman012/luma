@@ -135,9 +135,11 @@ describe('v266 full-bleed phone surfaces (Home match)', () => {
     expect(scroller).toMatch(/luma-bleed-down/);
     expect(scroller).not.toMatch(/luma-fullscreen/);
   });
-  it('DetailSheet pins top controls below safe-area top while hero extends behind it', () => {
+  it('DetailSheet sits below the top safe area with persistent rounded top corners', () => {
     const t = readFileSync(join(SRC, 'components/layout/DetailSheet.tsx'), 'utf8');
-    expect(t).toMatch(/top:\s*'max\(16px, env\(safe-area-inset-top, 0px\)\)'/);
+    expect(t).toMatch(/SHEET_CARD_TOP = 'max\(env\(safe-area-inset-top, 0px\), 6px\)'/);
+    expect(t).toMatch(/top: SHEET_CARD_TOP/);
+    expect(t).toMatch(/className="luma-bleed-down"/);
     expect(t).toMatch(/height:\s*'100dvh'/);
   });
 });

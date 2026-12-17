@@ -3,24 +3,27 @@
 
 /** Phone sheet motion: the ONE place to change it (enter, exit, radius, scrim, drag). Everything that moves the phone
  *  sheet (DetailSheet, useModalMotion, useSwipeToDismiss, AppModalHost's Back wait) reads these through
- *  MOTION. Silky iOS-grade 380 ms decelerate on enter (28px -> 0 corner morph) and 280 ms dismiss glide. */
+ *  MOTION. Unhurried, gentle 520 ms decelerate on enter (persistent 20px rounded top corners below safe area)
+ *  and smooth 360 ms dismiss glide. */
 export const SHEET_MOTION = {
-  enterMs: 380, enterEase: 'cubic-bezier(0.22,1,0.36,1)',                // silky iOS-like decelerate, no overshoot or bounce
+  enterMs: 520, enterEase: 'cubic-bezier(0.22,1,0.36,1)',                // unhurried silky decelerate, no overshoot
   enterCurve: [0.22, 1, 0.36, 1] as const,
-  scrimEnterMs: 380, scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',       // soft start (used by SimpleSheet/PersonDetail)
-  exitMs: 280, exitEase: 'cubic-bezier(0.4,0,0.2,1)',                    // crisp 280 ms dismiss glide
+  scrimEnterMs: 520, scrimEnterEase: 'cubic-bezier(0.33,0,0.2,1)',       // soft start (used by SimpleSheet/PersonDetail)
+  exitMs: 360, exitEase: 'cubic-bezier(0.4,0,0.2,1)',                    // smooth 360 ms dismiss glide
   exitCurve: [0.4, 0, 0.2, 1] as const,
-  scrimExitMs: 280, scrimExitEase: 'cubic-bezier(0.4,0,0.2,1)',          // scrim exit
-  radiusPx: 28,                                                          // top corner radius morph (28 -> 0 on enter, 0 -> 28 on exit)
-  dragMinMs: 220,   // drag release: same curves, duration scaled by the distance left, never below this
+  scrimExitMs: 360, scrimExitEase: 'cubic-bezier(0.4,0,0.2,1)',          // scrim exit
+  radiusPx: 20,                                                          // persistent rounded top corners below top safe area
+  dragMinMs: 240,   // drag release: same curves, duration scaled by the distance left, never below this
 } as const;
 /** Media detail modal staged hydration phases (DetailSheet + Movie/TV CompactLayouts). */
 export const DETAIL_MOTION = {
-  logoFadeSec: 0.25,
-  detailRevealSec: 0.14,
-  heroFadeSec: 0.35,
-  reducedFadeSec: 0.12,
-  pressFeedbackSec: 0.08,
+  enterDelaySec: 0.07,
+  logoFadeSec: 0.48,
+  detailRevealSec: 0.46,
+  heroFadeSec: 0.6,
+  reducedFadeSec: 0.14,
+  pressFeedbackSec: 0.1,
+  easeCurve: [0.22, 1, 0.36, 1] as const,
   ease: 'easeOut' as const,
 } as const;
 /** The overlays with their own transitions (Similar, search, the remote): a decelerate in, a lighter accelerate out. */
@@ -35,7 +38,7 @@ export const REVEAL_MOTION = { ms: 320, ease: 'cubic-bezier(0.22,0.61,0.36,1)' }
  *  lower staged sections share `sectionRisePx`; art and blur only fade. */
 export const SHEET_REVEAL = { ms: 320, ease: 'cubic-bezier(0.33,0,0.2,1)', sectionRisePx: 4 } as const;
 /** Pressed, hover, focus and selected feedback (index.css .m-press / .m-hover / .m-focus / .m-selected read the CSS twins). */
-export const STATE_MOTION = { pressMs: 100, hoverMs: 160, selectedMs: 160, pressScale: 0.98 } as const;
+export const STATE_MOTION = { pressMs: 140, hoverMs: 160, selectedMs: 160, pressScale: 0.94, tapBounceMs: 240 } as const;
 const SHEET_ENTER = SHEET_MOTION.enterMs, SHEET_EXIT = SHEET_MOTION.exitMs;
 export const MOTION = {
   dur: { instant: 0, spin: 800, fast: 120, standard: 240, emphasized: 360, sheetEnter: SHEET_ENTER, sheetExit: SHEET_EXIT, sheetDragMin: SHEET_MOTION.dragMinMs,
@@ -122,9 +125,10 @@ export const motionCss = (): string => `:root{--m-sheet-enter:${SHEET_MOTION.ent
   + `--m-dur-reveal:${REVEAL_MOTION.ms}ms;--m-ease-reveal:${REVEAL_MOTION.ease};`
   + `--m-dur-sheet-reveal:${SHEET_REVEAL.ms}ms;--m-ease-sheet-reveal:${SHEET_REVEAL.ease};`
   + `--m-sheet-section-rise:${SHEET_REVEAL.sectionRisePx}px;`
+  + `--m-dur-tap-bounce:${STATE_MOTION.tapBounceMs}ms;`
   + `--m-dur-hover:${STATE_MOTION.hoverMs}ms;--m-dur-selected:${STATE_MOTION.selectedMs}ms}`
   + `@media (prefers-reduced-motion: reduce){:root{--m-sheet-enter:${MOTION.dur.fast}ms;--m-dur-sheet-enter:${MOTION.dur.fast}ms;--m-sheet-exit:${MOTION.dur.fast}ms;--m-dur-sheet-exit:${MOTION.dur.fast}ms;`
-  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-section-rise:0px;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
+  + `--m-dur-modal-enter:${MOTION.dur.fast}ms;--m-dur-modal-exit:${MOTION.dur.fast}ms;--m-dur-reveal:${MOTION.dur.fast}ms;--m-dur-sheet-reveal:${MOTION.dur.fast}ms;--m-sheet-section-rise:0px;--m-dur-tap-bounce:0ms;--m-dur-hover:0ms;--m-dur-selected:${MOTION.dur.fast}ms}}`;
 if (typeof document !== 'undefined' && !document.getElementById('luma-sheet-motion')) {
   const el = document.createElement('style'); el.id = 'luma-sheet-motion'; el.textContent = motionCss();
   document.head.appendChild(el);

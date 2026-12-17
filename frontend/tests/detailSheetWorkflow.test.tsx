@@ -10,14 +10,14 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ClearLogoSlot, DetailSheet, DetailStackReveal } from '@/components/layout/DetailSheet';
+import { ClearLogoSlot, DetailSheet, DetailStackReveal, SHEET_CARD_TOP } from '@/components/layout/DetailSheet';
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
 import { TvDetailModal } from '@/components/media/TvDetailModal';
-import { ambientGradientStyle, ambientTopColor } from '@/utils/ambientGradient';
+import { ambientGradientStyle } from '@/utils/ambientGradient';
 import { PosterCard } from '@/components/home/Rails';
 import { SHEET_MOTION, DETAIL_MOTION, MOTION } from '@/theme/motion';
 import { _resetImageLoader } from '@/loading/imageLoader';
-import { _resetModalPrefetch } from '@/services/modalPrefetch';
+import { _resetModalPrefetch, openWhenReady } from '@/services/modalPrefetch';
 import { _resetModalColors } from '@/services/modalColors';
 import type { MediaSeed } from '@/contexts/ModalHostContext';
 
@@ -122,8 +122,13 @@ describe('DetailSheet 4-layer architecture, portal, scroll lock & focus', () => 
     expect(dialog!.parentElement).toBe(document.body);
     expect(dialog!.style.position).toBe('fixed');
     expect(dialog!.style.height).toBe('100dvh');
-    expect(dialog!.style.overflow).toBe('hidden');
-    expect(dialog!.style.willChange).toBe('transform');
+    const card = dialog!.querySelector<HTMLElement>('[data-sheet-card]');
+    expect(card).not.toBeNull();
+    expect(SHEET_CARD_TOP).toBe('max(env(safe-area-inset-top, 0px), 6px)');
+    expect(card!.style.position).toBe('absolute');
+    expect(card!.style.bottom).toBe('0px');
+    expect(card!.style.overflow).toBe('hidden');
+    expect(card!.style.willChange).toContain('transform');
 
     // No backdrop dimming scrim
     expect(document.body.querySelector('[data-sheet-scrim]')).toBeNull();
@@ -282,9 +287,11 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
     // Still unmounted before sheet settles
     expect(document.querySelector('[data-detail-stack]')).toBeNull();
 
-    // Advance past enter + settle fallback -> Phase 3 mounts together as a single [data-detail-stack]
+    // Advance past enter delay + enter + settle fallback -> Phase 3 mounts together as a single [data-detail-stack]
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+      await vi.advanceTimersByTimeAsync(
+        Math.round(DETAIL_MOTION.enterDelaySec * 1000) + SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20,
+      );
     });
 
     const stack = document.querySelector('[data-detail-stack]');
@@ -351,7 +358,9 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
     expect(document.querySelector('[data-detail-stack]')).toBeNull();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+      await vi.advanceTimersByTimeAsync(
+        Math.round(DETAIL_MOTION.enterDelaySec * 1000) + SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20,
+      );
     });
 
     const stack = document.querySelector('[data-detail-stack]');
@@ -360,7 +369,7 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
     expect(document.querySelector('[data-created-by]')?.textContent).toContain('Created by Vince Gilligan');
   });
 
-  it('DetailStackReveal stays unmounted when ready=false and mounts once ready=true', () => {
+  it('DetailStackReveal stays unmounted when ready=false and mounts once ready=true with gentle pacing', () => {
     const { rerender } = render(
       <DetailStackReveal ready={false}>
         <span>Lower stack</span>
@@ -373,62 +382,31 @@ describe('Phase 1 -> Phase 3 staged hydration & exit state preservation', () => 
       </DetailStackReveal>,
     );
     expect(screen.getByText('Lower stack')).toBeTruthy();
-    expect(DETAIL_MOTION.detailRevealSec).toBe(0.14);
-    expect(DETAIL_MOTION.logoFadeSec).toBe(0.25);
-    expect(DETAIL_MOTION.heroFadeSec).toBe(0.35);
+    expect(DETAIL_MOTION.detailRevealSec).toBe(0.46);
+    expect(DETAIL_MOTION.logoFadeSec).toBe(0.48);
+    expect(DETAIL_MOTION.heroFadeSec).toBe(0.6);
   });
 });
 
 describe('PWA & Framer Motion hardening', () => {
-  it('syncs <meta name="theme-color"> to top ambient gradient on open and restores Home color on close', () => {
-    const meta = document.createElement('meta');
-    meta.name = 'theme-color';
-    meta.content = '#15102a';
-    document.head.appendChild(meta);
+  it('triggers tactile card tap bounce on openWhenReady and clears it after bounce finishes', async () => {
+    vi.useFakeTimers();
+    const card = document.createElement('button');
+    card.className = 'luma-pressable';
+    document.body.appendChild(card);
 
-    try {
-      const { rerender, unmount } = render(
-        <DetailSheet
-          name="MovieDetailModal"
-          open
-          phase="entering"
-          composed={false}
-          paletteColors={SAMPLE_SEED.paletteColors!}
-          heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
-          onClose={vi.fn()}
-          scrollRef={{ current: null }}
-        >
-          {() => null}
-        </DetailSheet>,
-      );
+    const open = vi.fn();
+    void openWhenReady('movie', undefined, 603, card, open);
+    expect(card.getAttribute('data-tap-bounce')).toBe('true');
 
-      expect(meta.getAttribute('content')).toBe(ambientTopColor(SAMPLE_SEED.paletteColors));
-      expect(meta.getAttribute('content')).not.toBe('#15102a');
-
-      // Closing restores Home's theme-color immediately
-      rerender(
-        <DetailSheet
-          name="MovieDetailModal"
-          open={false}
-          phase="exiting"
-          composed={false}
-          paletteColors={SAMPLE_SEED.paletteColors!}
-          heroArtworkUrl={SAMPLE_SEED.heroArtworkUrl!}
-          onClose={vi.fn()}
-          scrollRef={{ current: null }}
-        >
-          {() => null}
-        </DetailSheet>,
-      );
-      expect(meta.getAttribute('content')).toBe('#15102a');
-      unmount();
-      expect(meta.getAttribute('content')).toBe('#15102a');
-    } finally {
-      meta.remove();
-    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(320);
+    });
+    expect(card.hasAttribute('data-tap-bounce')).toBe(false);
+    card.remove();
   });
 
-  it('uses iOS-safe fixed body scroll lock, overscroll-behavior-y: contain, async decoding, and snap-on-settle radius', async () => {
+  it('uses iOS-safe fixed body scroll lock, overscroll-behavior-y: contain, async decoding, and persistent rounded top corners below safe area', async () => {
     vi.useFakeTimers();
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 240 });
@@ -451,6 +429,7 @@ describe('PWA & Framer Motion hardening', () => {
     );
 
     const dialog = document.querySelector<HTMLElement>('[data-modal="MovieDetailModal"]')!;
+    const card = dialog.querySelector<HTMLElement>('[data-sheet-card]')!;
     const scroller = dialog.querySelector<HTMLElement>('[data-sheet-layer="content"]')!;
     const heroImg = dialog.querySelector<HTMLImageElement>('[data-sheet-layer="hero"] img')!;
     const logoImg = dialog.querySelector<HTMLImageElement>('[data-hero-logo]')!;
@@ -466,12 +445,18 @@ describe('PWA & Framer Motion hardening', () => {
     expect(heroImg.getAttribute('decoding')).toBe('async');
     expect(logoImg.getAttribute('decoding')).toBe('async');
 
-    // Corner radius stays 28px in transit and snaps to 0px once settled (never animated per frame)
-    expect(dialog.style.borderTopLeftRadius).toBe('28px');
+    // Sheet sits below top safe area and preserves rounded top corners even after settling
+    expect(card.className).toContain('luma-bleed-down');
+    expect(card.style.position).toBe('absolute');
+    expect(card.style.borderTopLeftRadius).toBe(`${SHEET_MOTION.radiusPx}px`);
+    expect(card.style.borderTopRightRadius).toBe(`${SHEET_MOTION.radiusPx}px`);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+      await vi.advanceTimersByTimeAsync(
+        Math.round(DETAIL_MOTION.enterDelaySec * 1000) + SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20,
+      );
     });
-    expect(dialog.style.borderTopLeftRadius).toBe('0px');
+    expect(card.style.borderTopLeftRadius).toBe(`${SHEET_MOTION.radiusPx}px`);
+    expect(card.style.borderTopRightRadius).toBe(`${SHEET_MOTION.radiusPx}px`);
 
     unmount();
     expect(document.body.style.position).toBe('');
@@ -537,7 +522,9 @@ describe('PWA & Framer Motion hardening', () => {
     render(<MovieDetailModal tmdbId={603} seed={SAMPLE_SEED} onClose={vi.fn()} />);
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20);
+      await vi.advanceTimersByTimeAsync(
+        Math.round(DETAIL_MOTION.enterDelaySec * 1000) + SHEET_MOTION.enterMs + MOTION.dur.settleSlack + 20,
+      );
     });
 
     // Phase 1 metadata remains visible alongside compact inline error + Retry
