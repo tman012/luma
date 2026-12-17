@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = {'.'.join(p.relative_to(ROOT).with_suffix('').parts).removesuffix('.__init__'): p
            for p in (ROOT / 'app').rglob('*.py')}
 
-MAIN_MAX_ROUTES = 70            # lower it when you move routes out; never raise it
+MAIN_MAX_ROUTES = 68            # lower it when you move routes out; never raise it
 MAIN_MAX_LINES = 10_300         # backstop (~5% over 9,834, Dec 2026): a whole feature added here, not a fix
 IMPORT_MAIN = {'app.auth_routes', 'app.setup_checklist', 'app.tracker_search'}     # this list only gets shorter
 

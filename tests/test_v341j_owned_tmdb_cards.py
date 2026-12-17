@@ -85,6 +85,7 @@ def test_detail_answer_carries_plex_key_and_art(test_app, monkeypatch):
 
 def test_detail_routes_use_it():
     import inspect
-    import app.main as m
-    assert "_with_plex_owned(data, 'movie', tmdb_id)" in inspect.getsource(m.movie_details)
-    assert "_with_plex_owned(details, 'show', tmdb_id)" in inspect.getsource(m.tv_details)
+    import app.main  # noqa: F401 - wires app/detail_routes.py to its helpers
+    from app import detail_routes as d
+    assert "with_plex_owned'](data, 'movie', tmdb_id)" in inspect.getsource(d.movie_details)
+    assert "with_plex_owned'](details, 'show', tmdb_id)" in inspect.getsource(d.tv_details)

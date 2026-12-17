@@ -2375,27 +2375,12 @@ def _with_plex_owned(details, kind: str, tmdb_id: int):
             'plex_art_path': art if _ART_PATH.fullmatch(art) else f'/library/metadata/{rk}/art'}
 
 
-@app.route('/api/movie/<int:tmdb_id>')
-def movie_details(tmdb_id):
-    """Get detailed information about a specific movie (cached 30m)."""
-    cache_key = f"movie:{tmdb_id}"
-    _evict_tmdb_detail_cache()
-    with _tmdb_detail_cache_lock:
-        cached = _tmdb_detail_cache.get(cache_key)
-    if cached:
-        ts, data = cached
-        if time.time() - ts < _TMDB_DETAIL_TTL:
-            return jsonify(_with_plex_owned(data, 'movie', tmdb_id))
+# Movie and TV details (/api/movie/<id>, /api/tv/<id>): app/detail_routes.py.
+from app import detail_routes as _detail_routes  # noqa: E402
+_detail_routes.init_app(
+    app, tmdb=lambda: tmdb, with_plex_owned=lambda *a: _with_plex_owned(*a), plex_details=lambda *a: _plex_details(*a),
+    cache=_tmdb_detail_cache, lock=_tmdb_detail_cache_lock, ttl=_TMDB_DETAIL_TTL, evict=lambda: _evict_tmdb_detail_cache())
 
-    details = tmdb.get_movie_details(tmdb_id) or _plex_details('movie', tmdb_id)
-    if not details:
-        if not tmdb.api_key:
-            return jsonify({'error': 'TMDb not configured', 'needs_setup': 'tmdb'}), 404
-        return jsonify({'error': 'Movie not found'}), 404
-
-    with _tmdb_detail_cache_lock:
-        _tmdb_detail_cache[cache_key] = (time.time(), details)
-    return jsonify(_with_plex_owned(details, 'movie', tmdb_id))
 
 @app.route('/api/movie/<int:tmdb_id>/similar')
 def movie_similar(tmdb_id):  # noqa: C901
@@ -2787,31 +2772,6 @@ def _format_tmdb_similar_as_unowned(tmdb_id, owned_tmdb_ids, lib_by_tmdb, limit:
     out.sort(key=lambda m: (m.get('popularity') or 0, m.get('vote_count') or 0), reverse=True)
     return out[:limit]
 
-
-@app.route('/api/tv/<int:tmdb_id>')
-def tv_details(tmdb_id):
-    """Get detailed information about a specific TV show from TMDb (cached 30m)."""
-    cache_key = f"tv:{tmdb_id}"
-    _evict_tmdb_detail_cache()
-    with _tmdb_detail_cache_lock:
-        cached = _tmdb_detail_cache.get(cache_key)
-    if cached:
-        ts, data = cached
-        if time.time() - ts < _TMDB_DETAIL_TTL:
-            # Seasons light warm can populate this cache without credits — refetch
-            # so Cast & Crew always gets TMDb tv credits when available.
-            if isinstance(data, dict) and data.get("credits") is not None:
-                return jsonify(_with_plex_owned(data, 'show', tmdb_id))
-
-    details = tmdb.get_tv_details(tmdb_id) or _plex_details('tv', tmdb_id)
-    if not details:
-        if not tmdb.api_key:
-            return jsonify({'error': 'TMDb not configured', 'needs_setup': 'tmdb'}), 404
-        return jsonify({'error': 'TV show not found'}), 404
-
-    with _tmdb_detail_cache_lock:
-        _tmdb_detail_cache[cache_key] = (time.time(), details)
-    return jsonify(_with_plex_owned(details, 'show', tmdb_id))
 
 @app.route('/api/plex/tv/<int:rating_key>/seasons')
 def plex_tv_seasons(rating_key):
