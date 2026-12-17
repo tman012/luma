@@ -27,6 +27,9 @@ def minimal(test_app, monkeypatch, tmp_path):
     fake = FakePlex()
     old = dict(home_rails._cfg)
     home_rails._cfg['get_plex'] = lambda: fake
+    # No logo hints (test_cw_logo_hint covers them): the background logo warm-up asked the fake Trakt API, cached
+    # its 404 as "no logo", and a later Home answer carried has_logo: False depending on thread timing.
+    home_rails._cfg['logo_cached'] = None
     home_rails.save_prefs({'order': [], 'hidden': []})
     home_rails.clear_trakt_last()           # v263: saved Trakt cards (memory and disk) never cross tests
     yield test_app

@@ -121,6 +121,7 @@ def reset_shared_state(request):
     # Reset the sign-in rate limiter
     from app import login_limiter
     login_limiter._fail.clear()
+    _quiet_logo_warm()
     # Global security settings (auth_required, trusted_proxies, hostnames...)
     # are restored after the test too, so a test that changes them cannot put
     # later tests behind sign-in.
@@ -149,6 +150,25 @@ def reset_shared_state(request):
         raise
     except Exception:
         pass
+
+
+def _quiet_logo_warm():
+    """Home's background logo warm-up (app.main._warm_logos) outlived the test that started it: its pool called the
+    next test's mocked requests.get (one test read a logo fetch as its own Plex request: KeyError 'width') and filled
+    the logo cache with that test's answers (later Home cards carried has_logo: False). Its queued work finishes now,
+    the pool is retired and the logo cache starts empty."""
+    import sys
+    main = sys.modules.get('app.main')
+    if main is None:
+        return
+    with main._LOGO_WARM_LOCK:
+        pool, main._LOGO_WARM_POOL = main._LOGO_WARM_POOL, None
+    if pool is not None:
+        pool.shutdown(wait=True, cancel_futures=True)
+    with main._LOGO_WARM_LOCK:
+        main._logo_warming.clear()
+        main._logo_cache.clear()
+        main._logo_cache_ts.clear()
 
 
 def _snapshot_main_settings():

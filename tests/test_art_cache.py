@@ -203,7 +203,9 @@ def test_plex_refusals_are_not_stored(plex_proxy, monkeypatch):
     u = '/api/img/plex?url=/library/metadata/6/thumb/1'
     assert plex_proxy.get(u).status_code == 502
     assert plex_proxy.get(u).status_code == 502
-    assert get.call_count == 2 and art_cache.store().total_bytes() == 0
+    # Only this test's own Plex requests (another test's background warm-up could call the patched requests.get too).
+    own = [c for c in get.call_args_list if '/library/metadata/6/thumb/1' in str(c)]
+    assert len(own) == 2 and art_cache.store().total_bytes() == 0
 
 
 def test_plex_images_count_as_library_art(plex_proxy, monkeypatch):

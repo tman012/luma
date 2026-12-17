@@ -35,7 +35,8 @@ def plex(test_app, monkeypatch):
                         lambda: SimpleNamespace(plex_url='http://plex.test', plex_token='t'))
 
     def fake_get(url, **k):
-        calls.append(url)
+        if url.startswith('http://plex.test'):   # only this test's Plex requests (not another test's warm-up thread)
+            calls.append(url)
         if '/photo/:/transcode' in url:
             q = parse_qs(urlsplit(url).query)
             if 'width' not in q or 'height' not in q:

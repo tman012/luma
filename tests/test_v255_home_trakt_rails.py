@@ -51,6 +51,9 @@ def trakt(monkeypatch):
                        for i in range(3)])
     monkeypatch.setattr(app.main.requests, 'get', fake_get)
     monkeypatch.setattr(app.main, 'enrich_imdb_ratings', lambda *a, **k: None)
+    # No logo hints (test_cw_logo_hint covers them): the background logo warm-up asked this fake, which answers 404
+    # (a cached "no logo"), so a later Home call carried has_logo: False depending on thread timing.
+    monkeypatch.setitem(home_rails._cfg, 'logo_cached', None)
     app.main._trakt_cache.clear()
     return st
 
