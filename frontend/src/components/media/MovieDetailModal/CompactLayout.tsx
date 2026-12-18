@@ -9,7 +9,7 @@ import {
   PILL,
   ratingsExpectedAtTap,
 } from '../sheetRows';
-import { SURFACE_FADE } from '@/theme/motion';
+import { MOTION, SURFACE_FADE } from '@/theme/motion';
 import {
   ClearLogoSlot,
   DetailSheet,
@@ -51,6 +51,8 @@ function ActionButton({
   onClick,
   circle = '50px',
   fontSize = '11px',
+  highlight,
+  testId,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -60,10 +62,13 @@ function ActionButton({
   circle?: string;
   /** Label font size (CSS length). */
   fontSize?: string;
+  highlight?: 'green';
+  testId?: string;
 }) {
   return (
     <div
       className="m-interactive"
+      data-testid={testId}
       onClick={onClick}
       style={{
         display: 'flex',
@@ -84,11 +89,12 @@ function ActionButton({
             width: circle,
             height: circle,
             borderRadius: '50%',
-            background: 'rgba(255, 255, 255, 0.18)',
+            background: highlight === 'green' ? 'rgba(74, 222, 128, 0.16)' : 'rgba(255, 255, 255, 0.18)',
+            border: highlight === 'green' ? '1px solid rgba(74, 222, 128, 0.35)' : undefined,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: 'rgba(255, 255, 255, 0.9)',
+            color: highlight === 'green' ? '#4ade80' : 'rgba(255, 255, 255, 0.9)',
           }}
         >
           {icon}
@@ -218,6 +224,23 @@ export function CompactLayout(props: MovieModalViewProps) {
   const { registerBackHandler } = modalHost;
 
   useEffect(() => {
+    if (showRemoveConfirm) {
+      registerBackHandler(() => {
+        if (!removingWatchlist) setShowRemoveConfirm(false);
+        return true;
+      });
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          if (!removingWatchlist) setShowRemoveConfirm(false);
+        }
+      };
+      window.addEventListener('keydown', onKey, true);
+      return () => {
+        window.removeEventListener('keydown', onKey, true);
+        registerBackHandler(null);
+      };
+    }
     if (fixMatchKey != null) {
       registerBackHandler(() => {
         setFixMatchKey(null);
@@ -248,7 +271,7 @@ export function CompactLayout(props: MovieModalViewProps) {
       return true;
     });
     return () => registerBackHandler(null);
-  }, [showSources, showFileInfo, fixMatchKey, openReview, setShowSources, registerBackHandler]);
+  }, [showRemoveConfirm, removingWatchlist, showSources, showFileInfo, fixMatchKey, openReview, setShowSources, registerBackHandler]);
 
   const { handlers: swipeHandlers } = useSwipeToDismiss({
     scrollRef,
@@ -256,6 +279,7 @@ export function CompactLayout(props: MovieModalViewProps) {
     enabled:
       phase === 'visible' &&
       props.active !== false &&
+      !showRemoveConfirm &&
       !showSources &&
       !showPlayback &&
       !showUpgrade &&
@@ -310,6 +334,7 @@ export function CompactLayout(props: MovieModalViewProps) {
   const actionCount =
     (trailerKey ? 1 : 0) +
     (isOwned ? 1 : 0) +
+    (isOwned && inWatchlist ? 1 : 0) +
     (isOwner ? 1 : 0) +
     (similarTmdbId ? 1 : 0);
   const denseActions = actionCount >= 6;
@@ -448,7 +473,7 @@ export function CompactLayout(props: MovieModalViewProps) {
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 10004,
+            zIndex: MOTION.z.sheetNested,
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'flex-end',
@@ -810,6 +835,8 @@ export function CompactLayout(props: MovieModalViewProps) {
                         <button
                           type="button"
                           className="m-interactive"
+                          data-testid="movie-in-watchlist-pill"
+                          aria-label="In Watchlist — Remove"
                           onClick={() => {
                             setRemoveWatchlistError(null);
                             setShowRemoveConfirm(true);
@@ -818,7 +845,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '8px',
-                            padding: '13px 27px',
+                            padding: '13px 22px 13px 24px',
                             borderRadius: '50px',
                             background: 'rgba(74,222,128,0.12)',
                             border: '1px solid rgba(74,222,128,0.3)',
@@ -837,6 +864,21 @@ export function CompactLayout(props: MovieModalViewProps) {
                             }}
                           />
                           In Watchlist
+                          <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                            style={{ opacity: 0.72, marginLeft: '2px' }}
+                          >
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                          </svg>
                         </button>
                       </div>
                     ) : (
@@ -936,6 +978,36 @@ export function CompactLayout(props: MovieModalViewProps) {
                         }
                         label="Upgrade"
                         onClick={handleUpgradeToggle}
+                      />
+                    )}
+
+                    {isOwned && inWatchlist && (
+                      <ActionButton
+                        circle={actionCircle}
+                        fontSize={actionFont}
+                        highlight="green"
+                        testId="movie-remove-watchlist-action"
+                        icon={
+                          <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                            <line x1="9" y1="10" x2="15" y2="10" />
+                          </svg>
+                        }
+                        label="Watchlist"
+                        sublabel="Remove"
+                        onClick={() => {
+                          setRemoveWatchlistError(null);
+                          setShowRemoveConfirm(true);
+                        }}
                       />
                     )}
 

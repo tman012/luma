@@ -21,6 +21,7 @@ import type { Card } from '@/components/home/homeApi';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { dismissMissing, fetchHome, type HomeData } from '@/components/home/homeApi';
 import { DismissMissingSheet } from '@/features/home/DismissMissingSheet';
+import { removeFromWatchlist } from '@/services/watchlistApi';
 import { UserMenu } from '@/components/nav/UserMenu';
 import { openSearch } from '@/components/search/SearchHost';
 import { HomePills } from '@/components/home/HomePills';
@@ -44,6 +45,8 @@ export function HomePage() {
   // v254 What you're missing: prod's long-press dismiss (MobileHomePage confirmDismissMissing).
   const [dismissTarget, setDismissTarget] = useState<Card | null>(null);
   const [wymOverride, setWymOverride] = useState<Card[] | null>(null);
+  // Long-press remove on the Home Watchlist rail (owner only).
+  const [removeWatchlistTarget, setRemoveWatchlistTarget] = useState<Card | null>(null);
   // Phone rails: the popup starts opening on the tap (loading/sheetPresent.ts); its details reveal into it.
   const openCard = (c: Card, el?: HTMLElement | null) => {
     const { kind, ratingKey, tmdbId } = cardIds(c);
@@ -98,6 +101,38 @@ export function HomePage() {
     return () => { alive = false; gate.cancel(); };
   }, [ready, attempt]);
 
+  // Keep the Home Watchlist rail immediately in sync whenever a movie is added or removed.
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const onWatchlistChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ tmdbId?: number; action?: 'added' | 'removed' }>).detail;
+      if (detail?.action === 'removed' && detail.tmdbId) {
+        const tid = detail.tmdbId;
+        setData(prev => {
+          if (!prev || !Array.isArray(prev.rails)) return prev;
+          return {
+            ...prev,
+            rails: prev.rails.map(r => (
+              r && r.id === 'watchlist'
+                ? { ...r, items: r.items.filter(c => c.tmdb_id !== tid) }
+                : r
+            )),
+          };
+        });
+      }
+      // Silently refresh Home in the background so added items appear and removed rails top up past 25.
+      void fetchHome().then(fresh => {
+        if (alive && fresh && fresh.plex !== false) setData(fresh);
+      }).catch(() => {});
+    };
+    window.addEventListener('watchlist-changed', onWatchlistChanged);
+    return () => {
+      alive = false;
+      window.removeEventListener('watchlist-changed', onWatchlistChanged);
+    };
+  }, [ready]);
+
   const bootSettled = !!data || failed || slow || (!loading && !authenticated);
   // The first screen is on the page (rows, a truthful error, a sign-in redirect): the splash hands off into Home's logo.
   useLayoutEffect(() => {
@@ -127,6 +162,13 @@ export function HomePage() {
     } catch {
       // Keep the optimistic removal.
     }
+  };
+
+  const confirmRemoveWatchlist = async () => {
+    const card = removeWatchlistTarget;
+    setRemoveWatchlistTarget(null);
+    if (!card?.tmdb_id) return;
+    await removeFromWatchlist(card.tmdb_id);
   };
 
   const signOut = async () => {
@@ -202,7 +244,15 @@ export function HomePage() {
             <MobilePushBanner />
             <div style={{ padding: '0 16px', marginBottom: 8 }}><SetupChecklist owner={!!user?.is_admin && !implicit} /></div>
             <main data-phone-rails>
-              {homeView(withMissing(data, wymOverride), failed || slow, () => setAttempt(a => a + 1), openCard, setDismissTarget, railGate.current!)}
+              {homeView(
+                withMissing(data, wymOverride),
+                failed || slow,
+                () => setAttempt(a => a + 1),
+                openCard,
+                setDismissTarget,
+                user?.is_admin ? setRemoveWatchlistTarget : undefined,
+                railGate.current!,
+              )}
             </main>
             {/* v259 Tester LOW: prod's last rail keeps its 28 px bottom margin (Rail <section style={{ marginBottom: 28 }}>,
                 AuthenticatedHomePage.tsx:272) above the 48 px spacer; Luma's rails have top margins only. */}
@@ -217,6 +267,18 @@ export function HomePage() {
           item={{ title: dismissTarget.title, year: dismissTarget.subtitle || null }}
           onConfirm={() => { void confirmDismiss(); }}
           onClose={() => setDismissTarget(null)}
+        />
+      )}
+      {removeWatchlistTarget && (
+        <DismissMissingSheet
+          item={{ title: removeWatchlistTarget.title, year: removeWatchlistTarget.subtitle || null }}
+          ariaLabel="Remove from Watchlist"
+          kicker="Watchlist"
+          description="It comes off your watchlist. It will not be deleted."
+          confirmLabel="Remove from Watchlist"
+          confirmBackground="hsla(0, 70%, 42%, 0.95)"
+          onConfirm={() => { void confirmRemoveWatchlist(); }}
+          onClose={() => setRemoveWatchlistTarget(null)}
         />
       )}
       {/* TopBar: z 50 (prod) */}
@@ -330,12 +392,12 @@ export function withMissing(data: HomeData | null, items: Card[] | null): HomeDa
 }
 
 function homeView(data: HomeData | null, down: boolean, retry: () => void, onOpen: (c: Card) => void,
-                  onDismiss: (c: Card) => void, gate?: RailGate) {
+                  onDismiss: (c: Card) => void, onRemoveWatchlist?: (c: Card) => void, gate?: RailGate) {
   if (data && data.plex !== false) {
     // Tester LOW: /api/home answering {} (or without rails / continue_watching) shows the empty state, not a crash
     const { cw, rails } = homeParts(data);
     const any = cw.length > 0 || rails.some(r => r.items.length > 0);
-    if (any) return <HomeRails cw={cw} rails={rails} onOpen={onOpen} onDismiss={onDismiss} afterFirst={<HomePills after />} gate={gate} />;
+    if (any) return <HomeRails cw={cw} rails={rails} onOpen={onOpen} onDismiss={onDismiss} onRemoveWatchlist={onRemoveWatchlist} afterFirst={<HomePills after />} gate={gate} />;
     return <><HomePills /><div style={emptyBox} data-testid="home-empty"><p style={emptyLine}>Nothing here yet</p></div></>;
   }
   // Down / unreachable: no CW rail — pills at top (same as empty).

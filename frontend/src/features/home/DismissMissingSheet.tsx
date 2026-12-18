@@ -8,10 +8,20 @@ export function DismissMissingSheet({
   item,
   onConfirm,
   onClose,
+  ariaLabel = "Remove from what you're missing",
+  kicker = "What you're missing",
+  description,
+  confirmLabel = "Don't show again",
+  confirmBackground = 'hsla(280, 70%, 42%, 0.95)',
 }: {
   item: { title: string; year?: number | string | null };
   onConfirm: () => void;
   onClose: () => void;
+  ariaLabel?: string;
+  kicker?: string;
+  description?: string;
+  confirmLabel?: string;
+  confirmBackground?: string;
 }) {
   const [entered, setEntered] = useState(false);
   const [dismissing, setDismissing] = useState(false);
@@ -43,7 +53,7 @@ export function DismissMissingSheet({
     <div className="luma-fullscreen luma-bleed"
       role="dialog"
       aria-modal="true"
-      aria-label="Remove from what you're missing"
+      aria-label={ariaLabel}
       style={{
         position: 'fixed',
         inset: 0,
@@ -90,11 +100,11 @@ export function DismissMissingSheet({
           }}
         />
         <p style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>
-          What you&apos;re missing
+          {kicker}
         </p>
         <p
           style={{
-            margin: '0 0 16px',
+            margin: description ? '0 0 8px' : '0 0 16px',
             fontSize: 16,
             fontWeight: 600,
             color: 'rgba(255,255,255,0.92)',
@@ -106,6 +116,11 @@ export function DismissMissingSheet({
             <span style={{ fontWeight: 500, color: 'rgba(255,255,255,0.45)' }}> ({item.year})</span>
           ) : null}
         </p>
+        {description && (
+          <p style={{ margin: '0 0 16px', fontSize: 14, color: 'rgba(255,255,255,0.45)' }}>
+            {description}
+          </p>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -117,14 +132,14 @@ export function DismissMissingSheet({
             borderRadius: 12,
             padding: '14px 16px',
             marginBottom: 8,
-            background: 'hsla(280, 70%, 42%, 0.95)',
+            background: confirmBackground,
             color: 'white',
             fontSize: 15,
             fontWeight: 600,
             cursor: 'pointer',
           }}
         >
-          Don&apos;t show again
+          {confirmLabel}
         </button>
         <button
           type="button"

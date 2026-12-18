@@ -201,10 +201,10 @@ export function PosterCard({ card, onOpen, own, onLongPress }: { card: Card; onO
 
 /** v213 (Designer): the Watchlist rail card is the original app's (1b4ea74) AuthenticatedHomePage poster card as is: 116x174,
  * radius 10, no border; label 10/600 above a 12/500 title and a 10px year, prod's font stack. */
-export function WatchlistPosterCard({ card, onOpen }: { card: Card; onOpen?: OnOpen }) {
+export function WatchlistPosterCard({ card, onOpen, onLongPress }: { card: Card; onOpen?: OnOpen; onLongPress?: (card: Card) => void }) {
   const src = img(card.poster);
   return (
-    <CardShell card={card} onOpen={onOpen} style={wlCard}>
+    <CardShell card={card} onOpen={onOpen} onLongPress={onLongPress} style={wlCard}>
       <div style={wlPoster}>
         {src && <img src={src} srcSet={cardSrcSet(src, 'watchlist')} sizes={CARD_SIZES.watchlist} alt="" loading="lazy" style={fill} draggable={false} />}
       </div>
@@ -246,7 +246,7 @@ export function cardsAcross(kind: 'wide' | 'watchlist' | 'poster', vw: number): 
   return Math.max(1, Math.ceil((vw - pad) / (card + 12)));
 }
 
-export function HomeRails({ cw, rails, onOpen, onDismiss, afterFirst, gate }: { cw: Card[]; rails: Rail[]; onOpen?: (card: Card, el?: HTMLElement | null) => void; onDismiss?: (card: Card) => void; afterFirst?: React.ReactNode; gate?: RailGate }) {
+export function HomeRails({ cw, rails, onOpen, onDismiss, onRemoveWatchlist, afterFirst, gate }: { cw: Card[]; rails: Rail[]; onOpen?: (card: Card, el?: HTMLElement | null) => void; onDismiss?: (card: Card) => void; onRemoveWatchlist?: (card: Card) => void; afterFirst?: React.ReactNode; gate?: RailGate }) {
   // v181: prod's rule: no orb on all-owned library rails (Continue watching, every Plex library rail);
   // the orb only on mixed rails (Trakt), resolved by prod's batch check.
   const own = useRailOwnership(rails.flatMap(r => r.items).filter(c => c.tmdb_id));
@@ -278,7 +278,7 @@ export function HomeRails({ cw, rails, onOpen, onDismiss, afterFirst, gate }: { 
       {rails.filter(r => r.items.length > 0).map((r, i) => (
         <Fragment key={r.id}>
         <RailRow title={r.title} testId={`rail-${r.id}`} prod={r.id === 'watchlist'}>
-          {r.id === 'watchlist' ? r.items.map(c => <WatchlistPosterCard key={c.key} card={c} onOpen={onOpen} />) : r.items.map(c => <PosterCard key={c.key} card={c} onOpen={onOpen} own={c.tmdb_id && !c.label && !c.key.startsWith('watchlist-') ? own[c.key] : undefined}
+          {r.id === 'watchlist' ? r.items.map(c => <WatchlistPosterCard key={c.key} card={c} onOpen={onOpen} onLongPress={onRemoveWatchlist} />) : r.items.map(c => <PosterCard key={c.key} card={c} onOpen={onOpen} own={c.tmdb_id && !c.label && !c.key.startsWith('watchlist-') ? own[c.key] : undefined}
             onLongPress={r.id === WYM_RAIL_ID && r.dismiss && onDismiss ? onDismiss : undefined} />)}
         </RailRow>
         {cw.length === 0 && i === 0 && afterFirst}

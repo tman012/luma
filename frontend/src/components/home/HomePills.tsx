@@ -4,12 +4,16 @@
  * Library, Watchlist, Collections and Upgrades are left out until test has their screens (no
  * placeholders). v265: Rooms. v267: Activity (prod's button, opens prod's ActivitySheet).
  */
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { StoragePill } from '@/components/storage/StoragePill';
 import { TvCalendarSheet } from '@/components/calendar/TvCalendarSheet';
 import { RoomsSheet } from '@/components/rooms/RoomsSheet';
 import { RoomsSessionsProvider } from '@/contexts/RoomsSessionsContext';
 import { ActivitySheet } from '@/components/activity/ActivitySheet';
+
+const LibraryBrowseSheet = lazy(() =>
+  import('@/components/library/LibraryBrowseSheet').then((m) => ({ default: m.LibraryBrowseSheet })),
+);
 
 interface PillDef {
   label: string;
@@ -19,6 +23,12 @@ interface PillDef {
 
 /** Prod's NAV_PILLS in prod's order, filtered to the screens Luma has. */
 export const HOME_PILLS: PillDef[] = [
+  { label: 'Libraries', id: 'libraries', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1.2" /><rect x="14" y="3" width="7" height="7" rx="1.2" />
+      <rect x="3" y="14" width="7" height="7" rx="1.2" /><rect x="14" y="14" width="7" height="7" rx="1.2" />
+    </svg>
+  )},
   { label: 'Activity', id: 'activity', icon: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
@@ -39,11 +49,13 @@ export const HOME_PILLS: PillDef[] = [
 /** after: under a rail. Prod's rails end in a 28 px margin and the row keeps 20 px under it; Luma's rails
  * open with 28 px instead, so the row adds 28 above and gives 8 back below. */
 export function HomePills({ after = false }: { after?: boolean }) {
+  const [librariesOpen, setLibrariesOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const open = (id: string) => {
-    if (id === 'activity') setActivityOpen(true);
+    if (id === 'libraries') setLibrariesOpen(true);
+    else if (id === 'activity') setActivityOpen(true);
     else if (id === 'tv-calendar') setCalendarOpen(true);
     else if (id === 'rooms') setRoomsOpen(true);
   };
@@ -67,6 +79,11 @@ export function HomePills({ after = false }: { after?: boolean }) {
           </button>
         ))}
       </div>
+      {librariesOpen && (
+        <Suspense fallback={null}>
+          <LibraryBrowseSheet open={librariesOpen} onClose={() => setLibrariesOpen(false)} />
+        </Suspense>
+      )}
       <ActivitySheet open={activityOpen} onClose={() => setActivityOpen(false)} />
       <TvCalendarSheet open={calendarOpen} onClose={() => setCalendarOpen(false)} />
       <RoomsSessionsProvider active={roomsOpen}><RoomsSheet open={roomsOpen} onClose={() => setRoomsOpen(false)} /></RoomsSessionsProvider>

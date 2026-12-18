@@ -58,18 +58,27 @@ export function MovieDetailModal({
   // Check if movie is already in the watchlist
   useEffect(() => {
     const id = resolvedTmdbId;
-    if (!id) return;
+    if (!id) {
+      setInWatchlist(false);
+      return;
+    }
     let cancelled = false;
     apiFetch(`${NATIVE_WATCHLIST_URL}/tmdb-ids`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data?.tmdb_ids) return;
-        if ((data.tmdb_ids as number[]).includes(id)) {
-          setInWatchlist(true);
-        }
+        setInWatchlist((data.tmdb_ids as number[]).includes(id));
       })
       .catch(() => {});
-    return () => { cancelled = true; };
+    const onChanged = (e: Event) => {
+      const d = (e as CustomEvent<{ tmdbId?: number; action?: 'added' | 'removed' }>).detail;
+      if (d?.tmdbId === id) setInWatchlist(d.action === 'added');
+    };
+    window.addEventListener('watchlist-changed', onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('watchlist-changed', onChanged);
+    };
   }, [resolvedTmdbId]);
 
   // One lifecycle for the sheet (useSurfacePresence): enter phase, a single close, AnimatePresence exit

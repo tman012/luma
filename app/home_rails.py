@@ -949,3 +949,99 @@ def save_libraries():
     with _lock:
         save_prefs({'order': order, 'hidden': hidden})
     return jsonify({'libraries': arrange(_sections(plex) if plex else [], load_prefs(), extra_rails())})
+
+
+BROWSE_SORTS = frozenset({
+    'addedAt:desc',
+    'titleSort:asc',
+    'titleSort:desc',
+    'originallyAvailableAt:desc',
+    'year:desc',
+    'rating:desc',
+})
+BROWSE_LIMIT_DEFAULT = 60
+BROWSE_LIMIT_MAX = 100
+
+
+def _browse_sections(plex) -> Optional[List[Dict[str, Any]]]:
+    """Plex movie/show library sections ordered with enabled Home libraries first."""
+    raw = _sections_or_none(plex)
+    if raw is None:
+        return None
+    arranged = [s for s in arrange(raw, load_prefs()) if s.get('type') in RAIL_TYPES]
+    enabled = [s for s in arranged if s.get('enabled')]
+    other = [s for s in arranged if not s.get('enabled')]
+    return [{'id': str(s['id']), 'title': s['title'], 'type': s['type'], 'enabled': bool(s.get('enabled'))}
+            for s in (*enabled, *other)]
+
+
+@bp.route('/api/library/sections', methods=['GET'])
+def library_sections():
+    _, err = _need_user()
+    if err:
+        return err
+    plex = _plex()
+    if not plex:
+        return jsonify({'error': 'Plex not configured', 'sections': []}), 503
+    sections = _browse_sections(plex)
+    if sections is None:
+        return jsonify({'error': "Can't reach Plex", 'sections': []}), 503
+    return jsonify({'sections': sections})
+
+
+@bp.route('/api/library/browse/<section_id>', methods=['GET'])
+def library_browse(section_id: str):
+    _, err = _need_user()
+    if err:
+        return err
+    plex = _plex()
+    if not plex:
+        return jsonify({'error': 'Plex not configured'}), 503
+    sections = _browse_sections(plex)
+    if sections is None:
+        return jsonify({'error': "Can't reach Plex"}), 503
+    sec = next((s for s in sections if s['id'] == str(section_id)), None)
+    if not sec:
+        return jsonify({'error': 'Library not found'}), 404
+
+    sort = (request.args.get('sort') or 'addedAt:desc').strip()
+    if sort not in BROWSE_SORTS:
+        sort = 'addedAt:desc'
+    try:
+        offset = max(0, int(request.args.get('offset') or 0))
+    except ValueError:
+        offset = 0
+    try:
+        limit = max(1, min(BROWSE_LIMIT_MAX, int(request.args.get('limit') or BROWSE_LIMIT_DEFAULT)))
+    except ValueError:
+        limit = BROWSE_LIMIT_DEFAULT
+    q = (request.args.get('q') or '').strip()[:80]
+
+    params: Dict[str, Any] = {
+        'type': 1 if sec['type'] == 'movie' else 2,
+        'sort': sort,
+        'X-Plex-Container-Start': offset,
+        'X-Plex-Container-Size': limit,
+        'includeGuids': 1,
+    }
+    if q:
+        params['title'] = q
+
+    root = plex._get(f'/library/sections/{quote(str(sec["id"]), safe="")}/all', params=params, timeout=12)
+    if root is None:
+        return jsonify({'error': "Can't reach Plex"}), 503
+
+    try:
+        total = int(root.get('totalSize') or 0)
+    except ValueError:
+        total = 0
+    items = [with_colors(c) for c in _items(root)]
+    has_more = (offset + len(items)) < total if total else len(items) == limit
+    return jsonify({
+        'section': sec,
+        'items': items,
+        'total': total or len(items),
+        'offset': offset,
+        'limit': limit,
+        'has_more': has_more,
+    })

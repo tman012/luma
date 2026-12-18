@@ -32,11 +32,11 @@ function stub(history: unknown[] = [], downloads: unknown[] = []) {
 }
 
 describe('v267 Activity button and sheet (the original app (1b4ea74))', () => {
-  it('Home rail has Activity in prod order (after Storage, before TV Calendar / Rooms)', async () => {
+  it('Home rail has Activity in prod order (after Storage / Libraries, before TV Calendar / Rooms)', async () => {
     stub();
     render(<MemoryRouter><HomePills /></MemoryRouter>);
-    expect(HOME_PILLS.map(p => p.id)).toEqual(['activity', 'tv-calendar', 'rooms']);
-    expect(HOME_PILLS[0]!.label).toBe('Activity');
+    expect(HOME_PILLS.map(p => p.id)).toEqual(['libraries', 'activity', 'tv-calendar', 'rooms']);
+    expect(HOME_PILLS.find(p => p.id === 'activity')!.label).toBe('Activity');
     const btn = screen.getByTestId('pill-activity');
     expect(btn.textContent).toContain('Activity');
     // Prod's activity icon path

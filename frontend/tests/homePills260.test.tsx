@@ -38,9 +38,9 @@ describe('v260 phone Home button row (the original app (1b4ea74) NavPills)', () 
     const row = screen.getByTestId('home-pills');
     await waitFor(() => within(row).getByText('412 GB free'));
     const labels = within(row).getAllByRole('button').map(b => b.textContent);
-    expect(labels).toEqual(['412 GB free', 'Activity', 'TV Calendar', 'Rooms']);
-    expect(HOME_PILLS.map(p => p.id)).toEqual(['activity', 'tv-calendar', 'rooms']);
-    for (const gone of ['Latest', 'Luma AI', 'Library', 'Watchlist', 'Collections', 'Upgrades']) {
+    expect(labels).toEqual(['412 GB free', 'Libraries', 'Activity', 'TV Calendar', 'Rooms']);
+    expect(HOME_PILLS.map(p => p.id)).toEqual(['libraries', 'activity', 'tv-calendar', 'rooms']);
+    for (const gone of ['Latest', 'Luma AI', 'Watchlist', 'Collections', 'Upgrades']) {
       expect(within(row).queryByText(gone)).toBeNull();
     }
   });
