@@ -989,6 +989,46 @@ def library_sections():
     return jsonify({'sections': sections})
 
 
+def _browse_letters(plex, section_id: str, section_type: str) -> List[Dict[str, Any]]:
+    """Plex's A-Z first-character index with cumulative offsets for instant A-Z jumping."""
+    params = {'type': 1 if section_type == 'movie' else 2}
+    root = plex._get(f'/library/sections/{quote(str(section_id), safe="")}/firstCharacter', params=params, timeout=8)
+    if root is None:
+        return []
+    out: List[Dict[str, Any]] = []
+    offset = 0
+    for d in root.findall('./Directory'):
+        label = (d.get('title') or '').strip().upper()
+        if not label:
+            continue
+        try:
+            count = max(0, int(d.get('size') or 0))
+        except ValueError:
+            count = 0
+        if count <= 0:
+            continue
+        out.append({'letter': label, 'offset': offset, 'count': count})
+        offset += count
+    return out
+
+
+def _parse_browse_args() -> tuple[str, int, int, str, bool]:
+    sort = (request.args.get('sort') or 'addedAt:desc').strip()
+    if sort not in BROWSE_SORTS:
+        sort = 'addedAt:desc'
+    try:
+        offset = max(0, int(request.args.get('offset') or 0))
+    except ValueError:
+        offset = 0
+    try:
+        limit = max(1, min(BROWSE_LIMIT_MAX, int(request.args.get('limit') or BROWSE_LIMIT_DEFAULT)))
+    except ValueError:
+        limit = BROWSE_LIMIT_DEFAULT
+    q = (request.args.get('q') or '').strip()[:80]
+    want_index = request.args.get('include_index') in ('1', 'true') and sort == 'titleSort:asc' and not q
+    return sort, offset, limit, q, want_index
+
+
 @bp.route('/api/library/browse/<section_id>', methods=['GET'])
 def library_browse(section_id: str):
     _, err = _need_user()
@@ -1004,19 +1044,7 @@ def library_browse(section_id: str):
     if not sec:
         return jsonify({'error': 'Library not found'}), 404
 
-    sort = (request.args.get('sort') or 'addedAt:desc').strip()
-    if sort not in BROWSE_SORTS:
-        sort = 'addedAt:desc'
-    try:
-        offset = max(0, int(request.args.get('offset') or 0))
-    except ValueError:
-        offset = 0
-    try:
-        limit = max(1, min(BROWSE_LIMIT_MAX, int(request.args.get('limit') or BROWSE_LIMIT_DEFAULT)))
-    except ValueError:
-        limit = BROWSE_LIMIT_DEFAULT
-    q = (request.args.get('q') or '').strip()[:80]
-
+    sort, offset, limit, q, want_index = _parse_browse_args()
     params: Dict[str, Any] = {
         'type': 1 if sec['type'] == 'movie' else 2,
         'sort': sort,
@@ -1037,11 +1065,14 @@ def library_browse(section_id: str):
         total = 0
     items = [with_colors(c) for c in _items(root)]
     has_more = (offset + len(items)) < total if total else len(items) == limit
-    return jsonify({
+    resp: Dict[str, Any] = {
         'section': sec,
         'items': items,
         'total': total or len(items),
         'offset': offset,
         'limit': limit,
         'has_more': has_more,
-    })
+    }
+    if want_index:
+        resp['letters'] = _browse_letters(plex, sec['id'], sec['type'])
+    return jsonify(resp)

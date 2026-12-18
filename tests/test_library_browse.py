@@ -29,6 +29,12 @@ SHOWS_XML = """<MediaContainer totalSize="1">
 </Directory>
 </MediaContainer>"""
 
+FIRST_CHAR_XML = """<MediaContainer>
+<Directory key="%23" title="#" size="5"/>
+<Directory key="A" title="A" size="12"/>
+<Directory key="M" title="M" size="8"/>
+</MediaContainer>"""
+
 
 class FakeBrowsePlex:
     is_configured = True
@@ -43,6 +49,8 @@ class FakeBrowsePlex:
             return None
         if path == '/library/sections':
             return ET.fromstring(SECTIONS)
+        if path == '/library/sections/1/firstCharacter':
+            return ET.fromstring(FIRST_CHAR_XML)
         if path == '/library/sections/1/all':
             return ET.fromstring(MOVIES_XML)
         if path == '/library/sections/2/all':
@@ -129,3 +137,18 @@ def test_library_browse_404_and_503(test_app, browse_plex):
     browse_plex.fail = True
     assert c.get('/api/library/sections').status_code == 503
     assert c.get('/api/library/browse/1').status_code == 503
+
+
+def test_library_browse_returns_az_letters_index_only_for_alphabetical_unfiltered(test_app, browse_plex):
+    c = _client(test_app)
+    r = c.get('/api/library/browse/1?sort=titleSort:asc&include_index=1')
+    assert r.status_code == 200
+    assert r.get_json()['letters'] == [
+        {'letter': '#', 'offset': 0, 'count': 5},
+        {'letter': 'A', 'offset': 5, 'count': 12},
+        {'letter': 'M', 'offset': 17, 'count': 8},
+    ]
+
+    # Not included for non-alphabetical sort or filtered search
+    assert 'letters' not in c.get('/api/library/browse/1?sort=addedAt:desc&include_index=1').get_json()
+    assert 'letters' not in c.get('/api/library/browse/1?sort=titleSort:asc&q=Heat&include_index=1').get_json()

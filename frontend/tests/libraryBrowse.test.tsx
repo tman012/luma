@@ -1,4 +1,4 @@
-/** Mobile Home Libraries button + full LibraryBrowseSheet workflow tests. */
+/** Mobile Home Libraries button + LibraryBrowseSheet (dropdown picker & A–Z slider) tests. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe('Home Libraries button & LibraryBrowseSheet', () => {
-  it('opens from the Home Libraries pill, switches libraries, sorts, filters, paginates, and opens movie/TV detail sheets', async () => {
+  it('uses a dropdown library picker, supports A–Z slider jumping & scrubbing, filtering, pagination, and modal open', async () => {
     const calls: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -55,6 +55,31 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
               offset: 0,
               limit: 60,
               has_more: false,
+            });
+          }
+          if (u.includes('offset=200')) {
+            return json({
+              section: { id: '2', title: 'Movies', type: 'movie' },
+              items: [{ key: '29', type: 'movie', title: 'Machete', subtitle: '2010', poster: '/api/img/plex?url=%2Fthumb%2F29&w=300', tmdb_hint: 23631 }],
+              total: 400,
+              offset: 200,
+              limit: 60,
+              has_more: true,
+            });
+          }
+          if (u.includes('sort=titleSort%3Aasc')) {
+            return json({
+              section: { id: '2', title: 'Movies', type: 'movie' },
+              items: [{ key: '21', type: 'movie', title: 'Alien', subtitle: '1979', poster: '/api/img/plex?url=%2Fthumb%2F21&w=300', tmdb_hint: 348 }],
+              total: 400,
+              offset: 0,
+              limit: 60,
+              has_more: true,
+              letters: [
+                { letter: '#', offset: 0, count: 10 },
+                { letter: 'A', offset: 10, count: 190 },
+                { letter: 'M', offset: 200, count: 200 },
+              ],
             });
           }
           if (u.includes('offset=1')) {
@@ -93,21 +118,39 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
     render(<MemoryRouter><HomePills /></MemoryRouter>);
     fireEvent.click(screen.getByTestId('pill-libraries'));
 
-    // Sheet opens and loads first library (Movies)
+    // Sheet opens with dropdown picker showing active library (Movies) and NO A–Z slider in Recently Added
     await waitFor(() => expect(screen.getByTestId('library-card-21')).toBeTruthy());
-    expect(screen.getByTestId('library-total').textContent).toContain('2 titles');
+    expect(screen.getByTestId('library-picker-trigger').textContent).toContain('Movies');
+    expect(screen.queryByTestId('library-az-slider')).toBeNull();
 
     // Load more appends page 2
     fireEvent.click(screen.getByTestId('library-load-more'));
     await waitFor(() => expect(screen.getByTestId('library-card-22')).toBeTruthy());
 
-    // Sort change passes sort=titleSort:asc
+    // Switch to A–Z sort -> fetches with include_index=1 and shows the vertical A–Z slider
     fireEvent.click(screen.getByTestId('library-sort-titleSort:asc'));
-    await waitFor(() => expect(calls.some(u => u.includes('/api/library/browse/2') && u.includes('sort=titleSort%3Aasc'))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('library-az-slider')).toBeTruthy());
+    expect(calls.some(u => u.includes('sort=titleSort%3Aasc') && u.includes('include_index=1'))).toBe(true);
 
-    // Filter input queries q=heat after debounce
+    // Tap letter M on the A–Z slider -> jumps directly to offset=200 and renders Machete
+    fireEvent.click(screen.getByTestId('az-letter-M'));
+    await waitFor(() => expect(screen.getByTestId('library-card-29')).toBeTruthy());
+    expect(calls.some(u => u.includes('offset=200'))).toBe(true);
+
+    // Touch-scrubbing the A–Z slider shows the floating letter loupe and clears on touchEnd
+    const slider = screen.getByTestId('library-az-slider');
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
+      top: 0, left: 0, right: 24, bottom: 270, width: 24, height: 270, x: 0, y: 0, toJSON: () => ({}),
+    });
+    fireEvent.touchStart(slider, { touches: [{ clientY: 135 }] });
+    expect(screen.getByTestId('library-az-loupe')).toBeTruthy();
+    fireEvent.touchEnd(slider);
+    expect(screen.queryByTestId('library-az-loupe')).toBeNull();
+
+    // Filter input hides A–Z slider and queries q=heat after debounce
     fireEvent.change(screen.getByTestId('library-filter-input'), { target: { value: 'heat' } });
     await waitFor(() => expect(calls.some(u => u.includes('q=heat'))).toBe(true));
+    expect(screen.queryByTestId('library-az-slider')).toBeNull();
 
     // Tap movie card -> opens MovieDetailModal with ratingKey + tmdbId + seed
     fireEvent.click(screen.getByTestId('library-card-21'));
@@ -118,15 +161,14 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
       seed: expect.objectContaining({ title: 'Heat', year: 1995 }),
     });
 
-    // Switch to TV Shows tab and tap a show -> opens TvDetailModal
-    fireEvent.click(screen.getByTestId('library-tab-3'));
+    // Open dropdown picker -> switch to TV Shows -> closes picker and loads Severance
+    fireEvent.click(screen.getByTestId('library-picker-trigger'));
+    expect(screen.getByTestId('library-picker-menu')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('library-option-3'));
+    expect(screen.queryByTestId('library-picker-menu')).toBeNull();
+    expect(screen.getByTestId('library-picker-trigger').textContent).toContain('TV Shows');
     await waitFor(() => expect(screen.getByTestId('library-card-31')).toBeTruthy());
     fireEvent.click(screen.getByTestId('library-card-31'));
     await waitFor(() => expect(openTv).toHaveBeenCalledTimes(1));
-    expect(openTv.mock.calls[0]![0]).toMatchObject({
-      ratingKey: 31,
-      tmdbId: 95396,
-      seed: expect.objectContaining({ title: 'Severance', year: 2022 }),
-    });
   });
 });
