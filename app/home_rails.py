@@ -874,7 +874,12 @@ def home():
     _fill_missing_colors(cw_items, out_rails)
     for r in out_rails:
         r['items'] = with_meta(with_logos(r['items']))
-    resp = jsonify({'continue_watching': cw_items, 'rails': out_rails, 'plex': True})
+    resp = jsonify({
+        'continue_watching': cw_items,
+        'rails': out_rails,
+        'pills': arrange_pills(load_pill_prefs()),
+        'plex': True,
+    })
     resp.headers['Cache-Control'] = 'no-store'
     art_warm.warm_home(cw_items, out_rails, plex)      # their images go to the disk cache in the background
     detail_routes.warm_titles(card_titles(cw_items + [i for r in out_rails for i in r.get('items') or []]))
@@ -1057,6 +1062,125 @@ def save_libraries():
             prefs_out['sorts'] = sorts
         save_prefs(prefs_out)
     return jsonify({'libraries': arrange(_sections(plex) if plex else [], load_prefs(), extra_rails())})
+
+
+# ---------------------------------------------------------------------------
+# Home pills (buttons): editable order, visibility, and custom labels
+# ---------------------------------------------------------------------------
+
+DEFAULT_PILLS = (
+    {'id': 'storage', 'title': 'Storage'},
+    {'id': 'popcorn', 'title': 'Popcorn'},
+    {'id': 'libraries', 'title': 'Libraries'},
+    {'id': 'activity', 'title': 'Activity'},
+    {'id': 'tv-calendar', 'title': 'TV Calendar'},
+    {'id': 'rooms', 'title': 'Rooms'},
+)
+PILL_IDS = frozenset(p['id'] for p in DEFAULT_PILLS)
+
+
+def _pill_prefs_path():
+    return first_run.data_dir() / 'home_pills.json'
+
+
+def load_pill_prefs() -> Dict[str, Any]:
+    try:
+        raw = json.loads(read_text(_pill_prefs_path()))
+    except (OSError, ValueError):
+        return {'order': [], 'hidden': []}
+    if not isinstance(raw, dict):
+        return {'order': [], 'hidden': []}
+    clean = lambda v: [str(x) for x in v if isinstance(x, str) and x in PILL_IDS] if isinstance(v, list) else []
+    out: Dict[str, Any] = {'order': clean(raw.get('order')), 'hidden': clean(raw.get('hidden'))}
+    raw_titles = raw.get('titles')
+    if isinstance(raw_titles, dict):
+        titles = {
+            str(k): v.strip()[:40]
+            for k, v in raw_titles.items()
+            if isinstance(k, str) and k in PILL_IDS and isinstance(v, str) and v.strip()
+        }
+        if titles:
+            out['titles'] = titles
+    return out
+
+
+def save_pill_prefs(prefs: Dict[str, Any]) -> None:
+    atomic_write_json(_pill_prefs_path(), prefs, mode=0o600, indent=2)
+
+
+def arrange_pills(prefs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    rank = {pid: i for i, pid in enumerate(prefs.get('order') or [])}
+    hidden = set(prefs.get('hidden') or [])
+    titles = prefs.get('titles') if isinstance(prefs.get('titles'), dict) else {}
+    indexed = list(enumerate(DEFAULT_PILLS))
+    indexed.sort(key=lambda t: rank.get(t[1]['id'], len(rank) + t[0]))
+    out: List[Dict[str, Any]] = []
+    for _, p in indexed:
+        pid = p['id']
+        default_title = p['title']
+        raw_custom = titles.get(pid)
+        custom = raw_custom.strip()[:40] if isinstance(raw_custom, str) and raw_custom.strip() else None
+        row: Dict[str, Any] = {
+            'id': pid,
+            'title': custom or default_title,
+            'default_title': default_title,
+            'enabled': pid not in hidden,
+        }
+        if custom:
+            row['custom_title'] = custom
+        out.append(row)
+    return out
+
+
+def _parse_pills_put(rows: Any) -> Optional[tuple[List[str], List[str], Dict[str, str]]]:
+    if not isinstance(rows, list) or len(rows) > 50:
+        return None
+    order: List[str] = []
+    hidden: List[str] = []
+    titles: Dict[str, str] = {}
+    for r in rows:
+        if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not isinstance(r.get('enabled'), bool):
+            return None
+        raw_custom = r.get('custom_title')
+        if raw_custom is not None and (not isinstance(raw_custom, str) or len(raw_custom) > 40):
+            return None
+        pid = r['id']
+        if pid not in PILL_IDS or pid in order:
+            continue
+        order.append(pid)
+        if not r['enabled']:
+            hidden.append(pid)
+        if isinstance(raw_custom, str) and raw_custom.strip():
+            titles[pid] = raw_custom.strip()[:40]
+    return order, hidden, titles
+
+
+@bp.route('/api/home/pills', methods=['GET'])
+def home_pills():
+    _, err = _need_user()
+    if err:
+        return err
+    return jsonify({'pills': arrange_pills(load_pill_prefs())})
+
+
+@bp.route('/api/home/pills', methods=['PUT'])
+def save_home_pills():
+    user, err = _need_user()
+    if err:
+        return err
+    if not user.get('is_admin'):
+        return jsonify({'error': 'Admin access required'}), 403
+    body = request.get_json(silent=True) or {}
+    parsed = _parse_pills_put(body.get('pills'))
+    if parsed is None:
+        return jsonify({'error': 'Invalid pills'}), 400
+    order, hidden, titles = parsed
+    with _lock:
+        prefs_out: Dict[str, Any] = {'order': order, 'hidden': hidden}
+        if titles:
+            prefs_out['titles'] = titles
+        save_pill_prefs(prefs_out)
+    return jsonify({'pills': arrange_pills(load_pill_prefs())})
 
 
 BROWSE_SORTS = frozenset({

@@ -29,7 +29,7 @@ export const SIGN_IN_TO_FREE = 'Sign in to free up space';
 // Pill
 // ---------------------------------------------------------------------------
 
-export function StoragePill() {
+export function StoragePill({ customLabel }: { customLabel?: string } = {}) {
   const [usage, setUsage] = useState<StorageUsage | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -66,7 +66,7 @@ export function StoragePill() {
     };
   }, [refresh]);
 
-  const label = usage?.available ? `${formatBytes(usage.freeBytes)} free` : 'Storage';
+  const label = customLabel || (usage?.available ? `${formatBytes(usage.freeBytes)} free` : 'Storage');
 
   return (
     <>

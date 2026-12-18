@@ -9345,6 +9345,10 @@ _home_rails.init(get_plex=lambda: plex_service, get_current_user=_get_current_us
                  logo_cached=_cached_logo, logo_warm=_warm_logos, wl_annotate=_wl_sync_and_annotate)
 app.register_blueprint(_home_rails.bp)
 
+from app import movie_wheel as _movie_wheel
+_movie_wheel.init(get_plex=lambda: plex_service, get_current_user=_get_current_user)
+app.register_blueprint(_movie_wheel.bp)
+
 
 from app import tracker_routes as _tracker_routes
 from app import tracker_search as _tracker_search

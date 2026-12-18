@@ -11,8 +11,8 @@ import { FONT, GlowLayer, LOGO_SRC, NAVY_BG, glowPage } from '@/components/start
 import { assetUrl } from '@/urlHelpers';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import {
-  DEFAULT_RAIL_SORT, RAIL_SORT_OPTIONS, fetchLibraries, move, railSortLabel, saveLibraries,
-  type Library, type RailSort,
+  DEFAULT_RAIL_SORT, RAIL_SORT_OPTIONS, fetchHomePills, fetchLibraries, move, railSortLabel,
+  saveHomePills, saveLibraries, type HomePill, type Library, type RailSort,
 } from '@/components/home/homeApi';
 import { homePage } from '@/pages/HomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
@@ -111,7 +111,9 @@ export function SettingsPage() {
             ? (owner ? <RoomsSettings wide={wide} onExit={() => navigate('/settings')} /> : null)
           : slug === 'tv'
             ? (owner ? <TvLibrarySettings wide={wide} mode={tvSettings ? 'settings' : 'views'} options={<SectionTrackersList section="tv" label="Trackers" wide={wide} />} /> : null)
-            : wide ? <div style={deskCard}><LibrariesEditor /></div> : <LibrariesEditor />;
+            : wide
+              ? <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}><div style={deskCard}><LibrariesEditor /></div><HomeButtonsEditor card /></div>
+              : <><LibrariesEditor /><HomeButtonsEditor /></>;
   // Trackers and Rooms draw their own title row (desktop) and header (phone: Plus, pushed pages).
   const ownChrome = known?.slug === 'trackers' || known?.slug === 'rooms';
 
@@ -532,6 +534,201 @@ export function LibrariesEditor() {
       )}
     </section>
   );
+}
+
+export function HomeButtonsEditor({ card = false }: { card?: boolean } = {}) {
+  const [pills, setPills] = useState<HomePill[] | null>(null);
+  const [toast, setToast] = useState(0);
+  const [drag, setDrag] = useState<{ id: string; from: number; startY: number; dy: number } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const seq = useRef(0);
+  const handles = useRef(new Map<string, HTMLButtonElement>());
+  const refocus = useRef<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchHomePills().then(p => { if (alive && p) setPills(p); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    if (refocus.current) { handles.current.get(refocus.current)?.focus(); refocus.current = null; }
+  });
+
+  if (!pills || pills.length === 0) return null;
+
+  const commit = (next: HomePill[]) => {
+    const before = pills;
+    setPills(next);
+    const n = ++seq.current;
+    saveHomePills(next)
+      .then(saved => { if (n === seq.current) setPills(saved); })
+      .catch(() => { if (n === seq.current) { setPills(before); setToast(t => t + 1); } });
+  };
+
+  const saveRename = (p: HomePill) => {
+    const trimmed = draftTitle.trim().slice(0, 40);
+    const defTitle = p.default_title ?? p.title;
+    const nextCustom = trimmed && trimmed !== defTitle ? trimmed : undefined;
+    const nextTitle = nextCustom ?? defTitle;
+    setEditingId(null);
+    setDraftTitle('');
+    if (nextTitle === p.title && nextCustom === p.custom_title) return;
+    commit(pills.map(x => (x.id === p.id ? { ...x, title: nextTitle, default_title: defTitle, custom_title: nextCustom } : x)));
+  };
+
+  const target = (d: NonNullable<typeof drag>, count: number) =>
+    Math.max(0, Math.min(count - 1, d.from + Math.round(d.dy / ROW_H)));
+  const shiftFor = (i: number, count: number) => {
+    if (!drag) return 0;
+    const t = target(drag, count);
+    if (drag.from < t && i > drag.from && i <= t) return -ROW_H;
+    if (drag.from > t && i >= t && i < drag.from) return ROW_H;
+    return 0;
+  };
+
+  const body = (
+    <section data-testid="home-buttons-section" style={card ? undefined : { marginTop: 12 }}>
+      {toast > 0 && <NoticeToast key={toast} text={SAVE_FAILED} onDone={() => setToast(0)} />}
+      <h2 style={groupHeader}>Home buttons</h2>
+      <p style={groupHint}>Drag to reorder · Tap pencil to rename</p>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, position: 'relative' }} data-testid="home-buttons-list">
+        {pills.map((p, i) => {
+          const lifted = drag?.id === p.id;
+          const y = lifted ? drag!.dy : shiftFor(i, pills.length);
+          const defaultHint = p.custom_title && p.default_title && p.custom_title !== p.default_title ? `Default: ${p.default_title}` : null;
+          return (
+            <li
+              key={p.id}
+              data-testid="pill-row"
+              data-lifted={lifted ? 'true' : undefined}
+              style={{
+                ...row,
+                transform: `translateY(${y}px)${lifted ? ' scale(1.02)' : ''}`,
+                transition: lifted ? 'none' : 'transform 150ms',
+                ...(lifted ? liftedRow : null),
+              }}
+            >
+              <button
+                type="button"
+                aria-label={`Reorder ${p.title} button`}
+                style={handle}
+                ref={el => { if (el) handles.current.set(p.id, el); else handles.current.delete(p.id); }}
+                onPointerDown={e => {
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
+                  setDrag({ id: p.id, from: i, startY: e.clientY, dy: 0 });
+                  try { navigator.vibrate?.(10); } catch { /* unsupported */ }
+                }}
+                onPointerMove={e => { if (drag?.id === p.id) setDrag({ ...drag, dy: e.clientY - drag.startY }); }}
+                onPointerUp={() => {
+                  if (drag?.id !== p.id) return;
+                  const t = target(drag, pills.length);
+                  setDrag(null);
+                  if (t !== drag.from) commit(move(pills, drag.from, t));
+                }}
+                onPointerCancel={() => setDrag(null)}
+                onKeyDown={e => {
+                  const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : null;
+                  if (to === null) return;
+                  e.preventDefault();
+                  if (to < 0 || to >= pills.length) return;
+                  refocus.current = p.id;
+                  commit(move(pills, i, to));
+                }}
+              >
+                <GripIcon />
+              </button>
+              {i < pills.length - 1 && !lifted && <span style={divider} aria-hidden="true" />}
+              <div style={rowBody}>
+                {editingId === p.id ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={40}
+                      aria-label={`Button name for ${p.default_title ?? p.title}`}
+                      data-testid={`rename-pill-input-${p.id}`}
+                      value={draftTitle}
+                      placeholder={p.default_title ?? p.title}
+                      onChange={e => setDraftTitle(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') { e.preventDefault(); saveRename(p); }
+                        else if (e.key === 'Escape') { e.preventDefault(); setEditingId(null); setDraftTitle(''); }
+                      }}
+                      style={renameInput}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Save button name"
+                      data-testid={`rename-pill-save-${p.id}`}
+                      onClick={() => saveRename(p)}
+                      style={renameActionBtn(true)}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Cancel rename"
+                      data-testid={`rename-pill-cancel-${p.id}`}
+                      onClick={() => { setEditingId(null); setDraftTitle(''); }}
+                      style={renameActionBtn(false)}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <span style={{ ...libName, color: p.enabled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)' }}>
+                        {p.title}
+                      </span>
+                      {defaultHint && (
+                        <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.42)', fontFamily: FONT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {defaultHint}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Rename ${p.title} button`}
+                      title={`Rename ${p.title}`}
+                      data-testid={`rename-pill-${p.id}`}
+                      onClick={() => { setEditingId(p.id); setDraftTitle(p.title); }}
+                      style={renameIconBtn}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={p.enabled}
+                      aria-label={`${p.title} button`}
+                      data-testid={`toggle-pill-${p.id}`}
+                      onClick={() => commit(pills.map(x => (x.id === p.id ? { ...x, enabled: !x.enabled } : x)))}
+                      style={switchHit}
+                    >
+                      <span data-track style={{ ...track, background: p.enabled ? LUMA_BLUE : 'rgba(255,255,255,0.18)' }}>
+                        <span style={{ ...knob, transform: p.enabled ? 'translateX(20px)' : 'none' }} />
+                      </span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+
+  return card ? <div style={deskCard}>{body}</div> : body;
 }
 
 const css = `

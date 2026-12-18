@@ -1,18 +1,20 @@
 /**
- * v260/v265/v267: the original app's (1b4ea74) phone Home button row (AuthenticatedHomePage.tsx:296-387), same look and order: the
- * Storage pill first, then the original app's buttons whose screen Luma has. Latest, Luma AI,
- * Library, Watchlist, Collections and Upgrades are left out until test has their screens (no
- * placeholders). v265: Rooms. v267: Activity (prod's button, opens prod's ActivitySheet).
+ * v260/v265/v267: phone Home button row, customizable in Settings > iOS/Android
+ * (order, visibility, and custom labels via /api/home/pills and /api/home).
  */
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 import { StoragePill } from '@/components/storage/StoragePill';
 import { TvCalendarSheet } from '@/components/calendar/TvCalendarSheet';
 import { RoomsSheet } from '@/components/rooms/RoomsSheet';
 import { RoomsSessionsProvider } from '@/contexts/RoomsSessionsContext';
 import { ActivitySheet } from '@/components/activity/ActivitySheet';
+import { getCachedHomePills, subscribeHomePills, type HomePill } from '@/components/home/homeApi';
 
 const LibraryBrowseSheet = lazy(() =>
   import('@/components/library/LibraryBrowseSheet').then((m) => ({ default: m.LibraryBrowseSheet })),
+);
+const MovieWheelSheet = lazy(() =>
+  import('@/components/wheel/MovieWheelSheet').then((m) => ({ default: m.MovieWheelSheet })),
 );
 
 interface PillDef {
@@ -21,8 +23,15 @@ interface PillDef {
   icon: React.ReactNode;
 }
 
-/** Prod's NAV_PILLS in prod's order, filtered to the screens Luma has. */
+/** Standard Home nav pills (excluding Storage, which renders StoragePill). */
 export const HOME_PILLS: PillDef[] = [
+  { label: 'Popcorn', id: 'popcorn', icon: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 9h14l-1.5 11.5a1.5 1.5 0 0 1-1.5 1.5H8a1.5 1.5 0 0 1-1.5-1.5L5 9Z" />
+      <path d="M9.5 9 10.5 22M14.5 9 13.5 22" />
+      <path d="M6.5 9a2.8 2.8 0 0 1 2.2-4.4 3 3 0 0 1 6.6 0A2.8 2.8 0 0 1 17.5 9" />
+    </svg>
+  )},
   { label: 'Libraries', id: 'libraries', icon: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="7" height="7" rx="1.2" /><rect x="14" y="3" width="7" height="7" rx="1.2" />
@@ -46,39 +55,63 @@ export const HOME_PILLS: PillDef[] = [
   )},
 ];
 
+const PILLS_BY_ID = new Map(HOME_PILLS.map(p => [p.id, p]));
+const DEFAULT_PILL_ORDER: HomePill[] = [
+  { id: 'storage', title: 'Storage', default_title: 'Storage', enabled: true },
+  ...HOME_PILLS.map(p => ({ id: p.id, title: p.label, default_title: p.label, enabled: true })),
+];
+
 /** after: under a rail. Prod's rails end in a 28 px margin and the row keeps 20 px under it; Luma's rails
  * open with 28 px instead, so the row adds 28 above and gives 8 back below. */
 export function HomePills({ after = false }: { after?: boolean }) {
+  const savedPills = useSyncExternalStore(subscribeHomePills, getCachedHomePills, getCachedHomePills);
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [librariesOpen, setLibrariesOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+
   const open = (id: string) => {
-    if (id === 'libraries') setLibrariesOpen(true);
+    if (id === 'popcorn') setWheelOpen(true);
+    else if (id === 'libraries') setLibrariesOpen(true);
     else if (id === 'activity') setActivityOpen(true);
     else if (id === 'tv-calendar') setCalendarOpen(true);
     else if (id === 'rooms') setRoomsOpen(true);
   };
 
+  const visible = (savedPills ?? DEFAULT_PILL_ORDER).filter(p => p.enabled);
+
   return (
     <>
-      <div style={after ? { ...row, marginTop: 28, marginBottom: -8 } : row} data-testid="home-pills">
-        {/* Downloads free space: leftmost, opens the free-up-space sheet */}
-        <StoragePill />
-        {HOME_PILLS.map(pill => (
-          <button
-            key={pill.id}
-            type="button"
-            data-testid={`pill-${pill.id}`}
-            onClick={() => open(pill.id)}
-            className="m-interactive"
-            style={pillStyle}
-          >
-            {pill.icon}
-            {pill.label}
-          </button>
-        ))}
-      </div>
+      {visible.length > 0 && (
+        <div style={after ? { ...row, marginTop: 28, marginBottom: -8 } : row} data-testid="home-pills">
+          {visible.map(cfg => {
+            if (cfg.id === 'storage') {
+              return <StoragePill key="storage" customLabel={cfg.custom_title} />;
+            }
+            const def = PILLS_BY_ID.get(cfg.id);
+            if (!def) return null;
+            return (
+              <button
+                key={def.id}
+                type="button"
+                data-testid={`pill-${def.id}`}
+                onClick={() => open(def.id)}
+                className="m-interactive"
+                style={pillStyle}
+              >
+                {def.icon}
+                {cfg.title || def.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {wheelOpen && (
+        <Suspense fallback={null}>
+          <MovieWheelSheet open={wheelOpen} onClose={() => setWheelOpen(false)} />
+        </Suspense>
+      )}
       {librariesOpen && (
         <Suspense fallback={null}>
           <LibraryBrowseSheet open={librariesOpen} onClose={() => setLibrariesOpen(false)} />

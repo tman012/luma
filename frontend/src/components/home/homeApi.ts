@@ -39,7 +39,15 @@ export interface Rail {
   /** v254 What you're missing: the signed-in owner may long-press a card to dismiss it. */
   dismiss?: boolean;
 }
-export interface HomeData { continue_watching: Card[]; rails: Rail[]; plex: boolean }
+export interface HomePill {
+  id: string;
+  title: string;
+  default_title?: string;
+  custom_title?: string;
+  enabled: boolean;
+}
+
+export interface HomeData { continue_watching: Card[]; rails: Rail[]; pills?: HomePill[]; plex: boolean }
 export const DEFAULT_RAIL_SORT = 'addedAt:desc';
 
 export const RAIL_SORT_OPTIONS = [
@@ -116,7 +124,51 @@ export async function fetchHome(): Promise<HomeData> {
   // wl-images v350: the Watchlist rail's stored art is known before any warm-up (never TMDb's backdrop as well).
   for (const r of Array.isArray(out.rails) ? out.rails : []) for (const c of Array.isArray(r?.items) ? r.items : [])
     if (c?.wl_images && typeof c.tmdb_id === 'number') parseWlImages(c.wl_images, c.type === 'tv' ? 'tv' : 'movie', c.tmdb_id);
+  if (Array.isArray(out.pills)) setCachedHomePills(out.pills);
   return out;
+}
+
+let _cachedPills: HomePill[] | null = null;
+const _pillListeners = new Set<() => void>();
+
+export function getCachedHomePills(): HomePill[] | null {
+  return _cachedPills;
+}
+
+export function setCachedHomePills(pills: HomePill[] | null): void {
+  _cachedPills = pills;
+  _pillListeners.forEach(fn => fn());
+}
+
+export function subscribeHomePills(fn: () => void): () => void {
+  _pillListeners.add(fn);
+  return () => { _pillListeners.delete(fn); };
+}
+
+export async function fetchHomePills(): Promise<HomePill[] | null> {
+  const res = await apiFetch('/api/home/pills');
+  if (!res.ok) throw new Error(String(res.status));
+  const d = await res.json();
+  if (!Array.isArray(d?.pills)) return null;
+  setCachedHomePills(d.pills);
+  return d.pills;
+}
+
+export async function saveHomePills(pills: HomePill[]): Promise<HomePill[]> {
+  const res = await apiFetch('/api/home/pills', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      pills: pills.map(p => ({
+        id: p.id,
+        enabled: p.enabled,
+        ...(p.custom_title ? { custom_title: p.custom_title } : {}),
+      })),
+    }),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  const saved: HomePill[] = (await res.json()).pills || [];
+  setCachedHomePills(saved);
+  return saved;
 }
 
 export async function fetchLibraries(): Promise<Library[]> {
