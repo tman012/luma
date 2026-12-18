@@ -19,5 +19,5 @@ check() {          # name, warning level in KB, limit in KB, files
 }
 check 'Scripts loaded at the start' 300 320 "$start"
 check 'Styles' 9 11 "$(ls assets/*.css)"
-check 'Loaded later (Settings, TV shows, calendar)' 100 110 "$later"
+check 'Loaded later (Settings, TV shows, calendar, library, wheel)' 125 135 "$later"
 exit $bad
