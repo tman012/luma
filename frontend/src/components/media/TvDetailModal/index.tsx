@@ -195,7 +195,12 @@ export function TvDetailModal({
   };
 
   const handleShowAdded = useCallback(() => {
-    if (resolvedTmdbId) void lumaTvStatus(resolvedTmdbId).then(setTvStatusOverride);
+    if (resolvedTmdbId) {
+      void lumaTvStatus(resolvedTmdbId).then(setTvStatusOverride);
+      try {
+        window.dispatchEvent(new CustomEvent('tv-watchlist-changed', { detail: { tmdbId: resolvedTmdbId, action: 'added' } }));
+      } catch { /* ignore */ }
+    }
     setWatchlistToast(true);
     setTimeout(() => setWatchlistToast(false), 2000);
   }, [resolvedTmdbId]);

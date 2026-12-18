@@ -247,9 +247,14 @@ export function cardsAcross(kind: 'wide' | 'watchlist' | 'poster', vw: number): 
 }
 
 export function HomeRails({ cw, rails, onOpen, onDismiss, onRemoveWatchlist, afterFirst, gate }: { cw: Card[]; rails: Rail[]; onOpen?: (card: Card, el?: HTMLElement | null) => void; onDismiss?: (card: Card) => void; onRemoveWatchlist?: (card: Card) => void; afterFirst?: React.ReactNode; gate?: RailGate }) {
-  // v181: prod's rule: no orb on all-owned library rails (Continue watching, every Plex library rail);
-  // the orb only on mixed rails (Trakt), resolved by prod's batch check.
-  const own = useRailOwnership(rails.flatMap(r => r.items).filter(c => c.tmdb_id));
+  // v181: prod's rule: no orb on all-owned library rails (Continue watching, every Plex library rail),
+  // Watchlist rail, or What you're missing (already known missing); only mixed (Trakt) rails show orbs.
+  const own = useRailOwnership(
+    rails
+      .filter(r => r.id !== WYM_RAIL_ID && r.id !== 'watchlist')
+      .flatMap(r => r.items)
+      .filter(c => c.tmdb_id && !c.label && !c.key.startsWith('watchlist-')),
+  );
   const root = useRef<HTMLDivElement>(null);
   // Each Home load starts a fresh warm-up id.
   useEffect(() => { startWarmLoad(); }, []);
@@ -278,7 +283,7 @@ export function HomeRails({ cw, rails, onOpen, onDismiss, onRemoveWatchlist, aft
       {rails.filter(r => r.items.length > 0).map((r, i) => (
         <Fragment key={r.id}>
         <RailRow title={r.title} testId={`rail-${r.id}`} prod={r.id === 'watchlist'}>
-          {r.id === 'watchlist' ? r.items.map(c => <WatchlistPosterCard key={c.key} card={c} onOpen={onOpen} onLongPress={onRemoveWatchlist} />) : r.items.map(c => <PosterCard key={c.key} card={c} onOpen={onOpen} own={c.tmdb_id && !c.label && !c.key.startsWith('watchlist-') ? own[c.key] : undefined}
+          {r.id === 'watchlist' ? r.items.map(c => <WatchlistPosterCard key={c.key} card={c} onOpen={onOpen} onLongPress={onRemoveWatchlist} />) : r.items.map(c => <PosterCard key={c.key} card={c} onOpen={onOpen} own={r.id !== WYM_RAIL_ID && c.tmdb_id && !c.label && !c.key.startsWith('watchlist-') ? own[c.key] : undefined}
             onLongPress={r.id === WYM_RAIL_ID && r.dismiss && onDismiss ? onDismiss : undefined} />)}
         </RailRow>
         {cw.length === 0 && i === 0 && afterFirst}

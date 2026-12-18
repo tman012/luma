@@ -152,3 +152,25 @@ def test_library_browse_returns_az_letters_index_only_for_alphabetical_unfiltere
     # Not included for non-alphabetical sort or filtered search
     assert 'letters' not in c.get('/api/library/browse/1?sort=addedAt:desc&include_index=1').get_json()
     assert 'letters' not in c.get('/api/library/browse/1?sort=titleSort:asc&q=Heat&include_index=1').get_json()
+
+
+def test_home_watchlist_ids_returns_movie_and_tv_tmdb_ids(test_app, tmp_path, monkeypatch):
+    from app import movie_scanner, movie_settings, movie_watchlist, tv_store
+    monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'mdb' / 'movies.db'))
+    monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
+    monkeypatch.setattr(movie_scanner, 'on_watchlist_added', lambda *a, **k: None)
+    monkeypatch.setitem(tv_store._cfg, 'db_path', str(tmp_path / 'tvdb' / 'tv.db'))
+
+    movie_watchlist.add({'tmdb_id': 11111, 'title': 'Digger', 'year': 2026})
+    with tv_store.connect() as conn:
+        conn.execute(
+            "INSERT INTO series (tmdb_id, title, sort_title, monitored, added_at) VALUES (?, ?, ?, 1, 1000.0)",
+            (22222, 'Severance', 'severance'),
+        )
+
+    c = _client(test_app)
+    r = c.get('/api/home/watchlist-ids')
+    assert r.status_code == 200
+    body = r.get_json()
+    assert 11111 in body['movies']
+    assert 22222 in body['tv']

@@ -5,9 +5,10 @@
  * top radius, drops behind MovieDetailModal/TvDetailModal when a poster is tapped).
  *
  * Features:
- * - Library dropdown picker in the header (cleanly scales to 10+ Plex libraries on mobile)
+ * - Centered library dropdown picker at the top
  * - Per-library live title filter + sort chips (Recently Added, A–Z, Newest, Top Rated)
- * - Native iOS-style vertical A–Z index slider in A–Z view (tap or scrub to jump to any letter)
+ * - Native iOS-style vertical A–Z press-and-slide scrubber with floating letter bubble tracking finger Y
+ * - Resilient poster tiles with automatic retry on transient proxy errors (never renders broken '?' icon)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SimpleSheet } from '@/components/layout/SimpleSheet';
@@ -55,8 +56,9 @@ const ALPHABET = [
   'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
 ] as const;
 
-const PAGE_SIZE = 60;
+const PAGE_SIZE = 36;
 const SECTION_STORAGE_KEY = 'luma_browse_section_id';
+const MAX_POSTER_RETRIES = 2;
 
 function buildBrowseSeed(c: Card): MediaSeed {
   const { ratingKey, tmdbId } = cardIds(c);
@@ -91,7 +93,6 @@ function resolveLetterTarget(letter: string, entries: LetterEntry[]): LetterEntr
   if (exact) return exact;
   const idx = ALPHABET.indexOf(letter as (typeof ALPHABET)[number]);
   if (idx < 0) return entries[0]!;
-  // Prefer the next populated letter after idx, otherwise the closest preceding letter.
   for (let i = idx + 1; i < ALPHABET.length; i++) {
     const hit = entries.find(e => e.letter === ALPHABET[i]);
     if (hit) return hit;
@@ -101,6 +102,76 @@ function resolveLetterTarget(letter: string, entries: LetterEntry[]): LetterEntr
     if (hit) return hit;
   }
   return entries[0]!;
+}
+
+/** Poster tile that retries transient load errors and never exposes Safari's broken '?' icon. */
+function BrowsePoster({ src, title }: { src: string | null; title: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>(src ? 'loading' : 'failed');
+  const imgRef = useRef<HTMLImageElement>(null);
+  const retryTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    setAttempt(0);
+    setStatus(src ? 'loading' : 'failed');
+    return () => {
+      if (retryTimer.current != null) window.clearTimeout(retryTimer.current);
+    };
+  }, [src]);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus('loaded');
+    }
+  }, [src, attempt]);
+
+  const effectiveSrc = useMemo(() => {
+    if (!src) return null;
+    if (attempt === 0) return src;
+    const sep = src.includes('?') ? '&' : '?';
+    return `${src}${sep}_r=${attempt}`;
+  }, [src, attempt]);
+
+  const handleError = () => {
+    if (attempt < MAX_POSTER_RETRIES) {
+      const next = attempt + 1;
+      const delay = next === 1 ? 260 + Math.round(Math.random() * 220) : 800 + Math.round(Math.random() * 350);
+      if (retryTimer.current != null) window.clearTimeout(retryTimer.current);
+      retryTimer.current = window.setTimeout(() => {
+        setAttempt(next);
+      }, delay);
+    } else {
+      setStatus('failed');
+    }
+  };
+
+  return (
+    <div style={posterWrap}>
+      {status === 'failed' || !effectiveSrc ? (
+        <div style={posterFallback}>{title}</div>
+      ) : (
+        <img
+          ref={imgRef}
+          src={effectiveSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onLoad={() => setStatus('loaded')}
+          onError={handleError}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+            opacity: status === 'loaded' ? 1 : 0,
+            transition: 'opacity 180ms ease-out',
+          }}
+        />
+      )}
+    </div>
+  );
 }
 
 export function LibraryBrowseSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -124,11 +195,10 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
 
   const [baseOffset, setBaseOffset] = useState(0);
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
-  const [scrubLetter, setScrubLetter] = useState<string | null>(null);
+  const [scrubState, setScrubState] = useState<{ letter: string; ratio: number } | null>(null);
   const [letters, setLetters] = useState<LetterEntry[]>([]);
 
   const [items, setItems] = useState<Card[]>([]);
-  const [total, setTotal] = useState<number>(0);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -141,6 +211,7 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
   const sliderRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
   const scrubLetterRef = useRef<string | null>(null);
+  const holdJumpTimer = useRef<number | null>(null);
   const reqGen = useRef(0);
 
   const letterMap = useMemo(() => new Map(letters.map(l => [l.letter, l])), [letters]);
@@ -244,7 +315,6 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
       .then((data) => {
         if (!alive || gen !== reqGen.current) return;
         setItems(Array.isArray(data.items) ? data.items : []);
-        setTotal(typeof data.total === 'number' ? data.total : 0);
         setHasMore(!!data.has_more);
         if (Array.isArray(data.letters)) {
           setLetters(data.letters);
@@ -292,7 +362,6 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
           const seen = new Set(prev.map(i => i.key));
           return [...prev, ...incoming.filter(i => !seen.has(i.key))];
         });
-        if (typeof data.total === 'number') setTotal(data.total);
         setHasMore(!!data.has_more && incoming.length > 0);
       })
       .catch(() => {
@@ -349,69 +418,107 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
     }
   }, [letters, baseOffset]);
 
-  // Map a vertical Y coordinate on the A–Z slider rail to its letter
-  const letterAtClientY = useCallback((clientY: number): string => {
+  // Map a vertical Y coordinate on the A–Z slider rail to { letter, ratio }
+  const readSliderPos = useCallback((clientY: number): { letter: string; ratio: number } => {
     const el = sliderRef.current;
-    if (!el) return ALPHABET[0];
+    if (!el) return { letter: ALPHABET[0], ratio: 0 };
     const rect = el.getBoundingClientRect();
-    if (rect.height <= 0) return ALPHABET[0];
+    if (rect.height <= 0) return { letter: ALPHABET[0], ratio: 0 };
     const ratio = Math.max(0, Math.min(0.9999, (clientY - rect.top) / rect.height));
-    return ALPHABET[Math.floor(ratio * ALPHABET.length)]!;
+    return { letter: ALPHABET[Math.floor(ratio * ALPHABET.length)]!, ratio };
   }, []);
 
-  const handleSliderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length === 0) return;
-    e.stopPropagation();
-    scrubbingRef.current = true;
-    const ch = letterAtClientY(e.touches[0]!.clientY);
-    scrubLetterRef.current = ch;
-    setScrubLetter(ch);
-  };
+  const updateScrub = useCallback((clientY: number) => {
+    const pos = readSliderPos(clientY);
+    scrubLetterRef.current = pos.letter;
+    setScrubState(pos);
+    // Live-load if the user pauses briefly on a letter while holding their finger down
+    if (holdJumpTimer.current != null) window.clearTimeout(holdJumpTimer.current);
+    holdJumpTimer.current = window.setTimeout(() => {
+      if (scrubbingRef.current && scrubLetterRef.current === pos.letter) {
+        jumpToLetter(pos.letter);
+      }
+    }, 220);
+  }, [readSliderPos, jumpToLetter]);
 
-  const handleSliderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!scrubbingRef.current || e.touches.length === 0) return;
-    e.stopPropagation();
-    const ch = letterAtClientY(e.touches[0]!.clientY);
-    scrubLetterRef.current = ch;
-    setScrubLetter(ch);
-  };
-
-  const handleSliderTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+  const finishScrub = useCallback(() => {
+    if (holdJumpTimer.current != null) {
+      window.clearTimeout(holdJumpTimer.current);
+      holdJumpTimer.current = null;
+    }
     if (!scrubbingRef.current) return;
-    e.stopPropagation();
     scrubbingRef.current = false;
     const chosen = scrubLetterRef.current;
     scrubLetterRef.current = null;
-    setScrubLetter(null);
+    setScrubState(null);
     if (chosen) jumpToLetter(chosen);
-  };
+  }, [jumpToLetter]);
+
+  // Native non-passive touch listeners on the A–Z rail so iOS Safari never steals vertical
+  // slide gestures for scrolling or sheet-dismissal while holding & sliding along A–Z.
+  useEffect(() => {
+    const el = sliderRef.current;
+    if (!el || !showAzSlider) return;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      scrubbingRef.current = true;
+      updateScrub(e.touches[0]!.clientY);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!scrubbingRef.current || e.touches.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateScrub(e.touches[0]!.clientY);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!scrubbingRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      finishScrub();
+    };
+    const onTouchCancel = () => {
+      if (holdJumpTimer.current != null) window.clearTimeout(holdJumpTimer.current);
+      scrubbingRef.current = false;
+      scrubLetterRef.current = null;
+      setScrubState(null);
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', onTouchCancel);
+    return () => {
+      if (holdJumpTimer.current != null) window.clearTimeout(holdJumpTimer.current);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [showAzSlider, updateScrub, finishScrub]);
 
   const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'touch') return; // handled by touch events for smooth iOS scrub
+    if (e.pointerType === 'touch') return;
+    e.preventDefault();
     e.stopPropagation();
     scrubbingRef.current = true;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    const ch = letterAtClientY(e.clientY);
-    scrubLetterRef.current = ch;
-    setScrubLetter(ch);
+    updateScrub(e.clientY);
   };
 
   const handleSliderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || !scrubbingRef.current) return;
+    e.preventDefault();
     e.stopPropagation();
-    const ch = letterAtClientY(e.clientY);
-    scrubLetterRef.current = ch;
-    setScrubLetter(ch);
+    updateScrub(e.clientY);
   };
 
   const handleSliderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || !scrubbingRef.current) return;
     e.stopPropagation();
-    scrubbingRef.current = false;
-    const chosen = scrubLetterRef.current ?? letterAtClientY(e.clientY);
-    scrubLetterRef.current = null;
-    setScrubLetter(null);
-    jumpToLetter(chosen);
+    finishScrub();
   };
 
   const openItem = (card: Card, el: HTMLElement | null) => {
@@ -440,6 +547,7 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
   };
 
   const activeSection = sections.find(s => s.id === sectionId) ?? null;
+  const scrubLetter = scrubState?.letter ?? null;
 
   return (
     <SimpleSheet
@@ -465,20 +573,19 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
         <div style={{ width: 40, height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.3)' }} />
       </div>
 
-      {/* Header: Library dropdown picker + count + close */}
+      {/* Header: Centered library dropdown picker */}
       <div
         style={{
           flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          justifyContent: 'center',
           padding: '0 16px 10px',
-          gap: 10,
           position: 'relative',
           zIndex: 20,
         }}
       >
-        <div ref={pickerRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+        <div ref={pickerRef} style={{ position: 'relative', display: 'inline-flex', justifyContent: 'center', maxWidth: '100%' }}>
           {sections.length > 0 ? (
             <>
               <button
@@ -492,15 +599,15 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 8,
-                  padding: '7px 13px 7px 14px',
-                  borderRadius: 12,
+                  padding: '8px 15px 8px 18px',
+                  borderRadius: 999,
                   border: pickerOpen ? '1px solid rgba(168, 85, 247, 0.55)' : '1px solid rgba(255,255,255,0.14)',
                   background: pickerOpen ? 'rgba(147, 51, 234, 0.22)' : 'rgba(255,255,255,0.08)',
                   color: '#fff',
                   fontSize: 16,
                   fontWeight: 700,
                   cursor: 'pointer',
-                  maxWidth: '100%',
+                  maxWidth: 'calc(100vw - 48px)',
                   minWidth: 0,
                   WebkitTapHighlightColor: 'transparent',
                 }}
@@ -537,9 +644,10 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
                   style={{
                     position: 'absolute',
                     top: 'calc(100% + 6px)',
-                    left: 0,
-                    minWidth: 224,
-                    maxWidth: 'min(300px, calc(100vw - 32px))',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    minWidth: 236,
+                    maxWidth: 'min(310px, calc(100vw - 32px))',
                     maxHeight: '55dvh',
                     overflowY: 'auto',
                     background: 'rgba(17, 19, 28, 0.98)',
@@ -600,40 +708,9 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
               )}
             </>
           ) : (
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: '#fff' }}>Libraries</h2>
-          )}
-
-          {!loading && activeSection && total > 0 && (
-            <span data-testid="library-total" style={{ fontSize: 13, color: 'rgba(255,255,255,0.48)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-              {total.toLocaleString()} {total === 1 ? 'title' : 'titles'}
-            </span>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#fff' }}>Libraries</h2>
           )}
         </div>
-
-        <button
-          type="button"
-          aria-label="Close libraries"
-          onClick={onClose}
-          className="m-interactive"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            border: '1px solid rgba(255,255,255,0.12)',
-            background: 'rgba(255,255,255,0.08)',
-            color: 'rgba(255,255,255,0.82)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
       </div>
 
       {/* Filter input + Sort pills */}
@@ -747,7 +824,7 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
             flex: 1,
             minHeight: 0,
             overflowY: 'auto',
-            padding: showAzSlider ? '4px 30px 16px 14px' : '4px 14px 16px',
+            padding: showAzSlider ? '4px 32px 16px 14px' : '4px 14px 16px',
             WebkitOverflowScrolling: 'touch',
             overscrollBehavior: 'contain',
             touchAction: 'pan-y',
@@ -784,71 +861,22 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             <>
-              {showAzSlider && baseOffset > 0 && activeLetter && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginBottom: 10,
-                    padding: '6px 10px',
-                    borderRadius: 10,
-                    background: 'rgba(147, 51, 234, 0.16)',
-                    border: '1px solid rgba(168, 85, 247, 0.3)',
-                    fontSize: 12.5,
-                    color: 'rgba(255,255,255,0.88)',
-                  }}
-                >
-                  <span>Starting at <strong>{activeLetter}</strong></span>
-                  <button
-                    type="button"
-                    onClick={() => { setBaseOffset(0); setActiveLetter(letters[0]?.letter ?? '#'); }}
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      color: '#c084fc',
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: '2px 4px',
-                    }}
-                  >
-                    Back to top
-                  </button>
-                </div>
-              )}
-
               <div style={gridStyle} data-testid="library-grid">
-                {items.map((card) => {
-                  const src = img(card.poster);
-                  return (
-                    <button
-                      key={card.key}
-                      type="button"
-                      data-testid={`library-card-${card.key}`}
-                      onClick={(e) => openItem(card, e.currentTarget)}
-                      className="luma-pressable m-interactive"
-                      style={cardBtn}
-                    >
-                      <div style={posterWrap}>
-                        {src ? (
-                          <img
-                            src={src}
-                            alt={card.title}
-                            loading="lazy"
-                            decoding="async"
-                            draggable={false}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                          />
-                        ) : (
-                          <div style={posterFallback}>{card.title}</div>
-                        )}
-                      </div>
-                      <div style={titleLine}>{card.title}</div>
-                      {card.subtitle && <div style={subLine}>{card.subtitle}</div>}
-                    </button>
-                  );
-                })}
+                {items.map((card) => (
+                  <button
+                    key={card.key}
+                    type="button"
+                    aria-label={card.title}
+                    data-testid={`library-card-${card.key}`}
+                    onClick={(e) => openItem(card, e.currentTarget)}
+                    className="luma-pressable m-interactive"
+                    style={cardBtn}
+                  >
+                    <BrowsePoster src={img(card.poster)} title={card.title} />
+                    <div style={titleLine}>{card.title}</div>
+                    {card.subtitle && <div style={subLine}>{card.subtitle}</div>}
+                  </button>
+                ))}
               </div>
 
               {hasMore && (
@@ -879,7 +907,7 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
           <div style={{ height: 'env(safe-area-inset-bottom, 16px)' }} />
         </div>
 
-        {/* Native iOS-style A–Z scrubber rail */}
+        {/* Native iOS-style press-and-slide A–Z scrubber rail */}
         {showAzSlider && (
           <div
             ref={sliderRef}
@@ -890,41 +918,38 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
             aria-valuemax={ALPHABET.length - 1}
             aria-valuenow={Math.max(0, ALPHABET.indexOf((scrubLetter ?? activeLetter ?? '#') as (typeof ALPHABET)[number]))}
             aria-valuetext={scrubLetter ?? activeLetter ?? '#'}
-            onTouchStart={handleSliderTouchStart}
-            onTouchMove={handleSliderTouchMove}
-            onTouchEnd={handleSliderTouchEnd}
-            onTouchCancel={() => { scrubbingRef.current = false; setScrubLetter(null); }}
             onPointerDown={handleSliderPointerDown}
             onPointerMove={handleSliderPointerMove}
             onPointerUp={handleSliderPointerUp}
+            onPointerCancel={finishScrub}
             style={{
               position: 'absolute',
               top: 6,
-              right: 2,
+              right: 0,
               bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',
-              width: 24,
+              width: 30,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '4px 0',
-              borderRadius: 12,
+              padding: '4px 3px 4px 7px',
+              borderRadius: 14,
               background: scrubLetter ? 'rgba(255,255,255,0.1)' : 'transparent',
               touchAction: 'none',
               userSelect: 'none',
               WebkitUserSelect: 'none',
-              cursor: 'pointer',
+              WebkitTouchCallout: 'none',
+              cursor: 'ns-resize',
               zIndex: 10,
             }}
           >
             {ALPHABET.map((ch) => {
               const present = letterMap.has(ch);
+              const isScrubbingThis = scrubLetter === ch;
               const isCurrent = (scrubLetter ?? activeLetter) === ch;
               return (
-                <button
+                <span
                   key={ch}
-                  type="button"
-                  tabIndex={-1}
                   data-testid={`az-letter-${ch}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -936,53 +961,50 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    border: 'none',
-                    background: 'none',
-                    padding: 0,
-                    margin: 0,
-                    fontSize: isCurrent ? 11.5 : 10,
+                    fontSize: isScrubbingThis ? 15 : isCurrent ? 12 : 10.5,
                     fontWeight: isCurrent ? 800 : 600,
                     lineHeight: 1,
-                    color: isCurrent ? '#c084fc' : present ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.22)',
+                    color: isCurrent ? '#c084fc' : present ? 'rgba(255,255,255,0.74)' : 'rgba(255,255,255,0.22)',
+                    transform: isScrubbingThis ? 'scale(1.35) translateX(-4px)' : 'none',
+                    transition: 'transform 70ms ease-out, color 80ms ease-out',
                     pointerEvents: 'auto',
-                    cursor: 'pointer',
                   }}
                 >
                   {ch}
-                </button>
+                </span>
               );
             })}
           </div>
         )}
 
-        {/* Floating letter loupe badge while scrubbing A–Z slider */}
-        {scrubLetter && (
+        {/* Large floating letter indicator tracking finger position while sliding A–Z */}
+        {scrubState && (
           <div
             data-testid="library-az-loupe"
             aria-hidden="true"
             style={{
               position: 'absolute',
-              right: 42,
-              top: '38%',
-              width: 56,
-              height: 56,
-              borderRadius: 16,
-              background: 'rgba(17, 19, 28, 0.92)',
-              backdropFilter: 'blur(14px)',
-              WebkitBackdropFilter: 'blur(14px)',
-              border: '1px solid rgba(168, 85, 247, 0.45)',
-              boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
+              right: 44,
+              top: `clamp(24px, calc(${(scrubState.ratio * 100).toFixed(1)}% - 34px), calc(100% - 92px))`,
+              width: 68,
+              height: 68,
+              borderRadius: 18,
+              background: 'rgba(17, 19, 28, 0.94)',
+              backdropFilter: 'blur(16px)',
+              WebkitBackdropFilter: 'blur(16px)',
+              border: '1.5px solid rgba(192, 132, 252, 0.55)',
+              boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 28,
+              fontSize: 36,
               fontWeight: 800,
               color: '#fff',
               pointerEvents: 'none',
               zIndex: 15,
             }}
           >
-            {scrubLetter}
+            {scrubState.letter}
           </div>
         )}
       </div>

@@ -67,11 +67,80 @@ describe('owned indicators on Home rails (prod orb, prod placement)', () => {
   it('uses prod\'s getOrbColor and orb geometry', () => {
     expect(cardOrb(undefined)).toBeNull();
     expect(cardOrb({ owned: true, ownerType: 'self' })?.bg).toBe('bg-green-400');
+    expect(cardOrb({ owned: false, inWatchlist: true })?.bg).toBe('bg-blue-400');
     expect(plexOwned({ key: '1', type: 'movie', title: 'X', subtitle: '', poster: null })).toEqual({ owned: true, ownerType: 'self' });
     expect(plexOwned({ key: 't', type: 'movie', title: 'X', subtitle: '', poster: null, tmdb_id: 5 })).toBeNull();
     const src = read('components/home/railOwnership.tsx');
     expect(src).toContain('absolute left-3 top-3');
     expect(src).toContain('block h-3 w-3 rounded-full');
+  });
+
+  it('hides orbs on What you\'re missing and shows blue orbs for watchlisted movies and TV shows on Trakt rails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (u: string) => {
+        if (String(u).includes('/api/home/watchlist-ids')) {
+          return new Response(JSON.stringify({ movies: [11111], tv: [22222] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }),
+    );
+    batch.mockResolvedValue({
+      'movie:watchlisted movie_2026': { owned: false },
+      'movie:untracked movie_2026': { owned: false },
+      'tv:watchlisted show_2026': { owned: false },
+      'tv:untracked show_2026': { owned: false },
+    });
+    const rails = [
+      {
+        id: 'what_youre_missing',
+        title: "What you're missing",
+        type: 'movie',
+        items: [{ key: 'wym-99', type: 'movie', title: 'Missing Gem', subtitle: '2025', poster: null, tmdb_id: 99999 }],
+      },
+      {
+        id: 'trakt_anticipated_movies',
+        title: 'Anticipated Movies',
+        type: 'movie',
+        items: [
+          { key: 'tm-1', type: 'movie', title: 'Watchlisted Movie', subtitle: '2026', poster: null, tmdb_id: 11111 },
+          { key: 'tm-2', type: 'movie', title: 'Untracked Movie', subtitle: '2026', poster: null, tmdb_id: 11112 },
+        ],
+      },
+      {
+        id: 'trakt_anticipated_shows',
+        title: 'Anticipated Shows',
+        type: 'show',
+        items: [
+          { key: 'ts-1', type: 'show', title: 'Watchlisted Show', subtitle: '2026', poster: null, tmdb_id: 22222 },
+          { key: 'ts-2', type: 'show', title: 'Untracked Show', subtitle: '2026', poster: null, tmdb_id: 22223 },
+        ],
+      },
+    ];
+    try {
+      render(<HomeRails cw={[]} rails={rails} onOpen={() => {}} />);
+      await waitFor(() => expect(orbOf('Watchlisted Movie')).not.toBeNull());
+
+      // What you're missing never renders a red orb
+      expect(orbOf('Missing Gem')).toBeNull();
+
+      // Watchlisted movie & TV show render blue orbs
+      expect(orbOf('Watchlisted Movie')?.getAttribute('data-owned-orb')).toBe('watchlist');
+      expect(orbOf('Watchlisted Movie')?.querySelector('span')?.className).toContain('bg-blue-400');
+      expect(orbOf('Watchlisted Show')?.getAttribute('data-owned-orb')).toBe('watchlist');
+      expect(orbOf('Watchlisted Show')?.querySelector('span')?.className).toContain('bg-blue-400');
+
+      // Non-watchlisted missing items still render red orbs
+      expect(orbOf('Untracked Movie')?.getAttribute('data-owned-orb')).toBe('missing');
+      expect(orbOf('Untracked Movie')?.querySelector('span')?.className).toContain('bg-red-400');
+      expect(orbOf('Untracked Show')?.getAttribute('data-owned-orb')).toBe('missing');
+      expect(orbOf('Untracked Show')?.querySelector('span')?.className).toContain('bg-red-400');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

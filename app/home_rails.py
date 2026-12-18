@@ -1076,3 +1076,27 @@ def library_browse(section_id: str):
     if want_index:
         resp['letters'] = _browse_letters(plex, sec['id'], sec['type'])
     return jsonify(resp)
+
+
+@bp.route('/api/home/watchlist-ids', methods=['GET'])
+def home_watchlist_ids():
+    """Movie and TV watchlist TMDb IDs for blue orb badges on Trending / Anticipated rails."""
+    _, err = _need_user()
+    if err:
+        return err
+    movies: List[int] = []
+    tv: List[int] = []
+    try:
+        from app import movie_watchlist
+        movies = [int(x) for x in movie_watchlist.tmdb_ids() if x]
+    except Exception:  # noqa: BLE001 - safe fallback when store isn't initialized
+        movies = []
+    try:
+        from app import tv_store
+        with tv_store.connect() as conn:
+            tv = [int(r[0]) for r in conn.execute(
+                'SELECT DISTINCT tmdb_id FROM series WHERE tmdb_id IS NOT NULL'
+            ) if r[0]]
+    except Exception:  # noqa: BLE001 - safe fallback when store isn't initialized
+        tv = []
+    return jsonify({'movies': movies, 'tv': tv})

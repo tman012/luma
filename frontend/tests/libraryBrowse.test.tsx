@@ -11,6 +11,8 @@ vi.mock('@/contexts/ModalHostContext', () => ({
 }));
 
 import { HomePills } from '@/components/home/HomePills';
+import { endSheetPriority } from '@/loading/sheetPriority';
+import { _resetModalPrefetch } from '@/services/modalPrefetch';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -18,6 +20,8 @@ const json = (body: unknown, status = 200) =>
 beforeEach(() => {
   openMovie.mockReset();
   openTv.mockReset();
+  endSheetPriority();
+  _resetModalPrefetch();
   sessionStorage.clear();
 });
 
@@ -118,9 +122,11 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
     render(<MemoryRouter><HomePills /></MemoryRouter>);
     fireEvent.click(screen.getByTestId('pill-libraries'));
 
-    // Sheet opens with dropdown picker showing active library (Movies) and NO A–Z slider in Recently Added
+    // Sheet opens with centered dropdown picker (no title count, no close X button) and NO A–Z slider in Recently Added
     await waitFor(() => expect(screen.getByTestId('library-card-21')).toBeTruthy());
     expect(screen.getByTestId('library-picker-trigger').textContent).toContain('Movies');
+    expect(screen.queryByTestId('library-total')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close libraries' })).toBeNull();
     expect(screen.queryByTestId('library-az-slider')).toBeNull();
 
     // Load more appends page 2
@@ -132,18 +138,22 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
     await waitFor(() => expect(screen.getByTestId('library-az-slider')).toBeTruthy());
     expect(calls.some(u => u.includes('sort=titleSort%3Aasc') && u.includes('include_index=1'))).toBe(true);
 
-    // Tap letter M on the A–Z slider -> jumps directly to offset=200 and renders Machete
+    // Tap letter M on the A–Z slider -> jumps directly to offset=200 and renders Machete (no 'Starting at' banner)
     fireEvent.click(screen.getByTestId('az-letter-M'));
     await waitFor(() => expect(screen.getByTestId('library-card-29')).toBeTruthy());
     expect(calls.some(u => u.includes('offset=200'))).toBe(true);
+    expect(screen.queryByText(/Starting at/i)).toBeNull();
+    expect(screen.queryByText(/Back to top/i)).toBeNull();
 
-    // Touch-scrubbing the A–Z slider shows the floating letter loupe and clears on touchEnd
+    // Touch-scrubbing the A–Z slider shows the large letter loupe tracking finger Y and updates as finger slides
     const slider = screen.getByTestId('library-az-slider');
     vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({
-      top: 0, left: 0, right: 24, bottom: 270, width: 24, height: 270, x: 0, y: 0, toJSON: () => ({}),
+      top: 0, left: 0, right: 30, bottom: 270, width: 30, height: 270, x: 0, y: 0, toJSON: () => ({}),
     });
-    fireEvent.touchStart(slider, { touches: [{ clientY: 135 }] });
-    expect(screen.getByTestId('library-az-loupe')).toBeTruthy();
+    fireEvent.touchStart(slider, { touches: [{ clientY: 15 }] });
+    expect(screen.getByTestId('library-az-loupe').textContent).toBe('A');
+    fireEvent.touchMove(slider, { touches: [{ clientY: 135 }] });
+    expect(screen.getByTestId('library-az-loupe').textContent).toBe('M');
     fireEvent.touchEnd(slider);
     expect(screen.queryByTestId('library-az-loupe')).toBeNull();
 
@@ -170,5 +180,45 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
     await waitFor(() => expect(screen.getByTestId('library-card-31')).toBeTruthy());
     fireEvent.click(screen.getByTestId('library-card-31'));
     await waitFor(() => expect(openTv).toHaveBeenCalledTimes(1));
+  });
+
+  it('retries transiently failed poster images and falls back cleanly instead of showing a broken image icon', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.includes('/api/storage/downloads')) {
+          return json({ path: '/downloads', available: true, total_bytes: 1000, used_bytes: 500, free_bytes: 500 });
+        }
+        if (u.includes('/api/library/sections')) {
+          return json({ sections: [{ id: '2', title: 'Movies', type: 'movie', enabled: true }] });
+        }
+        if (u.includes('/api/library/browse/2')) {
+          return json({
+            section: { id: '2', title: 'Movies', type: 'movie' },
+            items: [{ key: '21', type: 'movie', title: 'Heat', subtitle: '1995', poster: '/api/img/plex?url=%2Fthumb%2F21&w=300' }],
+            total: 1,
+            offset: 0,
+            limit: 36,
+            has_more: false,
+          });
+        }
+        return json({});
+      }),
+    );
+
+    render(<MemoryRouter><HomePills /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('pill-libraries'));
+    const card = await screen.findByTestId('library-card-21');
+    const imgEl = card.querySelector('img')!;
+    expect(imgEl.getAttribute('alt')).toBe('');
+
+    // First transient error -> retries automatically with _r=1
+    fireEvent.error(imgEl);
+    await waitFor(() => expect(card.querySelector('img')?.getAttribute('src')).toContain('_r=1'), { timeout: 1500 });
+
+    // Load succeeds on retry -> fades in to opacity 1
+    fireEvent.load(card.querySelector('img')!);
+    expect(card.querySelector('img')!.style.opacity).toBe('1');
   });
 });
