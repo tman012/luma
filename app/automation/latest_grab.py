@@ -323,12 +323,17 @@ def resolution(name: str) -> str:
     return _res_source(str(name or ''))[0]
 
 
-def matches(name: str, size: Optional[int], cfg: Dict[str, Any]) -> Tuple[bool, str]:
+def matches(name: str, size: Optional[int], cfg: Dict[str, Any],
+            release_filters: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
     """(eligible, reason) under the release filters. With the defaults this is the original's _matches_standard plus
-    its foreign-language filter, check for check: English, 720p/1080p, WEB-DL/WEBRip/BluRay, not a remux, not x265."""
+    its foreign-language filter and Settings > Movies release filters (hardcoded subs, CAM/TS, 3D, custom terms)."""
+    from app import movie_release_filters as rf
     name = str(name or '')
     if cfg['english_only'] and _FOREIGN_RE.search(name):
         return False, 'foreign-language'
+    rejected = rf.rejection_reasons(name, release_filters, ignore=('reject_non_english', 'reject_x265'))
+    if rejected:
+        return False, rejected[0]
     res, source = _res_source(name)
     src = _SOURCE_KEY.get(source.upper().replace(' ', '').replace('-', ''), '')
     if res not in cfg['resolutions']:
@@ -457,8 +462,9 @@ def _rec(it: Dict[str, Any], now: float) -> Dict[str, Any]:
 
 
 def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) -> Dict[str, Any]:  # noqa: C901
-    from app import movie_dupes
+    from app import movie_dupes, movie_release_filters as rf
     res = _empty(cfg)
+    rf_cfg = rf.active()
     res['dry'] = dry
     if not dry and not grabs_allowed():
         res['error'] = 'Grabs are off on this install'
@@ -502,7 +508,7 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
         if rec['guid'] and rec['guid'] in tried:
             _decide(rec, 'tried')
             continue
-        ok_rel, why = matches(rec['release'], rec['size'], cfg)
+        ok_rel, why = matches(rec['release'], rec['size'], cfg, rf_cfg)
         if not ok_rel:
             _decide(rec, 'filtered', f'Not allowed by the filters: {why}')
             continue

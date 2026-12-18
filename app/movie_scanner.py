@@ -140,19 +140,24 @@ def matches(title: str, movie: Dict[str, Any]) -> bool:
 
 
 def candidates(items: List[Dict[str, Any]], movie: Dict[str, Any], profile: Optional[Dict[str, Any]],
-               blocked: Optional[set] = None, order: Optional[List[int]] = None) -> List[Dict[str, Any]]:
-    """The releases for *movie* its profile allows, best first; each {item, rank, ...}."""
+               blocked: Optional[set] = None, order: Optional[List[int]] = None,
+               filters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """The releases for *movie* its profile and release filters allow, best first; each {item, rank, ...}."""
+    from app import movie_release_filters as rf
     allowed = [i['id'] for i in (profile or {}).get('items') or [] if i.get('allowed')]
     lo, hi = (profile or {}).get('min_mb_per_min'), (profile or {}).get('max_mb_per_min')
     mins = int(movie.get('runtime') or DEFAULT_RUNTIME)
     pref = _groups()
     prio = {t: i for i, t in enumerate(order or [])}
+    rf_cfg = rf.active() if filters is None else rf.normalize(filters)
     out = []
     for it in items:
         title = str(it.get('title') or '')
         if not title or title in (blocked or set()) or not matches(title, movie):
             continue
         if int(it.get('seeders') or 0) < 1:
+            continue
+        if rf.rejection_reasons(title, rf_cfg):
             continue
         q = tv_monitor.quality_of(title)
         if q not in allowed:
@@ -709,8 +714,9 @@ HARD = (NOT_THIS, 'Blocklisted', 'Already grabbed')
 GRAB_KEYS = {'download_url', 'title', 'size', 'quality', 'indexer'}
 
 
-def _release(it: Dict[str, Any], m: Dict[str, Any], prof: Optional[Dict[str, Any]], blocked: set, grabbed: bool) -> Dict[str, Any]:
-    from app import tv_search
+def _release(it: Dict[str, Any], m: Dict[str, Any], prof: Optional[Dict[str, Any]], blocked: set, grabbed: bool,
+             filters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from app import movie_release_filters as rf, tv_search
     title = str(it.get('title') or '')
     q = tv_monitor.quality_of(title)
     why: List[str] = []
@@ -720,6 +726,7 @@ def _release(it: Dict[str, Any], m: Dict[str, Any], prof: Optional[Dict[str, Any
         why.append('Blocklisted')
     if grabbed:
         why.append('Already grabbed')
+    why.extend(rf.rejection_reasons(title, filters))
     allowed = [i['id'] for i in (prof or {}).get('items') or [] if i.get('allowed')]
     if q not in allowed:
         why.append(tv_search.NOT_IN_PROFILE)
@@ -762,6 +769,7 @@ def interactive(tid: int, now: Optional[float] = None) -> Dict[str, Any]:
     with ms.connect() as conn:
         prof = _profile(conn, m['profile_id'])
         blocked = _blocked(conn, tid)
+        rf_cfg = ms.release_filters(conn)
         grabbed = bool(conn.execute(f"SELECT 1 FROM movie_grabs WHERE tmdb_id = ? AND state IN ({','.join('?' * len(ACTIVE))})",
                                     (tid, *ACTIVE)).fetchone())
     seen, rel = set(), []
@@ -769,7 +777,7 @@ def interactive(tid: int, now: Optional[float] = None) -> Dict[str, Any]:
         k = (it.get('indexerId'), it.get('title'), it.get('size'))
         if k not in seen:
             seen.add(k)
-            rel.append(_release(it, m, prof, blocked, grabbed))
+            rel.append(_release(it, m, prof, blocked, grabbed, rf_cfg))
     out['releases'] = rel
     if not any(s['status'] == 'ok' for s in st):
         out['error'] = "Couldn't search"

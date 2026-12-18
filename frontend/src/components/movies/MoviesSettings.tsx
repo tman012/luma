@@ -9,8 +9,8 @@ import { PreferredGroups } from '@/components/library/TvLibrarySettings';
 import { sectionLabel } from '@/components/library/LibraryPathsSettings';
 import { MovieSearchSettings } from '@/components/library/SearchSettings';
 import {
-  deleteMovieProfile, loadMovieSettings, saveMovieProfile, saveMovieSettings,
-  type MovieProfile, type MovieQuality, type MovieSettings,
+  DEFAULT_RELEASE_FILTERS, deleteMovieProfile, loadMovieSettings, saveMovieProfile, saveMovieSettings,
+  type MovieProfile, type MovieQuality, type MovieReleaseFilters, type MovieSettings,
 } from './movieSettingsApi';
 import { W50, W70 } from '@/theme/tokens';
 
@@ -24,8 +24,21 @@ const small: CSSProperties = { ...glassBtn, height: 32, padding: '0 10px', fontS
 /** v223 (Tester LOW): list fields that are not arrays in the API data read as empty, never crash the page. */
 const arr = <T,>(x: T[] | null | undefined): T[] => (Array.isArray(x) ? x : []);
 export function normMovieSettings(d: MovieSettings): MovieSettings {
-  return { ...d, profiles: arr(d.profiles), qualities: arr(d.qualities), trackers: arr(d.trackers),
-    picker_profiles: arr(d.picker_profiles), preferred_groups: arr(d.preferred_groups) };
+  const rf = d.release_filters;
+  return {
+    ...d,
+    profiles: arr(d.profiles),
+    qualities: arr(d.qualities),
+    trackers: arr(d.trackers),
+    picker_profiles: arr(d.picker_profiles),
+    preferred_groups: arr(d.preferred_groups),
+    release_filters: {
+      ...DEFAULT_RELEASE_FILTERS,
+      ...(rf && typeof rf === 'object' ? rf : {}),
+      must_not_contain: arr(rf?.must_not_contain),
+      must_contain: arr(rf?.must_contain),
+    },
+  };
 }
 
 /** v223 (Designer): at 600px and below Folder/File format stack the label above a full-width field. */
@@ -109,6 +122,14 @@ export function MoviesSettings({ wide = true }: { wide?: boolean } = {}) {
       </div>
 
       <MovieSearchSettings value={d.availability ?? 'released'} onChange={v => put({ availability: v }, { ...d, availability: v })} />
+
+      <MovieReleaseFiltersCard
+        value={d.release_filters ?? DEFAULT_RELEASE_FILTERS}
+        onChange={patch => {
+          const next: MovieReleaseFilters = { ...(d.release_filters ?? DEFAULT_RELEASE_FILTERS), ...patch };
+          put({ release_filters: patch }, { ...d, release_filters: next });
+        }}
+      />
 
       <div data-testid="movie-trackers">
         <h3 style={sectionLabel}>Trackers</h3>
@@ -234,6 +255,152 @@ export function MovieProfileEditor({ profile, qualities, onClose, onSaved }: {
   );
 }
 
+
+// ------------------------------------------------------------------ Release filters
+
+type FilterFlagKey = Exclude<keyof MovieReleaseFilters, 'must_not_contain' | 'must_contain'>;
+
+const RELEASE_FILTER_TOGGLES: { key: FilterFlagKey; label: string; hint: string }[] = [
+  { key: 'reject_hardcoded_subs', label: 'Reject hardcoded subtitles', hint: 'Blocks HC, KORSUB, HARDSUB, CHNSUB, SUBBED' },
+  { key: 'reject_cam_ts', label: 'Reject CAM / Telesync / Screener', hint: 'Blocks CAM, HDCAM, TS, HDTS, TC, Screener, Workprint, R5' },
+  { key: 'reject_3d', label: 'Reject 3D releases', hint: 'Blocks 3D, Half-SBS, Half-OU, HSBS, HOU' },
+  { key: 'reject_upscaled', label: 'Reject upscaled', hint: 'Blocks Upscale, AI-Upscale, Regrade' },
+  { key: 'reject_samples', label: 'Reject samples and extras', hint: 'Blocks Sample, Trailer, Extras, Bonus' },
+  { key: 'reject_non_english', label: 'Reject non-English', hint: 'Blocks foreign-language and dubbed tags (French, German, Hindi, Multi…)' },
+  { key: 'reject_x265', label: 'Reject x265 / HEVC', hint: 'Blocks x265, H.265, and HEVC encodes' },
+  { key: 'reject_dv_only', label: 'Reject Dolby Vision only', hint: 'Blocks DV releases without HDR10 fallback' },
+  { key: 'reject_av1', label: 'Reject AV1', hint: 'Blocks AV1 encodes' },
+];
+
+function TermListRow({
+  label,
+  hint,
+  placeholder,
+  terms,
+  limit,
+  testid,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  placeholder: string;
+  terms: string[];
+  limit: number;
+  testid: string;
+  onChange: (next: string[]) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const t = draft.trim();
+    if (!t || terms.length >= limit || terms.some(x => x.toLowerCase() === t.toLowerCase())) {
+      setDraft('');
+      return;
+    }
+    onChange([...terms, t]);
+    setDraft('');
+  };
+  return (
+    <div data-testid={testid} style={{ padding: '12px 16px', borderTop: '1px solid rgba(255,255,255,0.06)', fontFamily: FONT }}>
+      <div style={{ fontSize: 14, fontWeight: 500, color: W95 }}>{label}</div>
+      <div style={{ fontSize: 12, color: W50, marginTop: 2 }}>{hint}</div>
+      {terms.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+          {terms.map(t => (
+            <span
+              key={t}
+              data-testid={`${testid}-chip`}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px',
+                borderRadius: 999, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)',
+                fontSize: 13, color: W95,
+              }}
+            >
+              <span>{t}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${t}`}
+                className="lp-focus"
+                onClick={() => onChange(terms.filter(x => x !== t))}
+                style={{ border: 'none', background: 'none', color: W70, cursor: 'pointer', padding: 0, fontSize: 14, lineHeight: 1 }}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+        <input
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+          maxLength={60}
+          placeholder={placeholder}
+          aria-label={label}
+          className="tve-in"
+          style={{ ...field, flex: '1 1 180px', maxWidth: 320, minHeight: 36, padding: '0 10px' }}
+        />
+        <button
+          type="button"
+          className="lp-focus tve-glass"
+          style={{ ...small, height: 36, padding: '0 12px' }}
+          disabled={!draft.trim() || terms.length >= limit}
+          onClick={add}
+        >
+          Add
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MovieReleaseFiltersCard({
+  value,
+  onChange,
+}: {
+  value: MovieReleaseFilters;
+  onChange: (patch: Partial<MovieReleaseFilters>) => void;
+}) {
+  return (
+    <div data-testid="movie-release-filters">
+      <h3 style={sectionLabel}>Release filters</h3>
+      <div style={card}>
+        {RELEASE_FILTER_TOGGLES.map((item, i) => (
+          <div key={item.key} style={{ ...rowStyle(i), padding: '10px 16px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div id={`mv-rf-${item.key}`} style={{ fontSize: 14, fontWeight: 500, color: W95 }}>{item.label}</div>
+              <div style={{ fontSize: 12, color: W50, marginTop: 2 }}>{item.hint}</div>
+            </div>
+            <Toggle
+              id={`mv-rf-toggle-${item.key}`}
+              label={item.label}
+              on={value[item.key]}
+              onChange={v => onChange({ [item.key]: v })}
+            />
+          </div>
+        ))}
+        <TermListRow
+          label="Must not contain"
+          hint="Blocks releases matching any word, tag, or group listed here"
+          placeholder="Word or tag (e.g. YTS, EVO, LINE)"
+          terms={value.must_not_contain}
+          limit={40}
+          testid="mv-rf-must-not"
+          onChange={terms => onChange({ must_not_contain: terms })}
+        />
+        <TermListRow
+          label="Must contain"
+          hint="Optional: release must match at least one term (leave empty for any)"
+          placeholder="Optional required tag"
+          terms={value.must_contain}
+          limit={20}
+          testid="mv-rf-must"
+          onChange={terms => onChange({ must_contain: terms })}
+        />
+      </div>
+    </div>
+  );
+}
 
 // ------------------------------------------------------------------ v220 Naming (v203 Import card minus Library path / Rename movies)
 // The library path and rename flag are left exactly as stored: the PUT carries only naming, with the stored rename echoed back

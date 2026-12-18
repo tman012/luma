@@ -319,6 +319,17 @@ def availability(conn=None) -> str:
         return go(c)
 
 
+def release_filters(conn=None) -> Dict[str, Any]:
+    from app import movie_release_filters as rf
+
+    def go(c):
+        return rf.normalize(_meta(c, 'release_filters', None))
+    if conn is not None:
+        return go(conn)
+    with connect() as c:
+        return go(c)
+
+
 def view() -> Dict[str, Any]:
     with connect() as conn:
         return {'monitoring': bool(_meta(conn, 'monitoring', True)),   # v203: on by default
@@ -327,12 +338,34 @@ def view() -> Dict[str, Any]:
                 'profiles': [_profile(r) for r in conn.execute('SELECT * FROM profiles ORDER BY name COLLATE NOCASE')],
                 'qualities': qualities(),
                 'picker_profiles': list(_meta(conn, 'picker_profiles', [])),   # v204: [] = every profile
-                'availability': availability(conn)}
+                'availability': availability(conn),
+                'release_filters': release_filters(conn)}
+
+
+def _check_trackers(raw: Any) -> Optional[List[Dict[str, Any]]]:
+    known = {r['id'] for r in _tracker_records()}
+    ok = (
+        isinstance(raw, list)
+        and all(
+            isinstance(x, dict) and set(x) <= {'id', 'enabled'} and type(x.get('id')) is int
+            and x['id'] in known and isinstance(x.get('enabled', False), bool)
+            for x in raw
+        )
+        and len({x['id'] for x in raw}) == len(raw)
+    )
+    return [{'id': x['id'], 'enabled': bool(x.get('enabled'))} for x in raw] if ok else None
+
+
+def _check_picker(raw: Any) -> Optional[List[int]]:
+    with connect() as conn:
+        known = {r['id'] for r in conn.execute('SELECT id FROM profiles')}
+    ok = isinstance(raw, list) and all(type(x) is int and x in known for x in raw) and len(set(raw)) == len(raw)
+    return raw if ok else None
 
 
 def apply_put(body: Any) -> Dict[str, str]:
-    if not isinstance(body, dict) or not body or set(body) - {'monitoring', 'preferred_groups', 'trackers', 'picker_profiles',
-                                                              'availability'}:
+    allowed_keys = {'monitoring', 'preferred_groups', 'trackers', 'picker_profiles', 'availability', 'release_filters'}
+    if not isinstance(body, dict) or not body or set(body) - allowed_keys:
         return {'_': 'Invalid'}
     errors: Dict[str, str] = {}
     vals: Dict[str, Any] = {}
@@ -348,28 +381,29 @@ def apply_put(body: Any) -> Dict[str, str]:
         else:
             vals['preferred_groups'] = g
     if 'trackers' in body:
-        known = {r['id'] for r in _tracker_records()}
-        t = body['trackers']
-        ok = isinstance(t, list) and all(isinstance(x, dict) and set(x) <= {'id', 'enabled'} and type(x.get('id')) is int
-                                         and x['id'] in known and isinstance(x.get('enabled', False), bool) for x in t) \
-            and len({x['id'] for x in t}) == len(t)
-        if ok:
-            vals['trackers'] = [{'id': x['id'], 'enabled': bool(x.get('enabled'))} for x in t]
-        else:
+        t = _check_trackers(body['trackers'])
+        if t is None:
             errors['trackers'] = 'Invalid'
+        else:
+            vals['trackers'] = t
     if 'availability' in body:
         if isinstance(body['availability'], str) and body['availability'] in AVAILABILITY:
             vals['availability'] = body['availability']
         else:
             errors['availability'] = 'Invalid'
-    if 'picker_profiles' in body:
-        v = body['picker_profiles']
-        with connect() as conn:
-            known = {r['id'] for r in conn.execute('SELECT id FROM profiles')}
-        if isinstance(v, list) and all(type(x) is int and x in known for x in v) and len(set(v)) == len(v):
-            vals['picker_profiles'] = v
+    if 'release_filters' in body:
+        from app import movie_release_filters as rf
+        merged, err = rf.validate_patch(body['release_filters'], release_filters())
+        if err or merged is None:
+            errors['release_filters'] = err or 'Invalid'
         else:
+            vals['release_filters'] = merged
+    if 'picker_profiles' in body:
+        p = _check_picker(body['picker_profiles'])
+        if p is None:
             errors['picker_profiles'] = 'Invalid'
+        else:
+            vals['picker_profiles'] = p
     if errors:
         return errors
     before = availability() if 'availability' in vals else None

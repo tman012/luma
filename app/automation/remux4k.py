@@ -59,6 +59,7 @@ LIMITS = {'min_seeders': (1, 5000), 'max_age_hours': (1, 168), 'scan_interval_mi
 REASONS = {
     'would_grab': 'Would grab', 'grabbed': 'Grabbed', 'seeders': 'Below minimum seeders',
     'age': 'Older than max age', 'no_date': 'No publish date', 'tried': 'Already tried',
+    'filtered': 'Blocked by release filters',
     'no_tmdb': 'No TMDb match', 'tmdb_error': "TMDb couldn't be reached", 'already_grabbed': 'Already grabbed',
     'same_movie': 'Another release of this movie has more seeders', 'in_4k': 'Already in 4K Movies',
     'refused': "4K Plex library couldn't be read", 'duplicate': 'Already have it', 'link': "Couldn't fetch the release",
@@ -584,8 +585,9 @@ def _decide(rec: Dict[str, Any], decision: str, detail: Optional[str] = None) ->
 
 
 def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) -> Dict[str, Any]:  # noqa: C901
-    from app import movie_dupes
+    from app import movie_dupes, movie_release_filters as rf
     res = _empty(cfg)
+    rf_cfg = rf.active()
     res['dry'] = dry
     if not dry and not grabs_allowed():
         res['error'] = 'Grabs are off on this install'
@@ -631,6 +633,10 @@ def _cycle(cfg: Dict[str, Any], now: float, dry: bool, run_id: Optional[int]) ->
             continue
         if rec['guid'] and rec['guid'] in tried:
             _decide(rec, 'tried')
+            continue
+        rf_why = rf.rejection_reasons(rec['release'], rf_cfg, ignore=('reject_x265',))
+        if rf_why:
+            _decide(rec, 'filtered', rf_why[0])
             continue
         name, year = _parse(rec['release'])
         if tmdb_down:
