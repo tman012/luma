@@ -95,6 +95,20 @@ def _people_img(raw_thumb: str) -> str:
     return f'{base}/api/img/plex?url={quote(url, safe="")}&w=150'
 
 
+def _parse_rating(el) -> Optional[float]:
+    for attr in ('audienceRating', 'rating'):
+        raw = el.get(attr)
+        if not raw:
+            continue
+        try:
+            v = float(raw)
+        except ValueError:
+            continue
+        if 0.0 < v <= 10.0:
+            return round(v, 1)
+    return None
+
+
 def _load_pool(plex, section_id: str) -> Optional[List[Dict[str, Any]]]:
     now = time.monotonic()
     with _lock:
@@ -130,6 +144,7 @@ def _load_pool(plex, section_id: str) -> Optional[List[Dict[str, Any]]]:
             'thumb': str(el.get('thumb') or ''),
             'art_path': art_path,
             'cr': (el.get('contentRating') or '').strip(),
+            'rating': _parse_rating(el),
             'genres': genres,
             'watched': vc > 0,
             'duration_ms': dur if dur > 0 else None,
@@ -283,6 +298,14 @@ def _filter_pool(pool: List[Dict[str, Any]], plex, section_id: str) -> List[Dict
     if raw_dec.isdigit() and len(raw_dec) == 4:
         dec = int(raw_dec)
         items = [it for it in items if it['year'] is not None and dec <= it['year'] <= dec + 9]
+    raw_min = (request.args.get('min_rating') or '').strip()
+    if raw_min:
+        try:
+            min_r = float(raw_min)
+        except ValueError:
+            min_r = 0.0
+        if 1.0 <= min_r <= 9.5:
+            items = [it for it in items if it.get('rating') is not None and it['rating'] >= min_r]
     rated = (request.args.get('rated') or '').strip().lower()
     if rated == 'kids':
         items = [it for it in items if it['cr'] in KIDS_RATINGS]
@@ -327,6 +350,8 @@ def wheel_deal():
             'cr': it['cr'],
             'genres': it['genres'][:2],
         }
+        if it.get('rating') is not None:
+            card['rating'] = it['rating']
         if it['duration_ms']:
             card['duration_ms'] = it['duration_ms']
         if it['art_path']:

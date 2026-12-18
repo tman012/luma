@@ -14,19 +14,19 @@ SECTIONS = """<MediaContainer>
 </MediaContainer>"""
 
 MOVIES_ALL = """<MediaContainer>
-<Video ratingKey="101" type="movie" title="Toy Story" year="1995" contentRating="G" duration="4860000"
+<Video ratingKey="101" type="movie" title="Toy Story" year="1995" contentRating="G" audienceRating="8.3" duration="4860000"
  thumb="/library/metadata/101/thumb/1" art="/library/metadata/101/art/1">
   <Genre tag="Animation"/><Genre tag="Family"/>
 </Video>
-<Video ratingKey="102" type="movie" title="Inception" year="2010" contentRating="PG-13" viewCount="2"
+<Video ratingKey="102" type="movie" title="Inception" year="2010" contentRating="PG-13" audienceRating="8.8" viewCount="2"
  duration="8880000" thumb="/library/metadata/102/thumb/1" art="/library/metadata/102/art/1">
   <Genre tag="Action"/><Genre tag="Sci-Fi"/>
 </Video>
-<Video ratingKey="103" type="movie" title="Heat" year="1995" contentRating="R"
+<Video ratingKey="103" type="movie" title="Heat" year="1995" contentRating="R" audienceRating="7.9"
  duration="10200000" thumb="/library/metadata/103/thumb/1" art="/library/metadata/103/art/1">
   <Genre tag="Action"/><Genre tag="Crime"/>
 </Video>
-<Video ratingKey="104" type="movie" title="Bogus Future" year="8771" contentRating="PG"
+<Video ratingKey="104" type="movie" title="Bogus Future" year="8771" contentRating="PG" audienceRating="5.4"
  thumb="/library/metadata/104/thumb/1">
   <Genre tag="Comedy"/>
 </Video>
@@ -128,6 +128,11 @@ def test_wheel_libraries_options_actors_and_deal_filters(test_app, wheel_plex):
 
     by_actor = c.get('/api/movie-wheel/deal?section_id=2&actor=55', environ_base=REMOTE).json
     assert [m['rk'] for m in by_actor['movies']] == ['101']
+
+    # IMDb / audience rating filter
+    hi_rated = c.get('/api/movie-wheel/deal?section_id=2&min_rating=8', environ_base=REMOTE).json
+    assert {m['rk'] for m in hi_rated['movies']} == {'101', '102'}
+    assert all(m['rating'] >= 8.0 for m in hi_rated['movies'])
 
 
 def test_home_pills_editable_server_side_and_returned_in_home(test_app, wheel_plex):

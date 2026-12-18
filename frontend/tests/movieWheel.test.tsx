@@ -90,7 +90,7 @@ describe('Editable Home pills & Popcorn Movie Wheel', () => {
     });
   });
 
-  it('MovieWheelSheet opens on Library picker, walks through Choose Movies, and opens the wheel', async () => {
+  it('MovieWheelSheet opens as a sheet with Library dropdown, IMDb rating, single-row actor search, and clean wheel with Back arrow', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       const u = String(url);
       if (u.includes('/api/movie-wheel/libraries')) {
@@ -107,6 +107,9 @@ describe('Editable Home pills & Popcorn Movie Wheel', () => {
           decades: [{ decade: 2020, n: 15 }, { decade: 1990, n: 9 }],
         });
       }
+      if (u.includes('/api/movie-wheel/actors')) {
+        return json({ ok: true, actors: [{ key: '55', name: 'Tom Hanks', photo: '' }] });
+      }
       if (u.includes('/api/movie-wheel/deal')) {
         return json({
           ok: true,
@@ -114,8 +117,8 @@ describe('Editable Home pills & Popcorn Movie Wheel', () => {
           library: 'Movies',
           total: 18,
           movies: [
-            { rk: '101', title: 'Heat', year: 1995, poster: '/api/img/plex?url=%2Flibrary%2Fmetadata%2F101%2Fthumb%2F1&w=300', cr: 'R', genres: ['Action'] },
-            { rk: '102', title: 'Inception', year: 2010, poster: '/api/img/plex?url=%2Flibrary%2Fmetadata%2F102%2Fthumb%2F1&w=300', cr: 'PG-13', genres: ['Action'] },
+            { rk: '101', title: 'Heat', year: 1995, poster: '/api/img/plex?url=%2Flibrary%2Fmetadata%2F101%2Fthumb%2F1&w=300', cr: 'R', rating: 8.3, genres: ['Action'] },
+            { rk: '102', title: 'Inception', year: 2010, poster: '/api/img/plex?url=%2Flibrary%2Fmetadata%2F102%2Fthumb%2F1&w=300', cr: 'PG-13', rating: 8.8, genres: ['Action'] },
           ],
         });
       }
@@ -125,27 +128,48 @@ describe('Editable Home pills & Popcorn Movie Wheel', () => {
 
     render(<MemoryRouter><MovieWheelSheet open onClose={vi.fn()} /></MemoryRouter>);
 
-    // Step 1: starts on library picker (never defaults to Christmas)
-    expect(await screen.findByTestId('wheel-step-library')).toBeTruthy();
+    // Rendered as a sheet, no mute/music icon, starts with library dropdown unselected
+    expect(document.body.querySelector('[data-sheet="MovieWheelSheet"]')).toBeTruthy();
+    expect(screen.queryByTestId('wheel-mute')).toBeNull();
+    const drop = await screen.findByTestId('wheel-library-dropdown');
+    await waitFor(() => expect(drop.hasAttribute('disabled')).toBe(false));
+    expect(drop.textContent).toContain('Select a library');
+
+    // Open dropdown and select Movies
+    fireEvent.click(drop);
     fireEvent.click(await screen.findByTestId('wheel-lib-2'));
 
-    // Step 2: Choose Movies options
-    expect(await screen.findByTestId('wheel-step-choose')).toBeTruthy();
+    // Choose Movies rows appear, no shuffle button and no movie count text
     await waitFor(() => expect(screen.getByTestId('wheel-go-spin').hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByText(/Shuffle/i)).toBeNull();
+    expect(screen.queryByText(/of 18 movies/i)).toBeNull();
 
-    // Drill into Genre and pick Action
-    fireEvent.click(screen.getByTestId('wheel-filter-genre'));
-    expect(screen.getByTestId('wheel-drill-genre')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Action/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('genre=Action'))).toBe(true));
+    // IMDb Rating filter sends min_rating
+    fireEvent.click(screen.getByTestId('wheel-filter-rating'));
+    fireEvent.click(screen.getByTestId('wheel-rating-7.5'));
+    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('min_rating=7.5'))).toBe(true));
 
-    // Toggle unwatched
-    fireEvent.click(screen.getByTestId('wheel-filter-unwatched'));
-    await waitFor(() => expect(fetchMock.mock.calls.some(c => String(c[0]).includes('unwatched=1'))).toBe(true));
+    // Actor search: no Anyone button, blurs keyboard on outside pointerDown
+    fireEvent.click(screen.getByTestId('wheel-filter-actor'));
+    expect(screen.queryByText('Anyone')).toBeNull();
+    const input = screen.getByTestId('wheel-actor-input') as HTMLInputElement;
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    fireEvent.pointerDown(screen.getByTestId('wheel-actor-list'));
+    expect(document.activeElement).not.toBe(input);
+    fireEvent.click(screen.getByTestId('wheel-back'));
 
-    // Advance to Step 3: Cinema Wheel
+    // Advance to Wheel: back arrow present, no Shuffle, no Choose movies, no count text
     fireEvent.click(screen.getByTestId('wheel-go-spin'));
     expect(screen.getByTestId('wheel-step-wheel')).toBeTruthy();
     expect(screen.getByTestId('wheel-spin-hub')).toBeTruthy();
+    expect(screen.getByTestId('wheel-back')).toBeTruthy();
+    expect(screen.queryByText(/Shuffle/i)).toBeNull();
+    expect(screen.queryByText(/Choose movies/i)).toBeNull();
+    expect(screen.queryByText(/of 18 movies/i)).toBeNull();
+
+    // Back arrow returns to Choose Movies
+    fireEvent.click(screen.getByTestId('wheel-back'));
+    expect(screen.getByTestId('wheel-step-choose')).toBeTruthy();
   });
 });
