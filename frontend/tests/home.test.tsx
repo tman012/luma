@@ -491,4 +491,55 @@ describe('Libraries', () => {
       libraries: [{ id: '1', enabled: true }, { id: '2', enabled: true }],
     });
   });
+
+  it('picks a per-rail sort for Plex libraries, saves server-side, and hides sort on non-Plex rails', async () => {
+    const libs = [
+      { id: '1', title: 'Movies', default_title: 'Movies', type: 'movie', enabled: true, source: 'plex' as const },
+      { id: 'trakt_movies', title: 'Trending Movies', default_title: 'Trending Movies', type: 'movie', enabled: true, source: 'trakt' as const },
+    ];
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        return json({
+          libraries: body.libraries.map((b: { id: string; enabled: boolean; sort?: string }) => {
+            const base = libs.find(l => l.id === b.id)!;
+            return { ...base, enabled: b.enabled, ...(b.sort ? { sort: b.sort } : {}) };
+          }),
+        });
+      }
+      return json({ libraries: libs });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<MemoryRouter><LibrariesEditor /></MemoryRouter>);
+    await waitFor(() => screen.getByTestId('libraries'));
+
+    // Non-Plex rails do not have a sort button
+    expect(screen.queryByTestId('sort-rail-trakt_movies')).toBeNull();
+
+    // Open sort picker for Movies and choose Top Rated
+    fireEvent.click(screen.getByTestId('sort-rail-1'));
+    expect(screen.getByTestId('rail-sort-dialog')).toBeTruthy();
+    expect(screen.getByTestId('sort-option-addedAt:desc').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('sort-option-audienceRating:desc'));
+
+    await waitFor(() => expect(screen.queryByTestId('rail-sort-dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByText('Top Rated')).toBeTruthy());
+    const put1 = fetchMock.mock.calls.filter(c => c[1]?.method === 'PUT').pop()!;
+    expect(JSON.parse(String(put1[1]!.body))).toEqual({
+      libraries: [
+        { id: '1', enabled: true, sort: 'audienceRating:desc' },
+        { id: 'trakt_movies', enabled: true },
+      ],
+    });
+
+    // Switching back to Recently Added clears the custom sort
+    fireEvent.click(screen.getByTestId('sort-rail-1'));
+    expect(screen.getByTestId('sort-option-audienceRating:desc').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('sort-option-addedAt:desc'));
+    await waitFor(() => expect(screen.queryByText('Top Rated')).toBeNull());
+    const put2 = fetchMock.mock.calls.filter(c => c[1]?.method === 'PUT').pop()!;
+    expect(JSON.parse(String(put2[1]!.body))).toEqual({
+      libraries: [{ id: '1', enabled: true }, { id: 'trakt_movies', enabled: true }],
+    });
+  });
 });

@@ -40,11 +40,32 @@ export interface Rail {
   dismiss?: boolean;
 }
 export interface HomeData { continue_watching: Card[]; rails: Rail[]; plex: boolean }
+export const DEFAULT_RAIL_SORT = 'addedAt:desc';
+
+export const RAIL_SORT_OPTIONS = [
+  { id: 'addedAt:desc', label: 'Recently Added', hint: 'Default' },
+  { id: 'audienceRating:desc', label: 'Top Rated' },
+  { id: 'originallyAvailableAt:desc', label: 'Newest Released' },
+  { id: 'titleSort:asc', label: 'Title (A–Z)' },
+  { id: 'titleSort:desc', label: 'Title (Z–A)' },
+  { id: 'lastViewedAt:desc', label: 'Recently Watched' },
+  { id: 'viewCount:desc', label: 'Most Watched' },
+  { id: 'random', label: 'Random' },
+] as const;
+
+export type RailSort = (typeof RAIL_SORT_OPTIONS)[number]['id'];
+
+export function railSortLabel(sort?: string | null): string | null {
+  if (!sort || sort === DEFAULT_RAIL_SORT) return null;
+  return RAIL_SORT_OPTIONS.find(o => o.id === sort)?.label ?? null;
+}
+
 export interface Library {
   id: string;
   title: string;
   default_title?: string;
   custom_title?: string;
+  sort?: RailSort;
   type: string;
   enabled: boolean;
   source?: 'plex' | 'trakt' | 'watchlist' | 'wym';
@@ -112,6 +133,7 @@ export async function saveLibraries(libs: Library[]): Promise<Library[]> {
         id: l.id,
         enabled: l.enabled,
         ...(l.custom_title ? { custom_title: l.custom_title } : {}),
+        ...(l.sort && l.sort !== DEFAULT_RAIL_SORT ? { sort: l.sort } : {}),
       })),
     }),
   });

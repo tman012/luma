@@ -32,9 +32,11 @@ class FakePlex:
 
     def __init__(self):
         self.calls = []
+        self.full_calls = []
 
     def _get(self, path, params=None, timeout=15):
         self.calls.append(path)
+        self.full_calls.append((path, dict(params) if isinstance(params, dict) else params))
         if path == '/library/sections':
             return ET.fromstring(SECTIONS)
         if path == '/library/onDeck':
@@ -164,6 +166,42 @@ def test_libraries_saved_server_side_and_applied(test_app, plex):
         {'id': '1', 'enabled': True, 'custom_title': 'x' * 61},
     ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
     assert r_bad.status_code == 400
+
+    # Per-rail sort persists, queries /all?sort=... for custom sorts, and defaults to /recentlyAdded
+    plex.full_calls.clear()
+    r4 = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '1', 'enabled': True, 'sort': 'audienceRating:desc'},
+        {'id': '2', 'enabled': True, 'sort': 'random'},
+        {'id': '4', 'enabled': True, 'sort': 'addedAt:desc'},
+        {'id': 'watchlist', 'enabled': True, 'sort': 'audienceRating:desc'},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r4.status_code == 200, r4.json
+    by_id4 = {l['id']: l for l in r4.json['libraries']}
+    assert by_id4['1']['sort'] == 'audienceRating:desc'
+    assert by_id4['2']['sort'] == 'random'
+    assert 'sort' not in by_id4['4']
+    assert home_rails.load_prefs()['sorts'] == {'1': 'audienceRating:desc', '2': 'random'}
+
+    res_home = c.get('/api/home', environ_base=REMOTE)
+    assert res_home.status_code == 200
+    assert ('/library/sections/1/all', {'type': 1, 'sort': 'audienceRating:desc',
+                                        'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 20, 'includeGuids': 1}) in plex.full_calls
+    assert ('/library/sections/2/all', {'type': 2, 'sort': 'random',
+                                        'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 20, 'includeGuids': 1}) in plex.full_calls
+    assert any(p == '/library/sections/4/recentlyAdded' for p, _ in plex.full_calls)
+
+    # Clearing sorts removes 'sorts' from saved prefs
+    r5 = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '1', 'enabled': True, 'sort': 'addedAt:desc'}, {'id': '2', 'enabled': True}, {'id': '4', 'enabled': True},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r5.status_code == 200
+    assert 'sorts' not in home_rails.load_prefs()
+
+    # Invalid sort rejected
+    r_bad_sort = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '1', 'enabled': True, 'sort': 'bogus:desc'},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r_bad_sort.status_code == 400
 
 
 @pytest.mark.parametrize('body', [{}, {'libraries': 'x'}, {'libraries': [{'id': '1'}]},

@@ -32,6 +32,17 @@ logger = logging.getLogger(__name__)
 bp = Blueprint('home_rails', __name__)
 
 RAIL_TYPES = ('movie', 'show')
+RAIL_DEFAULT_SORT = 'addedAt:desc'
+RAIL_SORTS = frozenset({
+    'addedAt:desc',
+    'audienceRating:desc',
+    'originallyAvailableAt:desc',
+    'titleSort:asc',
+    'titleSort:desc',
+    'lastViewedAt:desc',
+    'viewCount:desc',
+    'random',
+})
 CONTINUE_LIMIT = 20
 RAIL_LIMIT = 20
 POSTER_W = 300
@@ -463,6 +474,15 @@ def load_prefs() -> Dict[str, Any]:
         }
         if titles:
             out['titles'] = titles
+    raw_sorts = raw.get('sorts')
+    if isinstance(raw_sorts, dict):
+        sorts = {
+            str(k)[:32]: v
+            for k, v in raw_sorts.items()
+            if isinstance(k, (str, int)) and isinstance(v, str) and v in RAIL_SORTS and v != RAIL_DEFAULT_SORT
+        }
+        if sorts:
+            out['sorts'] = sorts
     return out
 
 
@@ -480,24 +500,30 @@ def arrange(sections: List[Dict[str, Any]], prefs: Dict[str, Any],
     rank = {sid: i for i, sid in enumerate(prefs.get('order') or [])}
     hidden = set(prefs.get('hidden') or [])
     titles = prefs.get('titles') if isinstance(prefs.get('titles'), dict) else {}
+    sorts = prefs.get('sorts') if isinstance(prefs.get('sorts'), dict) else {}
     indexed = list(enumerate(usable))
     indexed.sort(key=lambda t: (rank.get(str(t[1]['id']), len(rank) + t[0])))
     out: List[Dict[str, Any]] = []
     for _, s in indexed:
         sid = str(s['id'])
+        source = s.get('source', 'plex')
         default_title = str(s.get('title', ''))
         custom = titles.get(sid) if isinstance(titles.get(sid), str) else None
         custom = custom.strip()[:60] if custom and custom.strip() else None
+        sort = sorts.get(sid) if source == 'plex' and isinstance(sorts.get(sid), str) else None
+        sort = sort if sort in RAIL_SORTS and sort != RAIL_DEFAULT_SORT else None
         row: Dict[str, Any] = {
             'id': sid,
             'title': custom or default_title,
             'default_title': default_title,
             'type': s['type'],
-            'source': s.get('source', 'plex'),
+            'source': source,
             'enabled': sid not in hidden,
         }
         if custom:
             row['custom_title'] = custom
+        if sort:
+            row['sort'] = sort
         out.append(row)
     return out
 
@@ -742,6 +768,21 @@ def recently_added(plex, section_id: str, section_type: str = '') -> List[Dict[s
     return items[:RAIL_LIMIT]
 
 
+def rail_items(plex, section_id: str, section_type: str = '', sort: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Items for one Plex library rail, using the saved sort or /recentlyAdded by default."""
+    if not sort or sort == RAIL_DEFAULT_SORT or sort not in RAIL_SORTS:
+        return recently_added(plex, section_id, section_type)
+    params = {
+        'type': 1 if section_type == 'movie' else 2,
+        'sort': sort,
+        'X-Plex-Container-Start': 0,
+        'X-Plex-Container-Size': RAIL_LIMIT,
+        'includeGuids': 1,
+    }
+    return _items(plex._get(f'/library/sections/{quote(str(section_id), safe="")}/all',
+                            params=params, timeout=10))[:RAIL_LIMIT]
+
+
 def _plex():
     plex = _cfg['get_plex']()
     if plex is None or not getattr(plex, 'is_configured', False):
@@ -811,7 +852,7 @@ def home():
         rails = [(l, _trakt_future(l['id']) if l['source'] == 'trakt'
                   else pool.submit(in_app, watchlist_items) if l['source'] == 'watchlist'
                   else pool.submit(in_app, wym_items) if l['source'] == 'wym'
-                  else pool.submit(in_app, recently_added, plex, l['id'], l.get('type') or '')) for l in libs]
+                  else pool.submit(in_app, rail_items, plex, l['id'], l.get('type') or '', l.get('sort'))) for l in libs]
         cw_items = take('continue_watching', cw)
         out_rails = []
         for l, f in rails:
@@ -946,27 +987,43 @@ def libraries():
     return jsonify({'libraries': libs})
 
 
-def _parse_libraries_put(rows: Any) -> Optional[tuple[List[str], List[str], Dict[str, str]]]:
+def _parse_library_row(r: Any) -> Optional[tuple[str, bool, Optional[str], Optional[str]]]:
+    if not isinstance(r, dict) or not isinstance(r.get('id'), (str, int)) or not isinstance(r.get('enabled'), bool):
+        return None
+    raw_custom = r.get('custom_title')
+    if raw_custom is not None and (not isinstance(raw_custom, str) or len(raw_custom) > 60):
+        return None
+    raw_sort = r.get('sort')
+    if raw_sort is not None and (not isinstance(raw_sort, str) or (raw_sort != '' and raw_sort not in RAIL_SORTS)):
+        return None
+    sid = str(r['id'])[:32]
+    custom = raw_custom.strip()[:60] if isinstance(raw_custom, str) and raw_custom.strip() else None
+    sort = raw_sort if isinstance(raw_sort, str) and raw_sort in RAIL_SORTS and raw_sort != RAIL_DEFAULT_SORT else None
+    return sid, r['enabled'], custom, sort
+
+
+def _parse_libraries_put(rows: Any) -> Optional[tuple[List[str], List[str], Dict[str, str], Dict[str, str]]]:
     if not isinstance(rows, list) or len(rows) > 500:
         return None
     order: List[str] = []
     hidden: List[str] = []
     titles: Dict[str, str] = {}
+    sorts: Dict[str, str] = {}
     for r in rows:
-        if not isinstance(r, dict) or not isinstance(r.get('id'), (str, int)) or not isinstance(r.get('enabled'), bool):
+        parsed = _parse_library_row(r)
+        if parsed is None:
             return None
-        raw_custom = r.get('custom_title')
-        if raw_custom is not None and (not isinstance(raw_custom, str) or len(raw_custom) > 60):
-            return None
-        sid = str(r['id'])[:32]
+        sid, enabled, custom, sort = parsed
         if sid in order:
             continue
         order.append(sid)
-        if not r['enabled']:
+        if not enabled:
             hidden.append(sid)
-        if isinstance(raw_custom, str) and raw_custom.strip():
-            titles[sid] = raw_custom.strip()[:60]
-    return order, hidden, titles
+        if custom:
+            titles[sid] = custom
+        if sort:
+            sorts[sid] = sort
+    return order, hidden, titles, sorts
 
 
 @bp.route('/api/home/libraries', methods=['PUT'])
@@ -980,7 +1037,7 @@ def save_libraries():
     parsed = _parse_libraries_put(body.get('libraries'))
     if parsed is None:
         return jsonify({'error': 'Invalid libraries'}), 400
-    order, hidden, titles = parsed
+    order, hidden, titles, sorts = parsed
     plex = _plex()
     known = {l['id'] for l in arrange(_sections(plex), {'order': [], 'hidden': []})} if plex else set()
     if known:
@@ -989,10 +1046,15 @@ def save_libraries():
         order = [s for s in order if s in keep]
         hidden = [s for s in hidden if s in keep]
         titles = {s: t for s, t in titles.items() if s in keep}
+        sorts = {s: v for s, v in sorts.items() if s in known}
+    else:
+        sorts = {s: v for s, v in sorts.items() if s not in KEEP_IDS}
     with _lock:
         prefs_out: Dict[str, Any] = {'order': order, 'hidden': hidden}
         if titles:
             prefs_out['titles'] = titles
+        if sorts:
+            prefs_out['sorts'] = sorts
         save_prefs(prefs_out)
     return jsonify({'libraries': arrange(_sections(plex) if plex else [], load_prefs(), extra_rails())})
 

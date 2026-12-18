@@ -4,12 +4,16 @@
  * Phone: a full-screen sheet (X close, section list); a section pushes in with a back chevron.
  * Home screen is the Libraries list (drag to reorder, switch on/off, instant save). */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { FONT, GlowLayer, LOGO_SRC, NAVY_BG, glowPage } from '@/components/start/StartUI';
 import { assetUrl } from '@/urlHelpers';
 import { LUMA_BLUE } from '@/ui/lumaButton';
-import { fetchLibraries, move, saveLibraries, type Library } from '@/components/home/homeApi';
+import {
+  DEFAULT_RAIL_SORT, RAIL_SORT_OPTIONS, fetchLibraries, move, railSortLabel, saveLibraries,
+  type Library, type RailSort,
+} from '@/components/home/homeApi';
 import { homePage } from '@/pages/HomePage';
 import { useBodyScroll } from '@/hooks/useBodyScroll';
 import { useDesktop } from '@/hooks/useDesktop';
@@ -215,6 +219,7 @@ export function LibrariesEditor() {
   const [drag, setDrag] = useState<{ id: string; from: number; startY: number; dy: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  const [sortingId, setSortingId] = useState<string | null>(null);
   const seq = useRef(0);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -225,6 +230,12 @@ export function LibrariesEditor() {
   useEffect(() => {
     if (refocus.current) { handles.current.get(refocus.current)?.focus(); refocus.current = null; }
   });
+  useEffect(() => {
+    if (!sortingId) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSortingId(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [sortingId]);
 
   const commit = (next: Library[]) => {
     const before = libs;
@@ -236,6 +247,7 @@ export function LibrariesEditor() {
   };
 
   const startRename = (l: Library) => {
+    setSortingId(null);
     setEditingId(l.id);
     setDraftTitle(l.title);
   };
@@ -263,6 +275,16 @@ export function LibrariesEditor() {
     );
   };
 
+  const saveSort = (l: Library, nextSort: RailSort) => {
+    if (!libs) return;
+    setSortingId(null);
+    const clean = nextSort === DEFAULT_RAIL_SORT ? undefined : nextSort;
+    if (clean === l.sort) return;
+    commit(libs.map(x => (x.id === l.id ? { ...x, sort: clean } : x)));
+  };
+
+  const sortingLib = libs?.find(l => l.id === sortingId) ?? null;
+
   const target = (d: NonNullable<typeof drag>, count: number) =>
     Math.max(0, Math.min(count - 1, d.from + Math.round(d.dy / ROW_H)));
 
@@ -278,6 +300,7 @@ export function LibrariesEditor() {
     <section data-testid="home-screen-section">
       {toast > 0 && <NoticeToast key={toast} text={SAVE_FAILED} onDone={() => setToast(0)} />}
       <h2 style={groupHeader}>Libraries</h2>
+      <p style={groupHint}>Drag to reorder · Tap icons to sort or rename</p>
       {libs === null ? (
         loadFailed ? (
           <div style={emptyRow} role="alert"><span style={muted}>{"Couldn't load libraries"}</span></div>
@@ -373,37 +396,75 @@ export function LibrariesEditor() {
                     </div>
                   ) : (
                     <>
-                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                        <span style={{ ...libName, color: l.enabled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)' }}>
-                          {l.title}
-                        </span>
-                        {l.custom_title && l.default_title && l.custom_title !== l.default_title && (
-                          <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.42)', fontFamily: FONT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            Default: {l.default_title}
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Rename ${l.title}`}
-                        data-testid={`rename-rail-${l.id}`}
-                        onClick={() => startRename(l)}
-                        style={renameIconBtn}
-                      >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 20h9" />
-                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button" role="switch" aria-checked={l.enabled} aria-label={l.title}
-                        onClick={() => commit(libs.map(x => (x.id === l.id ? { ...x, enabled: !x.enabled } : x)))}
-                        style={switchHit}
-                      >
-                        <span data-track style={{ ...track, background: l.enabled ? LUMA_BLUE : 'rgba(255,255,255,0.18)' }}>
-                          <span style={{ ...knob, transform: l.enabled ? 'translateX(20px)' : 'none' }} />
-                        </span>
-                      </button>
+                      {(() => {
+                        const isPlex = !l.source || l.source === 'plex';
+                        const sortLabel = isPlex ? railSortLabel(l.sort) : null;
+                        const defaultHint = l.custom_title && l.default_title && l.custom_title !== l.default_title
+                          ? `Default: ${l.default_title}`
+                          : null;
+                        return (
+                          <>
+                            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                              <span style={{ ...libName, color: l.enabled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)' }}>
+                                {l.title}
+                              </span>
+                              {(sortLabel || defaultHint) && (
+                                <span style={{
+                                  fontSize: 11.5,
+                                  color: sortLabel ? 'rgba(96,165,250,0.88)' : 'rgba(255,255,255,0.42)',
+                                  fontFamily: FONT,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}>
+                                  {sortLabel && defaultHint ? `${sortLabel} · ${defaultHint}` : (sortLabel ?? defaultHint)}
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', flex: 'none' }}>
+                              {isPlex && (
+                                <button
+                                  type="button"
+                                  aria-label={`Sort ${l.title}`}
+                                  title={`Sort ${l.title}`}
+                                  data-testid={`sort-rail-${l.id}`}
+                                  onClick={() => { setEditingId(null); setSortingId(l.id); }}
+                                  style={{ ...renameIconBtn, color: sortLabel ? '#60a5fa' : 'rgba(255,255,255,0.45)' }}
+                                >
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M3 8l4-4 4 4" />
+                                    <path d="M7 4v16" />
+                                    <path d="M21 16l-4 4-4-4" />
+                                    <path d="M17 20V4" />
+                                  </svg>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Rename ${l.title}`}
+                                title={`Rename ${l.title}`}
+                                data-testid={`rename-rail-${l.id}`}
+                                onClick={() => startRename(l)}
+                                style={renameIconBtn}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                </svg>
+                              </button>
+                            </div>
+                            <button
+                              type="button" role="switch" aria-checked={l.enabled} aria-label={l.title}
+                              onClick={() => commit(libs.map(x => (x.id === l.id ? { ...x, enabled: !x.enabled } : x)))}
+                              style={switchHit}
+                            >
+                              <span data-track style={{ ...track, background: l.enabled ? LUMA_BLUE : 'rgba(255,255,255,0.18)' }}>
+                                <span style={{ ...knob, transform: l.enabled ? 'translateX(20px)' : 'none' }} />
+                              </span>
+                            </button>
+                          </>
+                        );
+                      })()}
                     </>
                   )}
                 </div>
@@ -411,6 +472,63 @@ export function LibrariesEditor() {
             );
           })}
         </ul>
+      )}
+      {sortingLib && createPortal(
+        <div
+          data-testid="rail-sort-backdrop"
+          onClick={() => setSortingId(null)}
+          style={sortBackdrop}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Sort ${sortingLib.title}`}
+            data-testid="rail-sort-dialog"
+            onClick={e => e.stopPropagation()}
+            style={sortDialog}
+          >
+            <div style={sortDialogHeader}>
+              <h3 style={sortDialogTitle}>Sort {sortingLib.title}</h3>
+              <button
+                type="button"
+                aria-label="Close sort picker"
+                onClick={() => setSortingId(null)}
+                style={sortCloseBtn}
+              >
+                <XIcon size={16} />
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 8px 12px' }}>
+              {RAIL_SORT_OPTIONS.map(opt => {
+                const current = sortingLib.sort ?? DEFAULT_RAIL_SORT;
+                const active = current === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`sort-option-${opt.id}`}
+                    onClick={() => saveSort(sortingLib, opt.id)}
+                    style={sortOptionBtn(active)}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <span>{opt.label}</span>
+                      {'hint' in opt && (
+                        <span style={sortDefaultTag}>{opt.hint}</span>
+                      )}
+                    </span>
+                    {active && (
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>,
+        document.body,
       )}
     </section>
   );
@@ -511,7 +629,10 @@ const divider: React.CSSProperties = {
   position: 'absolute', left: 20, right: 20, bottom: 0, height: 1, background: 'rgba(255,255,255,0.08)',
 };
 const groupHeader: React.CSSProperties = {
-  margin: 0, padding: '24px 20px 8px', fontSize: 20, fontWeight: 700, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
+  margin: 0, padding: '24px 20px 4px', fontSize: 20, fontWeight: 700, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
+};
+const groupHint: React.CSSProperties = {
+  margin: 0, padding: '0 20px 10px', fontSize: 13, fontWeight: 400, fontFamily: FONT, color: 'rgba(255,255,255,0.48)',
 };
 const libName: React.CSSProperties = {
   flex: 1, minWidth: 0, fontSize: 17, fontWeight: 400, fontFamily: FONT,
@@ -527,7 +648,7 @@ const liftedRow: React.CSSProperties = {
   background: 'rgba(59,130,246,0.14)', boxShadow: '0 8px 24px rgba(0,0,0,0.4)', zIndex: 2, borderRadius: 12,
 };
 const rowBody: React.CSSProperties = {
-  flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'center', gap: 12,
+  flex: 1, minWidth: 0, height: '100%', display: 'flex', alignItems: 'center', gap: 8,
 };
 const handle: React.CSSProperties = {
   width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
@@ -560,6 +681,43 @@ const renameActionBtn = (primary: boolean): React.CSSProperties => ({
   background: primary ? LUMA_BLUE : 'rgba(255,255,255,0.08)', color: '#fff',
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', cursor: 'pointer', padding: 0,
 });
+const sortBackdrop: React.CSSProperties = {
+  position: 'fixed', inset: 0, zIndex: 10020, background: 'rgba(5,4,14,0.68)',
+  backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  padding: '16px 16px max(16px, env(safe-area-inset-bottom))',
+};
+const sortDialog: React.CSSProperties = {
+  width: '100%', maxWidth: 360, maxHeight: '85dvh', overflowY: 'auto',
+  borderRadius: 20, background: 'linear-gradient(180deg, #1b1734 0%, #141028 100%)',
+  border: '1px solid rgba(255,255,255,0.12)', boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+  color: '#fff', fontFamily: FONT,
+};
+const sortDialogHeader: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+  padding: '16px 16px 10px 20px', borderBottom: '1px solid rgba(255,255,255,0.08)',
+};
+const sortDialogTitle: React.CSSProperties = {
+  margin: 0, fontSize: 16, fontWeight: 600, fontFamily: FONT, color: 'rgba(255,255,255,0.95)',
+  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+};
+const sortCloseBtn: React.CSSProperties = {
+  width: 32, height: 32, borderRadius: 16, border: 'none', background: 'rgba(255,255,255,0.10)',
+  color: 'rgba(255,255,255,0.85)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  cursor: 'pointer', flex: 'none', padding: 0, WebkitTapHighlightColor: 'transparent',
+};
+const sortOptionBtn = (active: boolean): React.CSSProperties => ({
+  width: '100%', minHeight: 46, padding: '0 14px', borderRadius: 12, border: 'none',
+  background: active ? 'rgba(59,130,246,0.16)' : 'transparent',
+  color: active ? '#fff' : 'rgba(255,255,255,0.84)',
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+  fontSize: 15, fontWeight: active ? 600 : 400, fontFamily: FONT, cursor: 'pointer',
+  textAlign: 'left', WebkitTapHighlightColor: 'transparent',
+});
+const sortDefaultTag: React.CSSProperties = {
+  fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.5)',
+  background: 'rgba(255,255,255,0.08)', borderRadius: 999, padding: '2px 7px',
+};
 
 /** Desktop settings: flat navy under one fixed glow layer (no seam on long
  * sections such as Library paths and TV). */
