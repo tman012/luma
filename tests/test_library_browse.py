@@ -35,6 +35,16 @@ FIRST_CHAR_XML = """<MediaContainer>
 <Directory key="M" title="M" size="8"/>
 </MediaContainer>"""
 
+GENRES_XML = """<MediaContainer>
+<Directory key="49" title="Action"/>
+<Directory key="94" title="Comedy"/>
+</MediaContainer>"""
+
+YEARS_XML = """<MediaContainer>
+<Directory key="2010" title="2010"/>
+<Directory key="2026" title="2026"/>
+</MediaContainer>"""
+
 
 class FakeBrowsePlex:
     is_configured = True
@@ -44,13 +54,17 @@ class FakeBrowsePlex:
         self.fail = False
 
     def _get(self, path, params=None, timeout=15):
-        self.calls.append((path, dict(params or {})))
+        self.calls.append((path, list(params) if isinstance(params, list) else dict(params or {})))
         if self.fail:
             return None
         if path == '/library/sections':
             return ET.fromstring(SECTIONS)
         if path == '/library/sections/1/firstCharacter':
             return ET.fromstring(FIRST_CHAR_XML)
+        if path == '/library/sections/1/genre':
+            return ET.fromstring(GENRES_XML)
+        if path == '/library/sections/1/year':
+            return ET.fromstring(YEARS_XML)
         if path == '/library/sections/1/all':
             return ET.fromstring(MOVIES_XML)
         if path == '/library/sections/2/all':
@@ -113,11 +127,11 @@ def test_library_browse_movies_shows_sorting_pagination_and_title_filter(test_ap
 
     # Verify Plex query params forwarded accurately
     _, params = browse_plex.calls[-1]
-    assert params['type'] == 1
-    assert params['sort'] == 'titleSort:asc'
-    assert params['title'] == 'Heat'
-    assert params['X-Plex-Container-Start'] == 0
-    assert params['X-Plex-Container-Size'] == 1
+    assert ('type', 1) in params
+    assert ('sort', 'titleSort:asc') in params
+    assert ('title', 'Heat') in params
+    assert ('X-Plex-Container-Start', 0) in params
+    assert ('X-Plex-Container-Size', 1) in params
 
     # Invalid sort falls back safely to addedAt:desc; TV section passes type=2
     r_tv = c.get('/api/library/browse/2?sort=evil;drop')
@@ -127,8 +141,8 @@ def test_library_browse_movies_shows_sorting_pagination_and_title_filter(test_ap
     assert tv_body['items'][0]['seasons_count'] == 2
     assert tv_body['items'][0]['network'] == 'Apple TV+'
     _, tv_params = browse_plex.calls[-1]
-    assert tv_params['type'] == 2
-    assert tv_params['sort'] == 'addedAt:desc'
+    assert ('type', 2) in tv_params
+    assert ('sort', 'addedAt:desc') in tv_params
 
 
 def test_library_browse_404_and_503(test_app, browse_plex):
@@ -174,3 +188,24 @@ def test_home_watchlist_ids_returns_movie_and_tv_tmdb_ids(test_app, tmp_path, mo
     body = r.get_json()
     assert 11111 in body['movies']
     assert 22222 in body['tv']
+
+
+def test_library_filters_and_multi_select_browse(test_app, browse_plex):
+    c = _client(test_app)
+    r = c.get('/api/library/filters/1')
+    assert r.status_code == 200
+    assert r.get_json() == {
+        'genres': [{'id': '49', 'title': 'Action'}, {'id': '94', 'title': 'Comedy'}],
+        'years': [2026, 2010],
+    }
+
+    r2 = c.get('/api/library/browse/1?sort=audienceRating:desc&genre=49,94&year=2010,2011&decade=2010&min_rating=7&include_index=1')
+    assert r2.status_code == 200
+    assert 'letters' not in r2.get_json()
+    _, params = browse_plex.calls[-1]
+    assert ('sort', 'audienceRating:desc') in params
+    assert ('genre', '49') in params
+    assert ('genre', '94') in params
+    assert ('year', '2010,2011') in params
+    assert ('decade', '2010') in params
+    assert ('audienceRating>>', '7') in params

@@ -10,6 +10,7 @@ import {
   ratingsExpectedAtTap,
 } from '../sheetRows';
 import { MOTION, SURFACE_FADE } from '@/theme/motion';
+import { LUMA_BLUE } from '@/ui/lumaButton';
 import {
   ClearLogoSlot,
   DetailSheet,
@@ -513,23 +514,20 @@ export function CompactLayout(props: MovieModalViewProps) {
                 margin: '0 auto 14px',
               }}
             />
-            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>Watchlist</p>
             <p
               style={{
-                margin: '0 0 8px',
-                fontSize: 16,
+                margin: '0 0 18px',
+                fontSize: 17,
                 fontWeight: 600,
-                color: 'rgba(255,255,255,0.92)',
+                color: 'rgba(255,255,255,0.94)',
                 lineHeight: 1.3,
+                textAlign: 'center',
               }}
             >
-              Remove {detail?.title ?? 'this movie'}?
-            </p>
-            <p style={{ margin: '0 0 16px', fontSize: 14, color: 'rgba(255,255,255,0.45)' }}>
-              It comes off your watchlist. It will not be deleted.
+              Remove from Watchlist?
             </p>
             {removeWatchlistError && (
-              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#f87171' }}>{removeWatchlistError}</p>
+              <p style={{ margin: '0 0 12px', fontSize: 14, color: '#f87171', textAlign: 'center' }}>{removeWatchlistError}</p>
             )}
             <button
               type="button"
@@ -554,7 +552,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                 borderRadius: 12,
                 padding: '14px 16px',
                 marginBottom: 8,
-                background: 'hsla(0, 70%, 42%, 0.95)',
+                background: LUMA_BLUE,
                 color: 'white',
                 fontSize: 15,
                 fontWeight: 600,
@@ -562,7 +560,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                 opacity: removingWatchlist ? 0.6 : 1,
               }}
             >
-              {removingWatchlist ? 'Removing…' : 'Remove from Watchlist'}
+              {removingWatchlist ? 'Removing…' : 'Remove'}
             </button>
             <button
               type="button"
@@ -836,7 +834,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                           type="button"
                           className="m-interactive"
                           data-testid="movie-in-watchlist-pill"
-                          aria-label="In Watchlist — Remove"
                           onClick={() => {
                             setRemoveWatchlistError(null);
                             setShowRemoveConfirm(true);
@@ -845,7 +842,7 @@ export function CompactLayout(props: MovieModalViewProps) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '8px',
-                            padding: '13px 22px 13px 24px',
+                            padding: '13px 27px',
                             borderRadius: '50px',
                             background: 'rgba(74,222,128,0.12)',
                             border: '1px solid rgba(74,222,128,0.3)',
@@ -864,21 +861,6 @@ export function CompactLayout(props: MovieModalViewProps) {
                             }}
                           />
                           In Watchlist
-                          <svg
-                            width="15"
-                            height="15"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                            style={{ opacity: 0.72, marginLeft: '2px' }}
-                          >
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </svg>
                         </button>
                       </div>
                     ) : (

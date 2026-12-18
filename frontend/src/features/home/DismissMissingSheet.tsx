@@ -11,6 +11,7 @@ export function DismissMissingSheet({
   ariaLabel = "Remove from what you're missing",
   kicker = "What you're missing",
   description,
+  centered = false,
   confirmLabel = "Don't show again",
   confirmBackground = 'hsla(280, 70%, 42%, 0.95)',
 }: {
@@ -18,8 +19,9 @@ export function DismissMissingSheet({
   onConfirm: () => void;
   onClose: () => void;
   ariaLabel?: string;
-  kicker?: string;
+  kicker?: string | null;
   description?: string;
+  centered?: boolean;
   confirmLabel?: string;
   confirmBackground?: string;
 }) {
@@ -99,16 +101,19 @@ export function DismissMissingSheet({
             margin: '0 auto 14px',
           }}
         />
-        <p style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>
-          {kicker}
-        </p>
+        {kicker ? (
+          <p style={{ margin: '0 0 4px', fontSize: 13, color: 'rgba(255,255,255,0.45)', textAlign: centered ? 'center' : undefined }}>
+            {kicker}
+          </p>
+        ) : null}
         <p
           style={{
-            margin: description ? '0 0 8px' : '0 0 16px',
-            fontSize: 16,
+            margin: description ? '0 0 8px' : '0 0 18px',
+            fontSize: centered ? 17 : 16,
             fontWeight: 600,
-            color: 'rgba(255,255,255,0.92)',
+            color: 'rgba(255,255,255,0.94)',
             lineHeight: 1.3,
+            textAlign: centered ? 'center' : undefined,
           }}
         >
           {item.title}

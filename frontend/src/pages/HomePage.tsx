@@ -271,12 +271,12 @@ export function HomePage() {
       )}
       {removeWatchlistTarget && (
         <DismissMissingSheet
-          item={{ title: removeWatchlistTarget.title, year: removeWatchlistTarget.subtitle || null }}
+          item={{ title: 'Remove from Watchlist?' }}
           ariaLabel="Remove from Watchlist"
-          kicker="Watchlist"
-          description="It comes off your watchlist. It will not be deleted."
-          confirmLabel="Remove from Watchlist"
-          confirmBackground="hsla(0, 70%, 42%, 0.95)"
+          kicker={null}
+          centered
+          confirmLabel="Remove"
+          confirmBackground={LUMA_BLUE}
           onConfirm={() => { void confirmRemoveWatchlist(); }}
           onClose={() => setRemoveWatchlistTarget(null)}
         />

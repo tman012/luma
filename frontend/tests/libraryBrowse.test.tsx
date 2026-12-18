@@ -50,6 +50,15 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
             ],
           });
         }
+        if (u.includes('/api/library/filters/')) {
+          return json({
+            genres: [
+              { id: '49', title: 'Action' },
+              { id: '94', title: 'Comedy' },
+            ],
+            years: [2026, 2010, 1995],
+          });
+        }
         if (u.includes('/api/library/browse/2')) {
           if (u.includes('q=heat')) {
             return json({
@@ -57,17 +66,28 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
               items: [{ key: '21', type: 'movie', title: 'Heat', subtitle: '1995', poster: '/api/img/plex?url=%2Fthumb%2F21&w=300', tmdb_hint: 949 }],
               total: 1,
               offset: 0,
-              limit: 60,
+              limit: 36,
               has_more: false,
             });
           }
-          if (u.includes('offset=200')) {
+          if (u.includes('offset=188')) {
+            // Jump to M (offset=200) preloads 12 lead items (offset=188..199) before M so upward scrolling works immediately
+            const lead = Array.from({ length: 12 }, (_, idx) => ({
+              key: String(188 + idx),
+              type: 'movie',
+              title: `Lead ${idx}`,
+              subtitle: '2010',
+              poster: null,
+            }));
             return json({
               section: { id: '2', title: 'Movies', type: 'movie' },
-              items: [{ key: '29', type: 'movie', title: 'Machete', subtitle: '2010', poster: '/api/img/plex?url=%2Fthumb%2F29&w=300', tmdb_hint: 23631 }],
+              items: [
+                ...lead,
+                { key: '29', type: 'movie', title: 'Machete', subtitle: '2010', poster: '/api/img/plex?url=%2Fthumb%2F29&w=300', tmdb_hint: 23631 },
+              ],
               total: 400,
-              offset: 200,
-              limit: 60,
+              offset: 188,
+              limit: 48,
               has_more: true,
             });
           }
@@ -138,12 +158,39 @@ describe('Home Libraries button & LibraryBrowseSheet', () => {
     await waitFor(() => expect(screen.getByTestId('library-az-slider')).toBeTruthy());
     expect(calls.some(u => u.includes('sort=titleSort%3Aasc') && u.includes('include_index=1'))).toBe(true);
 
-    // Tap letter M on the A–Z slider -> jumps directly to offset=200 and renders Machete (no 'Starting at' banner)
+    // Tap letter M on the A–Z slider -> fetches with lead buffer (offset=188) so upward scrolling into L works immediately
     fireEvent.click(screen.getByTestId('az-letter-M'));
     await waitFor(() => expect(screen.getByTestId('library-card-29')).toBeTruthy());
-    expect(calls.some(u => u.includes('offset=200'))).toBe(true);
+    expect(calls.some(u => u.includes('offset=188'))).toBe(true);
+    expect(screen.getByTestId('library-card-29').getAttribute('data-browse-index')).toBe('200');
+    expect(screen.getByTestId('library-card-188').getAttribute('data-browse-index')).toBe('188');
     expect(screen.queryByText(/Starting at/i)).toBeNull();
     expect(screen.queryByText(/Back to top/i)).toBeNull();
+
+    // Multi-select Genre + Year + Rating + Top Rated combine cleanly
+    fireEvent.click(screen.getByTestId('library-filter-genre-trigger'));
+    fireEvent.click(await screen.findByTestId('genre-option-49'));
+    fireEvent.click(screen.getByTestId('genre-option-94'));
+    fireEvent.click(screen.getByTestId('library-filter-year-trigger'));
+    fireEvent.click(await screen.findByTestId('year-option-2010'));
+    fireEvent.click(screen.getByTestId('library-filter-rating-trigger'));
+    fireEvent.click(await screen.findByTestId('rating-option-7'));
+    fireEvent.click(screen.getByTestId('library-sort-audienceRating:desc'));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          u =>
+            u.includes('sort=audienceRating%3Adesc') &&
+            u.includes('genre=49%2C94') &&
+            u.includes('year=2010') &&
+            u.includes('min_rating=7'),
+        ),
+      ).toBe(true),
+    );
+    // Clear filters restores A–Z slider when switching back to A–Z
+    fireEvent.click(screen.getByTestId('library-filter-clear'));
+    fireEvent.click(screen.getByTestId('library-sort-titleSort:asc'));
+    await waitFor(() => expect(screen.getByTestId('library-az-slider')).toBeTruthy());
 
     // Touch-scrubbing the A–Z slider shows the large letter loupe tracking finger Y and updates as finger slides
     const slider = screen.getByTestId('library-az-slider');

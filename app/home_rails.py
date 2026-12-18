@@ -957,6 +957,7 @@ BROWSE_SORTS = frozenset({
     'titleSort:desc',
     'originallyAvailableAt:desc',
     'year:desc',
+    'audienceRating:desc',
     'rating:desc',
 })
 BROWSE_LIMIT_DEFAULT = 60
@@ -1012,7 +1013,32 @@ def _browse_letters(plex, section_id: str, section_type: str) -> List[Dict[str, 
     return out
 
 
-def _parse_browse_args() -> tuple[str, int, int, str, bool]:
+def _csv_digits(raw: Optional[str], limit: int = 12, width: Optional[int] = None) -> List[str]:
+    out: List[str] = []
+    for part in str(raw or '').split(','):
+        tok = part.strip()
+        if not tok.isdigit() or (width is not None and len(tok) != width):
+            continue
+        if tok not in out:
+            out.append(tok)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _parse_min_rating(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    try:
+        v = float(raw)
+    except ValueError:
+        return None
+    if 1.0 <= v <= 9.5:
+        return f'{v:g}'
+    return None
+
+
+def _parse_browse_args() -> Dict[str, Any]:
     sort = (request.args.get('sort') or 'addedAt:desc').strip()
     if sort not in BROWSE_SORTS:
         sort = 'addedAt:desc'
@@ -1025,8 +1051,77 @@ def _parse_browse_args() -> tuple[str, int, int, str, bool]:
     except ValueError:
         limit = BROWSE_LIMIT_DEFAULT
     q = (request.args.get('q') or '').strip()[:80]
-    want_index = request.args.get('include_index') in ('1', 'true') and sort == 'titleSort:asc' and not q
-    return sort, offset, limit, q, want_index
+    genres = _csv_digits(request.args.get('genre'), limit=10)
+    years = _csv_digits(request.args.get('year'), limit=12, width=4)
+    decades = _csv_digits(request.args.get('decade'), limit=10, width=4)
+    min_rating = _parse_min_rating(request.args.get('min_rating'))
+    filtered = bool(q or genres or years or decades or min_rating)
+    want_index = request.args.get('include_index') in ('1', 'true') and sort == 'titleSort:asc' and not filtered
+    return {
+        'sort': sort,
+        'offset': offset,
+        'limit': limit,
+        'q': q,
+        'genres': genres,
+        'years': years,
+        'decades': decades,
+        'min_rating': min_rating,
+        'want_index': want_index,
+    }
+
+
+def _browse_query_params(sec_type: str, args: Dict[str, Any]) -> List[tuple[str, Any]]:
+    params: List[tuple[str, Any]] = [
+        ('type', 1 if sec_type == 'movie' else 2),
+        ('sort', args['sort']),
+        ('X-Plex-Container-Start', args['offset']),
+        ('X-Plex-Container-Size', args['limit']),
+        ('includeGuids', 1),
+    ]
+    if args['q']:
+        params.append(('title', args['q']))
+    for g in args['genres']:
+        params.append(('genre', g))
+    if args['years']:
+        params.append(('year', ','.join(args['years'])))
+    if args['decades']:
+        params.append(('decade', ','.join(args['decades'])))
+    if args['min_rating']:
+        params.append(('audienceRating>>', args['min_rating']))
+    return params
+
+
+@bp.route('/api/library/filters/<section_id>', methods=['GET'])
+def library_filters(section_id: str):
+    """Available genres and years for one Plex library section (for multi-select filter pickers)."""
+    _, err = _need_user()
+    if err:
+        return err
+    plex = _plex()
+    if not plex:
+        return jsonify({'error': 'Plex not configured'}), 503
+    sections = _browse_sections(plex)
+    if sections is None:
+        return jsonify({'error': "Can't reach Plex"}), 503
+    sec = next((s for s in sections if s['id'] == str(section_id)), None)
+    if not sec:
+        return jsonify({'error': 'Library not found'}), 404
+
+    t_param = {'type': 1 if sec['type'] == 'movie' else 2}
+    sid = quote(str(sec['id']), safe='')
+    g_root = plex._get(f'/library/sections/{sid}/genre', params=t_param, timeout=8)
+    y_root = plex._get(f'/library/sections/{sid}/year', params=t_param, timeout=8)
+    genres = [
+        {'id': str(d.get('key')), 'title': str(d.get('title'))}
+        for d in (g_root.findall('./Directory') if g_root is not None else [])
+        if d.get('key') and d.get('title')
+    ]
+    years = sorted(
+        {int(d.get('key')) for d in (y_root.findall('./Directory') if y_root is not None else [])
+         if (d.get('key') or '').isdigit() and len(str(d.get('key'))) == 4},
+        reverse=True,
+    )
+    return jsonify({'genres': genres, 'years': years})
 
 
 @bp.route('/api/library/browse/<section_id>', methods=['GET'])
@@ -1044,17 +1139,8 @@ def library_browse(section_id: str):
     if not sec:
         return jsonify({'error': 'Library not found'}), 404
 
-    sort, offset, limit, q, want_index = _parse_browse_args()
-    params: Dict[str, Any] = {
-        'type': 1 if sec['type'] == 'movie' else 2,
-        'sort': sort,
-        'X-Plex-Container-Start': offset,
-        'X-Plex-Container-Size': limit,
-        'includeGuids': 1,
-    }
-    if q:
-        params['title'] = q
-
+    args = _parse_browse_args()
+    params = _browse_query_params(sec['type'], args)
     root = plex._get(f'/library/sections/{quote(str(sec["id"]), safe="")}/all', params=params, timeout=12)
     if root is None:
         return jsonify({'error': "Can't reach Plex"}), 503
@@ -1064,16 +1150,16 @@ def library_browse(section_id: str):
     except ValueError:
         total = 0
     items = [with_colors(c) for c in _items(root)]
-    has_more = (offset + len(items)) < total if total else len(items) == limit
+    has_more = (args['offset'] + len(items)) < total if total else len(items) == args['limit']
     resp: Dict[str, Any] = {
         'section': sec,
         'items': items,
         'total': total or len(items),
-        'offset': offset,
-        'limit': limit,
+        'offset': args['offset'],
+        'limit': args['limit'],
         'has_more': has_more,
     }
-    if want_index:
+    if args['want_index']:
         resp['letters'] = _browse_letters(plex, sec['id'], sec['type'])
     return jsonify(resp)
 

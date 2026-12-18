@@ -112,7 +112,10 @@ describe('Watchlist movie removal', () => {
     expect(removeAction.textContent).toContain('Remove');
 
     fireEvent.click(removeAction);
-    const confirmBtn = screen.getByRole('button', { name: 'Remove from Watchlist' });
+    expect(screen.getByText('Remove from Watchlist?')).toBeDefined();
+    expect(screen.queryByText(/It comes off your watchlist/i)).toBeNull();
+    const confirmBtn = screen.getByRole('button', { name: 'Remove' });
+    expect(confirmBtn.style.background).toContain('59, 130, 246');
     await act(async () => {
       fireEvent.click(confirmBtn);
       await Promise.resolve();
@@ -166,9 +169,10 @@ describe('Watchlist movie removal', () => {
 
     const pill = screen.getByTestId('movie-in-watchlist-pill');
     expect(pill.textContent).toContain('In Watchlist');
+    expect(pill.querySelector('svg')).toBeNull();
 
     fireEvent.click(pill);
-    const confirmBtn = screen.getByRole('button', { name: 'Remove from Watchlist' });
+    const confirmBtn = screen.getByRole('button', { name: 'Remove' });
     await act(async () => {
       fireEvent.click(confirmBtn);
       await Promise.resolve();
