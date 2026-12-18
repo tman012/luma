@@ -40,7 +40,7 @@ _settings = SettingsManager()
 # Worker configuration
 bind = _bind(_settings)
 workers = 1
-threads = 16
+threads = 8
 # Keep upstream HTTP/1.1 connections alive well past reverse-proxy idle reuse
 # (gunicorn's 2s default races Caddy's connection pool and causes 502 EOFs on image bursts).
 keepalive = 65
