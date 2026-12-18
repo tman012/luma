@@ -411,6 +411,47 @@ def movie_dupes_is_4k(name: Any) -> bool:
     return movie_dupes.is_4k(name)
 
 
+def _blocklist_release(tmdb_id: int, release_title: str, info_hash: Optional[str], now: float) -> None:
+    title = str(release_title or '').strip()
+    h = str(info_hash or '').strip().lower() or None
+    if not title and not h:
+        return
+    with ms.connect() as conn:
+        ensure(conn)
+        if conn.execute(
+            'SELECT 1 FROM movie_blocklist WHERE (info_hash IS NOT NULL AND info_hash = ?) OR (release_title = ? AND tmdb_id = ?)',
+            (h, title, tmdb_id),
+        ).fetchone():
+            return
+        conn.execute(
+            'INSERT INTO movie_blocklist (tmdb_id, release_title, info_hash, added_at) VALUES (?, ?, ?, ?)',
+            (tmdb_id, title or (h or ''), h, now),
+        )
+
+
+def _check_payload_filters(
+    kind: str,
+    payload: Any,
+    tmdb_id: int,
+    item: Dict[str, Any],
+    info_hash: str,
+    now: float,
+    scope: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    from app import movie_release_filters as rf
+    ignore = ('reject_x265',) if scope == '4k' else ()
+    reasons = rf.payload_rejection_reasons(kind, payload, ignore=ignore)
+    if not reasons:
+        return None
+    names = rf.payload_names(kind, payload)
+    _blocklist_release(tmdb_id, str(item.get('title') or ''), info_hash, now)
+    logger.info(
+        'Movie grab rejected (%s) for %s: torrent payload %s',
+        ', '.join(reasons), item.get('title'), names[0] if names else info_hash[:8],
+    )
+    return {'ok': False, 'error': reasons[0], 'filtered': True}
+
+
 def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] = None, session_factory=None,  # noqa: C901
          fetch=None, movie: Optional[Dict[str, Any]] = None, pending: bool = True,
          scope: Optional[str] = None) -> Dict[str, Any]:
@@ -453,6 +494,10 @@ def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] =
         if conn.execute('SELECT 1 FROM movie_blocklist WHERE info_hash = ? OR (release_title = ? AND tmdb_id = ?)',
                         (h, item.get('title'), tmdb_id)).fetchone():
             return {'ok': False, 'error': 'Blocklisted'}
+    if origin == 'auto':
+        rej = _check_payload_filters(kind, payload, tmdb_id, item, h, now, scope)
+        if rej:
+            return rej
     prior = movie_grabs.by_hash(h)
     if prior and prior['state'] != 'failed':   # Ops: a failed/lost grab of the same hash is sent again (row revived)
         bad = _existing_trackers(session_factory or requests.Session, kind, payload, h, now)

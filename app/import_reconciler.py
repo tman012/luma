@@ -66,7 +66,7 @@ DB_NAME = 'import_reconcile.db'
 # 'import_failed'). Terminal only: imported, a user dismissal (an unmonitored episode), a torrent without the
 # episodes it was grabbed for (tv_downloads.WRONG_EPISODES), a QA disposable
 # (LUMA_QA_DISPOSABLE_TAG, default 'qa-disposable', on the torrent).
-PERMANENT = ('already imported', 'episode not monitored', 'does not have the episodes it was grabbed for')
+PERMANENT = ('already imported', 'episode not monitored', 'does not have the episodes it was grabbed for', 'release filter:')
 # Import errors that mean the download itself is no good (movie_import, library_mover): retrying is worth it while
 # files settle, but once out of requeues the release is blocklisted and the movie searched again.
 BAD_RELEASE = ('no video file',)

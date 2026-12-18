@@ -140,3 +140,122 @@ def test_movie_scanner_and_latest_grab_enforce_release_filters(ms):
     assert not ok_yts and why_yts == 'Blocked term: YTS'
     ok_clean, _ = latest_grab.matches(clean['title'], clean['size'], latest_grab.DEFAULTS)
     assert ok_clean is True
+
+
+def _bencode(v) -> bytes:
+    if isinstance(v, int):
+        return f'i{v}e'.encode()
+    if isinstance(v, bytes):
+        return f'{len(v)}:'.encode() + v
+    if isinstance(v, str):
+        b = v.encode('utf-8')
+        return f'{len(b)}:'.encode() + b
+    if isinstance(v, list):
+        return b'l' + b''.join(_bencode(x) for x in v) + b'e'
+    if isinstance(v, dict):
+        items = sorted((k.encode() if isinstance(k, str) else k, val) for k, val in v.items())
+        return b'd' + b''.join(_bencode(k) + _bencode(val) for k, val in items) + b'e'
+    raise TypeError(type(v))
+
+
+def test_payload_and_import_filters_catch_disguised_hc_torrent_and_mkv(ms, tmp_path, monkeypatch):
+    """Exact Digger/PrivateHD failure mode: tracker listing omits 'HC', but the .torrent
+    and downloaded .mkv filename contain '.HC.' -> rejected before qBit AND refused at import."""
+    from app import import_reconciler, instance, movie_dupes, movie_grabs, movie_import, movie_watchlist, tv_grab
+
+    hc_torrent = _bencode({
+        'announce': 'https://tracker.example/announce',
+        'info': {
+            'name': 'Digger.2026.HC.1080p.WEB-DL.AAC5.1.H.264-DUDU.mkv',
+            'length': 4_000_000_000,
+            'piece length': 262144,
+            'pieces': b'\x00' * 20,
+        },
+    })
+    assert mrf.payload_rejection_reasons('torrent', hc_torrent) == ['Hardcoded subtitles']
+
+    # Multi-file torrent whose root folder omits HC but main video file has .HC.
+    multi_hc = _bencode({
+        'info': {
+            'name': 'Digger.2026.1080p.WEB-DL-DUDU',
+            'files': [
+                {'length': 5000, 'path': ['README.txt']},
+                {'length': 4_000_000_000, 'path': ['Digger.2026.HC.1080p.WEB-DL.AAC5.1.H.264-DUDU.mkv']},
+            ],
+            'piece length': 262144,
+            'pieces': b'\x00' * 20,
+        },
+    })
+    assert mrf.payload_rejection_reasons('torrent', multi_hc) == ['Hardcoded subtitles']
+
+    # Magnet link dn= with HC
+    mag = 'magnet:?xt=urn:btih:' + ('1' * 40) + '&dn=Digger.2026.HC.1080p.WEB-DL.mkv'
+    assert mrf.payload_rejection_reasons('magnet', mag) == ['Hardcoded subtitles']
+
+    # Clean torrent passes even when must_contain is configured (must_contain is checked on tracker listing)
+    clean_torrent = _bencode({
+        'info': {
+            'name': 'Digger.2026.1080p.WEB-DL.DDP5.1.H.264-FLUX.mkv',
+            'length': 5_000_000_000,
+            'piece length': 262144,
+            'pieces': b'\x00' * 20,
+        },
+    })
+    assert mrf.payload_rejection_reasons('torrent', clean_torrent, {'must_contain': ['WEB-DL']}) == []
+
+    # 1. Grab-time guard: movie_scanner.grab() rejects & blocklists BEFORE touching qBittorrent
+    monkeypatch.setattr(instance, 'writes_allowed', lambda *a, **k: True)
+    monkeypatch.setattr(movie_dupes, 'check', lambda *a, **k: None)
+    qbit_called = []
+
+    def fail_if_qbit(*a, **k):
+        qbit_called.append(True)
+        raise AssertionError('qBittorrent must never be contacted for a disguised HC torrent')
+
+    item = {
+        'title': 'Digger 2026 1080p WEB-DL AAC 5.1 x264-DUDU',
+        'downloadUrl': 'https://tracker.example/dl/1',
+    }
+    res = movie_scanner.grab(
+        item, 1248832, origin='auto', now=5000.0,
+        session_factory=fail_if_qbit,
+        fetch=lambda _u: ('torrent', hc_torrent),
+        movie={'title': 'Digger', 'year': 2026},
+    )
+    assert res == {'ok': False, 'error': 'Hardcoded subtitles', 'filtered': True}
+    assert qbit_called == []
+    h_hc = tv_grab.info_hash('torrent', hc_torrent)
+    with movie_settings.connect() as conn:
+        bl = conn.execute(
+            'SELECT release_title, info_hash FROM movie_blocklist WHERE tmdb_id = ?',
+            (1248832,),
+        ).fetchall()
+    assert len(bl) == 1
+    assert bl[0]['release_title'] == item['title']
+    assert bl[0]['info_hash'] == h_hc
+
+    # 2. Import-time safety net: even if a disguised download reached disk, movie_import refuses & blocklists it
+    monkeypatch.setattr(movie_scanner, 'on_watchlist_added', lambda *a, **k: None)
+    movie_watchlist.add({'tmdb_id': 1567605, 'title': 'Ebenezer', 'year': 2026}, now=6000.0)
+    h2 = 'c' * 40
+    movie_grabs.record(1567605, 'Ebenezer 2026 1080p WEB-DL AAC 5.1 x264-DUDU', h2, now=6001.0)
+    dl_dir = tmp_path / 'dl_hc'
+    dl_dir.mkdir(exist_ok=True)
+    hc_mkv = dl_dir / 'Ebenezer.2026.HC.1080p.WEB-DL.AAC5.1.H.264-DUDU.mkv'
+    hc_mkv.write_bytes(b'\x00' * 1024)
+    lib_dir = tmp_path / 'movies_hc'
+    lib_dir.mkdir(exist_ok=True)
+
+    with pytest.raises(movie_import.Refused, match='Release filter: Hardcoded subtitles'):
+        movie_import.import_one(
+            {'hash': h2, 'name': 'Ebenezer.2026.HC.1080p.WEB-DL.AAC5.1.H.264-DUDU.mkv', 'content_path': str(hc_mkv)},
+            str(lib_dir),
+            now=6010.0,
+        )
+    # Never copied to library, still on watchlist, and blocklisted
+    assert list(lib_dir.iterdir()) == []
+    assert 1567605 in movie_watchlist.tmdb_ids()
+    assert import_reconciler.permanent('Release filter: Hardcoded subtitles') is True
+    with movie_settings.connect() as conn:
+        bl2 = conn.execute('SELECT info_hash FROM movie_blocklist WHERE tmdb_id = ?', (1567605,)).fetchall()
+    assert [r['info_hash'] for r in bl2] == [h2]

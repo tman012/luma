@@ -292,6 +292,34 @@ def _is_4k_grab(h: str) -> bool:
         return False
 
 
+def _is_manual_grab(h: str) -> bool:
+    try:
+        from app import grab_origin
+        rec = grab_origin.by_hash(h)
+        return bool(rec and rec.get('origin') == 'manual')
+    except Exception:                                   # noqa: BLE001
+        return False
+
+
+def _enforce_import_filters(h: str, g: Dict[str, Any], t: Dict[str, Any], src: str, now: float) -> None:
+    """Safety net for automatic movie grabs: refuse & blocklist if the real torrent/video filename
+    matches an active release filter (e.g. a tracker hid 'HC' in the listing but the .mkv has '.HC.')."""
+    if _is_manual_grab(h):
+        return
+    from app import movie_release_filters as rf, movie_scanner
+    ignore = ('reject_x265',) if _is_4k_grab(h) else ()
+    reasons = rf.file_rejection_reasons((str(t.get('name') or ''), os.path.basename(src)), ignore=ignore)
+    if not reasons:
+        return
+    movie_scanner._blocklist_release(
+        int(g['tmdb_id']),
+        str(g.get('release_title') or t.get('name') or ''),
+        h,
+        now,
+    )
+    raise Refused(f'Release filter: {reasons[0]}')
+
+
 def import_one(t: Dict[str, Any], lib_root: str, path_map: Optional[Callable[[str], str]] = None,
                now: Optional[float] = None) -> Dict[str, Any]:
     """File one completed torrent. Returns {state, path, how}. Raises Skip / Refused."""
@@ -313,6 +341,7 @@ def import_one(t: Dict[str, Any], lib_root: str, path_map: Optional[Callable[[st
     if not content.startswith('/'):
         raise Skip('no download path')
     src = _video(os.path.realpath(content) if not os.path.islink(content) else content, h)
+    _enforce_import_filters(h, g, t, src, now)
     cfg = naming()
     release = str(g['release_title'] or t.get('name') or '')
     lib_root = route(lib_root, release, os.path.basename(src), title, year, cfg, now, only_4k=_is_4k_grab(h))

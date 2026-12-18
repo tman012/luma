@@ -11,8 +11,10 @@ match anywhere in the release title.
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import parse_qs, urlsplit
 
 FLAGS: Tuple[str, ...] = (
     'reject_hardcoded_subs',
@@ -228,3 +230,95 @@ def active() -> Dict[str, Any]:
         return ms.release_filters()
     except Exception:  # noqa: BLE001 - safe fallback when store isn't initialized
         return normalize(None)
+
+
+_VIDEO_EXTS = frozenset({'.mkv', '.mp4', '.avi', '.mov', '.m4v', '.ts', '.m2ts', '.wmv'})
+
+
+def _btext(raw: Any) -> str:
+    if isinstance(raw, bytes):
+        try:
+            return raw.decode('utf-8')
+        except UnicodeDecodeError:
+            return raw.decode('latin-1', errors='replace')
+    return str(raw) if isinstance(raw, str) else ''
+
+
+def _largest_video_name(files: Any) -> str:
+    if not isinstance(files, list):
+        return ''
+    best_size, best_name = -1, ''
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        parts = f.get(b'path')
+        if not isinstance(parts, list) or not parts:
+            continue
+        base = _btext(parts[-1]).strip()
+        if not base or os.path.splitext(base)[1].lower() not in _VIDEO_EXTS:
+            continue
+        sz = f[b'length'] if isinstance(f.get(b'length'), int) else 0
+        if sz > best_size:
+            best_size, best_name = sz, base
+    return best_name
+
+
+def payload_names(kind: str, payload: Any) -> List[str]:
+    """Extract the real torrent root name + largest video filename from a .torrent payload or magnet dn=."""
+    names: List[str] = []
+    if kind == 'magnet' and isinstance(payload, str):
+        for dn in parse_qs(urlsplit(payload).query).get('dn') or []:
+            s = dn.strip()
+            if s and s not in names:
+                names.append(s)
+        return names
+    if kind != 'torrent' or not isinstance(payload, (bytes, bytearray)):
+        return names
+    try:
+        from app.torrent_submit import _bdecode
+        root, end = _bdecode(bytes(payload), 0)
+    except (ValueError, IndexError, OverflowError):
+        return names
+    info = root.get(b'info') if end == len(payload) and isinstance(root, dict) else None
+    if not isinstance(info, dict):
+        return names
+    top = _btext(info.get(b'name')).strip()
+    if top:
+        names.append(top)
+    main_vid = _largest_video_name(info.get(b'files'))
+    if main_vid and main_vid not in names:
+        names.append(main_vid)
+    return names
+
+
+def file_rejection_reasons(
+    names: Iterable[str],
+    cfg: Optional[Dict[str, Any]] = None,
+    *,
+    ignore: Iterable[str] = (),
+) -> List[str]:
+    """Check one or more real torrent/video filenames against active release filters.
+    Skips must_contain so filenames that omit a tracker-only token are never false-rejected."""
+    skip = set(ignore) | {'must_contain'}
+    resolved = active() if cfg is None else normalize(cfg)
+    reasons: List[str] = []
+    for n in names:
+        for r in rejection_reasons(n, resolved, ignore=skip):
+            if r not in reasons:
+                reasons.append(r)
+    return reasons
+
+
+def payload_rejection_reasons(
+    kind: str,
+    payload: Any,
+    cfg: Optional[Dict[str, Any]] = None,
+    *,
+    ignore: Iterable[str] = (),
+) -> List[str]:
+    """Check the internal torrent name and main video filename before sending to qBittorrent.
+    Catches releases where the tracker listing omitted tags like 'HC' that appear in the .mkv name."""
+    names = payload_names(kind, payload)
+    if not names:
+        return []
+    return file_rejection_reasons(names, cfg, ignore=ignore)
