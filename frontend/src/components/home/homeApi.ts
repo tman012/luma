@@ -40,7 +40,15 @@ export interface Rail {
   dismiss?: boolean;
 }
 export interface HomeData { continue_watching: Card[]; rails: Rail[]; plex: boolean }
-export interface Library { id: string; title: string; type: string; enabled: boolean; source?: 'plex' | 'trakt' | 'watchlist' | 'wym' }
+export interface Library {
+  id: string;
+  title: string;
+  default_title?: string;
+  custom_title?: string;
+  type: string;
+  enabled: boolean;
+  source?: 'plex' | 'trakt' | 'watchlist' | 'wym';
+}
 
 /** Image URLs come from the server complete (URL base included): use as is. */
 export const img = (p: string | null | undefined) => tmdbImg(p);
@@ -99,7 +107,13 @@ export async function fetchLibraries(): Promise<Library[]> {
 export async function saveLibraries(libs: Library[]): Promise<Library[]> {
   const res = await apiFetch('/api/home/libraries', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ libraries: libs.map(l => ({ id: l.id, enabled: l.enabled })) }),
+    body: JSON.stringify({
+      libraries: libs.map(l => ({
+        id: l.id,
+        enabled: l.enabled,
+        ...(l.custom_title ? { custom_title: l.custom_title } : {}),
+      })),
+    }),
   });
   if (!res.ok) throw new Error(String(res.status));
   return (await res.json()).libraries || [];

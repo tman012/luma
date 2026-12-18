@@ -445,7 +445,7 @@ def _prefs_path():
     return first_run.data_dir() / 'home_libraries.json'
 
 
-def load_prefs() -> Dict[str, List[str]]:
+def load_prefs() -> Dict[str, Any]:
     try:
         raw = json.loads(read_text(_prefs_path()))
     except (OSError, ValueError):
@@ -453,25 +453,53 @@ def load_prefs() -> Dict[str, List[str]]:
     if not isinstance(raw, dict):
         return {'order': [], 'hidden': []}
     clean = lambda v: [str(x) for x in v if isinstance(x, (str, int))] if isinstance(v, list) else []
-    return {'order': clean(raw.get('order')), 'hidden': clean(raw.get('hidden'))}
+    out: Dict[str, Any] = {'order': clean(raw.get('order')), 'hidden': clean(raw.get('hidden'))}
+    raw_titles = raw.get('titles')
+    if isinstance(raw_titles, dict):
+        titles = {
+            str(k)[:32]: v.strip()[:60]
+            for k, v in raw_titles.items()
+            if isinstance(k, (str, int)) and isinstance(v, str) and v.strip()
+        }
+        if titles:
+            out['titles'] = titles
+    return out
 
 
-def save_prefs(prefs: Dict[str, List[str]]) -> None:
+def save_prefs(prefs: Dict[str, Any]) -> None:
     atomic_write_json(_prefs_path(), prefs, mode=0o600, indent=2)
 
 
-def arrange(sections: List[Dict[str, Any]], prefs: Dict[str, List[str]],
+def arrange(sections: List[Dict[str, Any]], prefs: Dict[str, Any],
             extra: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Movie and show libraries plus any *extra* rails (Trakt) in one saved
     order (new ones last: Plex's order, then the extras), each with
-    enabled = not hidden. All on by default."""
+    enabled = not hidden. All on by default. Custom rail titles from prefs['titles']
+    override the displayed title while preserving default_title."""
     usable = [s for s in sections if s.get('type') in RAIL_TYPES] + list(extra or [])
     rank = {sid: i for i, sid in enumerate(prefs.get('order') or [])}
     hidden = set(prefs.get('hidden') or [])
+    titles = prefs.get('titles') if isinstance(prefs.get('titles'), dict) else {}
     indexed = list(enumerate(usable))
     indexed.sort(key=lambda t: (rank.get(str(t[1]['id']), len(rank) + t[0])))
-    return [{'id': str(s['id']), 'title': s.get('title', ''), 'type': s['type'],
-             'source': s.get('source', 'plex'), 'enabled': str(s['id']) not in hidden} for _, s in indexed]
+    out: List[Dict[str, Any]] = []
+    for _, s in indexed:
+        sid = str(s['id'])
+        default_title = str(s.get('title', ''))
+        custom = titles.get(sid) if isinstance(titles.get(sid), str) else None
+        custom = custom.strip()[:60] if custom and custom.strip() else None
+        row: Dict[str, Any] = {
+            'id': sid,
+            'title': custom or default_title,
+            'default_title': default_title,
+            'type': s['type'],
+            'source': s.get('source', 'plex'),
+            'enabled': sid not in hidden,
+        }
+        if custom:
+            row['custom_title'] = custom
+        out.append(row)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -918,6 +946,29 @@ def libraries():
     return jsonify({'libraries': libs})
 
 
+def _parse_libraries_put(rows: Any) -> Optional[tuple[List[str], List[str], Dict[str, str]]]:
+    if not isinstance(rows, list) or len(rows) > 500:
+        return None
+    order: List[str] = []
+    hidden: List[str] = []
+    titles: Dict[str, str] = {}
+    for r in rows:
+        if not isinstance(r, dict) or not isinstance(r.get('id'), (str, int)) or not isinstance(r.get('enabled'), bool):
+            return None
+        raw_custom = r.get('custom_title')
+        if raw_custom is not None and (not isinstance(raw_custom, str) or len(raw_custom) > 60):
+            return None
+        sid = str(r['id'])[:32]
+        if sid in order:
+            continue
+        order.append(sid)
+        if not r['enabled']:
+            hidden.append(sid)
+        if isinstance(raw_custom, str) and raw_custom.strip():
+            titles[sid] = raw_custom.strip()[:60]
+    return order, hidden, titles
+
+
 @bp.route('/api/home/libraries', methods=['PUT'])
 def save_libraries():
     user, err = _need_user()
@@ -926,28 +977,23 @@ def save_libraries():
     if not user.get('is_admin'):
         return jsonify({'error': 'Admin access required'}), 403
     body = request.get_json(silent=True) or {}
-    rows = body.get('libraries')
-    if not isinstance(rows, list) or len(rows) > 500:
+    parsed = _parse_libraries_put(body.get('libraries'))
+    if parsed is None:
         return jsonify({'error': 'Invalid libraries'}), 400
-    order: List[str] = []
-    hidden: List[str] = []
-    for r in rows:
-        if not isinstance(r, dict) or not isinstance(r.get('id'), (str, int)) or not isinstance(r.get('enabled'), bool):
-            return jsonify({'error': 'Invalid libraries'}), 400
-        sid = str(r['id'])[:32]
-        if sid in order:
-            continue
-        order.append(sid)
-        if not r['enabled']:
-            hidden.append(sid)
+    order, hidden, titles = parsed
     plex = _plex()
     known = {l['id'] for l in arrange(_sections(plex), {'order': [], 'hidden': []})} if plex else set()
     if known:
         # Trakt rails keep their place while Trakt is disconnected; so does Watchlist.
-        order = [s for s in order if s in known or s in KEEP_IDS]
-        hidden = [s for s in hidden if s in known or s in KEEP_IDS]
+        keep = known | KEEP_IDS
+        order = [s for s in order if s in keep]
+        hidden = [s for s in hidden if s in keep]
+        titles = {s: t for s, t in titles.items() if s in keep}
     with _lock:
-        save_prefs({'order': order, 'hidden': hidden})
+        prefs_out: Dict[str, Any] = {'order': order, 'hidden': hidden}
+        if titles:
+            prefs_out['titles'] = titles
+        save_prefs(prefs_out)
     return jsonify({'libraries': arrange(_sections(plex) if plex else [], load_prefs(), extra_rails())})
 
 
@@ -965,14 +1011,14 @@ BROWSE_LIMIT_MAX = 100
 
 
 def _browse_sections(plex) -> Optional[List[Dict[str, Any]]]:
-    """Plex movie/show library sections ordered with enabled Home libraries first."""
+    """Plex movie/show library sections ordered with enabled Home libraries first (raw Plex titles)."""
     raw = _sections_or_none(plex)
     if raw is None:
         return None
     arranged = [s for s in arrange(raw, load_prefs()) if s.get('type') in RAIL_TYPES]
     enabled = [s for s in arranged if s.get('enabled')]
     other = [s for s in arranged if not s.get('enabled')]
-    return [{'id': str(s['id']), 'title': s['title'], 'type': s['type'], 'enabled': bool(s.get('enabled'))}
+    return [{'id': str(s['id']), 'title': s.get('default_title') or s['title'], 'type': s['type'], 'enabled': bool(s.get('enabled'))}
             for s in (*enabled, *other)]
 
 

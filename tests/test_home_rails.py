@@ -134,6 +134,37 @@ def test_libraries_saved_server_side_and_applied(test_app, plex):
     assert [x['title'] for x in body['rails']] == ['Kids', 'TV Shows']
     assert '/library/sections/1/recentlyAdded' not in plex.calls
 
+    # Renaming rails via custom_title updates /api/home while keeping raw Plex names in /api/library/sections
+    r2 = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '4', 'enabled': True, 'custom_title': 'Recently Added Kids'},
+        {'id': '1', 'enabled': True, 'custom_title': 'Recently Added Movies'},
+        {'id': '2', 'enabled': True},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r2.status_code == 200, r2.json
+    by_id = {l['id']: l for l in r2.json['libraries']}
+    assert by_id['1']['title'] == 'Recently Added Movies'
+    assert by_id['1']['default_title'] == 'Movies'
+    assert by_id['1']['custom_title'] == 'Recently Added Movies'
+    assert [x['title'] for x in c.get('/api/home', environ_base=REMOTE).json['rails']] == [
+        'Recently Added Kids', 'Recently Added Movies', 'TV Shows',
+    ]
+    # Library browser picker keeps raw Plex section titles
+    secs = {s['id']: s['title'] for s in c.get('/api/library/sections', environ_base=REMOTE).json['sections']}
+    assert secs['1'] == 'Movies'
+
+    # Clearing custom_title resets back to default
+    r3 = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '1', 'enabled': True}, {'id': '2', 'enabled': True}, {'id': '4', 'enabled': True},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r3.status_code == 200
+    assert 'titles' not in home_rails.load_prefs()
+
+    # Invalid custom_title rejected
+    r_bad = c.put('/api/home/libraries', json={'libraries': [
+        {'id': '1', 'enabled': True, 'custom_title': 'x' * 61},
+    ]}, environ_base=REMOTE, headers={'Origin': 'http://localhost'})
+    assert r_bad.status_code == 400
+
 
 @pytest.mark.parametrize('body', [{}, {'libraries': 'x'}, {'libraries': [{'id': '1'}]},
                                   {'libraries': [{'id': None, 'enabled': True}]},

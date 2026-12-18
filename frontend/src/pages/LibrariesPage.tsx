@@ -213,6 +213,8 @@ export function LibrariesEditor() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [toast, setToast] = useState(0);
   const [drag, setDrag] = useState<{ id: string; from: number; startY: number; dy: number } | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
   const seq = useRef(0);
   const handles = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -231,6 +233,34 @@ export function LibrariesEditor() {
     saveLibraries(next)
       .then(saved => { if (n === seq.current) setLibs(saved); })
       .catch(() => { if (n === seq.current) { setLibs(before); setToast(t => t + 1); } });
+  };
+
+  const startRename = (l: Library) => {
+    setEditingId(l.id);
+    setDraftTitle(l.title);
+  };
+
+  const cancelRename = () => {
+    setEditingId(null);
+    setDraftTitle('');
+  };
+
+  const saveRename = (l: Library) => {
+    if (!libs) return;
+    const trimmed = draftTitle.trim().slice(0, 60);
+    const defTitle = l.default_title ?? l.title;
+    const nextCustom = trimmed && trimmed !== defTitle ? trimmed : undefined;
+    const nextTitle = nextCustom ?? defTitle;
+    setEditingId(null);
+    setDraftTitle('');
+    if (nextTitle === l.title && nextCustom === l.custom_title) return;
+    commit(
+      libs.map(x => (
+        x.id === l.id
+          ? { ...x, title: nextTitle, default_title: defTitle, custom_title: nextCustom }
+          : x
+      )),
+    );
   };
 
   const target = (d: NonNullable<typeof drag>, count: number) =>
@@ -300,16 +330,82 @@ export function LibrariesEditor() {
                 </button>
                 {i < libs.length - 1 && !lifted && <span style={divider} aria-hidden="true" />}
                 <div style={rowBody}>
-                  <span style={{ ...libName, color: l.enabled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)' }}>{l.title}</span>
-                  <button
-                    type="button" role="switch" aria-checked={l.enabled} aria-label={l.title}
-                    onClick={() => commit(libs.map(x => (x.id === l.id ? { ...x, enabled: !x.enabled } : x)))}
-                    style={switchHit}
-                  >
-                    <span data-track style={{ ...track, background: l.enabled ? LUMA_BLUE : 'rgba(255,255,255,0.18)' }}>
-                      <span style={{ ...knob, transform: l.enabled ? 'translateX(20px)' : 'none' }} />
-                    </span>
-                  </button>
+                  {editingId === l.id ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={60}
+                        aria-label={`Rail name for ${l.default_title ?? l.title}`}
+                        data-testid={`rename-rail-input-${l.id}`}
+                        value={draftTitle}
+                        placeholder={l.default_title ?? l.title}
+                        onChange={e => setDraftTitle(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') { e.preventDefault(); saveRename(l); }
+                          else if (e.key === 'Escape') { e.preventDefault(); cancelRename(); }
+                        }}
+                        style={renameInput}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Save rail name"
+                        data-testid={`rename-rail-save-${l.id}`}
+                        onClick={() => saveRename(l)}
+                        style={renameActionBtn(true)}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Cancel rename"
+                        data-testid={`rename-rail-cancel-${l.id}`}
+                        onClick={cancelRename}
+                        style={renameActionBtn(false)}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <span style={{ ...libName, color: l.enabled ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.5)' }}>
+                          {l.title}
+                        </span>
+                        {l.custom_title && l.default_title && l.custom_title !== l.default_title && (
+                          <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.42)', fontFamily: FONT, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            Default: {l.default_title}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Rename ${l.title}`}
+                        data-testid={`rename-rail-${l.id}`}
+                        onClick={() => startRename(l)}
+                        style={renameIconBtn}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button" role="switch" aria-checked={l.enabled} aria-label={l.title}
+                        onClick={() => commit(libs.map(x => (x.id === l.id ? { ...x, enabled: !x.enabled } : x)))}
+                        style={switchHit}
+                      >
+                        <span data-track style={{ ...track, background: l.enabled ? LUMA_BLUE : 'rgba(255,255,255,0.18)' }}>
+                          <span style={{ ...knob, transform: l.enabled ? 'translateX(20px)' : 'none' }} />
+                        </span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </li>
             );
@@ -449,6 +545,21 @@ const knob: React.CSSProperties = {
   position: 'absolute', top: 2, left: 2, width: 27, height: 27, borderRadius: 14, background: '#fff',
   transition: 'transform .2s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
 };
+const renameIconBtn: React.CSSProperties = {
+  width: 44, height: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
+  border: 'none', background: 'none', color: 'rgba(255,255,255,0.45)', cursor: 'pointer', padding: 0,
+  borderRadius: 10, WebkitTapHighlightColor: 'transparent',
+};
+const renameInput: React.CSSProperties = {
+  flex: 1, minWidth: 0, height: 36, padding: '0 10px', borderRadius: 10,
+  border: '1px solid rgba(59,130,246,0.65)', background: 'rgba(255,255,255,0.08)',
+  color: 'rgba(255,255,255,0.95)', fontSize: 16, fontFamily: FONT, outline: 'none', boxSizing: 'border-box',
+};
+const renameActionBtn = (primary: boolean): React.CSSProperties => ({
+  width: 36, height: 36, borderRadius: 10, border: primary ? 'none' : '1px solid rgba(255,255,255,0.14)',
+  background: primary ? LUMA_BLUE : 'rgba(255,255,255,0.08)', color: '#fff',
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', cursor: 'pointer', padding: 0,
+});
 
 /** Desktop settings: flat navy under one fixed glow layer (no seam on long
  * sections such as Library paths and TV). */

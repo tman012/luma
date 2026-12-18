@@ -439,4 +439,56 @@ describe('Libraries', () => {
     await waitFor(() => expect(screen.getByTestId('notice-toast').textContent).toContain("Couldn't save"));
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
   });
+
+  it('renames a Home rail inline and saves custom_title server-side (blank resets to default)', async () => {
+    const libs = [
+      { id: '1', title: 'Movies', default_title: 'Movies', type: 'movie', enabled: true },
+      { id: '2', title: 'TV Shows', default_title: 'TV Shows', type: 'show', enabled: true },
+    ];
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body));
+        return json({
+          libraries: body.libraries.map((b: { id: string; enabled: boolean; custom_title?: string }) => {
+            const base = libs.find(l => l.id === b.id)!;
+            return {
+              ...base,
+              enabled: b.enabled,
+              title: b.custom_title || base.default_title,
+              ...(b.custom_title ? { custom_title: b.custom_title } : {}),
+            };
+          }),
+        });
+      }
+      return json({ libraries: libs });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<MemoryRouter><LibrariesEditor /></MemoryRouter>);
+    await waitFor(() => screen.getByTestId('libraries'));
+
+    fireEvent.click(screen.getByTestId('rename-rail-1'));
+    const input = screen.getByTestId('rename-rail-input-1') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Recently Added Movies' } });
+    fireEvent.click(screen.getByTestId('rename-rail-save-1'));
+
+    await waitFor(() => expect(screen.getByText('Recently Added Movies')).toBeTruthy());
+    expect(screen.getByText('Default: Movies')).toBeTruthy();
+    const put1 = fetchMock.mock.calls.filter(c => c[1]?.method === 'PUT').pop()!;
+    expect(JSON.parse(String(put1[1]!.body))).toEqual({
+      libraries: [
+        { id: '1', enabled: true, custom_title: 'Recently Added Movies' },
+        { id: '2', enabled: true },
+      ],
+    });
+
+    // Clearing the input resets back to default
+    fireEvent.click(screen.getByTestId('rename-rail-1'));
+    fireEvent.change(screen.getByTestId('rename-rail-input-1'), { target: { value: '   ' } });
+    fireEvent.keyDown(screen.getByTestId('rename-rail-input-1'), { key: 'Enter' });
+    await waitFor(() => expect(screen.queryByText('Default: Movies')).toBeNull());
+    const put2 = fetchMock.mock.calls.filter(c => c[1]?.method === 'PUT').pop()!;
+    expect(JSON.parse(String(put2[1]!.body))).toEqual({
+      libraries: [{ id: '1', enabled: true }, { id: '2', enabled: true }],
+    });
+  });
 });
