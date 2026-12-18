@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMovieSourcesData } from './useMovieSourcesData';
+import { MOTION } from '@/theme/motion';
 import { PhoneSourcesSheet } from '@/components/media/PhoneSourcesSheet';
 
 interface SourcesPanelProps {
@@ -48,7 +49,7 @@ export function SourcesPanel({
       trackers={trackers}
       onRetry={retry}
       grabContext={{ tmdbId, title, year }}
-      zIndex={200}
+      zIndex={MOTION.z.sheetNested}
       indexerQuery={indexerQuery}
       seedQuery={seedQuery}
       onIndexerQueryApply={setIndexerQuery}

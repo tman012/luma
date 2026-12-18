@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from app import movie_settings as ms
 
-STATES = ('grabbed', 'importing', 'imported', 'failed')
+STATES = ('grabbed', 'importing', 'imported', 'failed', 'replaced')
 _HASH_RE = re.compile(r'^([0-9a-f]{40}|[0-9a-f]{64})$')
 
 SCHEMA = """
@@ -74,7 +74,7 @@ def record(tmdb_id: int, release_title: str, download_hash: str, now: Optional[f
 def open_hashes() -> set:
     """The downloads still to be imported."""
     with _Db() as conn:
-        return {r[0] for r in conn.execute("SELECT hash FROM movie_grabs WHERE state NOT IN ('imported', 'failed')")}
+        return {r[0] for r in conn.execute("SELECT hash FROM movie_grabs WHERE state NOT IN ('imported', 'failed', 'replaced')")}
 
 
 def by_hash(download_hash: str) -> Optional[Dict[str, Any]]:
@@ -94,7 +94,7 @@ def for_movie(tmdb_id: int) -> List[Dict[str, Any]]:
 
 def pending() -> List[Dict[str, Any]]:
     with _Db() as conn:
-        return [dict(r) for r in conn.execute("SELECT * FROM movie_grabs WHERE state != 'imported' ORDER BY grabbed_at")]
+        return [dict(r) for r in conn.execute("SELECT * FROM movie_grabs WHERE state NOT IN ('imported', 'replaced') ORDER BY grabbed_at")]
 
 
 def all_rows(limit: int = 100) -> List[Dict[str, Any]]:

@@ -490,7 +490,7 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
             if str(t.get('hash') or '').strip().lower() not in waiting:
                 continue
             g = movie_grabs.by_hash(str(t.get('hash') or ''))
-            if not g or g['state'] in ('imported', 'failed'):
+            if not g or g['state'] in ('imported', 'failed', 'replaced'):
                 continue
             out['checked'] += 1
             try:

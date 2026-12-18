@@ -46,6 +46,42 @@ def _int(v: Any, lo: int = 1, hi: int = MAX_ID) -> Optional[int]:
     return v if type(v) is int and lo <= v <= hi else None
 
 
+def _reopen_deleted_grabs(conn, tid: int, ts: float) -> None:
+    """When a movie is re-added to the watchlist after a prior copy was deleted (e.g. a bad/HC file),
+    mark old 'imported' grabs as 'replaced' and blocklist their release titles so the scanner searches
+    for a clean replacement instead of permanently skipping the movie."""
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if 'movie_grabs' not in tables:
+        return
+    old = conn.execute(
+        "SELECT id, release_title, hash FROM movie_grabs WHERE tmdb_id = ? AND state = 'imported'",
+        (tid,),
+    ).fetchall()
+    if not old:
+        return
+    conn.execute(
+        "UPDATE movie_grabs SET state = 'replaced', updated_at = ? WHERE tmdb_id = ? AND state = 'imported'",
+        (ts, tid),
+    )
+    if 'movie_blocklist' in tables:
+        for r in old:
+            title = str(r['release_title'] or '').strip()
+            h = str(r['hash'] or '').strip() or None
+            if title and not conn.execute(
+                'SELECT 1 FROM movie_blocklist WHERE tmdb_id = ? AND release_title = ?',
+                (tid, title),
+            ).fetchone():
+                conn.execute(
+                    'INSERT INTO movie_blocklist (tmdb_id, release_title, info_hash, added_at) VALUES (?, ?, ?, ?)',
+                    (tid, title, h, ts),
+                )
+    if 'movie_scan' in tables:
+        conn.execute(
+            'UPDATE movie_scan SET search_attempts = 0, next_search_at = NULL WHERE tmdb_id = ?',
+            (tid,),
+        )
+
+
 def add(body: Any, now: Optional[float] = None) -> Dict[str, Any]:
     if not isinstance(body, dict) or set(body) - {'tmdb_id', 'title', 'year', 'profile_id'}:
         raise ms.Invalid({'_': 'Invalid'})
@@ -59,6 +95,7 @@ def add(body: Any, now: Optional[float] = None) -> Dict[str, Any]:
         errors['title'] = 'Invalid'
     if year is not None and _int(year, 1870, 2200) is None:
         errors['year'] = 'Invalid'
+    ts = time.time() if now is None else now
     with ms.connect() as conn:
         pid = body.get('profile_id')
         if pid is None:
@@ -68,9 +105,12 @@ def add(body: Any, now: Optional[float] = None) -> Dict[str, Any]:
             errors['profile_id'] = 'Invalid'
         if errors:
             raise ms.Invalid(errors)
+        existed = conn.execute('SELECT 1 FROM watchlist WHERE tmdb_id = ?', (tid,)).fetchone() is not None
         conn.execute('INSERT INTO watchlist (tmdb_id, title, year, profile_id, added_at) VALUES (?, ?, ?, ?, ?)'
                      ' ON CONFLICT(tmdb_id) DO UPDATE SET profile_id = excluded.profile_id',
-                     (tid, title.strip(), year, pid, time.time() if now is None else now))
+                     (tid, title.strip(), year, pid, ts))
+        if not existed:
+            _reopen_deleted_grabs(conn, tid, ts)
         row = dict(conn.execute('SELECT * FROM watchlist WHERE tmdb_id = ?', (tid,)).fetchone())
     try:
         from app import movie_scanner as _sc

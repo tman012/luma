@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { apiFetch } from '../../../apiClient';
 import { addToNativeWatchlist } from '@/services/watchlistApi';
+import { MOTION } from '@/theme/motion';
 
 
 interface QualityProfile {
@@ -88,7 +89,7 @@ export function MobileUpgradeSheet({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 200,
+        zIndex: MOTION.z.sheetNested,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'flex-end',

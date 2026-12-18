@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { MOTION } from '@/theme/motion';
 
 interface TrailerModalProps {
   title: string;
@@ -72,7 +73,7 @@ export function TrailerModal({ title, youtubeKey, onClose }: TrailerModalProps) 
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 400,
+        zIndex: MOTION.z.sheetNested + 5,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

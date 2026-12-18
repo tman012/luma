@@ -683,6 +683,8 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
         return _log(out, 'already_imported', name, h, f"mover job {j['state']}")
     if g and g.get('state') == 'imported':
         return _log(out, 'already_imported', name, h, 'movie grab imported')
+    if g and g.get('state') == 'replaced':
+        return _log(out, 'skipped', name, h, 'movie grab replaced')
     lib = _in_library(j, g, data)
     if lib:
         return _log(out, 'already_imported', name, h, lib)

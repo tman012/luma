@@ -14,6 +14,8 @@ import { resolve } from 'node:path';
 import { ClearLogoSlot, DetailSheet, DetailStackReveal, SHEET_CARD_TOP } from '@/components/layout/DetailSheet';
 import { useSwipeToDismiss } from '@/hooks/useSwipeToDismiss';
 import { MovieDetailModal } from '@/components/media/MovieDetailModal';
+import { MobileUpgradeSheet } from '@/components/media/MovieDetailModal/MobileUpgradeSheet';
+import { TrailerModal } from '@/components/media/TrailerModal';
 import { TvDetailModal } from '@/components/media/TvDetailModal';
 import { ambientGradientStyle } from '@/utils/ambientGradient';
 import { PosterCard } from '@/components/home/Rails';
@@ -601,5 +603,38 @@ describe('PWA & Framer Motion hardening', () => {
     // Re-rendering with phase="exiting" must NOT snap wrapper back to translate3d(0, 0, 0)
     rerender(<SwipeableSheet phase="exiting" />);
     expect(wrapper.style.transform).toBe(dismissedTransform);
+  });
+
+  it('portaled detail overlays (Add to Watchlist sheet, Trailer, Sources, Similar) stack strictly above DetailSheet', () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(json({ profiles: [{ id: 1, name: 'HD-1080p', is_default: true }] }))));
+
+    const { container } = render(
+      <MobileUpgradeSheet
+        title="Digger"
+        year={2026}
+        tmdbId={1248832}
+        inRadarr={false}
+        onClose={() => {}}
+        onAdded={() => {}}
+        useNativeWatchlist
+      />,
+    );
+    const upgradeFixed = container.querySelector<HTMLElement>('.luma-fullscreen.luma-bleed');
+    expect(upgradeFixed).not.toBeNull();
+    expect(Number(upgradeFixed!.style.zIndex)).toBeGreaterThan(MOTION.z.sheet);
+
+    const { unmount: unmountTrailer } = render(<TrailerModal title="Digger" youtubeKey="abc123" onClose={() => {}} />);
+    const trailerFixed = Array.from(document.body.querySelectorAll<HTMLElement>('.luma-fullscreen.luma-bleed'))
+      .find((el) => el !== upgradeFixed);
+    expect(trailerFixed).toBeDefined();
+    expect(Number(trailerFixed!.style.zIndex)).toBeGreaterThan(MOTION.z.sheet);
+    unmountTrailer();
+
+    // SourcesPanel and SimilarPanel also portal above MOTION.z.sheet
+    for (const rel of ['MovieDetailModal/SourcesPanel.tsx', 'MovieDetailModal/SimilarPanel.tsx']) {
+      const src = readFileSync(resolve(process.cwd(), 'src/components/media', rel), 'utf8');
+      expect(src).toContain('MOTION.z.sheetNested');
+      expect(src).not.toMatch(/zIndex[=:\s{]+200\b/);
+    }
   });
 });

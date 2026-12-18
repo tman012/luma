@@ -88,3 +88,53 @@ def _old_store(tmp_path, monkeypatch, changed=False):
 def test_the_owner_s_own_default_is_never_migrated(tmp_path, monkeypatch):
     _old_store(tmp_path, monkeypatch, changed=True)
     assert [p['name'] for p in movie_settings.profiles() if p['default']] == ['Any']
+
+
+def test_readding_deleted_movie_reopens_imported_grab_and_blocklists_old_release(tmp_path, monkeypatch):
+    from app import movie_grabs, movie_scanner
+    monkeypatch.setitem(movie_settings._cfg, 'db_path', str(tmp_path / 'readd' / 'movies.db'))
+    monkeypatch.setitem(movie_settings._cfg, 'seed_path', str(movie_settings.SEED_FILE))
+    monkeypatch.setattr(movie_scanner, 'on_watchlist_added', lambda *a, **k: None)
+
+    with movie_settings.connect() as conn:
+        movie_scanner.ensure(conn)
+    old_hash = 'a' * 40
+    old_release = 'Digger 2026 1080p WEB-DL AAC5 1 H 264-DUDU'
+    movie_grabs.record(1248832, old_release, old_hash, now=1000.0)
+    movie_grabs.mark_imported(old_hash, path='/movies/Digger (2026)/Digger (2026).mkv', now=1100.0)
+    assert old_hash not in movie_grabs.open_hashes()
+
+    # Movie was deleted from library and is NOT on watchlist; user re-adds it to watchlist
+    row = movie_watchlist.add({'tmdb_id': 1248832, 'title': 'Digger', 'year': 2026}, now=2000.0)
+    assert row['tmdb_id'] == 1248832
+
+    # Old imported grab is now 'replaced', stays excluded from open_hashes/pending, and is blocklisted
+    g = movie_grabs.by_hash(old_hash)
+    assert g is not None and g['state'] == 'replaced'
+    assert old_hash not in movie_grabs.open_hashes()
+    assert all(r['hash'] != old_hash for r in movie_grabs.pending())
+    with movie_settings.connect() as conn:
+        assert 1248832 in [m['tmdb_id'] for m in movie_scanner.wanted(conn)]
+        blocked = movie_scanner._blocked(conn, 1248832)
+        bl = conn.execute(
+            'SELECT release_title, info_hash FROM movie_blocklist WHERE tmdb_id = ?',
+            (1248832,),
+        ).fetchall()
+    assert len(bl) == 1
+    assert bl[0]['release_title'] == old_release
+    assert bl[0]['info_hash'] == old_hash
+
+    prof = next(p for p in movie_settings.view()['profiles'] if p['id'] == row['profile_id'])
+    movie = {'tmdb_id': 1248832, 'title': 'Digger', 'year': 2026, 'runtime': 110}
+    cands = movie_scanner.candidates([
+        {'title': old_release, 'guid': 'g1', 'size': 4 * 1024**3, 'seeders': 25, 'indexerId': 1},
+        {'title': 'Digger 2026 1080p WEB-DL DDP5.1 H.264-FLUX', 'guid': 'g2', 'size': 5 * 1024**3, 'seeders': 20, 'indexerId': 1},
+    ], movie, prof, blocked)
+    assert [c['item']['title'] for c in cands] == ['Digger 2026 1080p WEB-DL DDP5.1 H.264-FLUX']
+
+    # Re-calling add() while ALREADY on watchlist (profile change) does NOT touch an imported grab
+    h2 = 'b' * 40
+    movie_grabs.record(1248832, 'Digger 2026 1080p WEB-DL DDP5.1 H.264-FLUX', h2, now=3000.0)
+    movie_grabs.mark_imported(h2, path='/movies/Digger (2026)/Digger (2026).mkv', now=3100.0)
+    movie_watchlist.add({'tmdb_id': 1248832, 'title': 'Digger', 'year': 2026, 'profile_id': row['profile_id']}, now=3200.0)
+    assert movie_grabs.by_hash(h2)['state'] == 'imported'

@@ -18,6 +18,7 @@ import { useSheetDrag } from '@/hooks/useSheetDrag';
 import { useState, useEffect, useCallback } from 'react';
 import { useModalHost } from '@/contexts/ModalHostContext';
 import { useSimilarMovies } from '@/hooks/useSimilarMovies';
+import { MOTION } from '@/theme/motion';
 import { openModalForItem } from '@/utils/modalNavigation';
 import { warmDetail } from '@/services/modalPrefetch';
 import { MODAL_MOTION } from '@/theme/motion';
@@ -305,7 +306,7 @@ export function SimilarPanel({ tmdbId, ratingKey, title, onClose }: SimilarPanel
       aria-modal="true"
       aria-label="Similar movies"
       style={{
-        position: 'fixed', inset: 0, zIndex: 200,
+        position: 'fixed', inset: 0, zIndex: MOTION.z.sheetNested,
         display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
         background: entered && !dismissing ? 'rgba(0,0,0,0.4)' : 'transparent',
         transition: 'background var(--m-dur-standard) var(--m-ease-standard)',
