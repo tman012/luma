@@ -43,6 +43,8 @@ GENRES_XML = """<MediaContainer>
 YEARS_XML = """<MediaContainer>
 <Directory key="2010" title="2010"/>
 <Directory key="2026" title="2026"/>
+<Directory key="8771" title="8771"/>
+<Directory key="1200" title="1200"/>
 </MediaContainer>"""
 
 

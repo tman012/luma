@@ -1116,9 +1116,10 @@ def library_filters(section_id: str):
         for d in (g_root.findall('./Directory') if g_root is not None else [])
         if d.get('key') and d.get('title')
     ]
+    max_year = time.gmtime().tm_year + 5
     years = sorted(
         {int(d.get('key')) for d in (y_root.findall('./Directory') if y_root is not None else [])
-         if (d.get('key') or '').isdigit() and len(str(d.get('key'))) == 4},
+         if (d.get('key') or '').isdigit() and 1880 <= int(d.get('key')) <= max_year},
         reverse=True,
     )
     return jsonify({'genres': genres, 'years': years})

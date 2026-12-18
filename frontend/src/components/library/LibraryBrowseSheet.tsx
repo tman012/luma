@@ -288,7 +288,10 @@ function LibraryBrowseSheetBody({ onClose }: { onClose: () => void }) {
 
   const sectionFilters = sectionId ? filtersBySection[sectionId] : undefined;
   const availableGenres = sectionFilters?.genres ?? [];
-  const availableYears = sectionFilters?.years ?? [];
+  const availableYears = useMemo(() => {
+    const maxY = new Date().getFullYear() + 5;
+    return (sectionFilters?.years ?? []).filter(y => y >= 1880 && y <= maxY);
+  }, [sectionFilters?.years]);
   const availableDecades = useMemo(() => {
     const set = new Set<number>();
     for (const y of availableYears) set.add(Math.floor(y / 10) * 10);
