@@ -1,7 +1,6 @@
 /** Playing a title on a TV: the steps (library, room, device, service, resume, then playing / success / error), what
  *  moves between them, and the room and player icons. MobilePlaybackSheet only draws the steps. */
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRoomFirst } from '@/components/rooms/PlayIn';
 import {
   fetchRooms,
   getResumeInfo,
@@ -141,9 +140,15 @@ export function usePlaybackFlow({
   const selectedRoomRef = useRef<Room | null>(null);
   const selectedDeviceRef = useRef<Device | null>(null);
   const selectedServiceRef = useRef<Service | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => { selectedRoomRef.current = selectedRoom; }, [selectedRoom]);
   useEffect(() => { selectedDeviceRef.current = selectedDevice; }, [selectedDevice]);
   useEffect(() => { selectedServiceRef.current = selectedService; }, [selectedService]);
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+  }, []);
 
   // Fetch rooms on mount
   useEffect(() => {
@@ -154,11 +159,12 @@ export function usePlaybackFlow({
         setDefaultPlaybackTarget(data.defaultPlaybackTarget);
         setRoomsLoading(false);
 
-        // Only auto-select if there is exactly one room with one device
-        // v225 room first (Option A): one usable room plays at once with the 'Playing in' toast; several open
-        // 'Play in' / 'Shuffle in' with the default room preselected; none shows prod's room step.
+        // Auto-select only when there is a single usable room; multiple rooms stay in the bottom shelf.
         if (step.type === 'room') {
-          roomFirst.start(data.rooms.filter(roomHasAvailableDevice), data.defaultPlaybackTarget?.roomId);
+          const usable = data.rooms.filter(roomHasAvailableDevice);
+          if (usable.length === 1) {
+            void roomSelectRef.current(usable[0]!);
+          }
         }
       }
     }).catch(() => {
@@ -196,7 +202,6 @@ export function usePlaybackFlow({
   }, [activeRatingKey, shuffle]);
   const roomSelectRef = useRef(handleRoomSelect);
   roomSelectRef.current = handleRoomSelect;
-  const roomFirst = useRoomFirst<Room>({ action: shuffle ? 'Shuffle' : 'Play', select: r => { void roomSelectRef.current(r); }, onCancel: () => onClose() });
 
   // --- Device selection ---
   const handleDeviceSelect = useCallback(async (room: Room, device: Device) => {
@@ -233,13 +238,11 @@ export function usePlaybackFlow({
       try {
         const pq = await createPlayQueue(activeRatingKey, true);
         if (!pq.success || !pq.play_queue_id) {
-          roomFirst.failed();
           setStep({ type: 'error', message: pq.error ?? 'Failed to create play queue' });
           return;
         }
         await initiatePlayback(room, device, 0, pq.play_queue_id, service);
       } catch {
-        roomFirst.failed();
         setStep({ type: 'error', message: 'Network error creating play queue' });
       }
       return;
@@ -279,7 +282,6 @@ export function usePlaybackFlow({
         serviceId,
       );
       if (!result.success) {
-        roomFirst.failed();   // v231: the toast goes back to the room still playing
         setStep({ type: 'error', message: result.message ?? 'Playback failed' });
         return;
       }
@@ -289,9 +291,9 @@ export function usePlaybackFlow({
         detail: { roomId: room.id, ratingKey: String(activeRatingKey), title },
       }));
       setStep({ type: 'success', roomName });
-      roomFirst.closeAfter(2000);   // v225: prod's 2s close, after the Playing in toast / picker
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => onCloseRef.current(), 2000);
     } catch {
-      roomFirst.failed();
       setStep({ type: 'error', message: 'Network error' });
     }
   }, [activeRatingKey, onClose]);
@@ -317,7 +319,5 @@ export function usePlaybackFlow({
     step, rooms, defaultPlaybackTarget, roomsLoading, resumeLoading,
     handleLibrarySelect, handleRoomSelect, handleDeviceSelect, handleServiceSelect, handleResume, handleStartOver,
     tryAgain: () => setStep({ type: 'room' }),
-    /** The Play in picker and the Playing in toast. */
-    roomUi: roomFirst.ui,
   };
 }

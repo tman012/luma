@@ -28,7 +28,7 @@ export function MobilePlaybackSheet({
   const {
     step, rooms, defaultPlaybackTarget, roomsLoading, resumeLoading,
     handleLibrarySelect, handleRoomSelect, handleDeviceSelect, handleServiceSelect, handleResume, handleStartOver,
-    tryAgain, roomUi,
+    tryAgain,
   } = usePlaybackFlow({ ratingKey, title, libraries, libraryKeys, shuffle, onClose });
 
   // Sheet animation
@@ -49,6 +49,17 @@ export function MobilePlaybackSheet({
     requestAnimationFrame(() => setEntered(true));
   }, []);
 
+  const dismissTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+  }, []);
+
+  const handleDismiss = useCallback(() => {
+    setDismissing(true);
+    if (dismissTimerRef.current !== null) window.clearTimeout(dismissTimerRef.current);
+    dismissTimerRef.current = window.setTimeout(onClose, 250);
+  }, [onClose]);
+
   // ESC to close
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -59,12 +70,7 @@ export function MobilePlaybackSheet({
     }
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [onClose]);
-
-  const handleDismiss = useCallback(() => {
-    setDismissing(true);
-    setTimeout(onClose, 250);
-  }, [onClose]);
+  }, [handleDismiss]);
 
   const { dragOffset, dragHandlers } = useSheetDrag({ onDismiss: handleDismiss });
 
@@ -481,7 +487,6 @@ export function MobilePlaybackSheet({
           @keyframes pbSpin { to { transform: rotate(360deg); } }
         `}</style>
       </div>
-      {roomUi}
     </div>
   );
 }
