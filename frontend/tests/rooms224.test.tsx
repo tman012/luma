@@ -154,6 +154,9 @@ describe('Settings > Rooms', () => {
     expect((screen.getByTestId('room-next') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByTestId('room-name'), { target: { value: 'Family Room' } });
     fireEvent.click(screen.getByTestId('room-next'));
+    await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('wiz-type-adb'));
+    fireEvent.click(screen.getByTestId('wiz-type-continue'));
     await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
     expect(writes(calls)).toEqual([{ url: '/api/rooms', method: 'POST', body: { name: 'Family Room' } }]);
   });

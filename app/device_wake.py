@@ -39,6 +39,11 @@ def ensure_device_ready(device: dict, room: dict,
     if not host:
         return {"ok": False, "detail": "No device host configured", "steps": steps}
 
+    # ── Roku TVs (ECP over HTTP :8060, never ADB) ──
+    if (platform or '').lower() == 'roku':
+        roku_port = int(device.get('connectPort') or 8060)
+        return _roku_wake_sequence(device, room, host, roku_port, timeout, steps)
+
     # ── Network-only devices (no ADB) ──
     if platform == 'network':
         mac = device.get('macAddress', '')
@@ -55,6 +60,49 @@ def ensure_device_ready(device: dict, room: dict,
 
     # ── Standard ADB-based wake path ──
     return _adb_wake_sequence(device, room, host, port, platform, timeout, steps)
+
+
+def _roku_wake_sequence(device: dict, room: dict,
+                        host: str, port: int,
+                        timeout: int, steps: list[str]) -> dict:
+    """Wake sequence for Roku TVs (ECP PowerOn, WoL, HA, or Harmony — never ADB)."""
+    from app import roku_service
+
+    pm = (device.get('powerMethod') or '').lower()
+    if pm == 'none':
+        steps.append('roku_wake: power control disabled')
+        return {'ok': True, 'detail': 'Roku power control disabled', 'steps': steps}
+
+    if _has_harmony(room, device):
+        _, harmony_confirmed = _harmony_switch(room, device, steps)
+        return {
+            'ok': True,
+            'detail': 'Roku awake (Harmony)' if harmony_confirmed else 'Harmony activity started for Roku',
+            'steps': steps,
+        }
+
+    if pm == 'homeassistant':
+        mode = roku_service.get_power_mode(host, port=port, timeout=1.5)
+        steps.append(f"roku_power_mode: {mode or 'unreachable'}")
+        if mode == 'PowerOn':
+            return {'ok': True, 'detail': 'Roku already awake', 'steps': steps}
+        ha_fired = _step_ha_power(device, 'unknown', steps, room=room)
+        mac = device.get('macAddress', '')
+        if mac and is_valid_mac(mac):
+            _step_wol(mac, steps)
+        if ha_fired:
+            deadline = time.monotonic() + max(timeout, 20)
+            while time.monotonic() < deadline:
+                time.sleep(1)
+                if roku_service.get_power_mode(host, port=port, timeout=2.0) == 'PowerOn':
+                    steps.append('roku_poll: PowerOn (HA power)')
+                    return {'ok': True, 'detail': 'Roku awake (HA power)', 'steps': steps}
+            return {'ok': False, 'detail': f'HA fired but Roku not awake after {max(timeout, 20)}s', 'steps': steps}
+        steps.append('ha_fallback: falling back to Roku ECP wake')
+
+    res = roku_service.wake_device(host, port=port, mac=device.get('macAddress', ''), timeout=timeout)
+    steps.extend(res.get('steps') or [])
+    return {'ok': bool(res.get('ok')), 'detail': res.get('detail', ''), 'steps': steps}
 
 
 def _ha_wake_sequence(device: dict, room: dict,
@@ -307,15 +355,24 @@ def _harmony_switch(room: dict, device: dict, steps: list[str]) -> tuple:
             return False, False
 
         if current.lower() in ('off', 'unknown', 'poweroff'):
-            # Brief poll — if not awake yet, ADB wake step handles the rest
+            # Brief poll — if not awake yet, ADB/Roku wake step handles the rest
             steps.append("harmony_switch: power on — polling for wake")
+            is_roku = (device.get('platform') or '').lower() == 'roku'
             for elapsed in range(1, 6):  # max 5s
                 time.sleep(1)
-                state = get_wake_state(
-                    device.get('host', ''),
-                    int(device.get('connectPort', 5555) or 5555),
-                )
-                if state == 'Awake':
+                if is_roku:
+                    from app.roku_service import get_power_mode
+                    awake = get_power_mode(
+                        device.get('host', ''),
+                        port=int(device.get('connectPort') or 8060),
+                        timeout=2.0,
+                    ) == 'PowerOn'
+                else:
+                    awake = get_wake_state(
+                        device.get('host', ''),
+                        int(device.get('connectPort', 5555) or 5555),
+                    ) == 'Awake'
+                if awake:
                     steps.append(f"harmony_switch: device awake after {elapsed}s")
                     return True, True  # confirmed awake — caller can skip remaining steps
             steps.append("harmony_switch: not confirmed awake after 5s, continuing")

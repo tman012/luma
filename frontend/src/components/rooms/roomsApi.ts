@@ -3,7 +3,9 @@
  * v299: wake homeassistant + ha_power_entity; wizard uses Connectors HA API when needed. */
 import { requestJson, jsonInit } from '@/services/requestJson';
 
-export type Wake = 'adb' | 'wol' | 'harmony' | 'homeassistant' | 'none';
+export type Wake = 'adb' | 'roku' | 'wol' | 'harmony' | 'homeassistant' | 'none';
+export const isRokuPlayer = (p?: { platform?: string; product?: string } | null): boolean =>
+  (p?.platform || '').toLowerCase() === 'roku';
 export type RoomPlayer = {
   id: string; name: string; product: string; platform: string; machine_id: string; host: string;
   port: number | null; mac: string; harmony_activity: string; harmony_nav_device?: string;
@@ -39,7 +41,7 @@ export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${R
 /** v265/v272 Pair: prod's ADB flow. Optional player = Add device (persists only on success). */
 export type PairResult = { ok: boolean; state: 'connected' | 'unauthorized' | 'failed'; hint?: string; detail?: string; stage?: 'pair' | 'connect';
   /** v373: after a connect on a Wireless debugging port the TV is moved to 5555. */
-  switchedTo5555?: boolean; connectPort?: number; switchReason?: string; portLost?: boolean };
+  switchedTo5555?: boolean; connectPort?: number; switchReason?: string; portLost?: boolean; deviceName?: string };
 /** UI strings for connect hints (Taylor saw only "Pairing failed" — surface the real cause). */
 export const PAIR_FAIL: Record<string, string> = {
   wrong_port: "Couldn't reach ADB on that port",
@@ -52,6 +54,9 @@ export const PAIR_FAIL: Record<string, string> = {
   connect_failed: "Couldn't connect",
   needs_pairing: 'Accept the prompt on the TV and try again',
   refused: 'Accept the prompt on the TV and try again',
+  roku_unreachable: "Couldn't reach the Roku TV",
+  roku_disabled: 'Turn on Control by mobile apps on the Roku TV',
+  not_roku: "That device didn't respond as a Roku TV",
   unknown: 'Pairing failed',
 };
 /** v373: while a connect on another port runs, the TV is moved to 5555 after the connect itself (a few seconds in). */
@@ -87,6 +92,7 @@ export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?:
   if (typeof d.connectPort === 'number') out.connectPort = d.connectPort;
   if (typeof d.switchReason === 'string') out.switchReason = d.switchReason;
   if (typeof d.portLost === 'boolean') out.portLost = d.portLost;
+  if (typeof d.deviceName === 'string') out.deviceName = d.deviceName;
   return out;
 }
 export const removeRoom = (id: string) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, jsonInit('DELETE'), okView);
@@ -106,11 +112,12 @@ export function badge(p: { product?: string; platform?: string; name?: string } 
   if (!p) return '?';
   const s = (p?.product || `${p?.platform || ''} ${p?.name || ''}`).toLowerCase();   // the Plex product wins
   if (s.includes('android') || s.includes('shield')) return 'ATV';
+  if (s.includes('roku')) return 'RK';
   if (s.includes('apple') || s.includes('tvos')) return 'tv';
   return ((p?.name || '?').trim()[0] || '?').toUpperCase();
 }
 export const WAKE_LABEL: Record<Wake, string> = {
-  adb: 'Wake with ADB', wol: 'Wake-on-LAN', harmony: 'Harmony', homeassistant: 'Home Assistant', none: '',
+  adb: 'Wake with ADB', roku: 'Wake with Roku', wol: 'Wake-on-LAN', harmony: 'Harmony', homeassistant: 'Home Assistant', none: '',
 };
 
 /** Premium pass pickers (owner only): HA TV-power entities, a Harmony hub's activities/devices, ARP MAC. */

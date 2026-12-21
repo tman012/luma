@@ -36,8 +36,9 @@ from flask import Blueprint, jsonify, request
 logger = logging.getLogger(__name__)
 bp = Blueprint('rooms_setup', __name__)
 
-WAKES = ('adb', 'wol', 'harmony', 'homeassistant', 'none')
-_POWER = {'adb': 'adb', 'wol': 'wol', 'harmony': 'harmony', 'homeassistant': 'homeassistant', 'none': 'none'}
+WAKES = ('adb', 'roku', 'wol', 'harmony', 'homeassistant', 'none')
+_POWER = {'adb': 'adb', 'roku': 'roku', 'wol': 'wol', 'harmony': 'harmony', 'homeassistant': 'homeassistant', 'none': 'none'}
+ROKU_PORT = 8060
 MAX_NAME = 40
 _HOST_RE = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$')
 _MAC_RE = re.compile(r'^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')
@@ -48,10 +49,11 @@ _cfg: Dict[str, Any] = {}
 def init(*, settings, get_current_user: Callable, signed_in_owner: Callable, clients_fn: Optional[Callable] = None,
          can_play: Optional[Callable] = None, stop_fn: Optional[Callable] = None,
          pair_fn: Optional[Callable] = None, wait_fn: Optional[Callable] = None,
-         adb_online_fn: Optional[Callable] = None) -> None:
+         adb_online_fn: Optional[Callable] = None, roku_probe_fn: Optional[Callable] = None,
+         roku_online_fn: Optional[Callable] = None) -> None:
     _cfg.update(pair_fn=pair_fn, wait_fn=wait_fn, settings=settings, get_current_user=get_current_user, signed_in_owner=signed_in_owner,
                 clients_fn=clients_fn or _plex_clients, can_play=can_play or (lambda u: bool(u)), stop_fn=stop_fn or _plex_stop,
-                adb_online_fn=adb_online_fn)
+                adb_online_fn=adb_online_fn, roku_probe_fn=roku_probe_fn, roku_online_fn=roku_online_fn)
 
 
 def _plex_stop(player: Dict[str, Any]) -> bool:
@@ -138,6 +140,8 @@ def _wake(room: Dict[str, Any], dev: Dict[str, Any]) -> str:
         return 'homeassistant'
     if pm == 'none':
         return 'none'
+    if pm == 'roku' or (pm == '' and (dev.get('platform') or '').lower() == 'roku' and dev.get('host')):
+        return 'roku'
     if pm == 'adb' or (pm == '' and dev.get('platform') in ('android_tv', 'shield', 'chromecast_gtv') and dev.get('host')):
         return 'adb'
     return 'none'
@@ -196,14 +200,49 @@ def _adb_online(dev: Dict[str, Any]) -> Optional[bool]:
     return _adb_online_default(dev)
 
 
+def _roku_online_default(dev: Dict[str, Any]) -> Optional[bool]:
+    """True when Roku ECP answers device-info; False when unreachable/blocked; None if no host."""
+    host = (dev.get('host') or '').strip()
+    if not host:
+        return None
+    try:
+        port = int(dev.get('connectPort') or ROKU_PORT)
+    except (TypeError, ValueError):
+        port = ROKU_PORT
+    try:
+        from app.roku_service import is_online
+        return is_online(host, port=port, timeout=2.0)
+    except Exception:  # noqa: BLE001 - rooms list must not 500 if Roku probe fails
+        logger.warning('Rooms: Roku online probe failed for %s', host)
+        return None
+
+
+def _roku_online(dev: Dict[str, Any]) -> Optional[bool]:
+    fn = _cfg.get('roku_online_fn')
+    if fn is not None:
+        try:
+            return fn(dev)
+        except Exception:  # noqa: BLE001
+            logger.warning('Rooms: roku_online_fn failed')
+            return None
+    return _roku_online_default(dev)
+
+
 def _online(dev: Dict[str, Any], clients: List[Dict[str, Any]], room: Optional[Dict[str, Any]] = None) -> bool:
     """Online badge. Plex /clients match (machine_id or machineIdentifier, or host).
 
     v292: when wake is ADB, Online only if ADB is reachable+authorized (even if Plex misses);
     Offline if ADB unauthorized/unreachable. paired=true alone never sets Online. When the ADB
     probe is unavailable (no binary / disabled), fall back to Plex match.
+    Roku devices probe ECP /query/device-info (falling back to Plex if unavailable).
     """
     plex_hit = _plex_online(dev, clients)
+    if (dev.get('platform') or '').lower() == 'roku' or (room is not None and _wake(room, dev) == 'roku'):
+        roku = _roku_online(dev)
+        if roku is True:
+            return True
+        if roku is False:
+            return False
     if room is not None and _wake(room, dev) == 'adb':
         adb = _adb_online(dev)
         if adb is True:
@@ -333,9 +372,15 @@ def _player(v: Any) -> Dict[str, Any]:
         out['name'] = out['host'] or 'Player'
     if not out['platform']:
         prod = out['product'].lower()
-        out['platform'] = 'android_tv' if 'android' in prod or 'shield' in out['name'].lower() else 'network' if out['product'] else 'android_tv'
+        name_low = out['name'].lower()
+        if 'roku' in prod or 'roku' in name_low:
+            out['platform'] = 'roku'
+        else:
+            out['platform'] = 'android_tv' if 'android' in prod or 'shield' in name_low else 'network' if out['product'] else 'android_tv'
     elif out['platform'].lower() == 'android':
         out['platform'] = 'android_tv'
+    elif out['platform'].lower() == 'roku':
+        out['platform'] = 'roku'
     return out
 
 
@@ -416,6 +461,8 @@ def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:  # noqa: C901
         patch['useHarmonyHub'] = w == 'harmony'
         if w == 'adb' and not dev.get('connectPort'):
             dev['connectPort'] = 5555
+        elif w == 'roku' and not dev.get('connectPort'):
+            dev['connectPort'] = ROKU_PORT
         dchanged = True
     if 'default' in body and not isinstance(body['default'], bool):
         raise Invalid({'default': 'Invalid'})
@@ -552,6 +599,10 @@ def _needs_adb(platform: str, host: str) -> bool:
     return bool(host) and (platform or '').lower() in ADB_PLATFORMS
 
 
+def _is_roku(platform: str) -> bool:
+    return (platform or '').lower() == 'roku'
+
+
 def _pair_response(ok: bool, state: str, hint: str, detail: str = '', stage: str = '', extra: Optional[Dict[str, Any]] = None):
     """Always a JSON body (live :5002 logged connect as 200 with 0 bytes once — keep Content-Type JSON)."""
     body = {'ok': bool(ok), 'state': state or 'failed', 'hint': hint or 'unknown'}
@@ -585,21 +636,27 @@ def _pairing_input(body: Dict[str, Any]) -> Tuple[Optional[int], str, bool]:
 
 
 def _persist_paired_device(room: Dict[str, Any], room_id: str, p: Dict[str, Any], port: int,
-                          pair_port: Optional[int] = None) -> Dict[str, Any]:
-    """Write the room's first device after Pair succeeded. Replaces device[0]; keeps extras."""
+                           pair_port: Optional[int] = None, mac: str = '',
+                           keep_power: bool = False) -> Dict[str, Any]:
+    """Write the room's first device after Pair/Connect succeeded. Replaces device[0]; keeps extras."""
     devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
-    wake = 'adb' if _needs_adb(p.get('platform') or '', p.get('host') or '') else 'none'
-    if wake == 'none' and p.get('platform'):
-        wake = 'adb' if (p.get('host') and (p.get('platform') or '').lower() in ADB_PLATFORMS) else 'none'
     base = dict(devs[0]) if devs else {'id': uuid.uuid4().hex[:8],
                                        'services': [{'id': uuid.uuid4().hex[:8], 'type': 'plex'}]}
     base.update(p)
     base['connectPort'] = port
     base['paired'] = True
-    base['powerMethod'] = base.get('powerMethod') or _POWER['adb' if p.get('host') else 'none']
-    if _needs_adb(base.get('platform') or '', base.get('host') or ''):
-        base['powerMethod'] = 'adb'
+    plat = base.get('platform') or ''
+    if _is_roku(plat):
+        base['connectPort'] = port or ROKU_PORT
+        if not keep_power or base.get('powerMethod') in (None, '', 'adb'):
+            base['powerMethod'] = 'roku'
+        if mac and not base.get('macAddress'):
+            base['macAddress'] = mac
+    elif _needs_adb(plat, base.get('host') or ''):
+        base['powerMethod'] = base.get('powerMethod') if (keep_power and base.get('powerMethod')) else 'adb'
         base['connectPort'] = port or 5555
+    else:
+        base['powerMethod'] = base.get('powerMethod') or 'none'
     if pair_port:
         base['pairPort'] = pair_port
     base.setdefault('macAddress', '')
@@ -607,8 +664,33 @@ def _persist_paired_device(room: Dict[str, Any], room_id: str, p: Dict[str, Any]
     base.setdefault('services', [])
     if not any(isinstance(x, dict) and x.get('type') == 'plex' for x in base['services']):
         base['services'] = [*base['services'], {'id': uuid.uuid4().hex[:8], 'type': 'plex'}]
-    _cfg['settings'].update_room(room_id, {'devices': [base, *devs[1:]], 'useHarmonyHub': False})
+    patch = {'devices': [base, *devs[1:]]}
+    if not keep_power:
+        patch['useHarmonyHub'] = False
+    _cfg['settings'].update_room(room_id, patch)
     return base
+
+
+def _connect_roku(room: Dict[str, Any], room_id: str, p: Dict[str, Any], host: str, port: int,
+                  incoming: Optional[Dict[str, Any]]):
+    """Probe Roku ECP before persisting so offline orphans are never saved."""
+    if not host:
+        return _pair_response(False, 'failed', 'unreachable', 'Enter an IP address'), 400
+    from app import roku_service
+    pr = (_cfg.get('roku_probe_fn') or roku_service.probe_device)(host, int(port))
+    if not pr.get('ok'):
+        logger.info('Rooms: roku connect %s -> failed hint=%s', room_id, pr.get('hint'))
+        return _pair_response(False, pr.get('state', 'failed'), pr.get('hint', 'roku_unreachable'),
+                              pr.get('detail', ''))
+    info = pr.get('info') or {}
+    discovered_name = (info.get('name') or '').strip()
+    if discovered_name and (not p.get('name') or p.get('name') in (host, 'Player')):
+        p['name'] = discovered_name
+    mac = (info.get('mac') or '').strip()
+    saved_dev = _persist_paired_device(room, room_id, p, int(port), mac=mac, keep_power=(incoming is None))
+    logger.info('Rooms: roku connect %s -> connected (%s)', room_id, saved_dev.get('name'))
+    return _pair_response(True, 'connected', 'connected',
+                          extra={'connectPort': int(port), 'deviceName': saved_dev.get('name') or host})
 
 
 FIXED_ADB_PORT = 5555
@@ -647,12 +729,18 @@ def rooms_connect(room_id):
         'product': existing.get('product') or '', 'platform': existing.get('platform') or 'android_tv',
         'host': existing.get('host') or ''}
     host = (p.get('host') or '').strip()
+    is_roku = _is_roku(p.get('platform') or '')
+    same_platform = existing is not None and (existing.get('platform') or '').lower() == (p.get('platform') or '').lower()
+    default_port = ROKU_PORT if is_roku else FIXED_ADB_PORT
     try:
-        port = int(body.get('port') or (existing or {}).get('connectPort') or 5555)
+        port = int(body.get('port') or ((existing or {}).get('connectPort') if same_platform else None) or default_port)
     except (TypeError, ValueError):
-        port = 5555
+        port = default_port
     if not 1 <= port <= 65535:
         return _pair_response(False, 'failed', 'wrong_port', 'Enter a port'), 400
+
+    if is_roku:
+        return _connect_roku(room, room_id, p, host, port, incoming)
 
     # Non-ADB players (Apple TV, etc.): persist on Add without ADB.
     if not _needs_adb(p.get('platform') or '', host):

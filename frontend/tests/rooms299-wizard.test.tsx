@@ -97,6 +97,9 @@ async function startWizard(name = 'Family Room') {
   expect((screen.getByTestId('room-next') as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByTestId('room-name'), { target: { value: name } });
   fireEvent.click(screen.getByTestId('room-next'));
+  await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+  fireEvent.click(screen.getByTestId('wiz-type-adb'));
+  fireEvent.click(screen.getByTestId('wiz-type-continue'));
   await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
 }
 
@@ -209,6 +212,9 @@ describe('v299 Rooms Add wizard', () => {
     fireEvent.click(screen.getByTestId('rooms-empty-add'));
     fireEvent.change(screen.getByTestId('room-name'), { target: { value: 'Family Room' } });
     fireEvent.click(screen.getByTestId('room-next'));
+    await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('wiz-type-adb'));
+    fireEvent.click(screen.getByTestId('wiz-type-continue'));
     await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
     fireEvent.click(screen.getByTestId('wiz-adb-continue'));
     fillPair();
@@ -226,6 +232,8 @@ describe('v299 Rooms Add wizard', () => {
     const calls: Call[] = []; stub([], calls);
     await startWizard('Family Room');
     fireEvent.click(screen.getByLabelText('Back'));
+    await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Back'));
     await waitFor(() => expect(writes(calls).some(c => c.method === 'DELETE')).toBe(true));
     expect(writes(calls).find(c => c.method === 'DELETE')!.url).toBe('/api/rooms/new');
     await waitFor(() => expect(screen.getByTestId('rooms-empty')).toBeTruthy());
@@ -238,10 +246,12 @@ describe('v299 Rooms Add wizard', () => {
     fillPair();
     fireEvent.click(screen.getByTestId('room-pair'));
     await waitFor(() => expect(screen.getByTestId('wiz-pair-ok')).toBeTruthy());
-    // Back from player → Wireless debugging howto
+    // Back from player → Wireless debugging howto → TV type → list
     fireEvent.click(screen.getByLabelText('Back'));
     await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
-    // Back from howto — must navigate without DELETE (player present)
+    fireEvent.click(screen.getByLabelText('Back'));
+    await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+    // Back from TV type — must navigate without DELETE (player present)
     fireEvent.click(screen.getByLabelText('Back'));
     await waitFor(() => expect(screen.getByTestId('rooms-list')).toBeTruthy());
     expect(writes(calls).some(c => c.method === 'DELETE')).toBe(false);
@@ -333,7 +343,7 @@ describe('v299 Rooms Add wizard', () => {
     expect(card.style.width).toBe('620px');
     expect(card.getAttribute('data-step')).toBe('1');
     expect(screen.queryByTestId('wiz-back')).toBeNull();
-    expect(screen.getByTestId('wiz-dots').children).toHaveLength(5);
+    expect(screen.getByTestId('wiz-dots').children).toHaveLength(6);
     expect(screen.getByRole('heading', { name: 'Name this room' })).toBeTruthy();
     const name = screen.getByTestId('room-name') as HTMLInputElement;
     expect([name.value, name.placeholder, name.getAttribute('autocomplete')]).toEqual(['', '', 'off']);

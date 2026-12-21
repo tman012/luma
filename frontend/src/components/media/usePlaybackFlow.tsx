@@ -90,6 +90,14 @@ export function PlatformIcon({ platform, size }: { platform: string; size: numbe
       </svg>
     );
   }
+  if (platform === 'roku') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="20" height="14" rx="2.5" ry="2.5" />
+        <line x1="8" y1="21" x2="16" y2="21" />
+      </svg>
+    );
+  }
   // Default: Android TV / Shield icon
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

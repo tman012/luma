@@ -5109,9 +5109,10 @@ def _play_via_plex(service, rating_key, resume_offset, room_name, device_ip, adb
 
     _ADB_PLATFORMS = {'android_tv', 'chromecast_gtv', ''}
     has_adb = device_ip and adb_port and platform in _ADB_PLATFORMS
+    is_roku = bool(device_ip) and (platform or '').lower() == 'roku'
 
-    if not has_adb:
-        return jsonify({'success': False, 'message': 'Plex playback requires ADB (Android TV / Chromecast GTV device)'}), 400
+    if not has_adb and not is_roku:
+        return jsonify({'success': False, 'message': 'Plex playback requires an Android TV, Google TV, or Roku device'}), 400
 
     # Resolve Plex machine ID
     machine_id = settings.get('plex.machine_id') or ''
@@ -5134,6 +5135,26 @@ def _play_via_plex(service, rating_key, resume_offset, room_name, device_ip, adb
     metadata = plex_service.get_metadata(play_rk)
     title = metadata.get('title', '?') if metadata else '?'
     offset_ms = int(resume_offset) if resume_offset else 0
+
+    if is_roku:
+        from app.roku_service import ROKU_ECP_PORT, PLEX_ROKU_PORT, play_plex_media
+        ecp_port = int(adb_port or ROKU_ECP_PORT)
+        client_port = int(service.get('plex_client_port') or PLEX_ROKU_PORT)
+        body, status = play_plex_media(
+            device_ip=device_ip,
+            ecp_port=ecp_port,
+            plex_url=settings.get('plex.url') or '',
+            plex_token=settings.get('plex.token') or '',
+            server_machine_id=machine_id,
+            rating_key=play_rk,
+            offset_ms=offset_ms,
+            room_name=room_name,
+            play_queue_id=play_queue_id,
+            source_rating_key=rating_key,
+            client_port=client_port,
+        )
+        return jsonify(body), status
+
     target = _adb_target(device_ip, adb_port)
     if not target:
         return jsonify({'success': False, 'message': 'Unknown device'}), 400
@@ -6173,6 +6194,7 @@ def plex_active_sessions():  # noqa: C901
         rooms_out = []
         kodi_tasks = []  # (room_index_in_rooms_out, device, service)
         adb_tasks = []   # (room_index_in_rooms_out, device)
+        roku_tasks = []  # (room_index_in_rooms_out, device)
         for idx, room in enumerate(configured_rooms):
             if not isinstance(room, dict):
                 continue
@@ -6214,9 +6236,10 @@ def plex_active_sessions():  # noqa: C901
                     used_sessions.add(si)
                     break
 
-            # Collect Kodi + ADB devices to query if no Plex session matched
+            # Collect Kodi + ADB + Roku devices to query if no Plex session matched
             room_kodi_tasks = []
             room_adb_devs = []
+            room_roku_devs = []
             if not matched_session and isinstance(room.get('devices'), list):
                 for dev in room['devices']:
                     if not isinstance(dev, dict):
@@ -6227,6 +6250,8 @@ def plex_active_sessions():  # noqa: C901
                     # ADB-capable devices (Android TV / Chromecast GTV)
                     if dev.get('platform') in ('android_tv', 'chromecast_gtv') and dev.get('host'):
                         room_adb_devs.append(dev)
+                    elif (dev.get('platform') or '').lower() == 'roku' and dev.get('host'):
+                        room_roku_devs.append(dev)
 
             ri = len(rooms_out)
             rooms_out.append({
@@ -6240,16 +6265,21 @@ def plex_active_sessions():  # noqa: C901
                 kodi_tasks.append((ri, dev, svc))
             for dev in room_adb_devs:
                 adb_tasks.append((ri, dev))
+            for dev in room_roku_devs:
+                roku_tasks.append((ri, dev))
 
-        # -- Query all Kodi + ADB devices in parallel -------------------------
-        all_tasks = len(kodi_tasks) + len(adb_tasks)
+        # -- Query all Kodi + ADB + Roku devices in parallel ------------------
+        all_tasks = len(kodi_tasks) + len(adb_tasks) + len(roku_tasks)
         if all_tasks:
+            from app.roku_service import query_activity as _query_roku_activity
             with ThreadPoolExecutor(max_workers=max(all_tasks, 1)) as pool:
                 future_to_ri = {}
                 for ri, dev, svc in kodi_tasks:
                     future_to_ri[pool.submit(_query_kodi_activity, dev, svc)] = ri
                 for ri, dev in adb_tasks:
                     future_to_ri[pool.submit(_query_adb_activity, dev)] = ri
+                for ri, dev in roku_tasks:
+                    future_to_ri[pool.submit(_query_roku_activity, dev)] = ri
                 for future in as_completed(future_to_ri):
                     ri = future_to_ri[future]
                     if rooms_out[ri]['activity']:
@@ -8978,6 +9008,15 @@ def room_remote(room_id):  # noqa: C901
                     return jsonify(result)
                 else:
                     return jsonify({'ok': False, 'detail': 'Home Assistant not configured in settings'}), 400
+
+        # --- Roku ECP path (no ADB) ---
+        if device and (device.get('platform') or '').lower() == 'roku':
+            if not host:
+                return jsonify({'ok': False, 'detail': 'Room has no host/IP configured'}), 400
+            from app.roku_service import ROKU_ECP_PORT, send_keypress
+            roku_port = int(device.get('connectPort') or ROKU_ECP_PORT)
+            result = send_keypress(host, command, port=roku_port)
+            return jsonify(result)
 
         # --- Play/pause/stop routing ---
         # For playback commands, decide between Kodi JSON-RPC and ADB based

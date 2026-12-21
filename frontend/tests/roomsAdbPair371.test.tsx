@@ -120,6 +120,9 @@ async function toPairStep(name = 'Family Room') {
   fireEvent.click(screen.getByTestId('rooms-empty-add'));
   fireEvent.change(screen.getByTestId('room-name'), { target: { value: name } });
   fireEvent.click(screen.getByTestId('room-next'));
+  await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
+  fireEvent.click(screen.getByTestId('wiz-type-adb'));
+  fireEvent.click(screen.getByTestId('wiz-type-continue'));
   await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
   fireEvent.click(screen.getByTestId('wiz-adb-continue'));
   await waitFor(() => expect(screen.getByTestId('wiz-player-step')).toBeTruthy());
@@ -227,6 +230,6 @@ describe('v371 Add Room Pair submit flow', () => {
     await waitFor(() => expect(calls.filter(c => c.method === 'POST').length).toBe(2));
     await waitFor(() => expect(next().disabled).toBe(false));     // was stuck disabled when the error text repeated
     fireEvent.click(next());
-    await waitFor(() => expect(screen.getByTestId('wiz-adb-howto')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('wiz-type-step')).toBeTruthy());
   });
 });
