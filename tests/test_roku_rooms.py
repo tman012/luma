@@ -268,6 +268,50 @@ def test_play_plex_media_falls_back_to_pms_proxy_when_direct_fails(monkeypatch):
     ]
 
 
+def test_play_plex_media_uses_unique_command_ids_and_rejects_duplicate_event_response(monkeypatch):
+    """Regression: reusing commandID=1 causes Roku Plex to drop repeat plays with HTTP 200 'Ignoring duplicate...'."""
+    seen_cmd_ids = []
+    monkeypatch.setattr(requests, 'post', lambda url, **k: _Resp(200, b'<MediaContainer playQueueID="555" />'))
+
+    def _get(url, **k):
+        if url.endswith('/query/active-app'):
+            return _Resp(200, b'<active-app><app id="13535">Plex</app></active-app>')
+        if url.endswith(':8324/resources'):
+            return _Resp(200, b'<MediaContainer><Player machineIdentifier="roku-mid-1" /></MediaContainer>')
+        if url.endswith('/security/token'):
+            return _Resp(200, b'<MediaContainer token="t1" />')
+        if url.endswith('/status/sessions'):
+            return _Resp(200, b'<MediaContainer size="0" />')
+        if url.endswith('/player/playback/playMedia'):
+            seen_cmd_ids.append(k['params']['commandID'])
+            return _Resp(200, b'Ignoring duplicate playback event sent from controller.')
+        return _Resp(404)
+
+    monkeypatch.setattr(requests, 'get', _get)
+
+    ok, detail = roku_service._companion_response_ok(_Resp(200, b'Ignoring duplicate playback event sent from controller.'))
+    assert ok is False and 'duplicate' in detail.lower()
+
+    for _ in range(2):
+        body, status = roku_service.play_plex_media(
+            device_ip='192.168.1.154',
+            ecp_port=8060,
+            plex_url='https://192-168-1-25.hash.plex.direct:32400',
+            plex_token='tok',
+            server_machine_id='srv-1',
+            rating_key='42',
+            offset_ms=0,
+            room_name="Mikey's Room",
+            sleep=lambda s: None,
+        )
+        assert status == 409 and '192.168.1.154' in body['message']
+
+    # Every playMedia call gets a distinct commandID (never stuck at '1')
+    assert len(seen_cmd_ids) == 4
+    assert len(set(seen_cmd_ids)) == 4
+    assert '1' not in seen_cmd_ids
+
+
 # ---------------------------------------------------------------- rooms_setup
 
 def test_rooms_connect_roku_probes_before_persisting_and_sets_defaults(rs, monkeypatch):  # noqa: F811

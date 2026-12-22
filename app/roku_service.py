@@ -6,6 +6,7 @@ Now Playing activity, and Plex playback without ADB.
 from __future__ import annotations
 
 import ipaddress
+import itertools
 import logging
 import re
 import time
@@ -21,6 +22,12 @@ logger = logging.getLogger(__name__)
 ROKU_ECP_PORT = 8060
 PLEX_CHANNEL_ID = '13535'
 PLEX_ROKU_PORT = 8324
+_COMMAND_ID_SEQ = itertools.count(1)
+
+
+def _next_command_id() -> int:
+    """Return a strictly increasing commandID so Plex for Roku never drops repeat plays as duplicates."""
+    return (int(time.time()) % 100_000_000) * 10 + (next(_COMMAND_ID_SEQ) % 1000)
 
 _HOST_RE = re.compile(
     r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
@@ -495,10 +502,12 @@ def _session_started(before: list[Dict[str, Any]], now: list[Dict[str, Any]], ra
 
 
 def _companion_response_ok(resp) -> tuple[bool, str]:
-    """Validate both HTTP status and Plex Companion XML <Response code='200'/>."""
+    """Validate both HTTP status and Plex Companion XML/text response."""
     if resp.status_code != 200:
         return False, f'HTTP {resp.status_code}'
     body = (getattr(resp, 'content', b'') or b'').strip()
+    if b'ignoring duplicate' in body.lower():
+        return False, 'duplicate playback event ignored by Roku'
     if body.startswith(b'<'):
         try:
             root = safe_xml.fromstring(body)
@@ -607,12 +616,12 @@ def play_plex_media(
         headers['X-Plex-Target-Client-Identifier'] = client_mid
 
     # Attempt 1: direct local Roku Plex Companion (:8324), then Attempt 2: PMS-proxied if client registered with PMS.
-    routes = [(f'http://{device_ip}:{target_port}/player/playback/playMedia', 'direct', 10)]
+    routes = [(f'http://{device_ip}:{target_port}/player/playback/playMedia', 'direct', 14)]
     if plex_url and client_mid:
         routes.append((f"{plex_url.rstrip('/')}/player/playback/playMedia", 'pms_proxy', 8))
 
     last_err = ''
-    for idx, (url, mode, verify_s) in enumerate(routes, start=1):
+    for url, mode, verify_s in routes:
         params = _plex_companion_play_params(
             plex_url=plex_url,
             server_machine_id=server_machine_id,
@@ -621,7 +630,7 @@ def play_plex_media(
             play_queue_id=pq_id,
             is_shuffle=is_shuffle,
             delegation_token=delegation_token,
-            command_id=idx,
+            command_id=_next_command_id(),
         )
         session, detail = _send_and_verify_companion(
             url=url, params=params, headers=headers,
@@ -648,8 +657,8 @@ def play_plex_media(
     return ({
         'success': False,
         'message': (
-            f"Plex opened in {room_name}, but playback didn't start — make sure Plex is signed in "
-            f"and Remote Control is enabled in Plex settings on the Roku TV"
+            f"Plex opened in {room_name}, but playback didn't start — verify Remote Control is enabled "
+            f"in Plex on Roku and add {device_ip} to Plex Server → Network → Allowed without auth"
         ),
         'rating_key': report_rk,
         'method': 'roku_plex_companion',
