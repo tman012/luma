@@ -4876,6 +4876,8 @@ def player_play():  # noqa: C901
         svc_type = (service or {}).get('type', 'kodi')
         if svc_type == 'plex':
             return _play_via_plex(service or {}, rating_key, resume_offset, room_name, client_ip, adb_port, platform, play_queue_id=play_queue_id)
+        if play_queue_id:
+            rating_key, _ = _resolve_playqueue_start(play_queue_id, rating_key)
         return _play_via_kodi(service or {}, rating_key, resume_offset, room_name, client_ip, adb_port, platform)
 
     except Exception as e:

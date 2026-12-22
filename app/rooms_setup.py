@@ -39,6 +39,7 @@ bp = Blueprint('rooms_setup', __name__)
 WAKES = ('adb', 'roku', 'wol', 'harmony', 'homeassistant', 'none')
 _POWER = {'adb': 'adb', 'roku': 'roku', 'wol': 'wol', 'harmony': 'harmony', 'homeassistant': 'homeassistant', 'none': 'none'}
 ROKU_PORT = 8060
+KODI_PORT = 8080
 MAX_NAME = 40
 _HOST_RE = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$')
 _MAC_RE = re.compile(r'^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')
@@ -50,10 +51,12 @@ def init(*, settings, get_current_user: Callable, signed_in_owner: Callable, cli
          can_play: Optional[Callable] = None, stop_fn: Optional[Callable] = None,
          pair_fn: Optional[Callable] = None, wait_fn: Optional[Callable] = None,
          adb_online_fn: Optional[Callable] = None, roku_probe_fn: Optional[Callable] = None,
-         roku_online_fn: Optional[Callable] = None) -> None:
+         roku_online_fn: Optional[Callable] = None, kodi_probe_fn: Optional[Callable] = None,
+         kodi_online_fn: Optional[Callable] = None) -> None:
     _cfg.update(pair_fn=pair_fn, wait_fn=wait_fn, settings=settings, get_current_user=get_current_user, signed_in_owner=signed_in_owner,
                 clients_fn=clients_fn or _plex_clients, can_play=can_play or (lambda u: bool(u)), stop_fn=stop_fn or _plex_stop,
-                adb_online_fn=adb_online_fn, roku_probe_fn=roku_probe_fn, roku_online_fn=roku_online_fn)
+                adb_online_fn=adb_online_fn, roku_probe_fn=roku_probe_fn, roku_online_fn=roku_online_fn,
+                kodi_probe_fn=kodi_probe_fn, kodi_online_fn=kodi_online_fn)
 
 
 def _plex_stop(player: Dict[str, Any]) -> bool:
@@ -228,14 +231,63 @@ def _roku_online(dev: Dict[str, Any]) -> Optional[bool]:
     return _roku_online_default(dev)
 
 
+def _kodi_svc(dev: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Return the Kodi service dict for a dedicated network Kodi device (never an Android TV with a legacy Kodi service)."""
+    if (dev.get('platform') or '').lower() != 'network':
+        return None
+    svcs = [s for s in (dev.get('services') or []) if isinstance(s, dict)]
+    ksvc = next((s for s in svcs if s.get('type') == 'kodi'), None)
+    if ksvc and not any(s.get('type') == 'plex' for s in svcs):
+        return ksvc
+    return None
+
+
+def _kodi_online_default(dev: Dict[str, Any]) -> Optional[bool]:
+    ksvc = _kodi_svc(dev)
+    if ksvc is None:
+        return None
+    host = (ksvc.get('kodi_host') or dev.get('host') or '').strip()
+    if not host:
+        return None
+    try:
+        port = int(ksvc.get('kodi_port') or dev.get('connectPort') or KODI_PORT)
+    except (TypeError, ValueError):
+        port = KODI_PORT
+    try:
+        from app.kodi_service import probe_kodi
+        res = probe_kodi(host, port=port, username=ksvc.get('kodi_username') or '',
+                         password=ksvc.get('kodi_password') or '', timeout=2.0)
+        return bool(res.get('ok'))
+    except Exception:  # noqa: BLE001 - rooms list must not 500 if Kodi probe fails
+        logger.warning('Rooms: Kodi online probe failed for %s', host)
+        return None
+
+
+def _kodi_online(dev: Dict[str, Any]) -> Optional[bool]:
+    fn = _cfg.get('kodi_online_fn')
+    if fn is not None:
+        try:
+            return fn(dev)
+        except Exception:  # noqa: BLE001
+            logger.warning('Rooms: kodi_online_fn failed')
+            return None
+    return _kodi_online_default(dev)
+
+
 def _online(dev: Dict[str, Any], clients: List[Dict[str, Any]], room: Optional[Dict[str, Any]] = None) -> bool:
     """Online badge. Plex /clients match (machine_id or machineIdentifier, or host).
 
     v292: when wake is ADB, Online only if ADB is reachable+authorized (even if Plex misses);
     Offline if ADB unauthorized/unreachable. paired=true alone never sets Online. When the ADB
     probe is unavailable (no binary / disabled), fall back to Plex match.
-    Roku devices probe ECP /query/device-info (falling back to Plex if unavailable).
+    Roku devices probe ECP /query/device-info; Kodi devices probe JSON-RPC ping.
     """
+    if _kodi_svc(dev) is not None:
+        kodi = _kodi_online(dev)
+        if kodi is True:
+            return True
+        if kodi is False:
+            return False
     plex_hit = _plex_online(dev, clients)
     if (dev.get('platform') or '').lower() == 'roku' or (room is not None and _wake(room, dev) == 'roku'):
         roku = _roku_online(dev)
@@ -252,23 +304,39 @@ def _online(dev: Dict[str, Any], clients: List[Dict[str, Any]], room: Optional[D
     return plex_hit
 
 
+def _view_player(dev: Dict[str, Any], room: Dict[str, Any], clients: List[Dict[str, Any]]) -> Dict[str, Any]:
+    ksvc = _kodi_svc(dev)
+    port = dev.get('connectPort')
+    if ksvc is not None:
+        try:
+            port = int(ksvc.get('kodi_port') or port or KODI_PORT)
+        except (TypeError, ValueError):
+            port = KODI_PORT
+    out: Dict[str, Any] = {
+        'id': dev.get('id'), 'name': dev.get('name') or '', 'product': dev.get('product') or '',
+        'platform': dev.get('platform') or '', 'machine_id': dev.get('machineId') or '',
+        'host': dev.get('host') or '', 'port': port, 'mac': dev.get('macAddress') or '',
+        'harmony_activity': dev.get('harmonyActivity') or '',
+        # v288: device first, then room (matches remote path in main.py)
+        'harmony_nav_device': (dev.get('harmonyNavigationDevice') or room.get('harmonyNavigationDevice') or ''),
+        'ha_power_entity': dev.get('haPowerEntity') or '',
+        'paired': bool(dev.get('paired')),
+        'online': _online(dev, clients, room), 'wake': _wake(room, dev),
+        'service': 'kodi' if ksvc is not None else 'plex',
+    }
+    if ksvc is not None:
+        out['kodi_username'] = ksvc.get('kodi_username') or ''
+        out['kodi_password_set'] = bool(ksvc.get('kodi_password'))
+    return out
+
+
 def view_room(room: Dict[str, Any], default_id: str, clients: List[Dict[str, Any]]) -> Dict[str, Any]:
     devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
-    dev = devs[0] if devs else None
-    player = None
-    if dev:
-        player = {'id': dev.get('id'), 'name': dev.get('name') or '', 'product': dev.get('product') or '',
-                  'platform': dev.get('platform') or '', 'machine_id': dev.get('machineId') or '',
-                  'host': dev.get('host') or '', 'port': dev.get('connectPort'), 'mac': dev.get('macAddress') or '',
-                  'harmony_activity': dev.get('harmonyActivity') or '',
-                  # v288: device first, then room (matches remote path in main.py)
-                  'harmony_nav_device': (dev.get('harmonyNavigationDevice') or room.get('harmonyNavigationDevice') or ''),
-                  'ha_power_entity': dev.get('haPowerEntity') or '',
-                  'paired': bool(dev.get('paired')),
-                  'online': _online(dev, clients, room), 'wake': _wake(room, dev)}
+    player_views = [_view_player(d, room, clients) for d in devs]
+    player = player_views[0] if player_views else None
     return {'id': room['id'], 'name': room.get('name') or '', 'icon': room_icon(room), 'default': room['id'] == default_id,
-            'online': bool(player and player['online']), 'harmony_hub': room.get('harmonyHubIp') or '',
-            'harmony_volume_device': room.get('harmonyVolumeDevice') or '', 'player': player}
+            'online': any(pl['online'] for pl in player_views), 'harmony_hub': room.get('harmonyHubIp') or '',
+            'harmony_volume_device': room.get('harmonyVolumeDevice') or '', 'player': player, 'players': player_views}
 
 
 PUBLIC_ROOM_KEYS = ('id', 'name', 'default', 'online')
@@ -408,7 +476,7 @@ def create(body: Any) -> Dict[str, Any]:
 def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:  # noqa: C901
     if not isinstance(body, dict) or not body:
         raise Invalid({'_': 'Invalid'})
-    allowed = {'name', 'player', 'wake', 'host', 'port', 'mac', 'harmony_hub', 'harmony_activity',
+    allowed = {'name', 'player', 'player_name', 'wake', 'host', 'port', 'mac', 'harmony_hub', 'harmony_activity',
                'harmony_volume_device', 'harmony_nav_device', 'ha_power_entity', 'default', 'icon'}
     if set(body) - allowed:
         raise Invalid({'_': 'Invalid'})
@@ -425,17 +493,26 @@ def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:  # noqa: C901
             raise Invalid({'icon': 'Invalid'})
         patch['icon'] = body['icon']
     devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
-    if not devs and any(k in body for k in ('host', 'port', 'mac', 'wake', 'harmony_activity', 'harmony_nav_device', 'ha_power_entity', 'player')):
+    if not devs and any(k in body for k in ('host', 'port', 'mac', 'wake', 'harmony_activity', 'harmony_nav_device', 'ha_power_entity', 'player', 'player_name')):
         raise Invalid({'player': 'Pair the player to add it'})
     dev = dict(devs[0]) if devs else {'id': uuid.uuid4().hex[:8], 'services': [{'id': uuid.uuid4().hex[:8], 'type': 'plex'}]}
     dchanged = False
     if 'player' in body:
         # v272: Add/Change player goes through Pair (POST .../connect) so Offline orphans are never saved.
         raise Invalid({'player': 'Pair the player to add it'})
+    if 'player_name' in body:
+        pn = _text(body['player_name'], 'player_name', MAX_NAME)
+        if not pn:
+            raise Invalid({'player_name': 'Enter a label'})
+        dev['name'] = pn; dchanged = True
     if 'host' in body:
         dev['host'] = _host(body['host']); dchanged = True
     if 'port' in body:
-        dev['connectPort'] = _port(body['port']); dchanged = True
+        pnum = _port(body['port'])
+        dev['connectPort'] = pnum; dchanged = True
+        ksvc = _kodi_svc(dev)
+        if ksvc is not None and pnum is not None:
+            ksvc['kodi_port'] = pnum
     if 'mac' in body:
         dev['macAddress'] = _mac(body['mac']); dchanged = True
     if 'harmony_activity' in body:
@@ -468,7 +545,7 @@ def update(room_id: str, body: Any) -> Optional[Dict[str, Any]]:  # noqa: C901
         raise Invalid({'default': 'Invalid'})
     if dchanged:
         dev.setdefault('services', [])
-        if not any(isinstance(x, dict) and x.get('type') == 'plex' for x in dev['services']):
+        if _kodi_svc(dev) is None and not any(isinstance(x, dict) and x.get('type') == 'plex' for x in dev['services']):
             dev['services'] = [*dev['services'], {'id': uuid.uuid4().hex[:8], 'type': 'plex'}]
         patch['devices'] = [dev, *devs[1:]]
     stored = next((r for r in (s.get('devices.rooms') or []) if isinstance(r, dict) and r.get('id') == room_id), None)
@@ -603,6 +680,73 @@ def _is_roku(platform: str) -> bool:
     return (platform or '').lower() == 'roku'
 
 
+def _is_kodi_req(body: Dict[str, Any], p: Dict[str, Any], existing: Optional[Dict[str, Any]]) -> bool:
+    svc = str(body.get('service') or (body.get('player') or {}).get('service') if isinstance(body.get('player'), dict) else body.get('service') or '').strip().lower()
+    if svc == 'kodi':
+        return True
+    if (p.get('platform') or '').lower() == 'kodi':
+        return True
+    if existing is not None and not body.get('player') and not body.get('host') and _kodi_svc(existing) is not None:
+        return True
+    return False
+
+
+def _kodi_probe(host: str, port: int, username: str = '', password: str = '') -> Dict[str, Any]:
+    from app.kodi_service import probe_kodi
+    fn = _cfg.get('kodi_probe_fn') or probe_kodi
+    return fn(host, int(port), username, password)
+
+
+def _build_kodi_device(name: str, host: str, port: int, username: str = '', password: str = '',
+                       harmony_activity: str = '', mac: str = '', existing: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    prev = dict(existing) if existing else {}
+    prev_ksvc = _kodi_svc(prev) if existing else None
+    svc_id = (prev_ksvc or {}).get('id') or uuid.uuid4().hex[:8]
+    return {
+        'id': prev.get('id') or uuid.uuid4().hex[:8],
+        'name': name,
+        'platform': 'network',
+        'host': host,
+        'connectPort': int(port),
+        'paired': True,
+        'powerMethod': prev.get('powerMethod') if prev.get('powerMethod') not in (None, '', 'adb', 'roku') else 'none',
+        'macAddress': mac if mac else (prev.get('macAddress') or ''),
+        'harmonyActivity': harmony_activity if harmony_activity else (prev.get('harmonyActivity') or ''),
+        'services': [{
+            'id': svc_id,
+            'type': 'kodi',
+            'kodi_host': '',
+            'kodi_port': int(port),
+            'kodi_username': username,
+            'kodi_password': password,
+        }],
+    }
+
+
+def _connect_kodi(room: Dict[str, Any], room_id: str, p: Dict[str, Any], host: str, port: int,
+                  body: Dict[str, Any], existing: Optional[Dict[str, Any]], incoming: Optional[Dict[str, Any]]):
+    """Verify Kodi JSON-RPC before persisting as the room's primary device."""
+    if not host:
+        return _pair_response(False, 'failed', 'unreachable', 'Enter an IP address'), 400
+    prev_ksvc = _kodi_svc(existing) if existing else None
+    username = _text(body.get('kodi_username'), 'kodi_username', 80) if 'kodi_username' in body else (prev_ksvc.get('kodi_username', '') if prev_ksvc else '')
+    password = _text(body.get('kodi_password'), 'kodi_password', 120) if 'kodi_password' in body else (prev_ksvc.get('kodi_password', '') if prev_ksvc else '')
+    pr = _kodi_probe(host, int(port), username, password)
+    if not pr.get('ok'):
+        logger.info('Rooms: kodi connect %s -> failed hint=%s', room_id, pr.get('hint'))
+        return _pair_response(False, pr.get('state', 'failed'), pr.get('hint', 'kodi_unreachable'), pr.get('detail', ''))
+    label = (p.get('name') or '').strip() or host
+    devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
+    dev = _build_kodi_device(label, host, int(port), username=username, password=password,
+                             existing=existing if incoming is None else None)
+    patch: Dict[str, Any] = {'devices': [dev, *devs[1:]]}
+    if incoming is not None:
+        patch['useHarmonyHub'] = False
+    _cfg['settings'].update_room(room_id, patch)
+    logger.info('Rooms: kodi connect %s -> connected (%s)', room_id, label)
+    return _pair_response(True, 'connected', 'connected', extra={'connectPort': int(port), 'deviceName': label})
+
+
 def _pair_response(ok: bool, state: str, hint: str, detail: str = '', stage: str = '', extra: Optional[Dict[str, Any]] = None):
     """Always a JSON body (live :5002 logged connect as 200 with 0 bytes once — keep Content-Type JSON)."""
     body = {'ok': bool(ok), 'state': state or 'failed', 'hint': hint or 'unknown'}
@@ -696,6 +840,20 @@ def _connect_roku(room: Dict[str, Any], room_id: str, p: Dict[str, Any], host: s
 FIXED_ADB_PORT = 5555
 
 
+def _resolve_connect_port(body: Dict[str, Any], p: Dict[str, Any], existing: Optional[Dict[str, Any]],
+                          is_kodi: bool, is_roku: bool) -> Optional[int]:
+    same_platform = existing is not None and (
+        (is_kodi and _kodi_svc(existing) is not None)
+        or (not is_kodi and (existing.get('platform') or '').lower() == (p.get('platform') or '').lower())
+    )
+    default_port = KODI_PORT if is_kodi else (ROKU_PORT if is_roku else FIXED_ADB_PORT)
+    try:
+        port = int(body.get('port') or ((existing or {}).get('connectPort') if same_platform else None) or default_port)
+    except (TypeError, ValueError):
+        port = default_port
+    return port if 1 <= port <= 65535 else None
+
+
 @bp.route('/api/rooms/<room_id>/connect', methods=['POST'])
 def rooms_connect(room_id):
     """v272 Pair (signed-in owner). Optional player body = Add device: Pair first, persist only on
@@ -729,15 +887,17 @@ def rooms_connect(room_id):
         'product': existing.get('product') or '', 'platform': existing.get('platform') or 'android_tv',
         'host': existing.get('host') or ''}
     host = (p.get('host') or '').strip()
-    is_roku = _is_roku(p.get('platform') or '')
-    same_platform = existing is not None and (existing.get('platform') or '').lower() == (p.get('platform') or '').lower()
-    default_port = ROKU_PORT if is_roku else FIXED_ADB_PORT
-    try:
-        port = int(body.get('port') or ((existing or {}).get('connectPort') if same_platform else None) or default_port)
-    except (TypeError, ValueError):
-        port = default_port
-    if not 1 <= port <= 65535:
+    is_kodi = _is_kodi_req(body, p, existing)
+    is_roku = not is_kodi and _is_roku(p.get('platform') or '')
+    port = _resolve_connect_port(body, p, existing, is_kodi, is_roku)
+    if port is None:
         return _pair_response(False, 'failed', 'wrong_port', 'Enter a port'), 400
+
+    if is_kodi:
+        try:
+            return _connect_kodi(room, room_id, p, host, port, body, existing, incoming)
+        except Invalid as e:
+            return jsonify({'errors': e.errors, 'ok': False, 'state': 'failed', 'hint': 'unreachable'}), 400
 
     if is_roku:
         return _connect_roku(room, room_id, p, host, port, incoming)
@@ -801,4 +961,160 @@ def rooms_connect(room_id):
     logger.info('Rooms: pair %s -> %s hint=%s', room_id, res.get('state'), res.get('hint'))
     return _pair_response(bool(res.get('ok')), res.get('state', 'failed'), res.get('hint', 'unknown'),
                           res.get('detail', ''), extra=extra)
+
+
+# ---------------------------------------------------------------- extra players (Kodi / multi-player rooms)
+
+def _parse_kodi_player_input(body: Any) -> Dict[str, Any]:
+    if not isinstance(body, dict):
+        raise Invalid({'_': 'Invalid'})
+    name = _text(body.get('name'), 'name', MAX_NAME)
+    if not name:
+        raise Invalid({'name': 'Enter a label'})
+    host = _host(body.get('host'))
+    if not host:
+        raise Invalid({'host': 'Enter an IP address'})
+    port = _port(body.get('port')) if body.get('port') not in (None, '') else KODI_PORT
+    if port is None:
+        raise Invalid({'port': 'Enter a port'})
+    username = _text(body.get('kodi_username'), 'kodi_username', 80)
+    password = _text(body.get('kodi_password'), 'kodi_password', 120)
+    harmony_activity = _text(body.get('harmony_activity'), 'harmony_activity', 80)
+    mac = _mac(body.get('mac'))
+    return {
+        'name': name, 'host': host, 'port': port,
+        'kodi_username': username, 'kodi_password': password,
+        'harmony_activity': harmony_activity, 'mac': mac,
+    }
+
+
+@bp.route('/api/rooms/<room_id>/players', methods=['POST'])
+def rooms_players_add(room_id):
+    """Add an additional labeled Kodi player to a room after verifying JSON-RPC connectivity."""
+    err = _writer()
+    if err:
+        return err
+    room = next((r for r in _rooms() if r['id'] == room_id), None)
+    if room is None:
+        return jsonify({'error': 'Room not found'}), 404
+    try:
+        parsed = _parse_kodi_player_input(_json())
+    except Invalid as e:
+        return jsonify({'errors': e.errors, 'ok': False, 'state': 'failed', 'hint': 'unreachable'}), 400
+    pr = _kodi_probe(parsed['host'], parsed['port'], parsed['kodi_username'], parsed['kodi_password'])
+    if not pr.get('ok'):
+        logger.info('Rooms: add kodi player in %s -> failed hint=%s', room_id, pr.get('hint'))
+        return _pair_response(False, pr.get('state', 'failed'), pr.get('hint', 'kodi_unreachable'), pr.get('detail', ''))
+    devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
+    dev = _build_kodi_device(
+        parsed['name'], parsed['host'], parsed['port'],
+        username=parsed['kodi_username'], password=parsed['kodi_password'],
+        harmony_activity=parsed['harmony_activity'], mac=parsed['mac'],
+    )
+    _cfg['settings'].update_room(room_id, {'devices': [*devs, dev]})
+    logger.info('Rooms: added kodi player %s (%s) to %s', dev['id'], parsed['name'], room_id)
+    return jsonify({'ok': True, 'state': 'connected', 'hint': 'connected', 'player_id': dev['id'], **view()}), 201
+
+
+def _update_room_player(room: Dict[str, Any], room_id: str, player_id: str, body: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(body, dict) or not body:
+        raise Invalid({'_': 'Invalid'})
+    allowed = {'name', 'host', 'port', 'kodi_username', 'kodi_password', 'clear_kodi_password', 'harmony_activity', 'mac'}
+    if set(body) - allowed:
+        raise Invalid({'_': 'Invalid'})
+    devs = [copy.deepcopy(d) for d in room.get('devices') or [] if isinstance(d, dict)]
+    idx = next((i for i, d in enumerate(devs) if d.get('id') == player_id), None)
+    if idx is None:
+        return None
+    dev = devs[idx]
+    ksvc = _kodi_svc(dev)
+    if 'name' in body:
+        nm = _text(body['name'], 'name', MAX_NAME)
+        if not nm:
+            raise Invalid({'name': 'Enter a label'})
+        dev['name'] = nm
+    if 'host' in body:
+        h = _host(body['host'])
+        if not h:
+            raise Invalid({'host': 'Enter an IP address'})
+        dev['host'] = h
+    if 'port' in body:
+        pnum = _port(body['port'])
+        if pnum is None:
+            raise Invalid({'port': 'Enter a port'})
+        dev['connectPort'] = pnum
+        if ksvc is not None:
+            ksvc['kodi_port'] = pnum
+    if 'harmony_activity' in body:
+        dev['harmonyActivity'] = _text(body['harmony_activity'], 'harmony_activity', 80)
+    if 'mac' in body:
+        dev['macAddress'] = _mac(body['mac'])
+    if ksvc is not None:
+        if 'kodi_username' in body:
+            ksvc['kodi_username'] = _text(body['kodi_username'], 'kodi_username', 80)
+        if body.get('clear_kodi_password') is True:
+            ksvc['kodi_password'] = ''
+        elif 'kodi_password' in body and body['kodi_password'] not in (None, ''):
+            ksvc['kodi_password'] = _text(body['kodi_password'], 'kodi_password', 120)
+    devs[idx] = dev
+    _cfg['settings'].update_room(room_id, {'devices': devs})
+    return dev
+
+
+@bp.route('/api/rooms/<room_id>/players/<player_id>', methods=['PUT'])
+def rooms_player_put(room_id, player_id):
+    err = _writer()
+    if err:
+        return err
+    room = next((r for r in _rooms() if r['id'] == room_id), None)
+    if room is None:
+        return jsonify({'error': 'Room not found'}), 404
+    try:
+        updated = _update_room_player(room, room_id, player_id, _json())
+    except Invalid as e:
+        return jsonify({'errors': e.errors}), 400
+    if updated is None:
+        return jsonify({'error': 'Player not found'}), 404
+    return jsonify(view())
+
+
+@bp.route('/api/rooms/<room_id>/players/<player_id>', methods=['DELETE'])
+def rooms_player_delete(room_id, player_id):
+    err = _writer()
+    if err:
+        return err
+    room = next((r for r in _rooms() if r['id'] == room_id), None)
+    if room is None:
+        return jsonify({'error': 'Room not found'}), 404
+    devs = [d for d in room.get('devices') or [] if isinstance(d, dict)]
+    kept = [d for d in devs if d.get('id') != player_id]
+    if len(kept) == len(devs):
+        return jsonify({'error': 'Player not found'}), 404
+    _cfg['settings'].update_room(room_id, {'devices': kept})
+    return jsonify(view())
+
+
+@bp.route('/api/rooms/<room_id>/players/<player_id>/connect', methods=['POST'])
+def rooms_player_connect(room_id, player_id):
+    err = _writer()
+    if err:
+        return err
+    room = next((r for r in _rooms() if r['id'] == room_id), None)
+    if room is None:
+        return jsonify({'error': 'Room not found'}), 404
+    dev = next((d for d in room.get('devices') or [] if isinstance(d, dict) and d.get('id') == player_id), None)
+    if dev is None:
+        return jsonify({'error': 'Player not found'}), 404
+    ksvc = _kodi_svc(dev)
+    if ksvc is None:
+        return _pair_response(False, 'failed', 'unknown', 'Only Kodi players use this endpoint'), 400
+    host = (ksvc.get('kodi_host') or dev.get('host') or '').strip()
+    try:
+        port = int(ksvc.get('kodi_port') or dev.get('connectPort') or KODI_PORT)
+    except (TypeError, ValueError):
+        port = KODI_PORT
+    pr = _kodi_probe(host, port, ksvc.get('kodi_username') or '', ksvc.get('kodi_password') or '')
+    return _pair_response(bool(pr.get('ok')), pr.get('state', 'failed'), pr.get('hint', 'kodi_unreachable'),
+                          pr.get('detail', ''))
+
 

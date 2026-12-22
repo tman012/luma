@@ -4,11 +4,81 @@ Kodi JSON-RPC service for playback control.
 Communicates with Kodi over HTTP JSON-RPC (default port 8080).
 """
 
+import ipaddress
 import logging
 import os
+import re
 import requests
 
 logger = logging.getLogger(__name__)
+
+KODI_DEFAULT_PORT = 8080
+
+_HOST_RE = re.compile(
+    r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+    r'(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$'
+)
+
+
+def _valid_kodi_url(host: str, port: int = KODI_DEFAULT_PORT) -> str | None:
+    if not isinstance(host, str):
+        return None
+    h = host.strip()
+    if not h or '%' in h or isinstance(port, bool):
+        return None
+    try:
+        p = int(port)
+    except (TypeError, ValueError):
+        return None
+    if not 1 <= p <= 65535:
+        return None
+    try:
+        ip = ipaddress.ip_address(h)
+        h_out = f'[{ip.compressed}]' if ip.version == 6 else ip.compressed
+    except ValueError:
+        if not _HOST_RE.match(h):
+            return None
+        h_out = h
+    return f'http://{h_out}:{p}/jsonrpc'
+
+
+def probe_kodi(host: str, port: int = KODI_DEFAULT_PORT, username: str = '', password: str = '',
+               timeout: float = 3.0) -> dict:
+    """Verify a Kodi JSON-RPC endpoint via ``JSONRPC.Ping``. Never logs credentials."""
+    url = _valid_kodi_url(host, port)
+    if not url:
+        return {'ok': False, 'state': 'failed', 'hint': 'unreachable', 'detail': 'Enter an IP address'}
+    auth = (username, password) if username else None
+    try:
+        resp = requests.post(
+            url,
+            json={'jsonrpc': '2.0', 'id': 1, 'method': 'JSONRPC.Ping'},
+            auth=auth,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+    except requests.exceptions.Timeout:
+        return {'ok': False, 'state': 'failed', 'hint': 'timeout',
+                'detail': f'Kodi timed out on port {port}'}
+    except requests.exceptions.RequestException:
+        return {'ok': False, 'state': 'failed', 'hint': 'kodi_unreachable',
+                'detail': f"Couldn't reach Kodi at {host}:{port}"}
+
+    if resp.status_code in (401, 403):
+        return {'ok': False, 'state': 'failed', 'hint': 'kodi_auth',
+                'detail': 'Kodi rejected the username or password'}
+    if resp.status_code != 200:
+        return {'ok': False, 'state': 'failed', 'hint': 'not_kodi',
+                'detail': f'Unexpected HTTP {resp.status_code} from {host}:{port}'}
+    try:
+        data = resp.json()
+    except Exception:
+        return {'ok': False, 'state': 'failed', 'hint': 'not_kodi',
+                'detail': 'Device did not return Kodi JSON-RPC'}
+    if isinstance(data, dict) and data.get('result') == 'pong':
+        return {'ok': True, 'state': 'connected', 'hint': 'connected', 'detail': ''}
+    return {'ok': False, 'state': 'failed', 'hint': 'not_kodi',
+            'detail': 'Device did not respond as Kodi JSON-RPC'}
 
 
 def resolve_kodi_file_url(

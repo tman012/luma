@@ -15,7 +15,7 @@ export interface Service {
 export interface Device {
   id: string;
   name: string;
-  platform: 'android_tv' | 'chromecast_gtv' | 'network';
+  platform: 'android_tv' | 'chromecast_gtv' | 'roku' | 'network';
   host: string;
   connectPort: number;
   pairPort: number | null;

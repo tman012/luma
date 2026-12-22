@@ -257,35 +257,49 @@ export function MobilePlaybackSheet({
               Select Device
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {step.room.devices.filter(canPlay).map((device) => (
-                <button
-                  key={device.id}
-                  type="button"
-                  onClick={() => handleDeviceSelect(step.room, device)}
-                  disabled={resumeLoading}
-                  style={{
-                    width: '100%',
-                    height: '64px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '12px',
-                    padding: '0 24px',
-                    borderRadius: '16px',
-                    fontSize: '17px',
-                    fontWeight: 600,
-                    cursor: resumeLoading ? 'default' : 'pointer',
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    background: 'rgba(255,255,255,0.06)',
-                    color: '#fff',
-                    transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
-                    opacity: resumeLoading ? 0.5 : 1,
-                  }}
-                >
-                  <PlatformIcon platform={device.platform} size={28} />
-                  {device.name}
-                </button>
-              ))}
+              {step.room.devices.filter(canPlay).map((device) => {
+                const svcTypes = (device.services ?? []).map((s) => s.type);
+                const svcBadge = svcTypes.length === 1 && svcTypes[0] === 'kodi' ? 'Kodi' : null;
+                return (
+                  <button
+                    key={device.id}
+                    type="button"
+                    onClick={() => handleDeviceSelect(step.room, device)}
+                    disabled={resumeLoading}
+                    style={{
+                      width: '100%',
+                      height: '64px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '12px',
+                      padding: '0 24px',
+                      borderRadius: '16px',
+                      fontSize: '17px',
+                      fontWeight: 600,
+                      cursor: resumeLoading ? 'default' : 'pointer',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      background: 'rgba(255,255,255,0.06)',
+                      color: '#fff',
+                      transition: 'background var(--m-dur-hover) var(--m-ease-standard)',
+                      opacity: resumeLoading ? 0.5 : 1,
+                    }}
+                  >
+                    <PlatformIcon platform={device.platform} size={28} />
+                    <span>{device.name}</span>
+                    {svcBadge && (
+                      <span style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        padding: '3px 9px',
+                        borderRadius: '999px',
+                        background: 'rgba(56,189,248,0.16)',
+                        color: '#7dd3fc',
+                      }}>{svcBadge}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {resumeLoading && (

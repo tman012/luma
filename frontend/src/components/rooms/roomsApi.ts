@@ -6,13 +6,16 @@ import { requestJson, jsonInit } from '@/services/requestJson';
 export type Wake = 'adb' | 'roku' | 'wol' | 'harmony' | 'homeassistant' | 'none';
 export const isRokuPlayer = (p?: { platform?: string; product?: string } | null): boolean =>
   (p?.platform || '').toLowerCase() === 'roku';
+export const isKodiPlayer = (p?: { service?: string } | null): boolean =>
+  p?.service === 'kodi';
 export type RoomPlayer = {
   id: string; name: string; product: string; platform: string; machine_id: string; host: string;
   port: number | null; mac: string; harmony_activity: string; harmony_nav_device?: string;
   ha_power_entity?: string; paired: boolean; online: boolean; wake: Wake;
+  service?: 'plex' | 'kodi'; kodi_username?: string; kodi_password_set?: boolean;
 };
 /** v231 (Reviewer): a signed-in non-owner gets only id, name, default and online (no harmony_hub or player). */
-export type Room = { id: string; name: string; icon?: string; default: boolean; online?: boolean; harmony_hub?: string; harmony_volume_device?: string; player?: RoomPlayer | null };
+export type Room = { id: string; name: string; icon?: string; default: boolean; online?: boolean; harmony_hub?: string; harmony_volume_device?: string; player?: RoomPlayer | null; players?: RoomPlayer[] };
 export const roomOnline = (r: Pick<Room, 'online' | 'player'>) => !!(r.online ?? r.player?.online);
 export type RoomsView = { rooms: Room[]; default_room_id: string };
 export type FoundPlayer = { machine_id: string; name: string; product: string; platform: string; host: string; online: boolean };
@@ -33,7 +36,7 @@ export const loadRooms = () => call<RoomsView>(ROOMS_URL, undefined, okView);
 export const loadPlayers = () => call<{ players: FoundPlayer[] }>(`${ROOMS_URL}/players`, undefined, d => !!d && Array.isArray((d as { players: unknown }).players));
 /** v272: empty room — name only. */
 export const createRoom = (name: string) => call<RoomsView>(ROOMS_URL, jsonInit('POST', { name }), okView);
-export type RoomPatch = Partial<{ name: string; wake: Wake; host: string; port: number | string; mac: string;
+export type RoomPatch = Partial<{ name: string; player_name: string; wake: Wake; host: string; port: number | string; mac: string;
   harmony_hub: string; harmony_activity: string; harmony_volume_device: string; harmony_nav_device: string;
   ha_power_entity: string; default: boolean; icon: string }>;
 export const updateRoom = (id: string, patch: RoomPatch) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, jsonInit('PUT', patch), okView);
@@ -57,6 +60,9 @@ export const PAIR_FAIL: Record<string, string> = {
   roku_unreachable: "Couldn't reach the Roku TV",
   roku_disabled: 'Turn on Control by mobile apps on the Roku TV',
   not_roku: "That device didn't respond as a Roku TV",
+  kodi_unreachable: "Couldn't reach Kodi",
+  kodi_auth: 'Check the Kodi username and password',
+  not_kodi: "That device didn't respond as Kodi",
   unknown: 'Pairing failed',
 };
 /** v373: while a connect on another port runs, the TV is moved to 5555 after the connect itself (a few seconds in). */
@@ -78,8 +84,8 @@ export function pairFailLabel(hint?: string): string {
 }
 
 export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?: number | string,
-  pairing?: { pair_port: number; pair_code: string }): Promise<PairResult> {
-  const body: Record<string, unknown> = {};
+  pairing?: { pair_port: number; pair_code: string }, extra?: Record<string, unknown>): Promise<PairResult> {
+  const body: Record<string, unknown> = { ...(extra || {}) };
   if (player) body.player = player;
   if (port != null && port !== '') body.port = port;
   if (pairing) { body.pair_port = pairing.pair_port; body.pair_code = pairing.pair_code; }
@@ -94,6 +100,42 @@ export async function pairRoom(id: string, player?: Partial<FoundPlayer>, port?:
   if (typeof d.portLost === 'boolean') out.portLost = d.portLost;
   if (typeof d.deviceName === 'string') out.deviceName = d.deviceName;
   return out;
+}
+
+export type KodiPlayerInput = {
+  name: string; host: string; port?: number | string;
+  kodi_username?: string; kodi_password?: string; clear_kodi_password?: boolean;
+  harmony_activity?: string; mac?: string;
+};
+
+export async function addKodiPlayer(
+  roomId: string, body: KodiPlayerInput,
+): Promise<{ ok: true; data: RoomsView } | { ok: false; hint?: string; error?: string }> {
+  const { ok, status, data } = await requestJson<Partial<RoomsView> & { ok?: boolean; hint?: string; errors?: Record<string, string> }>(
+    `${ROOMS_URL}/${encodeURIComponent(roomId)}/players`,
+    jsonInit('POST', body),
+  );
+  if (ok && data.ok !== false && okView(data)) {
+    return { ok: true, data: { rooms: data.rooms, default_room_id: data.default_room_id } };
+  }
+  const err = data.errors ? Object.values(data.errors)[0] : undefined;
+  return { ok: false, hint: status === 0 ? 'unknown' : data.hint, error: err };
+}
+
+export const updateRoomPlayer = (roomId: string, playerId: string, patch: Partial<KodiPlayerInput>) =>
+  call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(roomId)}/players/${encodeURIComponent(playerId)}`, jsonInit('PUT', patch), okView);
+
+export const removeRoomPlayer = (roomId: string, playerId: string) =>
+  call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(roomId)}/players/${encodeURIComponent(playerId)}`, jsonInit('DELETE'), okView);
+
+export async function testRoomPlayer(roomId: string, playerId: string): Promise<PairResult> {
+  const { ok, status, data: d } = await requestJson<Partial<PairResult>>(
+    `${ROOMS_URL}/${encodeURIComponent(roomId)}/players/${encodeURIComponent(playerId)}/connect`,
+    jsonInit('POST', {}),
+  );
+  if (status === 0) return { ok: false, state: 'failed', hint: 'unknown' };
+  const state = d.state === 'connected' || d.state === 'unauthorized' ? d.state : 'failed';
+  return { ok: ok && !!d.ok, state, hint: d.hint, detail: d.detail };
 }
 export const removeRoom = (id: string) => call<RoomsView>(`${ROOMS_URL}/${encodeURIComponent(id)}`, jsonInit('DELETE'), okView);
 

@@ -13,9 +13,9 @@ import { FONT } from '@/components/start/StartUI';
 import { assetUrl } from '@/urlHelpers';
 import { Modal, glassBtn, primaryBtn, field, tvEditCss } from '@/components/library/TvEdit';
 import {
-  badge, createRoom, detectMac, isRokuPlayer, loadHaConnector, loadHaEntities, loadHarmonyOptions, loadPlayers, loadRooms, pairFailLabel,
-  pairRoom, removeRoom, saveHaConnector, updateRoom, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel, SWITCH_FAILED_LABEL, NOT_CONNECTED_LABEL, switchOutcome, type SwitchOutcome,
-  type FoundPlayer, type HaEntity, type Room, type RoomPatch, type RoomsView, type Wake,
+  addKodiPlayer, badge, createRoom, detectMac, isKodiPlayer, isRokuPlayer, loadHaConnector, loadHaEntities, loadHarmonyOptions, loadPlayers, loadRooms, pairFailLabel,
+  pairRoom, removeRoom, removeRoomPlayer, saveHaConnector, testRoomPlayer, updateRoom, updateRoomPlayer, WAKE_LABEL, SWITCH_AFTER_MS, SWITCHING_LABEL, portLabel, SWITCH_FAILED_LABEL, NOT_CONNECTED_LABEL, switchOutcome, type SwitchOutcome,
+  type FoundPlayer, type HaEntity, type KodiPlayerInput, type Room, type RoomPatch, type RoomPlayer, type RoomsView, type Wake,
 } from './roomsApi';
 import { parseHost, parsePairForm, parsePort, splitHostPort, withPastedHost, type PairFieldErrors, type PairFields } from './adbPairForm';
 import { Badge, StatusDot } from './PlayIn';
@@ -44,6 +44,8 @@ type View =
   | { k: 'wiz-player'; id: string }
   | { k: 'wiz-roku-howto'; id: string }
   | { k: 'wiz-roku-connect'; id: string }
+  | { k: 'wiz-kodi-howto'; id: string }
+  | { k: 'wiz-kodi-connect'; id: string }
   | { k: 'wiz-smarthome'; id: string }
   | { k: 'wiz-power'; id: string }
   | { k: 'wiz-ha'; id: string }
@@ -51,8 +53,8 @@ type View =
   | { k: 'edit'; id: string }
   | { k: 'add'; id: string };
 const STEP: Partial<Record<View['k'], number>> = {
-  'wiz-name': 0, 'wiz-type': 1, 'wiz-adb': 2, 'wiz-roku-howto': 2,
-  'wiz-player': 3, 'wiz-roku-connect': 3, 'wiz-smarthome': 4, 'wiz-power': 5, 'wiz-ha': 5, 'wiz-harmony': 5,
+  'wiz-name': 0, 'wiz-type': 1, 'wiz-adb': 2, 'wiz-roku-howto': 2, 'wiz-kodi-howto': 2,
+  'wiz-player': 3, 'wiz-roku-connect': 3, 'wiz-kodi-connect': 3, 'wiz-smarthome': 4, 'wiz-power': 5, 'wiz-ha': 5, 'wiz-harmony': 5,
 };
 
 export function playerLine(r: Room, long = false): string {
@@ -124,7 +126,8 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
       }, body: (
         <WizTvTypeStep
           onAdb={() => { setError(''); setView({ k: 'wiz-adb', id }); }}
-          onRoku={() => { setError(''); setView({ k: 'wiz-roku-howto', id }); }} />),
+          onRoku={() => { setError(''); setView({ k: 'wiz-roku-howto', id }); }}
+          onKodi={() => { setError(''); setView({ k: 'wiz-kodi-howto', id }); }} />),
     };
   } else if (view.k === 'wiz-adb' && room(view.id)) {
     const id = view.id;
@@ -137,6 +140,12 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
     flow = {
       title: 'Control by mobile apps', back: () => { setError(''); setView({ k: 'wiz-type', id }); }, body: (
         <WizRokuHowto onContinue={() => { setError(''); setView({ k: 'wiz-roku-connect', id }); }} />),
+    };
+  } else if (view.k === 'wiz-kodi-howto' && room(view.id)) {
+    const id = view.id;
+    flow = {
+      title: 'Kodi remote control', back: () => { setError(''); setView({ k: 'wiz-type', id }); }, body: (
+        <WizKodiHowto onContinue={() => { setError(''); setView({ k: 'wiz-kodi-connect', id }); }} />),
     };
   } else if (view.k === 'wiz-player' && room(view.id)) {
     const id = view.id;
@@ -158,13 +167,25 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
           onConnected={async () => { setError(''); await reload(); }}
           onContinue={() => { setError(''); setView({ k: 'wiz-smarthome', id }); }} />),
     };
+  } else if (view.k === 'wiz-kodi-connect' && room(view.id)) {
+    const id = view.id;
+    flow = {
+      title: 'Connect to Kodi', back: () => { setError(''); setView({ k: 'wiz-kodi-howto', id }); }, body: (
+        <WizKodiConnectStep roomId={id} error={error} playerName={room(id)?.player?.name || ''}
+          onConnecting={() => setError('')}
+          onFail={hint => setError(pairFailLabel(hint))}
+          onConnected={async () => { setError(''); await reload(); }}
+          onContinue={() => { setError(''); setView({ k: 'wiz-smarthome', id }); }} />),
+    };
   } else if (view.k === 'wiz-smarthome' && room(view.id)) {
     const id = view.id;
-    const isRoku = isRokuPlayer(room(id)?.player);
+    const pl = room(id)?.player;
+    const isRoku = isRokuPlayer(pl);
+    const isKodi = isKodiPlayer(pl);
     flow = {
-      title: 'Smart home features?', back: () => setView({ k: isRoku ? 'wiz-roku-connect' : 'wiz-player', id }), body: (
+      title: 'Smart home features?', back: () => setView({ k: isKodi ? 'wiz-kodi-connect' : isRoku ? 'wiz-roku-connect' : 'wiz-player', id }), body: (
         <WizSmartHome
-          onNo={() => void updateRoom(id, { wake: isRoku ? 'roku' : 'adb' }).then(x => take(x, toList))}
+          onNo={() => void updateRoom(id, { wake: isKodi ? 'none' : isRoku ? 'roku' : 'adb' }).then(x => take(x, toList))}
           onYes={() => setView({ k: 'wiz-power', id })} />),
     };
   } else if (view.k === 'wiz-power' && room(view.id)) {
@@ -198,10 +219,10 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
   } else if (view.k === 'add' && room(view.id)) {
     const r = room(view.id)!;
     flow = { title: r.name, back: () => setView({ k: 'edit', id: r.id }), body: (
-      <PickStep cta="Add player" current={r.player?.machine_id || r.player?.host} currentPlatform={r.player?.platform} error={error}
-        onPick={async p => {
+      <PickStep cta="Add player" current={r.player?.machine_id || r.player?.host} currentPlatform={r.player?.service === 'kodi' ? 'kodi' : r.player?.platform} error={error}
+        onPick={async (p, port, extra) => {
           setError('');
-          const x = await pairRoom(r.id, p);
+          const x = await pairRoom(r.id, p, port, undefined, extra);
           if (!x.ok) { setError(pairFailLabel(x.hint)); return; }
           await load(); setView({ k: 'edit', id: r.id });
         }} />) };
@@ -210,7 +231,7 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
 
   const editing = view.k === 'edit' ? room(view.id) : undefined;
   const detail = editing ? (
-    <EditRoom key={editing.id} room={editing} error={error} wide={wide} onSaveState={onSaveState} onPaired={load}
+    <EditRoom key={editing.id} room={editing} error={error} wide={wide} onSaveState={onSaveState} onPaired={load} onData={setData}
       onBack={toList} saveDirty={editSave.dirty} onSaveClick={editSave.save}
       onChangePlayer={() => setView({ k: 'add', id: editing.id })}
       onSave={patch => void updateRoom(editing.id, patch).then(x => take(x, toList))}
@@ -220,7 +241,8 @@ export function RoomsSettings({ wide = true, onExit }: { wide?: boolean; onExit?
   const startWizard = () => { setError(''); setView({ k: 'wiz-name' }); };
   const closeFlow = () => {
     if (view.k === 'wiz-type' || view.k === 'wiz-adb' || view.k === 'wiz-player'
-      || view.k === 'wiz-roku-howto' || view.k === 'wiz-roku-connect') {
+      || view.k === 'wiz-roku-howto' || view.k === 'wiz-roku-connect'
+      || view.k === 'wiz-kodi-howto' || view.k === 'wiz-kodi-connect') {
       const id = 'id' in view ? view.id : '';
       const r = id ? room(id) : undefined;
       if (r && !r.player) { abandonEmpty(id); return; }
@@ -325,6 +347,7 @@ const addTile: CSSProperties = {
 
 function RoomTile({ room: r, onOpen, onIcon }: { room: Room; onOpen: () => void; onIcon: () => void }) {
   const icon = roomIconOf(r.icon);
+  const extraCount = Math.max(0, (r.players?.length ?? 0) - 1);
   return (
     <div data-testid="room-card" data-icon={icon} className="room-tile"
       style={{ position: 'relative', height: 216, borderRadius: 26, border: '1px solid rgba(255,255,255,0.09)', boxSizing: 'border-box',
@@ -336,8 +359,10 @@ function RoomTile({ room: r, onOpen, onIcon }: { room: Room; onOpen: () => void;
         <span style={{ fontSize: 18, fontWeight: 600, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
         <span data-testid="room-tv-chip" style={{ height: 28, padding: '0 12px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', fontSize: 13, display: 'inline-flex',
           alignItems: 'center', gap: 7, color: r.player ? 'rgba(255,255,255,0.75)' : W50, maxWidth: '100%' }}>
-          {r.player && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: r.player.online ? '#22c55e' : 'rgba(255,255,255,0.35)', flex: 'none' }} />}
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.player ? r.player.name : 'No TV'}</span>
+          {r.player && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 4, background: (r.online ?? r.player.online) ? '#22c55e' : 'rgba(255,255,255,0.35)', flex: 'none' }} />}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {r.player ? (extraCount ? `${r.player.name} +${extraCount}` : r.player.name) : 'No TV'}
+          </span>
         </span>
       </button>
       <button type="button" aria-label={`Change icon for ${r.name}`} data-testid="room-icon-edit" onClick={onIcon} className="room-pick"
@@ -513,25 +538,146 @@ export function WizNameStep({ error, onNext }: { error?: string; onNext: (name: 
   );
 }
 
-/** Wizard step 2 — choose Android TV (ADB) or Roku TV (ECP, no ADB). */
-function WizTvTypeStep({ onAdb, onRoku }: { onAdb: () => void; onRoku: () => void }) {
-  const [sel, setSel] = useState<'adb' | 'roku' | ''>('');
+/** Wizard step 2 — choose Android TV (ADB), Roku TV (ECP), or Kodi (JSON-RPC). */
+function WizTvTypeStep({ onAdb, onRoku, onKodi }: { onAdb: () => void; onRoku: () => void; onKodi: () => void }) {
+  const [sel, setSel] = useState<'adb' | 'roku' | 'kodi' | ''>('');
   return (
     <Center testid="wiz-type-step">
       <h3 style={{ ...stepTitle, marginTop: 4 }}>What kind of TV?</h3>
-      <div role="radiogroup" aria-label="TV type" style={{ display: 'flex', gap: 16, width: '100%' }}>
+      <div role="radiogroup" aria-label="TV type" style={{ display: 'flex', gap: 12, width: '100%' }}>
         <BigCard testid="wiz-type-adb" label="Android TV" on={sel === 'adb'} onClick={() => setSel('adb')}>
-          <Bubble size={64}><Glyph id="tv" size={30} /></Bubble>
+          <Bubble size={58}><Glyph id="tv" size={28} /></Bubble>
         </BigCard>
         <BigCard testid="wiz-type-roku" label="Roku TV" on={sel === 'roku'} onClick={() => setSel('roku')}>
-          <Bubble size={64} style={{ background: 'radial-gradient(circle at 35% 30%, rgba(168,85,247,.38), rgba(102,45,145,.2) 70%)',
+          <Bubble size={58} style={{ background: 'radial-gradient(circle at 35% 30%, rgba(168,85,247,.38), rgba(102,45,145,.2) 70%)',
             boxShadow: 'inset 0 0 0 1px rgba(192,132,252,.25)' }}>
-            <Glyph id="tv" size={30} color="#d8b4fe" />
+            <Glyph id="tv" size={28} color="#d8b4fe" />
+          </Bubble>
+        </BigCard>
+        <BigCard testid="wiz-type-kodi" label="Kodi" on={sel === 'kodi'} onClick={() => setSel('kodi')}>
+          <Bubble size={58} style={{ background: 'radial-gradient(circle at 35% 30%, rgba(56,189,248,.38), rgba(14,116,144,.2) 70%)',
+            boxShadow: 'inset 0 0 0 1px rgba(125,211,252,.25)' }}>
+            <Glyph id="tv" size={28} color="#7dd3fc" />
           </Bubble>
         </BigCard>
       </div>
       <button type="button" data-testid="wiz-type-continue" disabled={!sel} className="lp-focus tve-primary" style={bigBtn(!!sel)}
-        onClick={() => { if (sel === 'adb') onAdb(); else if (sel === 'roku') onRoku(); }}>Continue</button>
+        onClick={() => { if (sel === 'adb') onAdb(); else if (sel === 'roku') onRoku(); else if (sel === 'kodi') onKodi(); }}>Continue</button>
+    </Center>
+  );
+}
+
+/** Wizard step 3c — Kodi JSON-RPC setup instructions. */
+function WizKodiHowto({ onContinue }: { onContinue: () => void }) {
+  const B = ({ children }: { children: ReactNode }) => <b style={{ fontWeight: 650, color: '#fff' }}>{children}</b>;
+  const steps: ReactNode[] = [
+    <>Open <B>Settings</B> in Kodi</>,
+    <>Open <B>Services</B> → <B>Control</B></>,
+    <>Turn on <B>Allow remote control via HTTP</B> (default port <B>8080</B>)</>,
+  ];
+  return (
+    <Center testid="wiz-kodi-howto">
+      <Bubble size={96} style={{ background: 'radial-gradient(circle at 35% 30%, rgba(56,189,248,.38), rgba(14,116,144,.2) 70%)',
+        boxShadow: 'inset 0 0 0 1px rgba(125,211,252,.25)' }}>
+        <Glyph id="tv" size={42} color="#7dd3fc" />
+      </Bubble>
+      <h3 style={stepTitle}>Turn on Kodi remote control</h3>
+      <ol data-testid="wiz-kodi-steps" style={{ listStyle: 'none', margin: 0, padding: '0 16px', width: '100%', boxSizing: 'border-box', textAlign: 'left',
+        borderRadius: 20, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+        {steps.map((s, i) => (
+          <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 54, padding: '8px 0', fontSize: 15, color: 'rgba(255,255,255,0.85)', fontFamily: FONT,
+            borderTop: i ? '1px solid rgba(255,255,255,0.08)' : 'none' }}>
+            <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 14, background: 'rgba(56,189,248,0.22)', color: '#7dd3fc', fontSize: 14, fontWeight: 700,
+              display: 'grid', placeItems: 'center', flex: 'none' }}>{i + 1}</span>
+            <span>{s}</span>
+          </li>
+        ))}
+      </ol>
+      <button type="button" data-testid="wiz-kodi-continue" onClick={onContinue} className="lp-focus tve-primary" style={bigBtn(true)}>Continue</button>
+    </Center>
+  );
+}
+
+/** Wizard step 4c — Connect to a Kodi device over JSON-RPC (no ADB). */
+function WizKodiConnectStep({ roomId, error, playerName, onConnecting, onFail, onConnected, onContinue }: {
+  roomId: string; error: string; playerName: string;
+  onConnecting: () => void; onFail: (hint?: string) => void; onConnected: () => Promise<void>; onContinue: () => void;
+}) {
+  const [labelVal, setLabelVal] = useState('');
+  const [ip, setIp] = useState('');
+  const [portStr, setPortStr] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [invalidMsg, setInvalidMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [foundName, setFoundName] = useState('');
+  const filled = !!labelVal.trim() && !!ip.trim();
+  useEffect(() => { if (error) setBusy(false); }, [error]);
+
+  const connect = async () => {
+    if (busy) return;
+    const host = parseHost(ip);
+    const { port: ipPort } = splitHostPort(ip);
+    const port = parsePort(portStr.trim() || ipPort || '8080');
+    if (!labelVal.trim()) { setInvalidMsg('Enter a label'); return; }
+    if (!host) { setInvalidMsg('Enter an IP address'); return; }
+    if (port == null) { setInvalidMsg('Enter a port'); return; }
+    setInvalidMsg(''); setBusy(true); setConnected(false); onConnecting();
+    const x = await pairRoom(roomId, { host, name: labelVal.trim(), platform: 'network' }, port, undefined, {
+      service: 'kodi',
+      ...(username.trim() ? { kodi_username: username.trim() } : {}),
+      ...(password ? { kodi_password: password } : {}),
+    });
+    if (!x.ok) { setBusy(false); onFail(x.hint); return; }
+    setBusy(false); setConnected(true); setFoundName(x.deviceName || labelVal.trim());
+    await onConnected();
+  };
+
+  return (
+    <Center testid="wiz-kodi-connect-step">
+      <TvArt state={connected ? 'ok' : busy ? 'wait' : 'idle'} />
+      <h3 style={stepTitle}>{connected ? (foundName || playerName || labelVal.trim()) : 'Connect to Kodi'}</h3>
+      {connected ? <Chip text="Connected" tone="ok" testid="wiz-kodi-ok" />
+        : busy ? <Chip text="Connecting…" tone="wait" testid="wiz-kodi-busy" />
+        : (
+          <div style={group} data-testid="room-kodi-fields">
+            <SRow label="Label" first>
+              <input aria-label="Label" data-testid="room-kodi-name" className="tve-in" value={labelVal} maxLength={40}
+                autoFocus autoComplete="off" spellCheck={false}
+                onChange={e => { setLabelVal(e.target.value); setInvalidMsg(''); }} style={{ ...inlineInput, width: 170 }} />
+            </SRow>
+            <SRow label="IP address">
+              <input aria-label="IP address" data-testid="room-kodi-ip" className="tve-in" value={ip} inputMode="decimal"
+                autoComplete="off" spellCheck={false}
+                onChange={e => { setIp(e.target.value); setInvalidMsg(''); }}
+                onKeyDown={e => { if (e.key === 'Enter' && filled) void connect(); }}
+                style={{ ...inlineInput, width: 170, fontVariantNumeric: 'tabular-nums' }} />
+            </SRow>
+            <SRow label="Port">
+              <input aria-label="Port" data-testid="room-kodi-port" className="tve-in" value={portStr} inputMode="numeric"
+                autoComplete="off" onChange={e => { setPortStr(e.target.value); setInvalidMsg(''); }}
+                style={{ ...inlineInput, width: 100, fontVariantNumeric: 'tabular-nums' }} />
+            </SRow>
+            <SRow label="Username">
+              <input aria-label="Username" data-testid="room-kodi-user" className="tve-in" value={username} maxLength={80}
+                autoComplete="off" spellCheck={false}
+                onChange={e => setUsername(e.target.value)} style={{ ...inlineInput, width: 170 }} />
+            </SRow>
+            <SRow label="Password">
+              <input aria-label="Password" data-testid="room-kodi-pass" data-secret="true" type="password" className="tve-in" value={password} maxLength={120}
+                autoComplete="off"
+                onChange={e => setPassword(e.target.value)} style={{ ...inlineInput, width: 170 }} />
+            </SRow>
+          </div>
+        )}
+      {!busy && !connected && invalidMsg && <ErrorChip text={invalidMsg} testid="wiz-kodi-invalid" />}
+      {error && !busy && !connected && !invalidMsg && <ErrorChip text={error} testid="wiz-kodi-fail" />}
+      {connected
+        ? <button type="button" data-testid="wiz-kodi-done" onClick={onContinue} className="lp-focus tve-primary" style={bigBtn(true)}>Continue</button>
+        : <button type="button" data-testid="room-kodi-connect" disabled={busy || !filled} onClick={() => void connect()} className="lp-focus tve-primary" style={bigBtn(!busy && filled)}>
+            {busy ? 'Connecting…' : 'Connect'}
+          </button>}
     </Center>
   );
 }
@@ -974,12 +1120,19 @@ function WizHarmonyStep({ error, onDone, saveHub }: {
   );
 }
 
-function PickStep({ cta, current, currentPlatform, error, onPick }: { cta: string; current?: string; currentPlatform?: string; error: string; onPick: (p: Partial<FoundPlayer>) => void }) {
+function PickStep({ cta, current, currentPlatform, error, onPick }: {
+  cta: string; current?: string; currentPlatform?: string; error: string;
+  onPick: (p: Partial<FoundPlayer>, port?: number, extra?: Record<string, unknown>) => void;
+}) {
   const [list, setList] = useState<FoundPlayer[] | null>(null);
   const [sel, setSel] = useState<string>('');
   const [byIp, setByIp] = useState(false);
-  const [ipType, setIpType] = useState<'android_tv' | 'roku'>((currentPlatform || '').toLowerCase() === 'roku' ? 'roku' : 'android_tv');
+  const initType = (currentPlatform || '').toLowerCase() === 'roku' ? 'roku'
+    : (currentPlatform || '').toLowerCase() === 'kodi' ? 'kodi' : 'android_tv';
+  const [ipType, setIpType] = useState<'android_tv' | 'roku' | 'kodi'>(initType);
   const [ip, setIp] = useState('');
+  const [kodiLabel, setKodiLabel] = useState('');
+  const [kodiPort, setKodiPort] = useState('');
   const [busy, setBusy] = useState(false);
   const key = (p: FoundPlayer) => p.machine_id || `host:${p.host}`;
   const refresh = useCallback(() => {
@@ -997,8 +1150,18 @@ function PickStep({ cta, current, currentPlatform, error, onPick }: { cta: strin
   const ipOk = /^(\d{1,3}\.){3}\d{1,3}$/.test(ip.trim()) || /^[A-Za-z0-9.-]{1,253}$/.test(ip.trim()) && ip.includes('.');
   const go = () => {
     setBusy(true);
-    if (byIp) onPick(ipType === 'roku' ? { host: ip.trim(), platform: 'roku' } : { host: ip.trim() });
-    else if (chosen) onPick({ machine_id: chosen.machine_id, name: chosen.name, product: chosen.product, platform: chosen.platform, host: chosen.host });
+    if (byIp) {
+      if (ipType === 'kodi') {
+        const port = parsePort(kodiPort) ?? 8080;
+        onPick({ host: ip.trim(), name: kodiLabel.trim() || ip.trim(), platform: 'network' }, port, { service: 'kodi' });
+      } else if (ipType === 'roku') {
+        onPick({ host: ip.trim(), platform: 'roku' });
+      } else {
+        onPick({ host: ip.trim() });
+      }
+    } else if (chosen) {
+      onPick({ machine_id: chosen.machine_id, name: chosen.name, product: chosen.product, platform: chosen.platform, host: chosen.host });
+    }
   };
   const can = !busy && (byIp ? ipOk : !!chosen);
   return (
@@ -1015,6 +1178,7 @@ function PickStep({ cta, current, currentPlatform, error, onPick }: { cta: strin
               {([
                 { id: 'android_tv', label: 'Android TV', testid: 'room-ip-type-adb' },
                 { id: 'roku', label: 'Roku TV', testid: 'room-ip-type-roku' },
+                { id: 'kodi', label: 'Kodi', testid: 'room-ip-type-kodi' },
               ] as const).map(opt => {
                 const on = ipType === opt.id;
                 return (
@@ -1027,10 +1191,22 @@ function PickStep({ cta, current, currentPlatform, error, onPick }: { cta: strin
               })}
             </div>
           </div>
+          {ipType === 'kodi' && (
+            <div>
+              <div style={label}>Label</div>
+              <input aria-label="Label" data-testid="room-ip-kodi-label" className="tve-in" value={kodiLabel} maxLength={40} autoComplete="off" spellCheck={false} onChange={e => setKodiLabel(e.target.value)} style={field} />
+            </div>
+          )}
           <div>
             <div style={label}>IP address</div>
             <input aria-label="IP address" data-testid="room-ip" className="tve-in" value={ip} inputMode="decimal" autoFocus onChange={e => setIp(e.target.value)} style={field} />
           </div>
+          {ipType === 'kodi' && (
+            <div>
+              <div style={label}>Port</div>
+              <input aria-label="Port" data-testid="room-ip-kodi-port" className="tve-in" value={kodiPort} inputMode="numeric" onChange={e => setKodiPort(e.target.value)} style={field} />
+            </div>
+          )}
         </div>
       ) : (
         <div role="radiogroup" aria-label="Players" data-testid="room-players" style={{ ...card, marginTop: 8 }}>
@@ -1079,16 +1255,20 @@ function Switch({ id, on, onChange, label: l }: { id: string; on: boolean; onCha
 
 /** Room page (premium pass): centered 600px column — TV hero, Name + Default room, Power chips,
  * the system's pickers, Advanced (Port, Navigation, Wake-on-LAN with the MAC auto-detected), Remove room. */
-function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSaveState, onPaired, onBack, saveDirty, onSaveClick }: {
+function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSaveState, onPaired, onData, onBack, saveDirty, onSaveClick }: {
   room: Room; error: string; wide: boolean; onSave: (p: RoomPatch) => void; onRemove: () => void; onChangePlayer: () => void; onPaired?: () => void;
+  onData?: (d: RoomsView) => void;
   onSaveState: (dirty: boolean, save: () => void) => void; onBack: () => void; saveDirty: boolean; onSaveClick: () => void;
 }) {
   const p = r.player;
   const isRoku = isRokuPlayer(p);
+  const isKodi = isKodiPlayer(p);
+  const isNonAdb = isRoku || isKodi;
   const tvWake: Wake = isRoku ? 'roku' : 'adb';
-  const defaultPort = isRoku ? '8060' : '5555';
+  const defaultPort = isKodi ? '8080' : isRoku ? '8060' : '5555';
   const wake0: Wake = p?.wake || 'none';
   const [name, setName] = useState(r.name);
+  const [playerName, setPlayerName] = useState(p?.name || '');
   const [power, setPower] = useState<Power>(wake0 === 'wol' || wake0 === 'roku' ? 'adb' : wake0);
   const [wol, setWol] = useState(wake0 === 'wol');
   const [host, setHost] = useState(p?.host || '');
@@ -1104,14 +1284,17 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
   const [def, setDef] = useState(r.default);
   const [advanced, setAdvanced] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const { activities, devices } = useHarmony(power === 'harmony' ? hub : '', undefined, r.harmony_hub);
+  const [kodiModal, setKodiModal] = useState<{ mode: 'add' } | { mode: 'edit'; player: RoomPlayer } | null>(null);
+  const { activities, devices } = useHarmony(power === 'harmony' || !!kodiModal ? hub : '', undefined, r.harmony_hub);
   useEffect(() => { if (power === 'homeassistant') void loadHaEntities().then(setHaList); }, [power]);
+  useEffect(() => { setPlayerName(p?.name || ''); }, [p?.name]);
   const wake: Wake = power === 'adb' ? (wol ? 'wol' : tvWake) : power;
   const patch: RoomPatch = {};
   if (name.trim() !== r.name) patch.name = name.trim();
+  if (p && playerName.trim() && playerName.trim() !== (p.name || '')) patch.player_name = playerName.trim();
   if (wake !== wake0) patch.wake = wake;
   if (host.trim() !== (p?.host || '')) patch.host = host.trim();
-  if ((wake === 'adb' || wake === 'roku' || wake === 'wol') && port !== (p?.port != null ? String(p.port) : defaultPort)) patch.port = port.trim();
+  if ((wake === 'adb' || wake === 'roku' || wake === 'wol' || isKodi) && port !== (p?.port != null ? String(p.port) : defaultPort)) patch.port = port.trim();
   if (wake === 'wol' && mac.trim() !== (p?.mac || '')) patch.mac = mac.trim();
   if (wake === 'harmony' && hub.trim() !== (r.harmony_hub || '')) patch.harmony_hub = hub.trim();
   if (wake === 'harmony' && act !== (p?.harmony_activity || '')) patch.harmony_activity = act;
@@ -1129,14 +1312,14 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
   useEffect(() => { setLivePort(p?.port ?? null); }, [p?.port]);
   const pair = () => {
     setPairMsg('busy'); setPairHint(''); setSwitching(false); setOutcome('');
-    const timer = !isRoku && (p?.port ?? 5555) !== 5555 ? window.setTimeout(() => setSwitching(true), SWITCH_AFTER_MS) : 0;
+    const timer = !isNonAdb && (p?.port ?? 5555) !== 5555 ? window.setTimeout(() => setSwitching(true), SWITCH_AFTER_MS) : 0;
     void pairRoom(r.id).then(x => {
       if (timer) window.clearTimeout(timer);
       setSwitching(false);
       setPairMsg(x.ok ? 'ok' : 'fail');
       setPairHint(x.ok ? '' : pairFailLabel(x.hint));
       if (x.ok && x.connectPort) setLivePort(x.connectPort);
-      if (x.ok && !isRoku) setOutcome(switchOutcome(x));
+      if (x.ok && !isNonAdb) setOutcome(switchOutcome(x));
       if (x.ok) onPaired?.();
     });
   };
@@ -1154,6 +1337,7 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
   patchRef.current = patchKey;
   useEffect(() => { onSaveState(dirty, () => saveRef.current(JSON.parse(patchRef.current) as RoomPatch)); }, [dirty, patchKey, onSaveState]);
   const paired = pairMsg === 'ok' || (!pairMsg && !!p?.paired);
+  const extraPlayers = (r.players || []).slice(1);
 
   return (
     <div data-testid="room-edit" style={{ width: '100%', maxWidth: 600, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, fontFamily: FONT }}>
@@ -1183,20 +1367,21 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
             </button>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
               <span data-testid="room-paired">
-                {pairMsg === 'busy' ? <Chip text={switching ? SWITCHING_LABEL : (isRoku || p?.paired) ? 'Connecting…' : 'Pairing…'} tone="wait" />
-                  : pairMsg === 'fail' ? <Chip text={pairHint || (isRoku ? "Couldn't connect" : 'Pairing failed')} tone="muted" />
-                  : !isRoku && outcome === 'lost' ? <Chip text={NOT_CONNECTED_LABEL} tone="muted" />
-                  : isRoku ? <Chip text={paired ? 'Connected' : 'Not connected'} tone={paired ? 'ok' : 'muted'} />
+                {pairMsg === 'busy' ? <Chip text={switching ? SWITCHING_LABEL : (isNonAdb || p?.paired) ? 'Connecting…' : 'Pairing…'} tone="wait" />
+                  : pairMsg === 'fail' ? <Chip text={pairHint || (isNonAdb ? "Couldn't connect" : 'Pairing failed')} tone="muted" />
+                  : !isNonAdb && outcome === 'lost' ? <Chip text={NOT_CONNECTED_LABEL} tone="muted" />
+                  : isNonAdb ? <Chip text={paired ? 'Connected' : 'Not connected'} tone={paired ? 'ok' : 'muted'} />
                   : <Chip text={paired ? 'Paired' : 'Not paired'} tone={paired ? 'ok' : 'muted'} />}
               </span>
               {isRoku && <span data-testid="room-platform"><Chip text="Roku" tone="muted" /></span>}
-              {!isRoku && paired && livePort != null && <span data-testid="room-port"><Chip text={portLabel(livePort)} tone={livePort === 5555 ? 'ok' : 'muted'} /></span>}
-              {!isRoku && paired && outcome && <span data-testid="room-switch"><Chip text={SWITCH_FAILED_LABEL} tone="muted" /></span>}
+              {isKodi && <span data-testid="room-platform"><Chip text="Kodi" tone="muted" /></span>}
+              {!isNonAdb && paired && livePort != null && <span data-testid="room-port"><Chip text={portLabel(livePort)} tone={livePort === 5555 ? 'ok' : 'muted'} /></span>}
+              {!isNonAdb && paired && outcome && <span data-testid="room-switch"><Chip text={SWITCH_FAILED_LABEL} tone="muted" /></span>}
               <input aria-label="IP address" data-testid="room-host" className="tve-in" value={host} inputMode="decimal" onChange={e => setHost(e.target.value)}
                 autoComplete="off" spellCheck={false}
                 style={{ height: 30, width: Math.max(110, host.length * 9 + 28), padding: '0 12px', borderRadius: 999, border: '1px solid transparent', boxSizing: 'border-box',
                   background: 'rgba(255,255,255,0.08)', color: W70, fontSize: 13, fontWeight: 600, fontFamily: FONT, textAlign: 'center', outline: 'none' }} />
-              {!isRoku && paired && livePort != null && livePort !== 5555 && (
+              {!isNonAdb && paired && livePort != null && livePort !== 5555 && (
                 <button type="button" data-testid="room-connect-5555" disabled={dirty || !p.host} onClick={pair} className="lp-focus"
                   style={{ height: 30, padding: '0 16px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 600,
                     fontFamily: FONT, cursor: dirty || !p.host ? 'default' : 'pointer', opacity: dirty || !p.host ? 0.4 : 1 }}>Connect</button>
@@ -1204,7 +1389,7 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
               {!paired && pairMsg !== 'busy' && (
                 <button type="button" data-testid="room-pair" disabled={dirty || !p.host} onClick={pair} className="lp-focus"
                   style={{ height: 30, padding: '0 16px', borderRadius: 999, border: 'none', background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 600,
-                    fontFamily: FONT, cursor: dirty || !p.host ? 'default' : 'pointer', opacity: dirty || !p.host ? 0.4 : 1 }}>{isRoku ? 'Connect' : 'Pair'}</button>
+                    fontFamily: FONT, cursor: dirty || !p.host ? 'default' : 'pointer', opacity: dirty || !p.host ? 0.4 : 1 }}>{isNonAdb ? 'Connect' : 'Pair'}</button>
               )}
             </div>
           </>
@@ -1270,6 +1455,9 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
             </button>
             {advanced && (
               <>
+                <SRow label="Player label">
+                  <input aria-label="Player label" data-testid="room-player-name" className="tve-in" value={playerName} maxLength={40} onChange={e => setPlayerName(e.target.value)} autoComplete="off" style={inlineInput} />
+                </SRow>
                 <SRow label="Port">
                   <input aria-label="Port" data-testid="room-port-input" className="tve-in" value={port} inputMode="numeric" onChange={e => setPort(e.target.value)} style={{ ...inlineInput, width: 100 }} />
                 </SRow>
@@ -1288,12 +1476,172 @@ function EditRoom({ room: r, error, wide, onSave, onRemove, onChangePlayer, onSa
               </>
             )}
           </div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: W50, marginTop: 6 }}>Additional players</div>
+          <div style={group} data-testid="room-players-card">
+            {extraPlayers.map((ep, i) => (
+              <div key={ep.id} data-testid="room-extra-player" style={{ display: 'flex', alignItems: 'center', minHeight: 60, padding: '0 16px 0 20px', gap: 10,
+                borderTop: i ? '1px solid rgba(255,255,255,0.07)' : 'none', textAlign: 'left' }}>
+                <StatusDot online={ep.online} />
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600, color: W95, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ep.name}</span>
+                  <span style={{ fontSize: 12, color: W50 }}>
+                    {[ep.service === 'kodi' ? 'Kodi' : ep.platform, ep.host ? (ep.port ? `${ep.host}:${ep.port}` : ep.host) : ''].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                {ep.service === 'kodi' && (
+                  <button type="button" data-testid="room-player-edit" onClick={() => setKodiModal({ mode: 'edit', player: ep })} className="lp-focus"
+                    style={{ height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.06)',
+                      color: W95, fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: 'pointer' }}>Edit</button>
+                )}
+                <button type="button" aria-label={`Remove ${ep.name}`} data-testid="room-player-remove"
+                  onClick={() => void removeRoomPlayer(r.id, ep.id).then(res => { if (res.ok) onData?.(res.data); })} className="lp-focus"
+                  style={{ height: 32, padding: '0 12px', borderRadius: 999, border: 'none', background: 'rgba(239,68,68,0.14)',
+                    color: '#f87171', fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: 'pointer' }}>Remove</button>
+              </div>
+            ))}
+            <button type="button" data-testid="room-add-kodi" onClick={() => setKodiModal({ mode: 'add' })} className="lp-focus"
+              style={{ width: '100%', minHeight: 56, padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                background: 'none', border: 'none', borderTop: extraPlayers.length ? '1px solid rgba(255,255,255,0.07)' : 'none',
+                cursor: 'pointer', fontSize: 15, fontWeight: 600, fontFamily: FONT, color: '#adc7ff' }}>
+              <span>Add Kodi player</span>
+              <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>+</span>
+            </button>
+          </div>
         </>
       )}
       {error && <div role="alert" style={{ color: '#fca5a5', fontSize: 13 }}>{error}</div>}
       <button type="button" data-testid="room-remove-open" onClick={() => setConfirm(true)} className="lp-focus"
         style={{ marginTop: 8, height: 44, padding: '0 16px', background: 'none', border: 'none', color: '#f87171', fontSize: 15, fontFamily: FONT, cursor: 'pointer' }}>Remove room</button>
       {confirm && <ConfirmRemove name={r.name} onCancel={() => setConfirm(false)} onRemove={() => { setConfirm(false); onRemove(); }} />}
+      {kodiModal && (
+        <KodiPlayerModal
+          roomId={r.id}
+          mode={kodiModal.mode}
+          player={kodiModal.mode === 'edit' ? kodiModal.player : undefined}
+          harmonyActivities={r.harmony_hub ? activities : []}
+          onClose={() => setKodiModal(null)}
+          onSaved={d => { setKodiModal(null); onData?.(d); }}
+        />
+      )}
     </div>
+  );
+}
+
+function KodiPlayerModal({ roomId, mode, player, harmonyActivities, onClose, onSaved }: {
+  roomId: string; mode: 'add' | 'edit'; player?: RoomPlayer; harmonyActivities: string[];
+  onClose: () => void; onSaved: (d: RoomsView) => void;
+}) {
+  const [name, setName] = useState(player?.name || '');
+  const [host, setHost] = useState(player?.host || '');
+  const [port, setPort] = useState(player?.port != null ? String(player.port) : '');
+  const [username, setUsername] = useState(player?.kodi_username || '');
+  const [password, setPassword] = useState('');
+  const [act, setAct] = useState(player?.harmony_activity || '');
+  const [busy, setBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState<'' | 'busy' | 'ok' | 'fail'>('');
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    document.addEventListener('keydown', k, true);
+    return () => document.removeEventListener('keydown', k, true);
+  }, [onClose]);
+
+  const submit = async () => {
+    if (busy) return;
+    const h = parseHost(host);
+    const { port: ipPort } = splitHostPort(host);
+    const p = parsePort(port.trim() || ipPort || '8080');
+    if (!name.trim()) { setErr('Enter a label'); return; }
+    if (!h) { setErr('Enter an IP address'); return; }
+    if (p == null) { setErr('Enter a port'); return; }
+    setErr(''); setBusy(true);
+    const payload: KodiPlayerInput = {
+      name: name.trim(),
+      host: h,
+      port: p,
+      kodi_username: username.trim(),
+      ...(password ? { kodi_password: password } : {}),
+      ...(harmonyActivities.length || act ? { harmony_activity: act } : {}),
+    };
+    if (mode === 'add') {
+      const res = await addKodiPlayer(roomId, payload);
+      setBusy(false);
+      if (!res.ok) { setErr(res.error || pairFailLabel(res.hint)); return; }
+      onSaved(res.data);
+    } else if (player) {
+      const res = await updateRoomPlayer(roomId, player.id, payload);
+      setBusy(false);
+      if (!res.ok) { setErr(Object.values(res.errors)[0] || "Couldn't save"); return; }
+      onSaved(res.data);
+    }
+  };
+
+  const runTest = async () => {
+    if (!player) return;
+    setTestMsg('busy'); setErr('');
+    const r = await testRoomPlayer(roomId, player.id);
+    if (r.ok) { setTestMsg('ok'); } else { setTestMsg('fail'); setErr(pairFailLabel(r.hint)); }
+  };
+
+  const can = !busy && !!name.trim() && !!host.trim();
+  return createPortal(
+    <div className="luma-fullscreen luma-bleed" data-testid="kodi-modal-scrim" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ position: 'fixed', inset: 0, zIndex: 1200, background: 'rgba(10,8,24,.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, fontFamily: FONT }}>
+      <div role="dialog" aria-modal="true" aria-label={mode === 'add' ? 'Add Kodi player' : `Edit ${player?.name || 'Kodi'}`} data-testid="kodi-player-modal"
+        style={{ width: 480, maxWidth: '100%', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', boxSizing: 'border-box', padding: '24px 28px 28px',
+          borderRadius: 24, background: 'linear-gradient(180deg, rgba(34,28,70,.98), rgba(24,19,50,.98))', border: '1px solid rgba(255,255,255,0.1)',
+          boxShadow: '0 40px 100px rgba(0,0,0,.6)', color: W95, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <span style={{ width: 36 }} />
+          <h3 style={{ margin: 0, fontSize: 20, fontWeight: 650, color: W95 }}>{mode === 'add' ? 'Add Kodi player' : 'Edit Kodi player'}</h3>
+          <button type="button" aria-label="Close" data-testid="kodi-modal-close" onClick={onClose} style={circleBtn}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div style={group}>
+          <SRow label="Label" first>
+            <input aria-label="Label" data-testid="kodi-name" className="tve-in" value={name} maxLength={40} autoFocus autoComplete="off" spellCheck={false}
+              onChange={e => { setName(e.target.value); setErr(''); }} style={{ ...inlineInput, width: 170 }} />
+          </SRow>
+          <SRow label="IP address">
+            <input aria-label="IP address" data-testid="kodi-host" className="tve-in" value={host} inputMode="decimal" autoComplete="off" spellCheck={false}
+              onChange={e => { setHost(e.target.value); setErr(''); }} style={{ ...inlineInput, width: 170, fontVariantNumeric: 'tabular-nums' }} />
+          </SRow>
+          <SRow label="Port">
+            <input aria-label="Port" data-testid="kodi-port" className="tve-in" value={port} inputMode="numeric" autoComplete="off"
+              onChange={e => { setPort(e.target.value); setErr(''); }} style={{ ...inlineInput, width: 100, fontVariantNumeric: 'tabular-nums' }} />
+          </SRow>
+          <SRow label="Username">
+            <input aria-label="Username" data-testid="kodi-username" className="tve-in" value={username} maxLength={80} autoComplete="off" spellCheck={false}
+              onChange={e => setUsername(e.target.value)} style={{ ...inlineInput, width: 170 }} />
+          </SRow>
+          <SRow label="Password">
+            <input aria-label="Password" data-testid="kodi-password" data-secret="true" type="password" className="tve-in" value={password} maxLength={120} autoComplete="off"
+              placeholder={player?.kodi_password_set ? 'Saved' : undefined} onChange={e => setPassword(e.target.value)} style={{ ...inlineInput, width: 170 }} />
+          </SRow>
+          {(harmonyActivities.length > 0 || act) && (
+            <SRow label="Harmony activity">
+              <Picker label="Harmony activity" testid="kodi-harmony-activity" value={act} onChange={setAct} empty="None" options={asOptions(harmonyActivities)} />
+            </SRow>
+          )}
+        </div>
+        {testMsg === 'ok' && <Chip text="Connected" tone="ok" testid="kodi-test-ok" />}
+        {err && <ErrorChip text={err} testid="kodi-error" />}
+        <div style={{ display: 'flex', gap: 10, width: '100%' }}>
+          {mode === 'edit' ? (
+            <button type="button" data-testid="kodi-test" disabled={testMsg === 'busy'} onClick={() => void runTest()} className="lp-focus tve-glass"
+              style={{ ...glassBtn, flex: 1, height: 46, borderRadius: 999 }}>{testMsg === 'busy' ? 'Testing…' : 'Test'}</button>
+          ) : (
+            <button type="button" onClick={onClose} className="lp-focus tve-glass" style={{ ...glassBtn, flex: 1, height: 46, borderRadius: 999 }}>Cancel</button>
+          )}
+          <button type="button" data-testid="kodi-submit" disabled={!can} onClick={() => void submit()} className="lp-focus tve-primary"
+            style={{ ...primaryBtn(can), flex: 1, height: 46, borderRadius: 999 }}>
+            {busy ? (mode === 'add' ? 'Connecting…' : 'Saving…') : (mode === 'add' ? 'Connect & add' : 'Save')}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

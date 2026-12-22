@@ -44,11 +44,13 @@ def ensure_device_ready(device: dict, room: dict,
         roku_port = int(device.get('connectPort') or 8060)
         return _roku_wake_sequence(device, room, host, roku_port, timeout, steps)
 
-    # ── Network-only devices (no ADB) ──
+    # ── Network-only devices (no ADB, e.g. Kodi / Ugoos box) ──
     if platform == 'network':
         mac = device.get('macAddress', '')
         if mac and is_valid_mac(mac):
             _step_wol(mac, steps)
+        if device.get('powerMethod') == 'homeassistant':
+            _step_ha_power(device, 'unknown', steps, room=room)
         _step_harmony_switch(room, device, steps)
         return {"ok": True, "detail": "Network device — WoL/Harmony only", "steps": steps}
 
@@ -357,7 +359,13 @@ def _harmony_switch(room: dict, device: dict, steps: list[str]) -> tuple:
         if current.lower() in ('off', 'unknown', 'poweroff'):
             # Brief poll — if not awake yet, ADB/Roku wake step handles the rest
             steps.append("harmony_switch: power on — polling for wake")
-            is_roku = (device.get('platform') or '').lower() == 'roku'
+            plat = (device.get('platform') or '').lower()
+            is_roku = plat == 'roku'
+            is_network = plat == 'network'
+            kodi_svc = next(
+                (s for s in (device.get('services') or []) if isinstance(s, dict) and s.get('type') == 'kodi'),
+                None,
+            ) if is_network else None
             for elapsed in range(1, 6):  # max 5s
                 time.sleep(1)
                 if is_roku:
@@ -367,6 +375,15 @@ def _harmony_switch(room: dict, device: dict, steps: list[str]) -> tuple:
                         port=int(device.get('connectPort') or 8060),
                         timeout=2.0,
                     ) == 'PowerOn'
+                elif is_network:
+                    if kodi_svc:
+                        from app.kodi_service import KodiService
+                        kh = kodi_svc.get('kodi_host') or device.get('host', '')
+                        kp = int(kodi_svc.get('kodi_port') or device.get('connectPort') or 8080)
+                        awake = KodiService(kh, kp, kodi_svc.get('kodi_username', ''),
+                                            kodi_svc.get('kodi_password', ''), timeout=2).ping() if kh else False
+                    else:
+                        awake = False
                 else:
                     awake = get_wake_state(
                         device.get('host', ''),
