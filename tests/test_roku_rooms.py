@@ -117,33 +117,155 @@ def test_query_activity_returns_playing_app_and_skips_home(monkeypatch):
     assert roku_service.query_activity({'id': 'd1', 'host': '192.168.1.90'}) is None
 
 
-def test_play_plex_media_launches_app_and_flings_to_8324(monkeypatch):
-    posts, gets = [], []
-    monkeypatch.setattr(requests, 'post', lambda url, **k: posts.append(url) or _Resp(200))
+def test_play_plex_media_creates_playqueue_token_flings_and_verifies_session(monkeypatch):
+    posts, play_calls = [], []
+
+    def _post(url, **k):
+        posts.append((url, k.get('params')))
+        if url.endswith('/playQueues'):
+            return _Resp(200, b'<MediaContainer playQueueID="888" />')
+        return _Resp(200)
+
+    sessions_calls = {'n': 0}
 
     def _get(url, **k):
-        gets.append(url)
         if url.endswith('/query/active-app'):
             return _Resp(200, ACTIVE_APP_HOME_XML)
-        if ':8324/player/playback/playMedia' in url:
-            return _Resp(200)
+        if url.endswith(':8324/resources'):
+            return _Resp(200, b'<MediaContainer><Player machineIdentifier="roku-mid-1" /></MediaContainer>')
+        if url.endswith('/security/token'):
+            return _Resp(200, b'<MediaContainer token="transient-tok-1" />')
+        if url.endswith('/status/sessions'):
+            sessions_calls['n'] += 1
+            if sessions_calls['n'] == 1:
+                return _Resp(200, b'<MediaContainer size="0" />')  # before launch
+            return _Resp(
+                200,
+                b'<MediaContainer size="1"><Video sessionKey="s9" ratingKey="42" title="Bluey">'
+                b'<Player address="192.168.1.90" machineIdentifier="roku-mid-1" state="playing" />'
+                b'</Video></MediaContainer>',
+            )
+        if url.endswith('/player/playback/playMedia'):
+            play_calls.append((url, k.get('params'), k.get('headers')))
+            return _Resp(200, b'<Response code="200" status="OK" />')
         return _Resp(404)
 
+    monkeypatch.setattr(requests, 'post', _post)
     monkeypatch.setattr(requests, 'get', _get)
+
     body, status = roku_service.play_plex_media(
         device_ip='192.168.1.90',
         ecp_port=8060,
-        plex_url='http://192.168.1.10:32400',
+        plex_url='https://192-168-1-25.hash.plex.direct:32400',
         plex_token='tok',
         server_machine_id='srv-1',
         rating_key='42',
         offset_ms=5000,
-        room_name='Bedroom',
+        room_name="Mikey's Room",
         sleep=lambda s: None,
     )
-    assert status == 200 and body['success'] is True and body['method'] == 'roku_plex_companion'
-    assert posts == ['http://192.168.1.90:8060/launch/13535']
-    assert any(':8324/player/playback/playMedia' in u and 'offset=5000' in u for u in gets)
+    assert status == 200 and body['success'] is True and body['verified'] == 'session'
+    assert posts[0][0] == 'http://192.168.1.90:8060/launch/13535'
+    assert posts[1][0].endswith('/playQueues')
+    assert len(play_calls) == 1
+    url, params, headers = play_calls[0]
+    assert url == 'http://192.168.1.90:8324/player/playback/playMedia'
+    assert params['providerIdentifier'] == 'com.plexapp.plugins.library'
+    assert params['containerKey'] == '/playQueues/888?window=100&own=1'
+    assert params['token'] == 'transient-tok-1'
+    assert params['offset'] == '5000'
+    assert params['protocol'] == 'https'
+    assert headers['X-Plex-Target-Client-Identifier'] == 'roku-mid-1'
+
+
+def test_play_plex_media_returns_error_when_200_starts_no_session(monkeypatch):
+    """Regression: Roku Plex returning HTTP 200 without starting a PMS session must NOT report Playing."""
+    play_urls = []
+    monkeypatch.setattr(requests, 'post', lambda url, **k: _Resp(200, b'<MediaContainer playQueueID="999" />'))
+
+    def _get(url, **k):
+        if url.endswith('/query/active-app'):
+            return _Resp(200, ACTIVE_APP_HOME_XML)
+        if url.endswith(':8324/resources'):
+            return _Resp(200, b'<MediaContainer><Player machineIdentifier="roku-mid-1" /></MediaContainer>')
+        if url.endswith('/security/token'):
+            return _Resp(200, b'<MediaContainer token="t1" />')
+        if url.endswith('/status/sessions'):
+            return _Resp(200, b'<MediaContainer size="0" />')  # nothing ever starts playing
+        if url.endswith('/player/playback/playMedia'):
+            play_urls.append(url)
+            return _Resp(200, b'<Response code="200" status="OK" />')
+        return _Resp(404)
+
+    monkeypatch.setattr(requests, 'get', _get)
+
+    body, status = roku_service.play_plex_media(
+        device_ip='192.168.1.154',
+        ecp_port=8060,
+        plex_url='https://192-168-1-25.hash.plex.direct:32400',
+        plex_token='tok',
+        server_machine_id='srv-1',
+        rating_key='42',
+        offset_ms=0,
+        room_name="Mikey's Room",
+        sleep=lambda s: None,
+    )
+    assert status == 409 and body['success'] is False
+    # Tried direct :8324 first, then fell back to PMS-proxied playMedia
+    assert play_urls == [
+        'http://192.168.1.154:8324/player/playback/playMedia',
+        'https://192-168-1-25.hash.plex.direct:32400/player/playback/playMedia',
+    ]
+
+
+def test_play_plex_media_falls_back_to_pms_proxy_when_direct_fails(monkeypatch):
+    play_urls = []
+    sessions_calls = {'n': 0}
+    monkeypatch.setattr(requests, 'post', lambda url, **k: _Resp(200, b'<MediaContainer playQueueID="777" />'))
+
+    def _get(url, **k):
+        if url.endswith('/query/active-app'):
+            return _Resp(200, b'<active-app><app id="13535">Plex</app></active-app>')
+        if url.endswith(':8324/resources'):
+            raise requests.exceptions.ConnectionError('blocked')
+        if url.endswith('/clients'):
+            return _Resp(200, b'<MediaContainer><Server address="192.168.1.154" port="8324" machineIdentifier="roku-mid-2" /></MediaContainer>')
+        if url.endswith('/security/token'):
+            return _Resp(200, b'<MediaContainer token="t2" />')
+        if url.endswith('/player/playback/playMedia'):
+            play_urls.append(url)
+            if ':8324' in url:
+                return _Resp(200, b'<Response code="400" status="Bad Request" />')
+            return _Resp(200, b'<Response code="200" status="OK" />')
+        if url.endswith('/status/sessions'):
+            sessions_calls['n'] += 1
+            if sessions_calls['n'] == 1:
+                return _Resp(200, b'<MediaContainer size="0" />')
+            return _Resp(
+                200,
+                b'<MediaContainer size="1"><Video sessionKey="s10" ratingKey="42">'
+                b'<Player address="192.168.1.154" machineIdentifier="roku-mid-2" state="playing" />'
+                b'</Video></MediaContainer>',
+            )
+        return _Resp(404)
+
+    monkeypatch.setattr(requests, 'get', _get)
+    body, status = roku_service.play_plex_media(
+        device_ip='192.168.1.154',
+        ecp_port=8060,
+        plex_url='https://192-168-1-25.hash.plex.direct:32400',
+        plex_token='tok',
+        server_machine_id='srv-1',
+        rating_key='42',
+        offset_ms=0,
+        room_name="Mikey's Room",
+        sleep=lambda s: None,
+    )
+    assert status == 200 and body['success'] is True and body['verified'] == 'session'
+    assert play_urls == [
+        'http://192.168.1.154:8324/player/playback/playMedia',
+        'https://192-168-1-25.hash.plex.direct:32400/player/playback/playMedia',
+    ]
 
 
 # ---------------------------------------------------------------- rooms_setup

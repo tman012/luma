@@ -10,7 +10,7 @@ import logging
 import re
 import time
 from typing import Any, Dict, Optional
-from urllib.parse import quote, urlparse
+from urllib.parse import urlparse
 
 import requests
 
@@ -328,30 +328,219 @@ def query_activity(device: Dict[str, Any], timeout: float = 2.5) -> Optional[Dic
     }
 
 
-def _plex_companion_play_url(device_ip: str, plex_url: str, machine_id: str, rating_key: Any,
-                             offset_ms: int, play_queue_id: Any = None,
-                             client_port: int = PLEX_ROKU_PORT) -> str:
+def _plex_companion_play_params(
+    *,
+    plex_url: str,
+    server_machine_id: str,
+    rating_key: Any,
+    offset_ms: int,
+    play_queue_id: Any = None,
+    is_shuffle: bool = False,
+    delegation_token: str = '',
+    command_id: int = 1,
+) -> Dict[str, str]:
     parsed = urlparse(plex_url) if plex_url else None
     server_protocol = parsed.scheme if parsed else 'http'
     server_address = parsed.hostname if parsed else ''
     server_port = parsed.port or (443 if server_protocol == 'https' else 32400) if parsed else 32400
 
-    key = quote(f'/library/metadata/{rating_key}')
-    url = (
-        f'http://{device_ip}:{int(client_port)}/player/playback/playMedia'
-        f'?key={key}'
-        f'&offset={0 if play_queue_id else int(offset_ms or 0)}'
-        f'&machineIdentifier={machine_id}'
-        f'&address={server_address}'
-        f'&port={server_port}'
-        f'&protocol={server_protocol}'
-        f'&type=video'
-        f'&commandID=1'
-    )
+    params: Dict[str, str] = {
+        'providerIdentifier': 'com.plexapp.plugins.library',
+        'machineIdentifier': str(server_machine_id),
+        'protocol': server_protocol,
+        'address': server_address,
+        'port': str(server_port),
+        'offset': str(0 if is_shuffle else int(offset_ms or 0)),
+        'key': f'/library/metadata/{rating_key}',
+        'type': 'video',
+        'commandID': str(command_id),
+    }
     if play_queue_id:
-        container = quote(f'/playQueues/{play_queue_id}?own=1&window=200', safe='')
-        url += f'&containerKey={container}'
-    return url
+        params['containerKey'] = f'/playQueues/{play_queue_id}?window=100&own=1'
+    if delegation_token:
+        params['token'] = delegation_token
+    return params
+
+
+def _create_play_queue(plex_url: str, plex_token: str, server_machine_id: str, rating_key: Any) -> str:
+    """Create a single-item PlayQueue on PMS (Plex for Roku v9 requires containerKey)."""
+    if not plex_url or not plex_token or not server_machine_id:
+        return ''
+    uri = f'server://{server_machine_id}/com.plexapp.plugins.library/library/metadata/{rating_key}'
+    try:
+        resp = requests.post(
+            f"{plex_url.rstrip('/')}/playQueues",
+            params={'uri': uri, 'type': 'video', 'shuffle': '0', 'own': '1', 'includeChapters': '1'},
+            headers={'X-Plex-Token': plex_token, 'X-Plex-Client-Identifier': 'luma-roku-controller', 'Accept': 'application/xml'},
+            timeout=8,
+            allow_redirects=False,
+        )
+        if resp.status_code in (200, 201):
+            root = safe_xml.fromstring(resp.content)
+            return (root.get('playQueueID') or '').strip()
+    except Exception as e:
+        logger.debug('Roku Plex PlayQueue create failed: %s', e)
+    return ''
+
+
+def _fetch_delegation_token(plex_url: str, plex_token: str) -> str:
+    """Fetch a transient Plex delegation token (never logged)."""
+    if not plex_url or not plex_token:
+        return ''
+    try:
+        resp = requests.get(
+            f"{plex_url.rstrip('/')}/security/token",
+            params={'type': 'delegation', 'scope': 'all'},
+            headers={'X-Plex-Token': plex_token, 'Accept': 'application/xml'},
+            timeout=5,
+            allow_redirects=False,
+        )
+        if resp.status_code == 200:
+            root = safe_xml.fromstring(resp.content)
+            tok = (root.get('token') or '').strip()
+            if tok:
+                return tok
+    except Exception as e:
+        logger.debug('Roku Plex delegation token fetch failed: %s', type(e).__name__)
+    return plex_token
+
+
+def _discover_roku_plex_client(device_ip: str, client_port: int, plex_url: str, plex_token: str) -> Optional[Dict[str, Any]]:
+    """Probe Roku's local Plex Companion (:8324/resources) or PMS /clients for this IP."""
+    try:
+        resp = requests.get(f'http://{device_ip}:{int(client_port)}/resources', timeout=2.0, allow_redirects=False)
+        if resp.status_code == 200:
+            root = safe_xml.fromstring(resp.content)
+            player = root.find('.//Player')
+            if player is None:
+                player = root.find('.//Server')
+            mid = (player.get('machineIdentifier') or '').strip() if player is not None else ''
+            return {'machine_id': mid, 'port': int(client_port), 'direct': True, 'via_pms': False}
+    except Exception:
+        pass
+
+    if plex_url and plex_token:
+        try:
+            resp = requests.get(
+                f"{plex_url.rstrip('/')}/clients",
+                headers={'X-Plex-Token': plex_token, 'Accept': 'application/xml'},
+                timeout=3.0,
+                allow_redirects=False,
+            )
+            if resp.status_code == 200:
+                root = safe_xml.fromstring(resp.content)
+                for srv in root.findall('.//Server'):
+                    addr = (srv.get('address') or srv.get('host') or '').strip()
+                    if addr == device_ip:
+                        mid = (srv.get('machineIdentifier') or '').strip()
+                        try:
+                            p = int(srv.get('port') or client_port)
+                        except (TypeError, ValueError):
+                            p = int(client_port)
+                        return {'machine_id': mid, 'port': p, 'direct': False, 'via_pms': True}
+        except Exception:
+            pass
+    return None
+
+
+def _plex_sessions_for_roku(plex_url: str, plex_token: str, device_ip: str, client_machine_id: str = '') -> list[Dict[str, Any]]:
+    """Active Plex sessions on this Roku (matched by IP or client machineIdentifier)."""
+    if not plex_url or not plex_token:
+        return []
+    try:
+        resp = requests.get(
+            f"{plex_url.rstrip('/')}/status/sessions",
+            headers={'X-Plex-Token': plex_token, 'Accept': 'application/xml'},
+            timeout=5,
+            allow_redirects=False,
+        )
+        if resp.status_code != 200:
+            return []
+        root = safe_xml.fromstring(resp.content)
+        out = []
+        for v in root.findall('.//Video'):
+            p = v.find('.//Player')
+            if p is None:
+                continue
+            p_addr = (p.get('address') or '').strip()
+            p_mid = (p.get('machineIdentifier') or '').strip()
+            if (device_ip and p_addr == device_ip) or (client_machine_id and p_mid == client_machine_id):
+                out.append({
+                    'sessionKey': v.get('sessionKey') or '',
+                    'ratingKey': str(v.get('ratingKey') or ''),
+                    'parentRatingKey': str(v.get('parentRatingKey') or ''),
+                    'grandparentRatingKey': str(v.get('grandparentRatingKey') or ''),
+                    'title': v.get('title') or '',
+                    'state': (p.get('state') or '').lower(),
+                    'viewOffset': int(v.get('viewOffset') or 0),
+                })
+        return out
+    except Exception as e:
+        logger.debug('Roku Plex session poll failed: %s', e)
+        return []
+
+
+def _session_started(before: list[Dict[str, Any]], now: list[Dict[str, Any]], rating_key: Any, source_rating_key: Any = None) -> Optional[Dict[str, Any]]:
+    want = {str(x) for x in (rating_key, source_rating_key) if x}
+    before_keys = {(s.get('sessionKey'), s.get('ratingKey')) for s in before}
+    for s in now:
+        if s.get('state') not in ('playing', 'buffering', 'paused'):
+            continue
+        keys = {s.get('ratingKey'), s.get('parentRatingKey'), s.get('grandparentRatingKey')}
+        matched = bool(want & keys)
+        is_new = (s.get('sessionKey'), s.get('ratingKey')) not in before_keys
+        if matched and (is_new or s.get('state') in ('playing', 'buffering')):
+            return s
+    return None
+
+
+def _companion_response_ok(resp) -> tuple[bool, str]:
+    """Validate both HTTP status and Plex Companion XML <Response code='200'/>."""
+    if resp.status_code != 200:
+        return False, f'HTTP {resp.status_code}'
+    body = (getattr(resp, 'content', b'') or b'').strip()
+    if body.startswith(b'<'):
+        try:
+            root = safe_xml.fromstring(body)
+            code = (root.get('code') or '').strip()
+            status = (root.get('status') or '').strip()
+            if code and code != '200':
+                return False, f'Plex code={code} {status}'.strip()
+        except Exception:
+            pass
+    return True, 'OK'
+
+
+def _send_and_verify_companion(
+    *,
+    url: str,
+    params: Dict[str, str],
+    headers: Dict[str, str],
+    plex_url: str,
+    plex_token: str,
+    device_ip: str,
+    client_machine_id: str,
+    before: list[Dict[str, Any]],
+    rating_key: Any,
+    source_rating_key: Any,
+    verify_seconds: int,
+    sleep,
+) -> tuple[Optional[Dict[str, Any]], str]:
+    try:
+        resp = requests.get(url, params=params, headers=headers, timeout=6, allow_redirects=False)
+    except requests.exceptions.RequestException as e:
+        return None, str(e)
+    ok, detail = _companion_response_ok(resp)
+    logger.info('Roku Plex playMedia -> ok=%s (%s)', ok, detail)
+    if not ok:
+        return None, detail
+    for _ in range(max(1, verify_seconds)):
+        sleep(1)
+        now = _plex_sessions_for_roku(plex_url, plex_token, device_ip, client_machine_id)
+        hit = _session_started(before, now, rating_key, source_rating_key)
+        if hit:
+            return hit, 'verified'
+    return None, 'no active Plex session started'
 
 
 def play_plex_media(
@@ -369,9 +558,11 @@ def play_plex_media(
     client_port: int = PLEX_ROKU_PORT,
     sleep=None,
 ) -> tuple[Dict[str, Any], int]:
-    """Launch Plex on Roku via ECP and start playback through Plex Companion (:8324)."""
+    """Launch Plex on Roku via ECP, send a full Plex Companion playMedia (with PlayQueue + token),
+    and confirm playback actually started via PMS /status/sessions."""
     _sleep = sleep or time.sleep
     report_rk = source_rating_key or rating_key
+    is_shuffle = bool(play_queue_id)
 
     active = get_active_app(device_ip, port=ecp_port, timeout=3.0)
     already_in_plex = bool(active and active.get('id') == PLEX_CHANNEL_ID)
@@ -385,45 +576,79 @@ def play_plex_media(
                 'rating_key': report_rk,
                 'method': 'roku_ecp',
             }, 409)
-        _sleep(4)
 
-    url = _plex_companion_play_url(
-        device_ip, plex_url, server_machine_id, rating_key, offset_ms,
-        play_queue_id=play_queue_id, client_port=client_port,
-    )
+    # Wait for Plex for Roku's Companion receiver (:8324 or PMS /clients) to come ready.
+    client_info = None
+    wait_iters = 2 if already_in_plex else 18
+    for i in range(wait_iters):
+        client_info = _discover_roku_plex_client(device_ip, client_port, plex_url, plex_token)
+        if client_info:
+            logger.info('Roku Plex client ready on %s after %ds (via_pms=%s)', device_ip, i, client_info.get('via_pms'))
+            break
+        if i < wait_iters - 1:
+            _sleep(1)
+
+    target_port = int((client_info or {}).get('port') or client_port)
+    client_mid = (client_info or {}).get('machine_id') or ''
+
+    pq_id = str(play_queue_id or '').strip()
+    if not pq_id:
+        pq_id = _create_play_queue(plex_url, plex_token, server_machine_id, rating_key)
+
+    delegation_token = _fetch_delegation_token(plex_url, plex_token)
+    before = _plex_sessions_for_roku(plex_url, plex_token, device_ip, client_mid)
+
     headers = {
         'X-Plex-Token': plex_token,
         'X-Plex-Client-Identifier': 'luma-roku-controller',
         'X-Plex-Device-Name': 'Luma',
     }
+    if client_mid:
+        headers['X-Plex-Target-Client-Identifier'] = client_mid
 
-    attempts = 5 if not already_in_plex else 3
+    # Attempt 1: direct local Roku Plex Companion (:8324), then Attempt 2: PMS-proxied if client registered with PMS.
+    routes = [(f'http://{device_ip}:{target_port}/player/playback/playMedia', 'direct', 10)]
+    if plex_url and client_mid:
+        routes.append((f"{plex_url.rstrip('/')}/player/playback/playMedia", 'pms_proxy', 8))
+
     last_err = ''
-    for attempt in range(attempts):
-        try:
-            resp = requests.get(url, headers=headers, timeout=5, allow_redirects=False)
-            logger.info('Roku Plex playMedia attempt %d -> status=%s', attempt + 1, resp.status_code)
-            if resp.status_code == 200:
-                return ({
-                    'success': True,
-                    'message': f'Plex {"shuffle" if play_queue_id else "playback"} started in {room_name}',
-                    'rating_key': report_rk,
-                    'play_queue_id': play_queue_id,
-                    'resume_offset': 0 if play_queue_id else int(offset_ms or 0),
-                    'method': 'roku_plex_companion',
-                }, 200)
-            last_err = f'HTTP {resp.status_code}'
-        except requests.exceptions.RequestException as e:
-            last_err = str(e)
-            logger.debug('Roku Plex playMedia attempt %d failed: %s', attempt + 1, e)
-        if attempt < attempts - 1:
-            _sleep(2)
+    for idx, (url, mode, verify_s) in enumerate(routes, start=1):
+        params = _plex_companion_play_params(
+            plex_url=plex_url,
+            server_machine_id=server_machine_id,
+            rating_key=rating_key,
+            offset_ms=offset_ms,
+            play_queue_id=pq_id,
+            is_shuffle=is_shuffle,
+            delegation_token=delegation_token,
+            command_id=idx,
+        )
+        session, detail = _send_and_verify_companion(
+            url=url, params=params, headers=headers,
+            plex_url=plex_url, plex_token=plex_token,
+            device_ip=device_ip, client_machine_id=client_mid,
+            before=before, rating_key=rating_key, source_rating_key=source_rating_key,
+            verify_seconds=verify_s, sleep=_sleep,
+        )
+        if session:
+            logger.info('Roku Plex OK (%s) rk=%s pq=%s on %s', mode, rating_key, pq_id, device_ip)
+            return ({
+                'success': True,
+                'message': f'Plex {"shuffle" if is_shuffle else "playback"} started in {room_name}',
+                'rating_key': report_rk,
+                'play_queue_id': play_queue_id,
+                'resume_offset': 0 if is_shuffle else int(offset_ms or 0),
+                'method': 'roku_plex_companion',
+                'verified': 'session',
+            }, 200)
+        last_err = f'{mode}: {detail}'
+        logger.warning('Roku Plex %s did not start playback on %s (%s)', mode, device_ip, detail)
 
-    logger.warning('Roku Plex playMedia failed on %s after %d attempts (%s)', device_ip, attempts, last_err)
+    logger.error('Roku Plex playback failed in %s (%s): %s', room_name, device_ip, last_err)
     return ({
         'success': False,
         'message': (
-            f"Couldn't start Plex in {room_name} — make sure the Plex app is installed "
+            f"Plex opened in {room_name}, but playback didn't start — make sure Plex is signed in "
             f"and Remote Control is enabled in Plex settings on the Roku TV"
         ),
         'rating_key': report_rk,
