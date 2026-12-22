@@ -53,6 +53,7 @@ KEEP_NETWORK = {
 
 # Preferred playlist groups, lower is better.
 GROUP_RANK = {
+    "local": -1,
     "usa premium": 0,
     "us sports": 1,
     "us news": 2,
