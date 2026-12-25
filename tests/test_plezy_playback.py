@@ -3,11 +3,13 @@ from app import main
 
 
 class FakeAdb:
-    def __init__(self, installed=True, focus='', start_replies=None):
+    def __init__(self, installed=True, focus='', start_replies=None, media_sessions=None, dispatch_reply=None):
         self.installed = installed
         self.focus = focus
         self.calls = []
         self.start_replies = list(start_replies or [])
+        self.media_sessions = list(media_sessions or [])
+        self.dispatch_reply = dispatch_reply
 
     def __call__(self, argv, timeout=None):
         self.calls.append(argv)
@@ -18,12 +20,20 @@ class FakeAdb:
             return {'ok': True, 'stdout': 'package:/data/app/x/base.apk\n' if self.installed else ''}
         if 'dumpsys window' in line:
             return {'ok': True, 'stdout': self.focus}
+        if 'dumpsys media_session' in line:
+            out = self.media_sessions.pop(0) if self.media_sessions else ''
+            return {'ok': True, 'stdout': out}
+        if 'cmd media_session dispatch previous' in line and self.dispatch_reply is not None:
+            return self.dispatch_reply
         if self.start_replies and (line.startswith('am start') or (argv and str(argv[-1]).startswith('am start'))):
             return self.start_replies.pop(0)
         return {'ok': True, 'stdout': 'Starting: Intent { }\n'}
 
     def starts(self):
         return [a[-1] for a in self.calls if a[-1].startswith('am start')]
+
+    def shell_cmds(self):
+        return [a[-1] for a in self.calls if len(a) >= 2 and a[-2] == 'shell']
 
 
 def _run(monkeypatch, adb, sessions, **kw):
@@ -210,3 +220,106 @@ def test_every_session_on_the_tv_is_read_and_no_other(monkeypatch):
     monkeypatch.setattr(main.requests, 'get', lambda *a, **k: type('R', (), {'status_code': 200, 'content': xml.encode()}))
     assert [s['ratingKey'] for s in main._plex_sessions_on('10.0.0.5')] == ['501', '900']
     assert main._plex_session_of('10.0.0.5', 900)['sessionKey'] == '3' and main._plex_session_of('10.0.0.5', 7) is None
+
+
+def _media_session_dump(state_expr, pos_ms):
+    return (
+        "MEDIA SESSION SERVICE (dumpsys media_session)\n"
+        "  Media button session is com.edde746.plezy/OsMediaControls (userId=0)\n"
+        "  Sessions Stack - have 1 sessions:\n"
+        "    OsMediaControls com.edde746.plezy/OsMediaControls (userId=0)\n"
+        "      package=com.edde746.plezy\n"
+        "      active=true\n"
+        f"      state=PlaybackState {{state={state_expr}, position={pos_ms}, buffered position=0, speed=1.0}}\n"
+        "      metadata: size=3, description=Grilled, Breaking Bad • S2 E2, null\n"
+    )
+
+
+def test_play_from_beginning_restarts_resumed_item_to_zero(monkeypatch):
+    adb = FakeAdb(media_sessions=[
+        _media_session_dump('PLAYING(3)', 300175),
+        _media_session_dump('PLAYING(3)', 42),
+    ])
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Grilled', 'viewOffset': 300050}],
+        offset_ms=0, existing_offset_ms=300000,
+    ).get_json()
+    assert j['success'] and j['resume_offset'] == 0 and j['restarted_from_beginning'] is True
+    cmds = adb.shell_cmds()
+    assert [c for c in cmds if 'dispatch previous' in c] == ['cmd media_session dispatch previous']
+    assert not any('KEYCODE_MEDIA_PREVIOUS' in c for c in cmds)
+
+
+def test_resume_does_not_restart_to_beginning(monkeypatch):
+    adb = FakeAdb(media_sessions=[_media_session_dump('PLAYING(3)', 300175)])
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Grilled', 'viewOffset': 300050}],
+        offset_ms=300000, existing_offset_ms=300000,
+    ).get_json()
+    assert j['success'] and j['resume_offset'] == 300000
+    assert 'restarted_from_beginning' not in j
+    assert not any('previous' in c.lower() for c in adb.shell_cmds())
+
+
+def test_play_from_beginning_skips_previous_when_already_near_zero(monkeypatch):
+    """Safety guard: never dispatch previous at <= 3.5 s, or an episode would jump to the prior episode."""
+    adb = FakeAdb(media_sessions=[_media_session_dump('PLAYING(3)', 1200)])
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Grilled', 'viewOffset': 0}],
+        offset_ms=0, existing_offset_ms=300000,
+    ).get_json()
+    assert j['success'] and j['restarted_from_beginning'] is True
+    assert not any('previous' in c.lower() for c in adb.shell_cmds())
+
+
+def test_play_from_beginning_falls_back_to_keyevent(monkeypatch):
+    adb = FakeAdb(
+        media_sessions=[
+            _media_session_dump('3', 180000),
+            _media_session_dump('3', 120),
+        ],
+        dispatch_reply={'ok': False, 'stdout': '', 'stderr': 'Unknown service media_session'},
+    )
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '501', 'state': 'playing', 'title': 'Dune', 'viewOffset': 180000}],
+        offset_ms=0, existing_offset_ms=180000,
+    ).get_json()
+    assert j['success'] and j['restarted_from_beginning'] is True
+    cmds = adb.shell_cmds()
+    assert any('cmd media_session dispatch previous' in c for c in cmds)
+    assert any('input keyevent KEYCODE_MEDIA_PREVIOUS' in c for c in cmds)
+
+
+def test_shuffle_does_not_dispatch_previous(monkeypatch):
+    monkeypatch.setattr(main, '_playqueue_lineage', lambda pq: ({'9001'}, '77'))
+    adb = FakeAdb(media_sessions=[_media_session_dump('PLAYING(3)', 180000)])
+    j = _run(
+        monkeypatch, adb,
+        [None, {'ratingKey': '9001', 'state': 'playing', 'parentRatingKey': '77', 'title': 'Ep', 'viewOffset': 180000}],
+        rk='9001', play_queue_id=55, source_rating_key='77', offset_ms=0, existing_offset_ms=180000,
+    ).get_json()
+    assert j['success'] and 'restarted_from_beginning' not in j
+    assert not any('previous' in c.lower() for c in adb.shell_cmds())
+
+
+def test_play_via_plex_forwards_offsets_to_plezy(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(main, '_plezy_wanted', lambda: True)
+    monkeypatch.setattr(main, '_adb_target', lambda ip, port: f'{ip}:{port}')
+    monkeypatch.setattr(main.settings, 'get', lambda k, d=None: 'mid-1' if k == 'plex.machine_id' else d)
+    monkeypatch.setattr(main.plex_service, 'get_metadata', lambda rk: {'title': 'Dune', 'viewOffset': 240000})
+
+    def _fake_plezy(run_adb, target, device_ip, machine_id, rk, room_name, **kw):
+        seen.update(kw)
+        return main.jsonify({'success': True, 'method': 'plezy'})
+
+    monkeypatch.setattr(main, '_plezy_play_deeplink', _fake_plezy)
+    with main.app.test_request_context():
+        r = main._play_via_plex({}, '501', 0, 'Living Room', '10.0.0.5', 5555, 'android_tv')
+    assert r.get_json()['success']
+    assert seen['offset_ms'] == 0
+    assert seen['existing_offset_ms'] == 240000

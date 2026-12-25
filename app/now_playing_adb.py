@@ -178,7 +178,7 @@ def parse_media_session(media_session: str, current_package: str) -> Optional[di
         duration = 0
         for k in range(i, end):
             if 'state=PlaybackState' in lines[k]:
-                sm = re.search(r'state=(\d+)', lines[k])
+                sm = re.search(r'state=(?:[A-Z_]+\()?(\d+)\)?', lines[k])
                 if sm:
                     sc = int(sm.group(1))
                     if sc in _STATE_PLAYING:

@@ -184,3 +184,20 @@ def test_soundpool_is_not_playback():
 def test_uid_map_from_lastly_played_list():
     assert uid_packages(BASEMENT_SESSION)[10127] == {'com.tiviglass.iptv'}
     assert uid_packages(FAMILY_SESSION)[10082] == {'com.edde746.plezy'}
+
+
+def test_android14_named_playback_state_is_parsed():
+    session = """
+MEDIA SESSION SERVICE (dumpsys media_session)
+  Sessions Stack - have 1 sessions:
+    OsMediaControls com.edde746.plezy/OsMediaControls (userId=0)
+      package=com.edde746.plezy
+      active=true
+      state=PlaybackState {state=PLAYING(3), position=300175, buffered position=0, speed=1.0}
+      metadata: size=5, description=Grilled, Breaking Bad • S2 E2, null
+"""
+    np = now_playing_from_dumps('com.edde746.plezy', session, '')
+    assert np is not None
+    assert np['state'] == 'playing'
+    assert np['position'] == 300175
+    assert np['title'] == 'Grilled'

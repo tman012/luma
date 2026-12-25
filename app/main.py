@@ -5137,6 +5137,7 @@ def _play_via_plex(service, rating_key, resume_offset, room_name, device_ip, adb
     metadata = plex_service.get_metadata(play_rk)
     title = metadata.get('title', '?') if metadata else '?'
     offset_ms = int(resume_offset) if resume_offset else 0
+    existing_offset_ms = int((metadata or {}).get('viewOffset') or 0)
 
     if is_roku:
         from app.roku_service import ROKU_ECP_PORT, PLEX_ROKU_PORT, play_plex_media
@@ -5177,6 +5178,7 @@ def _play_via_plex(service, rating_key, resume_offset, room_name, device_ip, adb
         if _plezy_wanted():
             plezy = _plezy_play_deeplink(
                 run_adb, target, device_ip, machine_id, play_rk, room_name,
+                offset_ms=offset_ms, existing_offset_ms=existing_offset_ms,
                 play_queue_id=play_queue_id, source_rating_key=rating_key,
             )
             if plezy is not None:
@@ -5390,15 +5392,19 @@ def _session_brief(sessions):
 
 
 def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, room_name,
+                         offset_ms=0, existing_offset_ms=0,
                          play_queue_id=None, source_rating_key=None):
     """Play on a room TV in Plezy via an ADB VIEW intent with a plezy://play link.
 
     Returns None when the TV doesn't have Plezy (the caller then uses Plex).
-    Plezy resumes from the Plex watch state itself; a shuffle (play_queue_id)
-    sends the show/season with mode=shuffle. Plezy shuffles the whole show even
-    when the id is a season, so success is a PMS session of that show (not a
-    strict season match). Bringing an already-running task to the front is not
-    enough.
+    Plezy resumes from the Plex watch state itself; when the caller asked to
+    play from the beginning (offset_ms == 0) on an in-progress item, we wait
+    for Plezy's session and dispatch ``previous`` over Android's MediaSession
+    so Plezy's ``_restartOrPlayPrevious`` seeks the item cleanly to 0:00.
+    A shuffle (play_queue_id) sends the show/season with mode=shuffle. Plezy
+    shuffles the whole show even when the id is a season, so success is a PMS
+    session of that show (not a strict season match). Bringing an already-running
+    task to the front is not enough.
     """
     import time as _t
 
@@ -5477,17 +5483,28 @@ def _plezy_play_deeplink(run_adb, target, device_ip, machine_id, rating_key, roo
             "method": "plezy",
         }), 409
 
-    logger.info("Plezy OK (session) rk=%s pq=%s on %s session=%s", link_rk, play_queue_id, device_ip, session)
-    return jsonify({
+    session_offset = int(session.get("viewOffset") or 0)
+    restarted = None
+    if not shuffle and not int(offset_ms or 0) and (session_offset > 3500 or int(existing_offset_ms or 0) > 3500):
+        from app.plezy_playback import restart_to_beginning
+        restarted = restart_to_beginning(run_adb, target, fallback_position_ms=session_offset)
+
+    logger.info("Plezy OK (session) rk=%s pq=%s on %s session=%s restarted=%s",
+                link_rk, play_queue_id, device_ip, session, restarted)
+    body = {
         "success": True,
         "message": f"{'Shuffling' if shuffle else 'Playing'} in {room_name}",
         "rating_key": report_rk,
         "play_queue_id": play_queue_id,
+        "resume_offset": 0 if (shuffle or not offset_ms) else int(offset_ms),
         "method": "plezy",
         "verified": "session",
         "start_rating_key": session.get("ratingKey") or link_rk,
         "start_title": session.get("title"),
-    })
+    }
+    if restarted is not None:
+        body["restarted_from_beginning"] = restarted
+    return jsonify(body)
 
 
 def _tcp_port_open(host, port, timeout=0.8):
