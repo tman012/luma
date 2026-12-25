@@ -99,8 +99,13 @@ class RemoteConnectionLost(RemoteTransient):
     while it keeps growing."""
 
 
+class RemoteNoSpace(RemoteMoverError):
+    """The remote destination ran out of space (ENOSPC / EDQUOT)."""
+
+
 # ssh exits 255 on its own errors (connection refused / reset / timed out / host down)
 _SSH_RC = 255
+_NO_SPACE_WORDS = ('no space left on device', 'disk quota exceeded', 'enospc', 'edquot')
 _TRANSIENT_WORDS = ('connection refused', 'connection reset', 'connection closed', 'timed out', 'timeout',
                     'no route to host', 'host is down', 'network is unreachable', 'broken pipe',
                     'ssh_exchange_identification', 'kex_exchange_identification', 'lost connection')
@@ -108,6 +113,12 @@ _TRANSIENT_WORDS = ('connection refused', 'connection reset', 'connection closed
 
 _SSH_WORDS = ('ssh:', 'client_loop', 'connect to host', 'connection refused', 'connection closed',
               'no route to host', 'host is down', 'kex_exchange_identification', 'ssh_exchange_identification')
+
+
+def is_no_space_failure(output: str) -> bool:
+    """True when the remote mover error text reports an out-of-space / quota write failure."""
+    low = (output or '').lower()
+    return any(w in low for w in _NO_SPACE_WORDS)
 
 
 def is_connection_failure(rc: int, output: str) -> bool:
@@ -523,6 +534,11 @@ def _transfer_tracked(src_container, dest_container, op, rsrc, rdest, cfg, tmp_c
             raise RemoteConnectionLost(
                 f'host mover connection failed HTTP {status} rc={rc_i}: {err} '
                 f'({op} {rsrc} -> {rdest})')
+        if is_no_space_failure(err):
+            raise RemoteNoSpace(
+                f'host mover out of space HTTP {status} rc={rc_i}: {err} '
+                f'({op} {rsrc} -> {rdest})',
+                script_rc=rc_i if ('rc' in data and data.get('rc') is not None) else None)
         raise RemoteMoverError(
             f'host mover failed HTTP {status} rc={rc_i}: {err} '
             f'({op} {rsrc} -> {rdest})',

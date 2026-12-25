@@ -173,3 +173,39 @@ def test_copy_verified_and_library_mover_remote(remote_env, monkeypatch):
     finally:
         os.close(dfd)
     assert how == 'copied'
+
+
+def test_remote_no_space_raises_insufficient_space_and_reconciler_skips(remote_env, tmp_path, monkeypatch):
+    from app import import_reconciler as ir, library_mover as lm
+    monkeypatch.setenv('LUMA_DATA_DIR', str(tmp_path))
+    dl = remote_env['dl']
+    src = dl / 'big.mkv'
+    src.write_bytes(b'x' * 128)
+    err_out = 'cat: write error: No space left on device\nERROR: copy failed'
+    monkeypatch.setattr(rm, '_http_post_unix',
+                        lambda *a, **k: (500, json.dumps({'ok': False, 'rc': 6, 'output': err_out})))
+    with pytest.raises(rm.RemoteNoSpace):
+        rm.transfer(str(src), '/media/Full Rips/big.mkv')
+
+    folder = remote_env['media'] / 'Full Rips'
+    folder.mkdir()
+    dfd = os.open(str(folder), os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
+    try:
+        with pytest.raises(lm.InsufficientSpace) as exc:
+            lm.transfer(str(src), dfd, '/media/Full Rips', 'big.mkv', 'copy', None, str(dl))
+    finally:
+        os.close(dfd)
+    assert exc.value.need == 128
+    assert exc.value.path == '/media/Full Rips'
+    assert rm.is_no_space_failure(f'host mover failed HTTP 500 rc=6: {err_out}')
+
+    # Pre-existing skipped job with a remote No-space error must not be requeued by import_reconciler.
+    h = '4' * 40
+    out = ir._counts()
+    requeue_called = []
+    monkeypatch.setattr(ir, '_requeue_mover', lambda *a, **k: requeue_called.append(a) or True)
+    monkeypatch.setattr(ir, '_in_library', lambda *a, **k: None)
+    data = {'jobs': {h: {'hash': h, 'state': 'skipped', 'error': f'host mover failed HTTP 500 rc=6: {err_out}',
+                         'finished': 1.0, 'title': 'I Swear'}}}
+    ir._movie({'hash': h, 'name': 'I.Swear.2025.mkv', 'category': 'luma-movies'}, h, data, 10000.0, out)
+    assert out['skipped'] == 1 and out['requeued'] == 0 and not requeue_called

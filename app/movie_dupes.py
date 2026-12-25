@@ -6,13 +6,16 @@ the movie is skipped when
 (b) qBittorrent already has a torrent for it: GET /api/v2/torrents/info (every category and tag, Radarr's
     too) through Luma's own qBittorrent Web API session (library_mover._qbit_session, the one grabs use),
     each torrent name parsed with movie_scanner.parse and matched on normalized title and year. A torrent on
-    the movie blocklist (it finished without a usable video) doesn't count: it isn't a copy of the movie.
+    the movie blocklist (it finished without a usable video), a release rejected by Luma's active movie
+    release filters (e.g. SCREENER/CAM/TS), or an old completed seed (>24 h old when the movie is not in the
+    library) doesn't count: it isn't a usable copy of the movie.
 qBittorrent unreachable, or a bad answer: fail closed (skip; the scanner retries on its next pass).
 Every skip is logged at INFO. Reads only."""
 from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Callable, Dict, Optional
 
 import requests
@@ -24,6 +27,7 @@ IN_QBIT = 'already in qBittorrent'
 NO_QBIT = "qBittorrent can't be reached to check for a duplicate"
 NO_TITLE = 'no title to check for a duplicate'
 VIDEO_EXTS = ('.mkv', '.mp4', '.avi', '.m4v', '.ts', '.m2ts', '.mov', '.wmv', '.mpg', '.mpeg', '.webm')
+STALE_SEED_AGE_S = 86400
 
 
 def _roots() -> list:
@@ -89,11 +93,47 @@ def _blocklisted() -> set:
         return set()
 
 
+def _is_rejected_release(name: str, scope: Optional[str]) -> bool:
+    """True when *name* fails active movie release filters (e.g. SCREENER, CAM, TS, HC)."""
+    try:
+        from app import movie_release_filters as rf
+        ignore = ('reject_x265',) if scope == '4k' else ()
+        return bool(rf.file_rejection_reasons((name,), ignore=ignore))
+    except Exception:                                   # noqa: BLE001
+        return False
+
+
+def _is_stale_completed_seed(t: Any, now_ts: float) -> bool:
+    """True for a completed seeding torrent that finished > STALE_SEED_AGE_S ago.
+
+    Active downloads and recently completed torrents (which may still be importing)
+    always return False; dicts missing progress/state/completion_on return False
+    (conservative). Because check() already verified the movie is not on disk, an
+    old orphaned seed (e.g. an unimported/deleted Radarr torrent) does not block
+    a new watchlist grab.
+    """
+    if not isinstance(t, dict):
+        return False
+    from app import library_mover as mover
+    try:
+        prog = float(t.get('progress'))
+    except (TypeError, ValueError):
+        return False
+    if prog < 1.0 or str(t.get('state') or '') not in mover.COMPLETED_STATES:
+        return False
+    try:
+        comp = float(t.get('completion_on') or 0)
+    except (TypeError, ValueError):
+        return False
+    return comp > 0 and (now_ts - comp) >= STALE_SEED_AGE_S
+
+
 def in_qbit(title: str, year: Any, session_factory: Callable = requests.Session,
             now: Optional[float] = None, scope: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """{'hit': name or None} after asking qBittorrent; None when it can't be asked (fail closed). v359: *scope*
     '4k': only a 2160p torrent counts."""
     from app import library_mover as mover, movie_scanner, tv_match
+    now_ts = time.time() if now is None else float(now)
     sess, url = mover._qbit_session(session_factory, now)
     if not sess:
         return None
@@ -113,6 +153,10 @@ def in_qbit(title: str, year: Any, session_factory: Callable = requests.Session,
             if bad and isinstance(t, dict) and str(t.get('hash') or '').lower() in bad:
                 continue
             if scope == '4k' and not is_4k(name):
+                continue
+            if _is_rejected_release(name, scope):
+                continue
+            if _is_stale_completed_seed(t, now_ts):
                 continue
             n, ty = movie_scanner.parse(name)
             if n and n == want and (y is None or (ty is not None and abs(ty - y) <= 1)):   # v208: ±1 as the scanner

@@ -105,3 +105,27 @@ def test_a_blocklisted_torrent_is_not_a_copy_of_the_movie(mv):  # noqa: F811
         conn.execute('INSERT INTO movie_blocklist (tmdb_id, release_title, info_hash, added_at) VALUES (1, ?, ?, 1)',
                      ('Dune.Part.Two.2024.1080p.BAD-GRP', 'a' * 40))
     assert movie_dupes.in_qbit('Dune: Part Two', 2024, f, NOW) == {'hit': None}
+
+
+def test_rejected_release_in_qbit_does_not_block_grab(mv):  # noqa: F811
+    """A SCREENER / CAM / hardcoded-sub torrent in qBittorrent must not block a real release."""
+    f, _ = qbit([
+        {'name': 'The.Weight.2026.1080p.SCREENER.WEB-DL.H264.AAC-II.mkv', 'category': 'radarr', 'state': 'downloading', 'progress': 0.5},
+        {'name': 'Dune.Part.Two.2024.1080p.HDCAM-GRP', 'category': 'radarr'},
+    ])
+    assert movie_dupes.in_qbit('The Weight', 2026, f, NOW) == {'hit': None}
+    assert movie_dupes.in_qbit('Dune: Part Two', 2024, f, NOW) == {'hit': None}
+
+
+def test_stale_completed_seed_does_not_block_while_recent_or_active_does(mv):  # noqa: F811
+    """Old completed seeds (>24 h) not on disk don't block; active downloads and recent completions still do."""
+    stale = {'name': 'The.Weight.2026.1080p.AMZN.WEB-DL-GRP', 'category': 'radarr',
+             'state': 'stalledUP', 'progress': 1, 'completion_on': NOW - movie_dupes.STALE_SEED_AGE_S - 60}
+    recent = {'name': 'The.Weight.2026.1080p.AMZN.WEB-DL-GRP', 'category': 'luma-movies',
+              'state': 'stalledUP', 'progress': 1, 'completion_on': NOW - 300}
+    active = {'name': 'The.Weight.2026.1080p.AMZN.WEB-DL-GRP', 'category': 'luma-movies',
+              'state': 'downloading', 'progress': 0.4, 'completion_on': 0}
+
+    assert movie_dupes.in_qbit('The Weight', 2026, qbit([stale])[0], NOW) == {'hit': None}
+    assert movie_dupes.in_qbit('The Weight', 2026, qbit([recent])[0], NOW) == {'hit': recent['name']}
+    assert movie_dupes.in_qbit('The Weight', 2026, qbit([active])[0], NOW) == {'hit': active['name']}

@@ -1000,6 +1000,14 @@ def _remote_transfer(src: str, dest: str) -> str:
         else:
             _set_inflight(h, dest, None, abandon=True)
         raise Transient(str(e)) from e
+    except remote_mover.RemoteNoSpace as e:
+        _set_inflight(h, dest, None)
+        need = 0
+        try:
+            need = os.lstat(src).st_size
+        except OSError:
+            pass
+        raise InsufficientSpace(INSUFFICIENT_SPACE, os.path.dirname(dest), need) from e
     except remote_mover.RemoteMoverError as e:
         _set_inflight(h, dest, None)
         raise Refused(str(e)) from e

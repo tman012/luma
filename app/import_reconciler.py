@@ -694,8 +694,9 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
             why += ', backing off'
         return _log(out, 'skipped', name, h, why)
     if j and j.get('state') in ('failed', 'skipped'):
+        from app import remote_mover
         err = str(j.get('error') or '')
-        if err == mover.INSUFFICIENT_SPACE:
+        if err == mover.INSUFFICIENT_SPACE or remote_mover.is_no_space_failure(err):
             return _log(out, 'skipped', name, h, 'insufficient space (space retry owns it)')
         if permanent(err):
             return _log(out, 'skipped', name, h, f"permanent: {j['state']}: {err}")
@@ -800,7 +801,8 @@ def _tv(t: Dict[str, Any], h: str, now: float, out: Dict[str, int], list_files) 
             why += ', backing off'
         return _log(out, 'skipped', name, h, why)
     if state in ('failed', 'refused'):
-        if err == mover.INSUFFICIENT_SPACE:
+        from app import remote_mover
+        if err == mover.INSUFFICIENT_SPACE or remote_mover.is_no_space_failure(err):
             return _log(out, 'skipped', name, h, 'insufficient space (space retry owns it)')
         if permanent(err):
             return _log(out, 'skipped', name, h, f'permanent: {state}: {err}')
