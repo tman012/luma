@@ -402,19 +402,22 @@ def _send(item, series_id, season, episode_ids, origin, now, session_factory, ki
                     outcome = submit.PENDING
                 elif reopen and ok_status(r.status_code) and text_of(r).strip() == 'Fails.':
                     outcome = submit.settle(sess, url, h, kind, payload, duplicate=True, sent=True,
-                                            permit=scope.allow_trackers)
+                                            permit=scope.allow_trackers,
+                                            retry_delays=submit.SETTLE_RETRY_DELAYS_S)
                 elif not add_ok(r):
                     info = submit.inspect(kind, payload)
                     if info.private is True or info.has_usable:
                         outcome = submit.settle(sess, url, h, kind, payload, duplicate=True, sent=True,
-                                                permit=scope.allow_trackers)
+                                                permit=scope.allow_trackers,
+                                                retry_delays=submit.SETTLE_RETRY_DELAYS_S)
                         if outcome == submit.SKIP:
                             refused = r
                     else:
                         refused = r
                 else:
                     outcome = submit.settle(sess, url, h, kind, payload, duplicate=False, sent=True,
-                                            permit=scope.allow_trackers)
+                                            permit=scope.allow_trackers,
+                                            retry_delays=submit.SETTLE_RETRY_DELAYS_S)
     except instance.WritesBlocked:
         return {'ok': False, 'error': OFF, 'blocked': True}
     except requests.RequestException as e:

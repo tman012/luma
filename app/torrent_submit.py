@@ -23,6 +23,7 @@ Nothing here logs a tracker URL or a passkey.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Callable, List, Optional, Sequence, Tuple
 from urllib.parse import parse_qsl, urlsplit
 
@@ -35,6 +36,9 @@ NO_USABLE = "This private torrent has no usable tracker, so it wasn't added"
 NOT_CONFIRMED = "The download client hasn't confirmed this torrent's trackers"
 _SCHEMES = ('http://', 'https://', 'udp://')
 _PSEUDO_PREFIXES = ('** [dht]', '** [pex]', '** [lsd]')
+# qBittorrent 5.x adds torrents asynchronously in libtorrent: POST torrents/add
+# can return HTTP 200 before GET torrents/trackers sees the new hash (HTTP 404).
+SETTLE_RETRY_DELAYS_S: Tuple[float, ...] = (0.2, 0.4, 0.8, 1.2, 1.5)
 
 
 class Payload:
@@ -309,12 +313,15 @@ def precheck(sess, base: str, info_hash: str, kind: str, payload: Any) -> str:
 
 def settle(sess, base: str, info_hash: str, kind: str, payload: Any, *,
            duplicate: bool, sent: bool,
-           permit: Optional[Callable[[Sequence[str]], None]] = None) -> str:
+           permit: Optional[Callable[[Sequence[str]], None]] = None,
+           retry_delays: Sequence[float] = ()) -> str:
     """After an add, or for a hash already in the client.
 
     Restores supplied tiers that the session is missing. Does not remove or
     replace a tracker the client already has. ``skip`` when this payload does
     not need a session read (so public DHT adds do not call the tracker API).
+    When *sent* is True and *retry_delays* is given, retries briefly on HTTP 404
+    (``absent``) so qBittorrent 5.x's async torrent registration can catch up.
     """
     info = inspect(kind, payload)
     if info.private is not True and not (duplicate and info.has_usable):
@@ -322,9 +329,17 @@ def settle(sess, base: str, info_hash: str, kind: str, payload: Any, *,
     if sess is None or not base or not info_hash:
         return PENDING
     state, entries = read_trackers(sess, base, info_hash)
+    if state == 'absent' and sent:
+        for delay in retry_delays:
+            time.sleep(delay)
+            state, entries = read_trackers(sess, base, info_hash)
+            if state != 'absent':
+                break
     if state == 'unknown':
         return PENDING
     if state == 'absent':
+        if sent:
+            logger.info('qBittorrent trackers absent after add (hash %s)', info_hash[:8])
         return PENDING if sent else SKIP
     missing = missing_tiers(info.tiers, _present(entries))
     restored = False

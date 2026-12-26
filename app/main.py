@@ -7690,13 +7690,15 @@ def add_torrent_to_qbittorrent():  # noqa: C901
                 elif _add_ok(add_response):
                     tracker_result = _submit.settle(
                         session, qbit_url, expected_hash, submit_kind, submit_payload,
-                        duplicate=False, sent=True, permit=permit)
+                        duplicate=False, sent=True, permit=permit,
+                        retry_delays=_submit.SETTLE_RETRY_DELAYS_S)
                 else:
                     info = _submit.inspect(submit_kind, submit_payload)
                     if info.private is True or info.has_usable:
                         tracker_result = _submit.settle(
                             session, qbit_url, expected_hash, submit_kind, submit_payload,
-                            duplicate=True, sent=True, permit=permit)
+                            duplicate=True, sent=True, permit=permit,
+                            retry_delays=_submit.SETTLE_RETRY_DELAYS_S)
         except _instance.WritesBlocked:
             logger.info('Movie add refused by the write guard')
             return jsonify({'error': MOVIE_GRAB_OFF}), 403

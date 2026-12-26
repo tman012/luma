@@ -537,3 +537,67 @@ def test_tv_private_grab_restores_trackers_for_that_hash(qenv):
     again = _grab(q, qenv, payload=raw)
     assert again.get('existing') is True and again['ok'] is True
     assert q.added == [] and q.tracker_posts == []
+
+
+def test_settle_retries_transient_404_after_async_add(monkeypatch):
+    """qBittorrent 5.x answers torrents/add 200 before torrents/trackers registers the hash (404)."""
+    raw = torrent_bytes([[ANNOUNCE], [BACKUP]])
+    h = app.main._torrent_info_hash(raw)
+    sleeps = []
+    monkeypatch.setattr(ts.time, 'sleep', lambda s: sleeps.append(s))
+
+    class LaggingApi(Api):
+        def __init__(self, misses):
+            super().__init__()
+            self.misses = misses
+
+        def get(self, url, params=None, timeout=None, allow_redirects=None):
+            if self.misses > 0:
+                self.misses -= 1
+                self.gets.append((params or {}).get('hash'))
+                return R(404, 'Not Found')
+            return super().get(url, params=params, timeout=timeout, allow_redirects=allow_redirects)
+
+    api = LaggingApi(misses=2)
+    api.lists[h] = [{'url': ANNOUNCE, 'status': 2}, {'url': BACKUP, 'status': 1}]
+    assert ts.settle(api, 'http://qbit', h, 'torrent', raw, duplicate=False, sent=True,
+                     retry_delays=ts.SETTLE_RETRY_DELAYS_S) == ts.CONFIRMED
+    assert api.gets == [h, h, h]
+    assert sleeps == list(ts.SETTLE_RETRY_DELAYS_S[:2])
+
+
+def test_downloads_add_succeeds_when_qbit_registers_trackers_asynchronously(client, monkeypatch):
+    from tests.test_downloads_add_ssrf import PUBLIC, Net
+    raw = torrent_bytes([[ANNOUNCE], [BACKUP]])
+    h = app.main._torrent_info_hash(raw)
+
+    class AsyncRouteQbit(RouteQbit):
+        def __init__(self):
+            super().__init__('keep')
+            self.tracker_404s = 2
+
+        def post(self, url, data=None, files=None, timeout=None, **k):
+            r = super().post(url, data=data, files=files, timeout=timeout, **k)
+            if url.endswith('/torrents/add'):
+                return R(200, f'{{"added_torrent_ids":["{h}"],"failure_count":0,"pending_count":0,"success_count":1}}')
+            return r
+
+        def get(self, url, params=None, timeout=None, **k):
+            if url.endswith('/torrents/trackers') and self.tracker_404s > 0:
+                self.tracker_404s -= 1
+                self.gets.append(url)
+                return R(404, 'Not Found')
+            return super().get(url, params=params, timeout=timeout, **k)
+
+    q = AsyncRouteQbit()
+    _route(monkeypatch, q)
+    net = Net(monkeypatch)
+    net.dns['tracker.example'] = [[PUBLIC]]
+    net.routes[(PUBLIC, 'tracker.example', '/dl/async')] = (200, {}, raw)
+    origin, remote = _own(client)
+    r = client.post('/api/downloads/add', json={'torrent_url': 'https://tracker.example/dl/async'},
+                    headers=origin, environ_base=remote)
+    assert r.status_code == 200, r.get_json()
+    body = r.get_json()
+    assert body['success'] is True and body['hash'] == h
+    assert q.tracker_404s == 0

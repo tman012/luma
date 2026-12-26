@@ -536,14 +536,16 @@ def grab(item: Dict[str, Any], tmdb_id: int, origin: str, now: Optional[float] =
                     info = submit.inspect(kind, payload)
                     if info.private is True or info.has_usable:
                         outcome = submit.settle(sess, url, h, kind, payload, duplicate=True, sent=True,
-                                                permit=scope.allow_trackers)
+                                                permit=scope.allow_trackers,
+                                                retry_delays=submit.SETTLE_RETRY_DELAYS_S)
                         if outcome == submit.SKIP:
                             refused = r
                     else:
                         refused = r
                 else:
                     outcome = submit.settle(sess, url, h, kind, payload, duplicate=False, sent=True,
-                                            permit=scope.allow_trackers)
+                                            permit=scope.allow_trackers,
+                                            retry_delays=submit.SETTLE_RETRY_DELAYS_S)
     except instance.WritesBlocked:
         return {'ok': False, 'error': OFF, 'blocked': True}
     except requests.RequestException as e:

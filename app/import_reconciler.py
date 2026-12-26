@@ -404,13 +404,15 @@ def readd(g: Dict[str, Any], kind: str, payload: Any, session_factory: Callable 
                 return submit.NOT_CONFIRMED
             if add_ok(r):
                 outcome = submit.settle(sess, url, h, kind, payload, duplicate=False, sent=True,
-                                        permit=scope.allow_trackers)
+                                        permit=scope.allow_trackers,
+                                        retry_delays=submit.SETTLE_RETRY_DELAYS_S)
             else:
                 info = submit.inspect(kind, payload)
                 if info.private is not True and not info.has_usable:
                     return f'qBittorrent refused it (HTTP {r.status_code})'
                 outcome = submit.settle(sess, url, h, kind, payload, duplicate=True, sent=True,
-                                        permit=scope.allow_trackers)
+                                        permit=scope.allow_trackers,
+                                        retry_delays=submit.SETTLE_RETRY_DELAYS_S)
                 if outcome == submit.SKIP:
                     return f'qBittorrent refused it (HTTP {r.status_code})'
         if submit.inspect(kind, payload).private is True and outcome != submit.CONFIRMED:
