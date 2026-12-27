@@ -36,6 +36,10 @@ store (`file_management.json` in the data dir, mode 0600). The seeded
   (also after a 401), and /login
   shows the form to an implicit LAN owner sent there for that action.
   Everything else keeps today's LAN behavior.
+- The one exception: `POST /api/downloads/cancel/<hash>` (`app/downloads_cancel.py`) also takes the service key, so
+  SmartHome can cancel a download that hasn't finished. Luma reads qBittorrent first and refuses (409) one that is or
+  ever was complete, or is being checked or moved. The partial files are deleted with it, unless another torrent
+  uses the same data or they sit in a library folder.
 - The cleanup and Downloads Guard run routes take an optional JSON object;
   any other non-empty body (a list, string, number, `null`, or text that isn't
   JSON) gets 400 `{"error": "Invalid request"}` (`main._json_object_body`). The

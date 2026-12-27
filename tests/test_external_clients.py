@@ -24,6 +24,7 @@ ENDPOINTS = [
     ('GET', '/api/downloads/history?limit=30', SMARTHOME),
     ('GET', '/api/downloads/queue', SMARTHOME),
     ('POST', '/api/downloads/add', SMARTHOME),
+    ('POST', f"/api/downloads/cancel/{'a' * 40}", SMARTHOME),
     ('GET', '/api/home', SMARTHOME),
     ('GET', '/api/home/libraries', SMARTHOME),
     ('GET', '/api/library/search?q=example', SMARTHOME),

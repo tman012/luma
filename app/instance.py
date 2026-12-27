@@ -171,6 +171,7 @@ ENDPOINTS = (
     ('/api/sonarr/episode/download', 'arr'), ('/api/sonarr/search/', 'arr'),
     ('/api/watchlist', 'arr'), ('/api/tv/watchlist', 'arr'),
     ('/api/downloads/add', 'movie_grab'), ('/api/downloads/remove/', 'qbit'),
+    ('/api/downloads/cancel/', 'qbit'),
 )
 
 

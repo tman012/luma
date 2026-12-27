@@ -9466,6 +9466,9 @@ from app.automation import wym_routes as _wym_routes  # noqa: E402  v254: What y
 app.register_blueprint(_wym_routes.bp)
 from app.automation import dg_routes as _dg_routes  # noqa: E402  v260: Settings > Automation > Downloads guard
 app.register_blueprint(_dg_routes.bp)
+from app import downloads_cancel as _downloads_cancel  # noqa: E402  SmartHome cancels an unfinished download
+_downloads_cancel.init(on_cancel=lambda: _queue_cache.update(data=None, ts=0.0))
+app.register_blueprint(_downloads_cancel.bp)
 from app import movie_import as _movie_import  # noqa: E402  v204: movie import and rename
 app.register_blueprint(_movie_import.bp)
 try:
