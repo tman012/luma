@@ -145,8 +145,8 @@ def ids_get():
 
 @bp.route('/api/movies/watchlist/profiles', methods=['GET'])
 def profiles_get():
-    """v204: the Add to watchlist picker (prod's MobileUpgradeSheet) lists these instead of Radarr's."""
-    return ms._guard() or ms._out([{'id': p['id'], 'name': p['name']} for p in ms.picker_profiles()])
+    """v204: the Add to watchlist picker (MobileUpgradeSheet, and SmartHome's with the service key): ids and names only."""
+    return _guard_or_service() or ms._out([{'id': p['id'], 'name': p['name']} for p in ms.picker_profiles()])
 
 
 @bp.route('/api/movies/watchlist', methods=['GET'])

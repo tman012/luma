@@ -251,11 +251,14 @@ def _aliases(raw) -> List[str]:
 
 @tv_scan._locked
 def add(tmdb_id: int, path_id: Optional[str], now: Optional[float] = None, monitor: Optional[str] = None,
-        profile_id: Optional[int] = None, search: bool = True) -> Dict[str, Any]:
+        profile_id: Optional[int] = None, search: bool = True, seasons: Optional[List[int]] = None) -> Dict[str, Any]:
     """Add from Search: the show goes into tv.db for *path_id* (one of the
     selected TV libraries; optional when there's only one) and onto the
     calendar. No folder or file is created and nothing is downloaded. A show
-    tv.db already knows but hides (detached) comes back with its history."""
+    tv.db already knows but hides (detached) comes back with its history.
+    *seasons*: monitor exactly these (instead of a Monitor option), as their bookmarks would."""
+    if seasons:
+        monitor = 'none'
     now = time.time() if now is None else now
     paths = _visible_paths()
     if not paths:
@@ -284,6 +287,7 @@ def add(tmdb_id: int, path_id: Optional[str], now: Optional[float] = None, monit
             from app import tv_monitor
             tv_monitor.edit(known['id'], {**({'monitor': monitor} if monitor else {}),
                                           **({'profile_id': profile_id} if profile_id is not None else {})})
+        _monitor_seasons(known['id'], seasons)
         with tv_store.write() as conn:
             conn.execute('INSERT INTO history (ts, series_id, episode_ids, event, detail) VALUES (?, ?, ?, ?, ?)',
                          (now, known['id'], '[]', 'added', json.dumps(
@@ -295,9 +299,19 @@ def add(tmdb_id: int, path_id: Optional[str], now: Optional[float] = None, monit
                              monitor=monitor, profile_id=profile_id)
     if sid is None:
         return {'ok': False, 'error': ALREADY, 'status': 409}
+    _monitor_seasons(sid, seasons)
     if search:                            # v253: Anticipated shows' Search when added (on by default)
         _search_on_add(sid, now)
     return {'ok': True, 'series_id': sid}
+
+
+def _monitor_seasons(sid: int, seasons: Optional[List[int]]) -> None:
+    if not seasons:
+        return
+    from app import tv_monitor
+    with tv_store.write() as conn:
+        for n in seasons:
+            tv_monitor.set_season(conn, sid, n, True)
 
 
 def _search_on_add(sid: int, now: float) -> None:

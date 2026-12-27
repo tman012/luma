@@ -7,12 +7,13 @@ POST /api/settings/tv/import-all {items: [{id, tmdb_id}]}  review rows imported 
 GET  /api/settings/tv/search?q=&year=          TMDB shows for the picker (q may be tmdb:/tvdb:/imdb:<id>)
 GET  /api/settings/tv/calendar?start=YYYY-MM-DD&days=N   episodes by air date (tv_calendar)
 GET  /api/settings/tv/find?q=                   Add series search (owner): library shows first, then TMDB
-POST /api/settings/tv/shows {tmdb_id, path_id?, monitor?, profile_id?}  Add from Search (tv.db only; no folders, no files;
-                                                 monitor defaults to All episodes)
+POST /api/settings/tv/shows {tmdb_id, path_id?, monitor?, profile_id?, seasons?}  Add from Search (tv.db only; no folders,
+                                                 no files; monitor defaults to All episodes; seasons [n] monitors just those)
+GET  /api/settings/tv/add-options               {profiles: [{id, name, default}], libraries: [{id, name}]}: the Add choices
 PUT  /api/settings/tv/shows/<id>/match {tmdb_id}      "Wrong show?" (rematched)
 POST /api/settings/tv/unmatched/<id>/match {tmdb_id}  "Match" (matched, manual)
 
-Owner only (tv_settings._guard). The calendar GET also takes the service key.
+Owner only (tv_settings._guard). The calendar GET, add-options and the Add also take the service key (SmartHome).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from app.route_helpers import no_store
 bp = Blueprint('tv_library', __name__)
 SCAN_RUNNING = 'A scan is already running'
 BAD_SHOW = 'Pick a show'
+MAX_SEASONS = 200
 BAD_QUERY = 'Enter a show name'
 MAX_Q = 200
 SEARCH_LIMIT = 10
@@ -171,6 +173,23 @@ def tv_find():
         return no_store(jsonify({'error': str(e)}), 502)
 
 
+def _seasons_ok(v) -> bool:
+    return (isinstance(v, list) and 0 < len(v) <= MAX_SEASONS
+            and all(isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 9999 for n in v))
+
+
+@bp.route('/api/settings/tv/add-options', methods=['GET'])
+def tv_add_options():
+    """What an outside Add form offers: names and ids only, never paths or profile contents."""
+    err = tv_settings._owner_or_service()
+    if err:
+        return err
+    from app import tv_monitor
+    return no_store(jsonify({
+        'profiles': [{'id': p['id'], 'name': p['name'], 'default': p['default']} for p in tv_monitor.profiles()],
+        'libraries': [{'id': p['id'], 'name': p['name']} for p in tv_settings.libraries()]}))
+
+
 @bp.route('/api/settings/tv/shows', methods=['POST'])
 def tv_show_add():
     err = tv_settings._owner_or_service()     # v182: adding is owner-only; v378: or the service key (SmartHome)
@@ -188,8 +207,11 @@ def tv_show_add():
         return no_store(jsonify({'error': 'Invalid', 'errors': {'monitor': 'Invalid'}}), 400)
     if prof is not None and (not isinstance(prof, int) or isinstance(prof, bool) or tv_monitor.get_profile(prof) is None):
         return no_store(jsonify({'error': 'Invalid', 'errors': {'profile_id': 'Pick a profile'}}), 400)
+    seasons = body.get('seasons')
+    if seasons is not None and not _seasons_ok(seasons):
+        return no_store(jsonify({'error': 'Invalid', 'errors': {'seasons': 'Invalid'}}), 400)
     try:
-        out = tv_calendar.add(tid, pid, monitor=monitor, profile_id=prof)
+        out = tv_calendar.add(tid, pid, monitor=monitor, profile_id=prof, seasons=seasons)
     except tv_tmdb.TmdbError as e:
         return no_store(jsonify({'error': str(e)}), 502)
     if not out['ok']:

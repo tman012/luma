@@ -49,8 +49,8 @@ def test_not_service_key(app, user, key, implicit):
 def test_watchlist_routes_use_service_guard():
     import inspect
     from app import movie_watchlist as mw
-    for fn in (mw.ids_get, mw.add_post, mw.remove_delete):
+    for fn in (mw.ids_get, mw.profiles_get, mw.add_post, mw.remove_delete):
         assert '_guard_or_service' in inspect.getsource(fn)
     # the searches and grabs on the watchlist stay owner-only
-    for fn in (mw.search_post, mw.interactive_post, mw.interactive_grab_post, mw.list_get, mw.profiles_get):
+    for fn in (mw.search_post, mw.interactive_post, mw.interactive_grab_post, mw.list_get):
         assert '_guard_or_service' not in inspect.getsource(fn)
