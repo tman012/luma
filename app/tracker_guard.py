@@ -16,7 +16,8 @@ Rules:
 * user (interactive) searches and Tests: 40 per tracker per hour;
 * background searches: token bucket, burst 5, one token per 180 s (20/h);
 * AvistaZ family (AvistaZ, PrivateHD, PixelHD, CinemaZ, ExoticaZ): every request,
-  user or background, goes through the bucket, so 20/h with a burst of 5;
+  user or background, goes through the bucket, so 20/h with a burst of 5. Automatic
+  searches leave the last 3 of those 5 for the owner's own searches (USER_RESERVE);
 * 120 per hour across all trackers (v256: there is no per-day cap; the
   "300 per tracker per rolling 24 h" listed here before was never enforced);
 * at least 2 s between requests to one tracker;
@@ -80,7 +81,11 @@ FEED_PURPOSE = 'feed'
 # Automatic movie title searches: own purpose and (except on strict sites) own bucket.
 MOVIE_PURPOSE = 'movie'
 MOVIE_GUARD_LIMITS: Dict[str, float] = {'min_gap_s': 60.0}
-# On a strict (AvistaZ-family) tracker, TV automatic take() leaves this many
+# On a strict (AvistaZ-family) tracker the owner's searches spend the same bucket as
+# automation. Automatic searches ('movie', 'tv') leave this many tokens, so Sources
+# still gets an answer; the tracker's 20/h cap and burst are unchanged.
+USER_RESERVE = 3.0
+# On top of that, TV automatic take() on a strict tracker leaves this many
 # tokens in the shared bucket so a movie search can still go (same 20/h cap).
 MOVIE_RESERVE = 1.0
 _PURPOSE_RE = __import__('re').compile(r'^[a-z]{1,16}$')
@@ -273,6 +278,13 @@ class TrackerGuard:
             return self._movie_tokens(tid, now)
         return self._tokens(tid, now)
 
+    @staticmethod
+    def _reserve(purpose: Optional[str], strict: bool) -> float:
+        """Tokens an automatic search must leave in a strict site's shared bucket."""
+        if not strict or purpose not in ('tv', MOVIE_PURPOSE):
+            return 0.0
+        return USER_RESERVE + (MOVIE_RESERVE if purpose == 'tv' else 0.0)
+
     def counts(self, tid: str, now: float) -> Tuple[int, int, int]:
         day, hr = now - 86400, now - 3600
         for k in list(self.log):
@@ -341,7 +353,7 @@ class TrackerGuard:
             else:
                 # background, or interactive on a strict site (AvistaZ family).
                 b = self._bucket_for(tid, now, purpose, strict)
-                reserve = MOVIE_RESERVE if (purpose == 'tv' and strict) else 0.0
+                reserve = self._reserve(purpose, strict)
                 if b[0] < 1.0 + reserve:
                     return 'rate limit (bucket empty)'
                 b[0] -= 1.0
@@ -367,7 +379,7 @@ class TrackerGuard:
                 at = max(at, float(cd[0]))
             strict = self._strict_key(tid)
             b = self._bucket_for(tid, now, purpose, strict)
-            reserve = MOVIE_RESERVE if (purpose == 'tv' and strict) else 0.0
+            reserve = self._reserve(purpose, strict)
             if b[0] < 1.0 + reserve:
                 at = max(at, now + (1.0 + reserve - b[0]) * LIMITS['refill_s'])
             if purpose and purpose != FEED_PURPOSE:
