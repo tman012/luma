@@ -554,3 +554,15 @@ def test_a_bad_download_filed_by_the_mover_frees_the_grab(rec, monkeypatch):
     _out_of_requeues(H1)
     assert rec.run()['import_failed'] == 1
     assert searched == [3082] and movie_grabs.by_hash(H1)['state'] == 'failed'    # no longer an active grab
+
+
+def test_a_movie_that_failed_on_a_full_library_goes_back_to_waiting_without_using_a_requeue(rec):
+    movie_grabs.record(3082, 'Heat.1995', H2, now=NOW)
+    t = {'hash': H2, 'name': 'Heat.1995', 'tags': 'luma-movies', 'category': 'luma-movies', 'progress': 1,
+         'state': 'stalledUP', 'amount_left': 0}
+    for i in range(ir.MAX_REQUEUES + 2):
+        at = NOW + i * 600
+        movie_grabs.set_state(H2, 'failed', error='rc=1: mkdir: No space left on device', now=at - 120)
+        assert rec.run(ts=[t], now=at)['requeued'] == 1, i
+        assert movie_grabs.by_hash(H2)['state'] == 'grabbed'
+    assert not any(k['requeues'] for k in ir.keys(H2))

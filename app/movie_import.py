@@ -10,6 +10,8 @@ from Luma's Movies library path (Radarr's root folder isn't in the export).
 The copy goes to a temporary name in the movie folder, is verified (size and sha256 against the source), then
 linked into place with an exclusive create, so an existing file is never overwritten (a different file
 already there: refused). Only after that is the grab marked 'imported' and the movie taken off the watchlist.
+A full library is not a failure: the grab stays 'grabbed' (so nothing downloads it again) and is tried every
+SPACE_RETRY_S until it fits; admins get one push when that starts.
 v283: library_notify (Web Push + bell) fires on that import-complete — never on grab.
 
 Routes (reading needs the owner, changes and a manual run need the signed-in owner):
@@ -19,6 +21,7 @@ POST /api/settings/movies/import/run    one pass now -> {checked, imported}
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import logging
 import os
@@ -39,6 +42,9 @@ bp = Blueprint('movie_import', __name__)
 CATEGORY_ENV = 'LUMA_MOVIE_CATEGORY'
 DEFAULT_CATEGORY = 'movie'
 INTERVAL_S = 60
+NO_SPACE = 'waiting for space'      # the grab's error while the library is full; the grab stays active
+SPACE_RETRY_S = 15 * 60
+SPACE_MARGIN_BYTES = 64 * 1024 * 1024
 VIDEO_EXT = ('.mkv', '.mp4', '.avi', '.m4v', '.ts', '.mov', '.wmv')
 PART = '.lumapart'
 # v203 (PM): Luma's own movie naming (file_management.movie_names, prod's auto_rename): rename on,
@@ -54,6 +60,14 @@ _lock = threading.Lock()
 
 class Skip(Exception):
     """Not now (left for a later pass)."""
+
+
+class NoSpace(Skip):
+    """The library can't take the file: tried again every SPACE_RETRY_S for as long as it takes."""
+
+
+def _is_no_space(e: OSError) -> bool:
+    return e.errno in (errno.ENOSPC, getattr(errno, 'EDQUOT', -1))
 
 
 class Refused(Exception):
@@ -174,6 +188,28 @@ def _same_content(src: str, dest: str) -> bool:
         and _sha256(dest) == _sha256(src)
 
 
+def _check_space(src: str, lib_root: str) -> None:
+    """No copy that can't fit. Unraid reports the pool, not the disk the file would go to: enough reported space
+    proves nothing, the copy itself has the last word."""
+    try:
+        st = os.statvfs(lib_root)
+        free, need = st.f_bavail * st.f_frsize, os.path.getsize(src)
+    except OSError:
+        return
+    if free < need + SPACE_MARGIN_BYTES:
+        raise NoSpace(f'needs {need} bytes, {free} free at {lib_root}')
+
+
+def _tell_full(waiting: int) -> None:
+    """One push when the first movie starts waiting, not one per movie or per try."""
+    try:
+        from app import library_notify
+        library_notify._push('Media storage is full', f'{waiting} finished movie{"s are" if waiting > 1 else " is"} waiting.'
+                             ' Free up space and Luma imports by itself.', 'media-storage-full', '/', '')
+    except Exception:                                  # noqa: BLE001
+        logger.exception('Movie import: storage full notification failed')
+
+
 def copy_verified(src: str, dest: str) -> str:
     """Copy *src* to *dest* without ever overwriting: 'copied', or 'exists' when the same file is already there.
     The source is only read. A different file at *dest* raises Refused."""
@@ -184,6 +220,7 @@ def copy_verified(src: str, dest: str) -> str:
             if _same_content(src, dest):
                 return 'exists'
             raise Refused('a different file is already there')
+        _check_space(src, os.path.dirname(os.path.dirname(dest)))
         try:
             # v324: final name; temp = library_mover.partial_name() in dest dir (see remote_mover).
             how = remote_mover.transfer(src, dest)
@@ -191,6 +228,8 @@ def copy_verified(src: str, dest: str) -> str:
             # a cut-off copy (helper unreachable, ssh rc 255, stall, remote reboot) is not a refusal: the
             # grab stays 'grabbed' and the next pass tries again (it used to be 'failed' for good)
             raise Skip(f'remote copy cut off ({e})') from e
+        except remote_mover.RemoteNoSpace as e:
+            raise NoSpace(str(e)) from e
         except remote_mover.RemoteMoverError as e:
             raise Refused(str(e)) from e
         if how == 'exists':
@@ -513,6 +552,8 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
             path_map = lambda p: fm.map_path(p, pm)  # noqa: E731
         torrents = (fetch or _torrents)() or []
         waiting = movie_grabs.open_hashes() if torrents else set()
+        held = {g['hash']: g for g in movie_grabs.pending() if g.get('error') == NO_SPACE}
+        full = 0
         for t in torrents:
             if not isinstance(t, dict) or not _is_movie(t) or not _complete(t):
                 continue
@@ -521,6 +562,8 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
             g = movie_grabs.by_hash(str(t.get('hash') or ''))
             if not g or g['state'] in ('imported', 'failed', 'replaced'):
                 continue
+            if g['hash'] in held and 0 <= now - float(g.get('updated_at') or 0) < SPACE_RETRY_S:
+                continue
             out['checked'] += 1
             try:
                 if import_one(t, lib, path_map, now)['state'] == 'imported':
@@ -528,11 +571,22 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
             except Refused as e:
                 movie_grabs.set_state(g['hash'], 'failed', error=str(e), now=now)
                 logger.info('Movie import: %s refused (%s)', t.get('name'), e)
+            except NoSpace as e:
+                full += 1
+                movie_grabs.set_state(g['hash'], 'grabbed', error=NO_SPACE, now=now)
+                logger.warning('Movie import: %s is waiting for space (%s)', t.get('name'), e)
             except Skip as e:
                 movie_grabs.set_state(g['hash'], 'grabbed', error=str(e), now=now)
             except OSError as e:
+                if _is_no_space(e):
+                    full += 1
+                    movie_grabs.set_state(g['hash'], 'grabbed', error=NO_SPACE, now=now)
+                    logger.warning('Movie import: %s is waiting for space', t.get('name'))
+                    continue
                 movie_grabs.set_state(g['hash'], 'grabbed', error=f'file error ({type(e).__name__})', now=now)
                 logger.warning('Movie import: %s file error %s', t.get('name'), type(e).__name__)
+        if full and not held:
+            _tell_full(full)
     finally:
         _lock.release()
     return out

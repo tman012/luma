@@ -181,3 +181,13 @@ def test_manual_search_and_interactive_routes(mv, owner):  # noqa: F811
     d = r.get_json()
     assert r.status_code == 200 and d['picks'][0]['grabbed'] and d['picks'][0]['quality'] == '1080p-web'
     assert _req(owner, 'post', '/api/movies/watchlist/1/search', {}).status_code == 404
+
+
+def test_hourly_for_about_a_day_then_every_6_hours_and_hourly_again_on_its_release_day():
+    old = {'cinema_date': '2020-01-01', 'digital_date': None, 'physical_date': None}
+    assert sc.next_retry(old, NOW, sc.FAST_ATTEMPTS) == NOW + 3600
+    assert sc.next_retry(old, NOW, sc.FAST_ATTEMPTS + 1) == sc.next_retry(old, NOW, 1500) == NOW + 6 * 3600
+    today = datetime.fromtimestamp(NOW, sc.TZ).strftime('%Y-%m-%d')
+    assert sc.next_retry(dict(old, digital_date=today), NOW, 1500) == NOW + 3600
+    assert sc.next_retry(dict(old, digital_date=today), NOW + 2 * 86400, 1500) == NOW + 2 * 86400 + 6 * 3600
+    assert sc.next_retry({}, NOW, 1500) == NOW + 6 * 3600

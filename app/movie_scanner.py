@@ -39,6 +39,9 @@ FEED_S = 5 * 60                   # Radarr-style RSS; the guard's 'feed' purpose
 FAST_S = 15 * 60
 SKIP_RETRY_S = 60                 # floor for a skip retry when the guard has no ready_at
 RETRY_STEPS_S = (15 * 60, 30 * 60, 60 * 60)   # after a real search with nothing to grab
+FAST_DAY_S = 86400                 # a movie's first day: hourly
+FAST_ATTEMPTS = 26                 # 15 min, 30 min, then hourly: about a day of searches
+SLOW_RETRY_S = 6 * 3600            # after it; the feed still sees new uploads every FEED_S
 DATES_S = 12 * 3600
 DEFAULT_RUNTIME = 110
 MOVIE_CATEGORIES = [2000, 2010, 2020, 2030, 2040, 2045, 2050, 2060, 2070, 2080]
@@ -324,12 +327,17 @@ def schedule(now: float, ids: Optional[List[int]] = None) -> int:
 
 
 def next_retry(m: Dict[str, Any], now: float, attempts: Optional[int] = None) -> float:
-    """After a real search with nothing to grab: 15 min, then 30, then 60."""
+    """After a real search with nothing to grab: 15 min, then 30, then 60; every SLOW_RETRY_S once it has been
+    searched for about a day, unless it reached cinemas or its release within the last day."""
     n = int(attempts if attempts is not None else (m.get('search_attempts') or 0))
     if n <= 1:
         return now + RETRY_STEPS_S[0]
     if n == 2:
         return now + RETRY_STEPS_S[1]
+    if n > FAST_ATTEMPTS:
+        opened = [available_at(m, mode) for mode in ('in_cinemas', 'released')]   # explicit modes: no settings read
+        if not any(at is not None and 0 <= now - at < FAST_DAY_S for at in opened):
+            return now + SLOW_RETRY_S
     return now + RETRY_STEPS_S[2]
 
 

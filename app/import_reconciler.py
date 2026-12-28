@@ -718,11 +718,15 @@ def _movie(t: Dict[str, Any], h: str, data: Dict[str, Any], now: float, out: Dic
             return _log(out, 'skipped', name, h, f'permanent: failed: {err}')
         if now - float(g.get('updated_at') or 0) < RETRY_AFTER_S:
             return _log(out, 'skipped', name, h, f'failed recently, retry after {RETRY_AFTER_S // 60} min')
+        from app import movie_grabs, remote_mover
+        if remote_mover.is_no_space_failure(err):       # not the release's fault: movie_import waits for space, no count
+            if movie_grabs.requeue_failed(h, expect_error=g.get('error') or '', now=now):
+                return _log(out, 'requeued', name, h, 'failed when the library was full')
+            return _log(out, 'skipped', name, h, 'grab changed meanwhile')
         why = claim(h, 'movie', now)
         if why:
             return _refused(out, name, h, why, f'failed: {err}: {why}', now,
                             lambda: _replace_bad_movie(g, j, name, h, err, now))
-        from app import movie_grabs
         if not movie_grabs.requeue_failed(h, expect_error=g.get('error') or '', now=now):
             unclaim(h)
             return _log(out, 'skipped', name, h, 'grab changed meanwhile')

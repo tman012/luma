@@ -158,3 +158,69 @@ def test_downloads_already_dealt_with_are_not_read_one_by_one(env, monkeypatch):
     monkeypatch.setattr(movie_grabs, 'by_hash', lambda h: asked.append(h) or real(h))
     out = mi.tick(now=100, fetch=lambda: [torrent(dl, hash=h) for h in (*others, H.upper())], path_map=lambda p: p)
     assert out == {'checked': 1, 'imported': 1} and {h.lower() for h in asked} == {H}
+
+
+@pytest.fixture
+def full(env, monkeypatch):
+    """The remote host copies and the library is full until full['on'] is False."""
+    import os
+    import shutil
+    from app import library_notify, remote_mover as rm
+    st = {'on': True, 'tries': 0, 'pushes': []}
+
+    def transfer(src, dest, **k):
+        st['tries'] += 1
+        if st['on']:
+            raise rm.RemoteNoSpace('host mover out of space HTTP 500 rc=1: mkdir: No space left on device')
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copy(src, dest)
+        return 'copied'
+    monkeypatch.setattr(rm, 'enabled', lambda: True)
+    monkeypatch.setattr(rm, 'mkdir_p', lambda *a, **k: None)
+    monkeypatch.setattr(rm, 'transfer', transfer)
+    monkeypatch.setattr(library_notify, '_push', lambda *a: st['pushes'].append(a))
+    return st
+
+
+def test_a_full_library_keeps_the_movie_waiting_tells_once_and_imports_when_there_is_space(env, full):
+    from app import movie_scanner
+    dl, lib = env
+    movie_grabs.record(693134, REL, H)
+
+    def run(at):
+        return mi.tick(now=at, fetch=lambda: [torrent(dl)], path_map=lambda p: p)
+    at = 1000.0
+    for i in range(12):                                          # far past the old limit of 5 tries
+        assert run(at) == {'checked': 1, 'imported': 0}
+        g = movie_grabs.by_hash(H)
+        assert g['state'] in movie_scanner.ACTIVE and g['error'] == mi.NO_SPACE     # active: not downloaded twice
+        assert run(at + 60) == {'checked': 0, 'imported': 0}     # and not hammered
+        at += mi.SPACE_RETRY_S
+    assert full['tries'] == 12
+    assert [p[0] for p in full['pushes']] == ['Media storage is full']
+    full['on'] = False
+    assert run(at) == {'checked': 1, 'imported': 1}
+    assert movie_grabs.by_hash(H)['state'] == 'imported' and movie_grabs.by_hash(H)['error'] is None
+
+
+def test_no_copy_is_started_when_the_reported_space_cannot_hold_it(env, full, monkeypatch):
+    import types
+    dl, lib = env
+    full['on'] = False
+    monkeypatch.setattr(mi.os, 'statvfs', lambda p: types.SimpleNamespace(f_bavail=1, f_frsize=4096))
+    movie_grabs.record(693134, REL, H)
+    mi.tick(now=100, fetch=lambda: [torrent(dl)], path_map=lambda p: p)
+    assert full['tries'] == 0 and movie_grabs.by_hash(H)['error'] == mi.NO_SPACE
+
+
+def test_a_local_copy_that_fills_the_disk_waits_too(env, monkeypatch):
+    import errno
+    dl, _ = env
+    movie_grabs.record(693134, REL, H)
+
+    def nospace(*a):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+    monkeypatch.setattr(mi, 'copy_verified', nospace)
+    mi.tick(now=100, fetch=lambda: [torrent(dl)], path_map=lambda p: p)
+    g = movie_grabs.by_hash(H)
+    assert (g['state'], g['error']) == ('grabbed', mi.NO_SPACE)
