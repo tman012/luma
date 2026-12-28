@@ -16,7 +16,8 @@ PUT  /api/settings/automation/what-youre-missing/list      limits, status}; PUT 
 POST /api/settings/automation/what-youre-missing/list/refresh   rebuild the full list now (202; 409 when running)
 
 Dismiss, restore, refresh and settings changes need the owner signed in with a real session
-(start_flow.require_signed_in_owner): the implicit LAN owner gets 401.
+(start_flow.require_signed_in_owner): the implicit LAN owner gets 401. One exception: dismiss also takes Luma's service
+key, for SmartHome's Home (long-press a card). Restore, in Settings, undoes it.
 """
 from __future__ import annotations
 
@@ -102,7 +103,8 @@ def rail_get():
 
 @bp.route(RAIL + '/dismiss', methods=['POST'])
 def rail_dismiss():
-    err = _signed_in_owner()
+    from app import start_flow
+    err = None if start_flow.service_key_request() else _signed_in_owner()
     if err:
         return err
     tid = _tmdb_id()
