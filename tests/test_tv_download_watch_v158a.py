@@ -159,41 +159,56 @@ def test_the_tv_tag_can_never_be_the_movie_tag_or_an_app_category(monkeypatch):
 # ------------------------------------------------------------------ v158b (PM rulings 2 and 4, Reviewer M2)
 
 
-def test_v158b_no_space_uses_the_movers_rule_once_then_retry(dl, monkeypatch):
-    free = {'v': 100}
-    monkeypatch.setattr(lm, '_free_or_none', lambda p: free['v'])
-    need = {'n': 0}
+def _full_library(dl, monkeypatch):
+    from app import library_notify
+    st = {'full': True, 'tries': 0, 'pushes': []}
+    real = lm._check_space
 
-    def no_room(path, size):
-        need['n'] += 1
-        raise lm.InsufficientSpace(lm.INSUFFICIENT_SPACE, path, 50)
-    monkeypatch.setattr(lm, '_check_space', no_room)
-    lib_ = dl.lib
-    (lib_ / 'x').mkdir(exist_ok=True)
+    def check(path, size):
+        st['tries'] += 1
+        if st['full'] == 'mkdir':                           # reported space is fine, a new folder is refused
+            raise OSError(28, 'No space left on device')
+        if st['full']:
+            raise lm.InsufficientSpace(lm.INSUFFICIENT_SPACE, path, 50)
+        return real(path, size)
+    monkeypatch.setattr(lm, '_check_space', check)
+    monkeypatch.setattr(library_notify, '_push', lambda *a: st['pushes'].append(a[0]))
     monkeypatch.setattr(tv_downloads.fm, 'load', (lambda real: (lambda: {**real(), 'transfer': 'copy'}))(tv_downloads.fm.load))
     _on(2, 3)
     grab(dl, H1, 'Severance.S02E03.1080p.WEB-DL-GRP', ['Severance.S02E03.1080p.WEB-DL-GRP.mkv'])
+    return st
+
+
+@pytest.mark.parametrize('how', [True, 'mkdir'])
+def test_a_full_library_is_tried_every_15_min_until_it_fits_and_tells_once(dl, monkeypatch, how):
+    """Owner, Dec 28, 2026: replaces v158b's single automatic retry."""
+    st = _full_library(dl, monkeypatch)
+    st['full'] = how
     t0 = 10_000.0
-    dl.tick(now=t0)
-    st = tv_downloads.status(H1)
-    assert st['state'] == 'failed' and st['space'] == {'path': st['space']['path'], 'need': 50, 'free': 100}
-    for dt_, f in ((60, 100), (120, 1000), (lm.SPACE_RETRY_S - 1, 1000)):       # no per-minute retries
-        free['v'] = f
-        dl.tick(now=t0 + dt_)
-    assert need['n'] == 1
-    free['v'] = 149                                                                 # grew by less than the size
-    dl.tick(now=t0 + lm.SPACE_RETRY_S + 1)
-    assert need['n'] == 1
-    free['v'] = 150                                                                 # grew by the size, 15 min on
-    dl.tick(now=t0 + lm.SPACE_RETRY_S + 2)
-    assert need['n'] == 2 and tv_downloads.status(H1)['auto_retried'] is True
-    free['v'] = 10_000
-    dl.tick(now=t0 + 5 * lm.SPACE_RETRY_S)                                          # the one auto retry is spent
-    assert need['n'] == 2
+    for i in range(12):                                     # past the old single retry and the 6 file-error tries
+        at = t0 + i * lm.SPACE_RETRY_S
+        dl.tick(now=at)
+        assert st['tries'] == i + 1
+        assert (tv_downloads.status(H1)['state'], tv_downloads.status(H1)['error']) == ('failed', lm.INSUFFICIENT_SPACE)
+        dl.tick(now=at + 60)
+        dl.tick(now=at + lm.SPACE_RETRY_S - 1)
+        assert st['tries'] == i + 1                         # no per-minute retries
+    assert st['pushes'] == ['Media storage is full']
     assert [f['hash'] for f in tv_downloads.failures()] == [H1]
-    assert tv_downloads.retry(H1) and 'auto_retried' not in tv_downloads.status(H1)
-    dl.tick(now=t0 + 6 * lm.SPACE_RETRY_S)
-    assert need['n'] == 3
+    assert tv_downloads.retry(H1)                           # the Retry button does not wait
+    dl.tick(now=at + 120)
+    assert st['tries'] == 13
+    st['full'] = False
+    dl.tick(now=at + 120 + lm.SPACE_RETRY_S)
+    assert tv_downloads.status(H1)['state'] == 'imported' and tv_downloads.failures() == []
+
+
+def test_an_episode_given_up_on_for_a_full_disk_by_an_older_version_is_tried_again(dl, monkeypatch):
+    st = _full_library(dl, monkeypatch)
+    st['full'] = False
+    tv_downloads._save(H1, state='failed', error='file error (ENOSPC)', at=1, finished=1, os_errors=6)
+    dl.tick(now=10_000.0)
+    assert tv_downloads.status(H1)['state'] == 'imported' and 'Media storage is full' not in st['pushes']
 
 
 def test_settled_torrents_are_not_read_one_by_one(dl, monkeypatch):

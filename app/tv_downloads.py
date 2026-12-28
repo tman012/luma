@@ -9,15 +9,16 @@ qBittorrent is invisible here.
 
 Always on. Reads only from qBittorrent (torrents/info,
 torrents/files). The destination is the show's folder in its TV library (Season NN when season
-folders are on); the library must be writable and have room. No room: failed with the reason,
-then the mover's rule (library_mover.space_retry_due): one automatic retry once the free space
-grew by the files' size and 15 min passed, else the Retry button (retry()).
+folders are on); the library must be writable and have room. No room: failed with the reason
+and tried again every SPACE_RETRY_S for as long as it takes (or at once with the Retry button, retry());
+admins get one push when that starts.
 Each file must parse to an episode the show has; anything else is left alone.
 
 State per torrent hash is in tv.db meta ('tvdl:<hash>'): {state, at, completed, files, error}.
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 CATEGORY_ENV = 'LUMA_TV_CATEGORY'
 DEFAULT_CATEGORY = 'luma-tv'
 INTERVAL_S = 60
+SPACE_RETRY_S = mover.SPACE_RETRY_S
 JOB = 'tv_import'
 NOT_WRITABLE = 'library folder not writable'
 NO_SHOW = 'no show in the library'
@@ -833,6 +835,19 @@ def _notify_imported(res: Dict[str, Any]) -> None:
     )
 
 
+def _is_no_space(st: Dict[str, Any]) -> bool:
+    """A torrent the full library stopped, also one an older version gave up on as a file error."""
+    return st.get('state') in ('failed', 'waiting') and st.get('error') in (
+        mover.INSUFFICIENT_SPACE, 'file error (ENOSPC)', 'file error (EDQUOT)')
+
+
+def _no_space(h: str, name: Optional[str], now: float, path: str = '', need: int = 0) -> None:
+    free = mover._free_or_none(path) if path else None
+    logger.warning('TV import: %s is waiting for space (needs %s bytes, %s reported free at %s)', name, need or '?', free, path or '?')
+    _save(h, state='failed', error=mover.INSUFFICIENT_SPACE, at=now, finished=now, name=name, os_errors=0, next_try=None,
+          space={'path': path, 'need': need, 'free': free})
+
+
 def tick(now: Optional[float] = None, session_factory: Callable = requests.Session) -> Dict[str, int]:  # noqa: C901
     """One pass. Never contacts qBittorrent without a TV library or a downloads folder."""
     now = time.time() if now is None else now
@@ -868,6 +883,7 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
             data = fm.load()
             list_files = mover._files_of(sess, url)
             known = _statuses()
+            full, told = 0, False
             for t in torrents:
                 if not is_mine(t) or not _complete(t):
                     continue                                  # only this instance's TV torrents, never others
@@ -879,16 +895,14 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
                 st = status(h) or {}                          # fresh: this pass may already have run for minutes
                 if _settled(st, t.get('name')):
                     continue
-                if st.get('state') == 'waiting' and float(st.get('next_try') or 0) > now:
-                    continue                                  # hotfix: an OSError backoff is running
-                if st.get('state') == 'failed' and str(st.get('error') or '').startswith('file error ('):
-                    continue                                  # hotfix: gave up; the Retry button starts over
-                if st.get('state') == 'failed' and st.get('error') == mover.INSUFFICIENT_SPACE:
-                    grew = mover.space_retry_due(st, now)     # the mover's rule: once, or Retry
-                    if grew is None:
+                if _is_no_space(st):
+                    told = True
+                    if 0 <= now - float(st.get('finished') or st.get('at') or 0) < SPACE_RETRY_S:
                         continue
-                    _save(h, auto_retried=True)
-                    logger.info('TV import: %s retried once (free space grew by %d bytes)', t.get('name'), grew)
+                elif st.get('state') == 'waiting' and float(st.get('next_try') or 0) > now:
+                    continue                                  # hotfix: an OSError backoff is running
+                elif st.get('state') == 'failed' and str(st.get('error') or '').startswith('file error ('):
+                    continue                                  # hotfix: gave up; the Retry button starts over
                 why = _no_import(h, t.get('name'))
                 if why:                                       # closed rows stay closed; automatic grabs wait while unmonitored
                     if why == ALREADY_IMPORTED:
@@ -918,8 +932,8 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
                     except Exception:                          # noqa: BLE001 - notify never fails the import
                         logger.exception('TV import: notify failed for %s', t.get('name'))
                 except mover.InsufficientSpace as e:
-                    _save(h, state='failed', error=mover.INSUFFICIENT_SPACE, at=now, finished=now, name=t.get('name'),
-                          space={'path': e.path, 'need': e.need, 'free': mover._free_or_none(e.path)})
+                    full += 1
+                    _no_space(h, t.get('name'), now, e.path, e.need)
                 except mover.Refused as e:
                     if str(e) == WRONG_EPISODES:
                         _close_wrong(h, t.get('name'), now)
@@ -927,10 +941,17 @@ def tick(now: Optional[float] = None, session_factory: Callable = requests.Sessi
                 except mover.Pending as e:
                     _save(h, state='waiting', error=str(e), at=now, name=t.get('name'))
                 except OSError as e:
+                    if e.errno in (errno.ENOSPC, getattr(errno, 'EDQUOT', -1)):    # e.g. no room for a season folder
+                        full += 1
+                        _no_space(h, t.get('name'), now)
+                        continue
                     _os_failure(h, t.get('name'), e, st, now)
                 except Exception as e:                        # one bad torrent never ends the pass
                     logger.exception('TV import: %s failed', t.get('name'))
                     _save(h, state='waiting', error=type(e).__name__, at=now, name=t.get('name'))
+            if full and not told:
+                from app import library_notify
+                library_notify.tell_storage_full(full, 'TV download')
         finally:
             mover._close(sess)
     finally:
@@ -962,8 +983,7 @@ def _os_failure(h: str, name: Optional[str], e: OSError, st: Dict[str, Any], now
 
 
 def retry(h: str) -> bool:
-    """The Retry button: a failed or refused torrent is looked at again on the next pass, and a later
-    no-space failure gets its one automatic retry again. False when there's nothing to retry."""
+    """The Retry button: a failed or refused torrent is looked at again on the next pass. False when there's nothing to retry."""
     h = (h or '').lower()
     st = status(h)
     if not st or st.get('state') not in ('failed', 'refused', 'waiting') or st.get('error') == WRONG_EPISODES:

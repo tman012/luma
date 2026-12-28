@@ -85,7 +85,8 @@ read-only and as a separate mount from `/media`, that is always the case
   years, resolution, source); first enabled match wins, else the fallback.
 - Existing destination: skipped and recorded as `exists`.
 - Free space is checked before copying (size + 64 MB margin); a short disk, or
-  ENOSPC/EDQUOT mid-copy, records `insufficient space` and is not retried.
+  ENOSPC/EDQUOT mid-copy, records `insufficient space` and is not retried. TV downloads and
+  watchlist movies are: every 15 minutes until they fit, with one push to admins.
 - Files 0664, folders 0775. Running as root (euid 0), each new file and folder
   is chowned to the uid:gid of the configured library path (for example
   1000:1000); otherwise ownership is left alone. No chmod 777.

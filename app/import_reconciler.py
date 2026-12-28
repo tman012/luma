@@ -32,7 +32,7 @@ Never a double import:
     moved on between the read and the write is left alone;
   * the importers keep their own guards (exclusive create / no-replace rename / 'exists' on the same file).
 Permanent failures (not a video, unsafe name, a different file already there, overlaps, no show, ...) stay
-terminal; so do insufficient-space failures (library_mover.space_retry_due owns them).
+terminal; so do insufficient-space failures (library_mover.space_retry_due and tv_downloads.tick own them).
 """
 from __future__ import annotations
 

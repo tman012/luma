@@ -137,6 +137,14 @@ def _push(title: str, body: str, tag: str, url: str, image: str) -> None:
         logger.warning('Library notify: web push failed (%s)', type(e).__name__)
 
 
+def tell_storage_full(waiting: int, what: str) -> None:
+    """One push when finished downloads start waiting for space (*what*: 'movie' or 'TV download'). The importers
+    call it once per full spell, not per file or per try; the tag makes a second one replace the first."""
+    many = waiting > 1
+    _push('Media storage is full', f'{waiting} finished {what}{"s are" if many else " is"} waiting.'
+          ' Free up space and Luma imports by itself.', 'media-storage-full', '/', '')
+
+
 def _bell(record: dict) -> None:
     hook = _bell_hook
     if hook is not None:

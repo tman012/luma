@@ -200,16 +200,6 @@ def _check_space(src: str, lib_root: str) -> None:
         raise NoSpace(f'needs {need} bytes, {free} free at {lib_root}')
 
 
-def _tell_full(waiting: int) -> None:
-    """One push when the first movie starts waiting, not one per movie or per try."""
-    try:
-        from app import library_notify
-        library_notify._push('Media storage is full', f'{waiting} finished movie{"s are" if waiting > 1 else " is"} waiting.'
-                             ' Free up space and Luma imports by itself.', 'media-storage-full', '/', '')
-    except Exception:                                  # noqa: BLE001
-        logger.exception('Movie import: storage full notification failed')
-
-
 def copy_verified(src: str, dest: str) -> str:
     """Copy *src* to *dest* without ever overwriting: 'copied', or 'exists' when the same file is already there.
     The source is only read. A different file at *dest* raises Refused."""
@@ -586,7 +576,8 @@ def tick(now: Optional[float] = None, fetch: Optional[Callable[[], Optional[List
                 movie_grabs.set_state(g['hash'], 'grabbed', error=f'file error ({type(e).__name__})', now=now)
                 logger.warning('Movie import: %s file error %s', t.get('name'), type(e).__name__)
         if full and not held:
-            _tell_full(full)
+            from app import library_notify
+            library_notify.tell_storage_full(full, 'movie')
     finally:
         _lock.release()
     return out
