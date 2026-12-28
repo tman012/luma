@@ -73,6 +73,17 @@ def add_subscription(user_id: int, info: dict) -> bool:
     return True
 
 
+def remove_subscription(endpoint: str) -> bool:
+    """Forget one device, whoever's it is. True when it was there."""
+    with _subs_lock:
+        subs = _load_subscriptions()
+        kept = {key: [s for s in lst if s.get("endpoint") != endpoint] for key, lst in subs.items()}
+        found = sum(map(len, kept.values())) < sum(map(len, subs.values()))
+        if found:
+            _save_subscriptions(kept)
+    return found
+
+
 def get_subscription_count(user_id: int | None = None) -> int:
     """Return number of stored subscriptions.
 
@@ -308,6 +319,17 @@ def send_push_to_user(
     )
     t.start()
     logger.info(f"Push notification dispatched to user {user_id}: {title} → {len(subs)} subscriber(s)")
+    return True
+
+
+def send_push_to_device(endpoint: str, title: str, body: str, tag: str = "", url: str = "/",
+                        settings_manager=None) -> bool:
+    """Fire-and-forget push to one subscribed device. False when it isn't subscribed or push is off."""
+    subs = [s for s in _subscriptions_for_send(None) if s.get("endpoint") == endpoint][:1]
+    vapid = _prepare_vapid(settings_manager) if subs else None
+    if not vapid:
+        return False
+    threading.Thread(target=_do_send, args=(title, body, tag, url, "", *vapid, subs), daemon=True).start()
     return True
 
 

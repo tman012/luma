@@ -7851,6 +7851,8 @@ def push_subscribe():
             return jsonify({'error': 'Invalid subscription'}), 400
         user = _get_current_user()
         user_id = user['id'] if user else 0
+        if _start_flow.service_key_request():     # SmartHome signs up the owner's own phone
+            user_id = _start_flow.owner_id() or 0
         add_subscription(user_id, info)
         # Auto-enable web push when first device subscribes
         sm = SettingsManager()

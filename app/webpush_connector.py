@@ -1,8 +1,10 @@
-"""Settings > Connectors: Web Push (owner only).
+"""Settings > Connectors: Web Push (owner only), and one device's own switch.
 
 GET  /api/settings/connectors/webpush
 PUT  /api/settings/connectors/webpush        {enabled?, vapid_email?}
 POST /api/settings/connectors/webpush/test  send a test push (mocked in tests)
+POST /api/push/unsubscribe  {endpoint}       the owner or the service key (SmartHome's phone app)
+POST /api/push/test         {endpoint}       the same; reaches that device only
 
 Same notifications.web_push.* keys as prod Services > Web Push Notifications.
 """
@@ -111,3 +113,43 @@ def webpush_test():
     except Exception as e:
         logger.warning('Web Push test failed (%s)', type(e).__name__)
         return no_store(jsonify({'ok': False, 'error': 'Unexpected response'}))
+
+
+def _device_or_error():
+    """(endpoint, None) of the subscription a companion or the owner names; else (None, error response)."""
+    from app import start_flow
+    if not start_flow.service_key_request():
+        _user, err = _cfg['owner_or_error']()
+        if err:
+            return None, err
+    body = request.get_json(silent=True)
+    endpoint = body.get('endpoint') if isinstance(body, dict) else None
+    if not isinstance(endpoint, str) or not endpoint:
+        return None, no_store(jsonify({'ok': False, 'error': 'Invalid'}), 400)
+    return endpoint, None
+
+
+@bp.route('/api/push/unsubscribe', methods=['POST'])
+def push_unsubscribe():
+    endpoint, err = _device_or_error()
+    if err:
+        return err
+    from app.push_service import remove_subscription
+    try:
+        return no_store(jsonify({'ok': True, 'removed': remove_subscription(endpoint)}))
+    except OSError as e:
+        logger.error('Push unsubscribe failed (%s)', type(e).__name__)
+        return no_store(jsonify({'ok': False, 'error': "Couldn't save"}), 500)
+
+
+@bp.route('/api/push/test', methods=['POST'])
+def push_test_device():
+    endpoint, err = _device_or_error()
+    if err:
+        return err
+    if throttled(_tests, 'device', 'webpush-test'):
+        return no_store(jsonify({'ok': False, 'error': 'Rate limited'}), 429)
+    from app.push_service import send_push_to_device
+    if not send_push_to_device(endpoint, 'Notifications are on', 'This phone will hear when something is added.', tag='test'):
+        return no_store(jsonify({'ok': False, 'error': 'Not subscribed'}), 404)
+    return no_store(jsonify({'ok': True}))

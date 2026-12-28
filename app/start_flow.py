@@ -759,6 +759,16 @@ SETTINGS_PLEX_PATH = '/settings/plex'
 _owner_pending: Dict[int, Dict[str, Any]] = {}   # owner uid -> {pin_id, created, token, servers}
 
 
+def owner_id():
+    """The owner's user id: the account setup created, or the first admin on
+    installs set up before the Start flow. None before there is any account."""
+    owner = _load_state().get('owner_uid')
+    if not owner:
+        admins = [u for u in _cfg['user_auth'].list_users() if u.get('is_admin')]
+        owner = min((u['id'] for u in admins), default=None)
+    return owner
+
+
 def _owner_or_error(allow_implicit: bool = False):
     """(user, None) for the signed-in owner; else (None, error response).
     The owner is the account setup created; installs set up before the
@@ -776,11 +786,7 @@ def _owner_or_error(allow_implicit: bool = False):
         return None, (jsonify({'error': 'Sign in first'}), 401)
     if not user.get('is_admin'):
         return None, (jsonify({'error': 'Owner only'}), 403)
-    owner = _load_state().get('owner_uid')
-    if not owner:
-        admins = [u for u in _cfg['user_auth'].list_users() if u.get('is_admin')]
-        owner = min((u['id'] for u in admins), default=None)
-    if user['id'] != owner:
+    if user['id'] != owner_id():
         return None, (jsonify({'error': 'Owner only'}), 403)
     return user, None
 
