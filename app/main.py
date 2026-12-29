@@ -9385,6 +9385,9 @@ app.register_blueprint(_qbit_connector.bp)
 from app import ha_connector as _ha_connector
 _ha_connector.init(settings=settings, owner_or_error=_start_flow._owner_or_error)
 app.register_blueprint(_ha_connector.bp)
+from app import jarvis as _jarvis
+_jarvis.init(settings=settings, owner_or_error=_start_flow._owner_or_error)
+app.register_blueprint(_jarvis.bp)
 from app import library_notify as _library_notify
 _library_notify.set_bell_hook(_add_webhook_notification)
 from app import webpush_connector as _webpush_connector

@@ -20,6 +20,7 @@ import { useModalHost, type MediaSeed } from '@/contexts/ModalHostContext';
 import type { Card } from '@/components/home/homeApi';
 import { LUMA_BLUE } from '@/ui/lumaButton';
 import { dismissMissing, fetchHome, type HomeData } from '@/components/home/homeApi';
+import { JarvisButton } from '@/features/jarvis/JarvisButton';
 import { DismissMissingSheet } from '@/features/home/DismissMissingSheet';
 import { removeFromWatchlist } from '@/services/watchlistApi';
 import { UserMenu } from '@/components/nav/UserMenu';
@@ -286,6 +287,7 @@ export function HomePage() {
         <div style={phoneRow}>
           <img src={assetUrl(PHONE_LOGO_SRC)} alt="Luma" style={phoneLogo} draggable={false} data-testid="phone-logo" data-splash-target="" data-splash-art={PHONE_LOGO_ART} />
           <div style={{ flex: 1 }} />
+          {user?.is_admin && !implicit && <JarvisButton style={{ ...searchBtn, marginRight: 0 }} />}
           <button type="button" style={searchBtn} aria-label="Search" onClick={openSearch} data-testid="search-button">
             <ProdSearchIcon />
           </button>
