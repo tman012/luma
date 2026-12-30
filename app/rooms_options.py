@@ -13,13 +13,18 @@ from typing import Any, Dict, List, Optional
 from flask import Blueprint, jsonify, request
 
 from app import rooms_setup
-from app.rooms_setup import Invalid, _host, _rooms, _writer
+from app.rooms_setup import Invalid, _host, _rooms, _service_key, _writer
 
 bp = Blueprint('rooms_options', __name__)
 _cfg: Dict[str, Any] = rooms_setup._cfg   # shared: settings, signed_in_owner (+ test hooks)
 
 
 POWER_DOMAINS = ('scene',)
+
+
+def _picker():
+    """The signed-in owner, or SmartHome's Add a TV (the service key): names only."""
+    return None if _service_key() else _writer()
 
 
 def _ha_states() -> List[Dict[str, Any]]:
@@ -90,12 +95,12 @@ def arp_mac(host: str) -> str:
 
 @bp.route('/api/rooms/options/ha', methods=['GET'])
 def rooms_options_ha():
-    return _writer() or jsonify({'entities': ha_power_entities()})
+    return _picker() or jsonify({'entities': ha_power_entities()})
 
 
 @bp.route('/api/rooms/options/harmony', methods=['GET'])
 def rooms_options_harmony():
-    err = _writer()
+    err = _picker()
     if err:
         return err
     try:

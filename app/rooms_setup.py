@@ -8,7 +8,7 @@ stale the first room is the default, as prod's ``defaultPlaybackTarget`` always 
 v272 (Taylor): a room is created empty. Pair is part of Add device — the player is persisted only
 after ADB Pair succeeds (Allow on the TV). Offline orphans are never saved from a failed Pair.
 
-Routes (reads: any signed-in user; writes: the owner signed in with a real session):
+Routes (reads: any signed-in user; writes: the owner signed in with a real session, and SmartHome's Add a TV, see SETUP_S):
     GET    /api/rooms               rooms with their player, wake method and online state
     GET    /api/rooms/players       players Plex can see now (PMS /clients only; no Offline seeds)
     POST   /api/rooms               {name} — empty room (no player)
@@ -28,6 +28,7 @@ import copy
 import ipaddress
 import logging
 import re
+import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -591,6 +592,34 @@ def _writer():
     return err
 
 
+# SmartHome's Add a TV (its phone app, home network only) sets up one room with the service key. The key can fill a room
+# that has no player, and for an hour choose how that TV turns on or remove the room while it is still empty. It never
+# changes, renames or removes a room that was set up any other way.
+SETUP_S = 3600
+SETUP_FIELDS = frozenset({'wake', 'harmony_hub', 'harmony_activity', 'harmony_volume_device', 'harmony_nav_device', 'ha_power_entity'})
+
+
+def _service_key() -> bool:
+    from app import start_flow
+    return start_flow.service_key_request()
+
+
+def _being_set_up(room: Optional[Dict[str, Any]]) -> bool:
+    at = (room or {}).get('setupAt')
+    return isinstance(at, (int, float)) and 0 <= time.time() - at < SETUP_S
+
+
+def _setup_writer(room_id: str, ok: Callable[[Dict[str, Any]], bool]):
+    """None for the signed-in owner, or for the service key when ok(room); else the error response."""
+    err = _writer()
+    if err is None or not _service_key():
+        return err
+    room = next((r for r in _rooms() if r['id'] == room_id), None)
+    if room is None:
+        return jsonify({'error': 'Room not found'}), 404
+    return None if ok(room) else (jsonify({'error': 'Owner only'}), 403)
+
+
 @bp.route('/api/rooms', methods=['GET'])
 def rooms_get():
     err = _reader()
@@ -613,10 +642,13 @@ def _json() -> Any:
 @bp.route('/api/rooms', methods=['POST'])
 def rooms_post():
     err = _writer()
-    if err:
+    companion = err is not None and _service_key()
+    if err and not companion:
         return err
     try:
-        create(_json())
+        room = create(_json())
+        if companion:
+            _cfg['settings'].update_room(room['id'], {'setupAt': time.time()})
     except Invalid as e:
         return jsonify({'errors': e.errors}), 400
     return jsonify(view()), 201
@@ -624,11 +656,12 @@ def rooms_post():
 
 @bp.route('/api/rooms/<room_id>', methods=['PUT'])
 def rooms_put(room_id):
-    err = _writer()
+    body = _json()
+    err = _setup_writer(room_id, lambda r: _being_set_up(r) and isinstance(body, dict) and not set(body) - SETUP_FIELDS)
     if err:
         return err
     try:
-        room = update(room_id, _json())
+        room = update(room_id, body)
     except Invalid as e:
         return jsonify({'errors': e.errors}), 400
     if room is None:
@@ -659,7 +692,7 @@ def rooms_stop(room_id):
 
 @bp.route('/api/rooms/<room_id>', methods=['DELETE'])
 def rooms_delete(room_id):
-    err = _writer()
+    err = _setup_writer(room_id, lambda r: _being_set_up(r) and not r.get('devices'))
     if err:
         return err
     if not delete(room_id):
@@ -859,9 +892,18 @@ def rooms_connect(room_id):
     """v272 Pair (signed-in owner). Optional player body = Add device: Pair first, persist only on
     success. Re-pair uses the stored host. Prod ADB: `adb connect` → Allow on TV (wait PAIR_WAIT_S);
     Google TV sends pair_port + pair_code first. Key pair in LUMA_ADB_HOME, 0600; code never logged."""
-    err = _writer()
+    err = _setup_writer(room_id, lambda r: not r.get('devices'))
     if err:
         return err
+    resp = _connect(room_id)
+    if _writer() is not None:       # the service key: the room it just filled can still get its power choice
+        room = next((r for r in _rooms() if r['id'] == room_id), None)
+        if room and room.get('devices'):
+            _cfg['settings'].update_room(room_id, {'setupAt': time.time()})
+    return resp
+
+
+def _connect(room_id):
     from app import adb_utils
     rooms = _rooms()
     room = next((r for r in rooms if r['id'] == room_id), None)
