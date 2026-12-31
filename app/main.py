@@ -1950,7 +1950,7 @@ def get_downloads_queue():
         if not title:
             return
         try:
-            info = _resolve_tmdb_info(title, str(year or ''), media_type)
+            info = _resolve_download(d.get('hash'), title, str(year or ''), media_type)
         except Exception:
             return
         if info.get('poster_path'):
@@ -6946,8 +6946,9 @@ def get_download_history():
 
         # --- Resolve TMDb info in parallel (8 workers) ---
         def _resolve_one(item):
-            info = _resolve_tmdb_info(item['title'], item['year'], item['media_type'])
-            return {**item, 'poster_path': info.get('poster_path'), 'tmdb_id': info.get('tmdb_id')}
+            info = _resolve_download(item['torrent_hash'], item['title'], item['year'], item['media_type'])
+            return {**item, 'title': info.get('title') or item['title'], 'media_type': info['media_type'],
+                    'poster_path': info.get('poster_path'), 'tmdb_id': info.get('tmdb_id')}
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             history_enriched = list(pool.map(_resolve_one, items_meta))
@@ -7147,6 +7148,41 @@ def _tmdb_poster_by_id(tmdb_id: int, media_type: str) -> dict:
     return result
 
 
+def _grabbed_title(download_hash: str) -> dict:
+    """What Luma itself grabbed this download for: tmdb_id and media_type, and a show's title and poster too.
+    Empty for one it didn't grab. A name search can't tell two shows with one title apart."""
+    h = str(download_hash or '').strip().lower()
+    if not h:
+        return {}
+    try:
+        from app import tv_store
+        with tv_store.connect() as conn:
+            r = conn.execute('SELECT s.tmdb_id, s.title, s.poster_path FROM grabs g JOIN series s ON s.id = g.series_id'
+                             ' WHERE lower(g.hash) = ?', (h,)).fetchone()
+        if r:
+            return {'media_type': 'tv', 'tmdb_id': r['tmdb_id'], 'title': r['title'], 'poster_path': r['poster_path']}
+    except Exception:  # noqa: BLE001 - no TV library: the name search still answers
+        logger.debug('Grab lookup (TV) failed', exc_info=True)
+    try:
+        from app import movie_grabs
+        r = movie_grabs.by_hash(h)
+        if r:
+            return {'media_type': 'movie', 'tmdb_id': r['tmdb_id']}
+    except Exception:  # noqa: BLE001
+        logger.debug('Grab lookup (movie) failed', exc_info=True)
+    return {}
+
+
+def _resolve_download(download_hash: str, title: str, year: str, media_type: str) -> dict:
+    """tmdb_id, poster_path and media_type (and a show's own title) for a download: Luma's own grab, else its name."""
+    known = _grabbed_title(download_hash)
+    if known.get('poster_path'):
+        return known
+    if known:
+        return {**known, 'poster_path': _resolve_tmdb_info(title, year, known['media_type'], known['tmdb_id']).get('poster_path')}
+    return {**_resolve_tmdb_info(title, year, media_type), 'media_type': media_type}
+
+
 def _resolve_tmdb_info(title: str, year: str, media_type: str,
                        tmdb_id: int | None = None) -> dict:
     """Resolve TMDb id + poster path for Activity/notification rows (cached).
@@ -7168,7 +7204,7 @@ def _resolve_tmdb_info(title: str, year: str, media_type: str,
             if age < _NOTIFICATION_TMDB_TTL:
                 # Trust hits; only serve pure misses for 5 minutes so a bad
                 # year miss can be retried after the fallback logic lands.
-                if data.get('poster_path') or data.get('tmdb_id') or age < 300:
+                if data.get('poster_path') or (data.get('tmdb_id') and not tmdb_id) or age < 300:
                     return data
 
     if tmdb_id:
